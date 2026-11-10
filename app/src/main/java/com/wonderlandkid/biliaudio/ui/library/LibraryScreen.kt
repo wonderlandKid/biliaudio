@@ -1,6 +1,12 @@
 package com.wonderlandkid.biliaudio.ui.library
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,11 +36,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -49,7 +51,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.AlbumArtwork
 import com.wonderlandkid.biliaudio.ui.components.AlbumCard
+import com.wonderlandkid.biliaudio.ui.components.Hairline
+import com.wonderlandkid.biliaudio.ui.components.Overline
+import com.wonderlandkid.biliaudio.ui.components.TextAction
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
@@ -58,6 +64,9 @@ import com.wonderlandkid.biliaudio.ui.components.PageContentTopPadding
 import com.wonderlandkid.biliaudio.ui.components.SearchField
 import com.wonderlandkid.biliaudio.ui.components.SongRow
 import com.wonderlandkid.biliaudio.ui.components.coverModel
+import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
+import com.wonderlandkid.biliaudio.ui.theme.BiliType
+import com.wonderlandkid.biliaudio.ui.theme.LocalBiliExtras
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.ui.theme.entrance
 import kotlinx.coroutines.launch
@@ -114,39 +123,21 @@ private fun LibraryContent(
                 .fillMaxWidth()
                 .padding(top = PageContentTopPadding),
         ) {
-            BiliPageHeader(title = "音乐库", subtitle = state.headerSubtitle)
+            BiliPageHeader(title = "音乐库", overline = "YOUR LIBRARY", subtitle = state.headerSubtitle)
             Spacer(Modifier.height(Spacing.lg))
             SearchField(
                 query = state.query,
                 onQueryChange = onQueryChange,
-                modifier = Modifier.padding(horizontal = Spacing.lg),
+                modifier = Modifier.padding(horizontal = com.wonderlandkid.biliaudio.ui.theme.BiliLayout.pageHorizontal),
                 placeholder = "搜索歌曲、专辑、艺术家",
             )
             Spacer(Modifier.height(Spacing.sm))
         }
-        PrimaryTabRow(
-            selectedTabIndex = state.tab.ordinal,
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.primary,
-            divider = {},
-        ) {
-            Tab(
-                selected = state.tab == LibraryTab.SONGS,
-                onClick = { onSelectTab(LibraryTab.SONGS) },
-                text = { Text("歌曲 ${state.songs.size}") },
-            )
-            Tab(
-                selected = state.tab == LibraryTab.ALBUMS,
-                onClick = { onSelectTab(LibraryTab.ALBUMS) },
-                text = { Text("专辑 ${state.albums.size}") },
-            )
-            Tab(
-                selected = state.tab == LibraryTab.ARTISTS,
-                onClick = { onSelectTab(LibraryTab.ARTISTS) },
-                text = { Text("艺术家 ${state.artists.size}") },
-            )
-        }
+        EditorialLibraryTabs(
+            selected = state.tab,
+            counts = listOf(state.songs.size, state.albums.size, state.artists.size),
+            onSelectTab = onSelectTab,
+        )
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -256,29 +247,30 @@ private fun SongsTab(
             contentPadding = PaddingValues(bottom = Spacing.lg),
         ) {
             item(key = "songsHeader") {
+                val extras = LocalBiliExtras.current
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = Spacing.lg),
+                        .padding(
+                            start = com.wonderlandkid.biliaudio.ui.theme.BiliLayout.pageHorizontal,
+                            end = com.wonderlandkid.biliaudio.ui.theme.BiliLayout.pageHorizontal,
+                            top = Spacing.lg,
+                            bottom = Spacing.sm,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = if (isSearchActive) "搜索结果 ${songs.size} 首" else "全部歌曲 ${songs.size} 首",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onPlayAll) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                    Column(modifier = Modifier.weight(1f)) {
+                        Overline(text = "ALL TRACKS")
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = if (isSearchActive) "搜索结果" else "全部歌曲",
+                            style = BiliType.sectionTitle,
+                            color = extras.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text("播放全部歌曲")
                     }
+                    TextAction(label = "播放全部", onClick = onPlayAll, color = extras.accent)
                 }
             }
             sections.forEach { section ->
@@ -502,26 +494,24 @@ private fun LetterHeader(
     count: Int,
     horizontalPadding: Dp = Spacing.lg,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth(),
+    val extras = LocalBiliExtras.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding)
+            .padding(top = Spacing.md, bottom = Spacing.xs),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Overline(text = label, color = extras.accent)
             Spacer(Modifier.width(Spacing.sm))
             Text(
                 text = "$count",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = BiliType.trackIndex,
+                color = extras.textTertiary,
             )
         }
+        Spacer(Modifier.height(Spacing.xs))
+        Hairline()
     }
 }
 
@@ -539,22 +529,23 @@ private fun ArtistRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        CoverImage(
+        AlbumArtwork(
             url = artist.firstAlbum.coverModel(),
-            modifier = Modifier.size(52.dp),
-            cornerRadius = 14.dp,
+            modifier = Modifier.size(44.dp),
+            cornerRadius = 4.dp,
+            elevation = com.wonderlandkid.biliaudio.ui.theme.BiliElevation.control,
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = artist.name,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = artist.subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LocalBiliExtras.current.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -562,8 +553,71 @@ private fun ArtistRow(
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
+            tint = LocalBiliExtras.current.textTertiary,
+            modifier = Modifier.size(18.dp),
         )
+    }
+}
+
+
+/**
+ * 音乐库三分栏的编辑式切换：文字 + 数量 + 下划线指示（不用 M3 PrimaryTabRow）。
+ */
+@Composable
+private fun EditorialLibraryTabs(
+    selected: LibraryTab,
+    counts: List<Int>,
+    onSelectTab: (LibraryTab) -> Unit,
+) {
+    val extras = LocalBiliExtras.current
+    val labels = listOf("歌曲", "专辑", "艺术家")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = Spacing.sm)
+            .padding(horizontal = com.wonderlandkid.biliaudio.ui.theme.BiliLayout.pageHorizontal),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LibraryTab.entries.forEachIndexed { index, tab ->
+            val isSelected = selected == tab
+            val tint by animateColorAsState(
+                targetValue = if (isSelected) extras.accent else extras.textTertiary,
+                animationSpec = tween(durationMillis = 200),
+                label = "libraryTabTint$index",
+            )
+            val indicatorWidth by animateDpAsState(
+                targetValue = if (isSelected) 20.dp else 0.dp,
+                animationSpec = BiliMotion.settleSpring(),
+                label = "libraryTabIndicator$index",
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onSelectTab(tab) }
+                    .padding(vertical = Spacing.sm),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = labels[index],
+                    style = MaterialTheme.typography.titleSmall,
+                    color = tint,
+                )
+                Text(
+                    text = counts[index].toString(),
+                    style = BiliType.trackIndex,
+                    color = if (isSelected) extras.accent.copy(alpha = 0.7f) else extras.textTertiary,
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Box(
+                    modifier = Modifier
+                        .width(indicatorWidth)
+                        .height(2.dp)
+                        .background(extras.accent, RoundedCornerShape(1.dp)),
+                )
+            }
+        }
     }
 }

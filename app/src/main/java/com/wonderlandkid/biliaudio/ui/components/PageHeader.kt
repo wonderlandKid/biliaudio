@@ -12,53 +12,75 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
+import com.wonderlandkid.biliaudio.ui.theme.BiliType
+import com.wonderlandkid.biliaudio.ui.theme.LocalBiliExtras
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 /**
- * 三个主页面（发现 / 音乐库 / 设置）统一的大标题页头。
+ * 三个主页面（发现 / 音乐库 / 设置）的编辑式页头（v0.29.0 重设计）。
  *
- * 规范（v0.6.0 起所有 Tab 页必须用这个，保证左上角位置一致）：
- * - 页面内容容器顶部留 [Spacing.md]；
- * - 标题左边距 [Spacing.lg]，字体 displayMedium；
- * - 副标题与标题间距 [Spacing.xs]；
- * - 页头内不放额外 top padding（避免三页不一致）。
+ * 结构（自上而下）：
+ * - overline：小号、大字距的全大写标签（可选）；
+ * - 衬线大标题：编辑式视觉重心；
+ * - 副标题：统计/说明，低对比度；
+ * - 右侧 actions（可选）。
+ *
+ * 与旧版区别：不再使用 M3 displayMedium 的无衬线大标题 + 紧贴内容；
+ * 现在通过更多留白与衬线字体建立「出版物封面」的气质。
  *
  * @param title 大标题
  * @param subtitle 统计/说明行，可空
- * @param actions 标题右侧操作（可选，目前三个 Tab 页未使用）
+ * @param overline 顶部小标签，可空
+ * @param actions 标题右侧操作（可选）
  */
 @Composable
 fun BiliPageHeader(
     title: String,
     subtitle: String? = null,
     modifier: Modifier = Modifier,
+    overline: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val extras = LocalBiliExtras.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.lg),
+            .padding(
+                start = BiliLayout.pageHorizontal,
+                end = BiliLayout.pageHorizontal,
+                top = Spacing.xl,
+            ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.displayMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                if (!overline.isNullOrBlank()) {
+                    Overline(text = overline)
+                    Spacer(Modifier.height(Spacing.sm))
+                }
+                Text(
+                    text = title,
+                    style = BiliType.masthead,
+                    color = extras.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = extras.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             actions()
-        }
-        if (!subtitle.isNullOrBlank()) {
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
 
 /** Tab 页内容容器统一顶部留白（与 [BiliPageHeader] 搭配）。 */
-val PageContentTopPadding = Spacing.md
+val PageContentTopPadding = Spacing.sm

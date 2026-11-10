@@ -34,6 +34,12 @@
 | 歌词行高亮（当前行缩放/透明度/颜色） | `BiliMotion.LyricsActiveMs`（380ms） | Emphasized | 当前行 1.09 放大 + primary 色；非当前行 0.95 缩放 + 分层透明度 |
 | 歌词自动滚动 | `BiliMotion.LyricsScrollMs`（520ms） | Emphasized | 当前行平滑滚动到视口中心（长缓出，Apple Music 手感）；用户手动滚动后暂停 3s 再恢复 |
 | 歌词上下边缘渐隐 | - | 渐变遮罩（DstIn） | 歌词在面板上下边缘淡出，避免生硬截断 |
+| 详情 hero 入场（v0.29.0） | `BiliMotion.HeroEnterMs`（420ms） | `expandSpring()`（hero 缩放）/ Emphasized | 0.94→1 缩放 + 淡入，与页面 push 叠加 |
+| 切歌封面（v0.29.0） | 340 / 300ms | EmphasizedDecelerate（进）/ EmphasizedAccelerate（出） | 前进向右、后退向左的位移 + 0.96 缩放 + 交叉淡入淡出 |
+| 实体控件按压（v0.29.0） | `pressSpring()` | spring(0.62 / 900) | 播放键 0.93、触感圆钮 0.92、主按钮 0.96 |
+| 播放/暂停图标切换（v0.29.0） | `iconSpring()` | spring(0.72 / 620) | AnimatedContent scale+fade |
+| 黑胶旋转（v0.29.0） | 16s/圈 | LinearEasing（物理恒速例外） | 播放时匀速旋转；暂停停在当前角度 |
+| 进度滑块拖动（v0.29.0） | `settleSpring()` | spring(0.88 / 420) | 滑块 1→1.35 放大 |
 | Ripple / 底部导航指示器 / ModalBottomSheet | Material 3 默认 | M3 默认曲线/弹簧 | 系统组件自带非线性动效，不覆盖 |
 
 ## 3. 为什么返回“看起来和滑动快慢有关”
@@ -48,3 +54,5 @@
 - 列表入场：`EntranceBaseMs / EntranceStepMs / EntranceMaxMs / EntranceStaggerMs`
 - 播放页弹簧：`AppNavHost` 内 `animatePlayerTo`（交互特殊，保留在调用处）
 - 任何新增动画必须在本表补一行。
+- v0.29.0 弹簧 token：`BiliMotion.settleSpring()/expandSpring()/pressSpring()/iconSpring()`；
+  hero/列表交错见 `HeroEnterMs`、`TrackStaggerMs`；歌词见 `LyricsScrollMs`/`LyricsActiveMs`。

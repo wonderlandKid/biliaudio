@@ -70,7 +70,8 @@ internal fun LyricLineRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
+    val extras = com.wonderlandkid.biliaudio.ui.theme.LocalBiliExtras.current
+    val ambientAccent = com.wonderlandkid.biliaudio.ui.theme.LocalArtworkAmbient.current?.accent ?: extras.accent
     // 歌词统一用 titleLarge（22sp）；切行时不改字号，只用缩放/权重/颜色做强调，避免列表高度抖动。
     val mainStyle = MaterialTheme.typography.titleLarge.copy(
         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
@@ -96,7 +97,7 @@ internal fun LyricLineRow(
         label = "lyricLineAlpha",
     )
     val mainColor by animateColorAsState(
-        targetValue = if (isActive) colorScheme.primary else colorScheme.onSurfaceVariant,
+        targetValue = if (isActive) ambientAccent else extras.textSecondary,
         animationSpec = tween(
             durationMillis = BiliMotion.LyricsActiveMs,
             easing = BiliMotion.Emphasized,
@@ -142,8 +143,8 @@ internal fun LyricLineRow(
                         text = buildProgressWordsText(
                             line = line,
                             currentTimeMs = time,
-                            sungColor = colorScheme.primary,
-                            unsungColor = colorScheme.onSurfaceVariant,
+                            sungColor = ambientAccent,
+                            unsungColor = extras.textSecondary,
                         ),
                         style = mainStyle,
                         textAlign = TextAlign.Center,

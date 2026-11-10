@@ -1,6 +1,7 @@
-# UI 架构与页面模板（v0.12.0）
+# UI 架构与页面模板（v0.12.0，v0.29.0 视觉重设计）
 
 > 目的：避免“每个页面各写各的”，把页面归类、模板化。新增页面前先读本文。
+> **视觉语言（色彩/字体/空间/动效/组件）见 [VISUAL_LANGUAGE.md](VISUAL_LANGUAGE.md)**；本文只管页面分类、骨架与转场。
 > 非 Android 开发者也能按“页面类型 → 模板 → 状态约定”来理解。
 
 ## 1. 页面分四类
@@ -9,7 +10,7 @@
 | --- | --- | --- | --- | --- | --- |
 | **T1 一级 Tab 页** | `HOME/LIBRARY/SETTINGS` | 有 | `BiliPageHeader` 大标题页头 | Tab 瞬时切换 + 内容入场 | 发现 / 音乐库 / 设置 |
 | **T2 层级详情页** | `ALBUM/SPLIT_EDITOR/ARTIST/IMPORT/SEARCH/IMPORT_ARCHIVE/DIAGNOSTICS/LOGIN` | 无 | `BiliDetailScaffold`（返回 + 标题 + actions） | 层级 push/pop（右进右出） | 专辑详情 / 编辑分割点 / 艺术家 / 导入 / 诊断 / 登录 |
-| **T3 沉浸页** | `PLAYER`（卡片覆盖层；页内左右分页：封面/歌词） | 无 | 页面自己处理（播放页顶部栏/下拉关闭） | 播放页上下跟手；页内歌词左右滑动切换 | 正在播放（封面页/歌词页） |
+| **T3 沉浸页** | `PLAYER`（卡片覆盖层；页内左右分页：封面/歌词）+ 队列 Sheet | 无 | 页面自己处理（播放页顶部栏/下拉关闭） | 播放页上下跟手；页内歌词左右滑动切换 | 正在播放（封面页/歌词页）/ 播放队列 |
 | **T4 弹层/对话框** | ModalBottomSheet / AlertDialog | - | 系统/自定义 | 组件自身 | 播放列表、封面选择、确认框 |
 
 规则：
@@ -27,6 +28,7 @@
   - 最近播放：查看全部 → RecentAlbums（详情最多 10 张）；
 - **T2 一律用 `BiliDetailScaffold`**（或复杂页面至少用 `BiliTopBar`）。禁止在页面里手写一行
   `Row { IconButton(back); Text(title) }` 的顶栏；
+  v0.29.0 起 `BiliDetailScaffold` 为**透明背景 + 顶部轻 scrim**，需要氛围的详情页在页面外层铺 `AmbientBackdrop`；
 - **T3 不使用 T1/T2 模板**：全屏、insets、关闭手势都由页面自己管；
   歌词是「正在播放」页内部左右滑动的第二页（v0.28.0 起），不是独立路由/覆盖层，底部进度与控制不跟页；
 - **T4 不要再复制一套 `ModalBottomSheet` 的配置**，优先复用现有组件。

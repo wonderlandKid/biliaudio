@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.ui.album
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.style.TextAlign
@@ -70,15 +72,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.AlbumArtwork
+import com.wonderlandkid.biliaudio.ui.components.AmbientBackdrop
+import com.wonderlandkid.biliaudio.ui.components.BiliPrimaryButton
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
+import com.wonderlandkid.biliaudio.ui.components.MetaLine
+import com.wonderlandkid.biliaudio.ui.components.Overline
+import com.wonderlandkid.biliaudio.ui.components.TactileIconButton
+import com.wonderlandkid.biliaudio.ui.components.TextAction
+import com.wonderlandkid.biliaudio.ui.components.rememberArtworkAmbient
+import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
 import com.wonderlandkid.biliaudio.ui.components.CoverPickerSheet
+import com.wonderlandkid.biliaudio.ui.components.EditorialSectionHeader
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
-import com.wonderlandkid.biliaudio.ui.components.SectionHeader
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
+import com.wonderlandkid.biliaudio.ui.theme.ArtworkAmbient
+import com.wonderlandkid.biliaudio.ui.theme.BiliElevation
+import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
+import com.wonderlandkid.biliaudio.ui.theme.LocalBiliExtras
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
 
@@ -144,69 +159,81 @@ fun AlbumDetailScreen(
         viewModel.consumeMessage()
     }
 
-    BiliDetailScaffold(
-        onBack = onBack,
-        modifier = modifier,
-        snackbarHostState = snackbarHostState,
-        actions = {
-            AlbumDetailActions(
-                isRefreshing = state.isRefreshing,
-                isExporting = state.isExporting,
-                isCaching = state.isCaching,
-                cacheProgress = state.cacheProgress,
-                cachedPages = state.cachedAudio.cachedPageCount,
-                totalPages = state.cacheTotalPages,
-                cachedQuality = state.cachedAudio.audioQualityLabel,
-                menuEnabled = state.album != null,
-                onMenuClick = { menuExpanded = true },
-                menuExpanded = menuExpanded,
-                onMenuDismiss = { menuExpanded = false },
-                onRefresh = {
-                    menuExpanded = false
-                    viewModel.refreshVideoInfo()
-                },
-                onExport = {
-                    menuExpanded = false
-                    state.album?.let { album -> exportLauncher.launch(buildExportFileName(album.title)) }
-                },
-                onToggleCache = {
-                    menuExpanded = false
-                    viewModel.toggleAudioCache()
-                },
-                onDelete = {
-                    menuExpanded = false
-                    showDeleteDialog = true
-                },
+    val ambientAlbum = state.album
+    val ambient = rememberArtworkAmbient(ambientAlbum?.coverModel())
+    Box(modifier = modifier.fillMaxSize()) {
+        if (ambientAlbum != null) {
+            AmbientBackdrop(
+                ambient = ambient,
+                coverModel = ambientAlbum.coverModel(),
+                modifier = Modifier.fillMaxSize(),
             )
-        },
-    ) { innerPadding ->
-        val album = state.album
-        when {
-            state.isLoading -> LoadingBox(modifier = Modifier.padding(innerPadding))
-            album == null -> EmptyState(
-                title = "专辑不存在",
-                description = "可能已被删除，或数据加载失败",
-                modifier = Modifier.padding(innerPadding),
-                actionLabel = "返回",
-                onAction = onBack,
-            )
+        }
+        BiliDetailScaffold(
+            onBack = onBack,
+            modifier = Modifier.fillMaxSize(),
+            snackbarHostState = snackbarHostState,
+            actions = {
+                AlbumDetailActions(
+                    isRefreshing = state.isRefreshing,
+                    isExporting = state.isExporting,
+                    isCaching = state.isCaching,
+                    cacheProgress = state.cacheProgress,
+                    cachedPages = state.cachedAudio.cachedPageCount,
+                    totalPages = state.cacheTotalPages,
+                    cachedQuality = state.cachedAudio.audioQualityLabel,
+                    menuEnabled = state.album != null,
+                    onMenuClick = { menuExpanded = true },
+                    menuExpanded = menuExpanded,
+                    onMenuDismiss = { menuExpanded = false },
+                    onRefresh = {
+                        menuExpanded = false
+                        viewModel.refreshVideoInfo()
+                    },
+                    onExport = {
+                        menuExpanded = false
+                        state.album?.let { album -> exportLauncher.launch(buildExportFileName(album.title)) }
+                    },
+                    onToggleCache = {
+                        menuExpanded = false
+                        viewModel.toggleAudioCache()
+                    },
+                    onDelete = {
+                        menuExpanded = false
+                        showDeleteDialog = true
+                    },
+                )
+            },
+        ) { innerPadding ->
+            val album = state.album
+            when {
+                state.isLoading -> LoadingBox(modifier = Modifier.padding(innerPadding))
+                album == null -> EmptyState(
+                    title = "专辑不存在",
+                    description = "可能已被删除，或数据加载失败",
+                    modifier = Modifier.padding(innerPadding),
+                    actionLabel = "返回",
+                    onAction = onBack,
+                )
 
-            else -> AlbumDetailContent(
-                album = album,
-                tracks = state.tracks,
-                isMultiPage = state.tracks.any { it.hasOwnSource },
-                currentTrackId = state.currentTrackId,
-                isPlaying = state.isPlaying,
-                isThisAlbumPlaying = state.isThisAlbumPlaying,
-                isApplyingCover = state.isApplyingCover,
-                onPlayAll = viewModel::playAll,
-                onPlayTrack = viewModel::playTrack,
-                onOpenSplitEditor = { onOpenSplitEditor(album.id) },
-                onOpenTrackNameEditor = { onOpenTrackNameEditor(album.id) },
-                onChangeCover = { showCoverPicker = true },
-                onOpenCover = { showCoverViewer = true },
-                modifier = Modifier.padding(innerPadding),
-            )
+                else -> AlbumDetailContent(
+                    album = album,
+                    tracks = state.tracks,
+                    isMultiPage = state.tracks.any { it.hasOwnSource },
+                    currentTrackId = state.currentTrackId,
+                    isPlaying = state.isPlaying,
+                    isThisAlbumPlaying = state.isThisAlbumPlaying,
+                    isApplyingCover = state.isApplyingCover,
+                    ambient = ambient,
+                    onPlayAll = viewModel::playAll,
+                    onPlayTrack = viewModel::playTrack,
+                    onOpenSplitEditor = { onOpenSplitEditor(album.id) },
+                    onOpenTrackNameEditor = { onOpenTrackNameEditor(album.id) },
+                    onChangeCover = { showCoverPicker = true },
+                    onOpenCover = { showCoverViewer = true },
+                    modifier = Modifier.padding(innerPadding),
+                )
+            }
         }
     }
 
@@ -368,6 +395,7 @@ private fun AlbumDetailContent(
     isPlaying: Boolean,
     isThisAlbumPlaying: Boolean,
     isApplyingCover: Boolean,
+    ambient: ArtworkAmbient,
     onPlayAll: () -> Unit,
     onPlayTrack: (Long) -> Unit,
     onOpenSplitEditor: () -> Unit,
@@ -376,15 +404,17 @@ private fun AlbumDetailContent(
     onOpenCover: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val extras = LocalBiliExtras.current
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = Spacing.xxl),
+        contentPadding = PaddingValues(bottom = BiliLayout.pageBottom),
     ) {
         item(key = "hero") {
             AlbumHero(
                 album = album,
                 trackCount = tracks.size,
                 isMultiPage = isMultiPage,
+                ambient = ambient,
                 onOpenCover = onOpenCover,
             )
         }
@@ -392,13 +422,16 @@ private fun AlbumDetailContent(
             AlbumActionRow(
                 isThisAlbumPlaying = isThisAlbumPlaying,
                 isMultiPage = isMultiPage,
+                ambient = ambient,
                 onPlayAll = onPlayAll,
                 onOpenSplitEditor = onOpenSplitEditor,
                 onOpenTrackNameEditor = onOpenTrackNameEditor,
+                onChangeCover = onChangeCover,
             )
         }
         item(key = "tracksHeader") {
-            SectionHeader(
+            EditorialSectionHeader(
+                overline = "TRACKS",
                 title = "曲目",
                 subtitle = if (tracks.isEmpty()) {
                     "未分割 · 共 ${TimeUtils.formatDuration(album.durationMs)}"
@@ -417,7 +450,11 @@ private fun AlbumDetailContent(
                 )
             }
         } else {
-            itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
+            itemsIndexed(
+                items = tracks,
+                key = { _, track -> track.id },
+                contentType = { _, _ -> "track" },
+            ) { index, track ->
                 TrackRow(
                     title = track.title,
                     subtitle = "第 ${index + 1} 首 · 从 ${TimeUtils.formatDuration(track.startMs)} 开始",
@@ -429,136 +466,137 @@ private fun AlbumDetailContent(
                 )
             }
         }
+        item(key = "bottomSpace") {
+            Spacer(Modifier.height(BiliLayout.pageBottom))
+        }
     }
 }
 
-/** 大封面 + 专辑元信息。 */
+/**
+ * 编辑式 Hero：像唱片内页一样的大封面 + 衬线专辑名 + 元信息。
+ * 封面直接坐在氛围背景上（无卡片容器），带真实投影与细高光边。
+ */
 @Composable
 private fun AlbumHero(
     album: Album,
     trackCount: Int,
     isMultiPage: Boolean,
+    ambient: ArtworkAmbient,
     onOpenCover: () -> Unit,
 ) {
+    val extras = LocalBiliExtras.current
+    // 进入详情页时 hero 轻微放大 + 淡入（spring），与页面 push 转场叠加成「封面落位」的连续感。
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(album.id) { entered = true }
+    val heroScale by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.94f,
+        animationSpec = com.wonderlandkid.biliaudio.ui.theme.BiliMotion.expandSpring(),
+        label = "albumHeroScale",
+    )
+    val heroAlpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = com.wonderlandkid.biliaudio.ui.theme.BiliMotion.HeroEnterMs,
+        ),
+        label = "albumHeroAlpha",
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.xxl, vertical = Spacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(start = BiliLayout.pageHorizontal, end = BiliLayout.pageHorizontal, top = Spacing.lg),
+        horizontalAlignment = Alignment.Start,
     ) {
+        Overline(text = "ALBUM · 专辑", color = ambient.accent)
+        Spacer(Modifier.height(Spacing.md))
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.72f)
+                .fillMaxWidth(0.76f)
                 .aspectRatio(1f)
+                .graphicsLayer {
+                    scaleX = heroScale
+                    scaleY = heroScale
+                    alpha = heroAlpha
+                }
                 .clickable(onClick = onOpenCover),
         ) {
-            CoverImage(
-                // 支持用户自定义本地封面（album.coverModel() 优先本地 File，回退 B 站 URL）
+            AlbumArtwork(
                 url = album.coverModel(),
                 modifier = Modifier.fillMaxSize(),
-                cornerRadius = 28.dp,
+                cornerRadius = 6.dp,
+                elevation = BiliElevation.artworkHero,
             )
         }
         Spacer(Modifier.height(Spacing.xl))
         Text(
             text = album.title,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.headlineLarge,
+            color = extras.textPrimary,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(Spacing.xs))
+        Spacer(Modifier.height(Spacing.sm))
         Text(
             text = album.artist,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium,
+            color = extras.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(Spacing.md))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MetadataChip(text = album.bvid)
-            if (isMultiPage) {
-                MetadataChip(text = "${album.pageCount} 个分 P")
-            } else if (album.pageCount > 1) {
-                MetadataChip(text = "P${album.page}/${album.pageCount}")
-            }
-            MetadataChip(
-                text = if (trackCount == 0) {
-                    "未分割 · ${TimeUtils.formatDuration(album.durationMs)}"
-                } else {
-                    "$trackCount 首 · ${TimeUtils.formatDuration(album.durationMs)}"
-                },
-            )
-        }
-    }
-}
-
-/** 小胶囊标签（BV 号 / 分 P / 时长曲目数）。 */
-@Composable
-private fun MetadataChip(text: String) {
-    Surface(
-        shape = RoundedCornerShape(percent = 50),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs + 2.dp),
-            maxLines = 1,
+        MetaLine(
+            parts = buildList {
+                add(if (trackCount == 0) "未分割" else "$trackCount 首")
+                add(TimeUtils.formatDuration(album.durationMs))
+                if (isMultiPage) {
+                    add("${album.pageCount} 个分 P")
+                } else if (album.pageCount > 1) {
+                    add("P${album.page}/${album.pageCount}")
+                }
+                add(album.bvid)
+            },
         )
     }
 }
 
-/** 播放全部 / 编辑分割点。 */
+/** 编辑式操作行：主操作（播放全部）+ 文字操作（编辑）+ 触感图标（换封面）。 */
 @Composable
 private fun AlbumActionRow(
     isThisAlbumPlaying: Boolean,
     isMultiPage: Boolean,
+    ambient: ArtworkAmbient,
     onPlayAll: () -> Unit,
     onOpenSplitEditor: () -> Unit,
     onOpenTrackNameEditor: () -> Unit,
+    onChangeCover: () -> Unit,
 ) {
+    val extras = LocalBiliExtras.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            .padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.lg),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Button(
+        BiliPrimaryButton(
+            text = if (isThisAlbumPlaying) "重新播放" else "播放全部",
             onClick = onPlayAll,
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(percent = 50),
-            contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.md),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(Spacing.xs))
-            Text(if (isThisAlbumPlaying) "重新播放" else "播放全部")
-        }
-        OutlinedButton(
+            accent = ambient.accent,
+            onAccent = extras.onAccent,
+            icon = Icons.Rounded.PlayArrow,
+        )
+        Spacer(Modifier.weight(1f))
+        TextAction(
+            label = if (isMultiPage) "编辑分 P 标题" else "编辑分割点",
             onClick = if (isMultiPage) onOpenTrackNameEditor else onOpenSplitEditor,
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(percent = 50),
-            contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.md),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Edit,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(Spacing.xs))
-            Text(if (isMultiPage) "编辑分 P 标题" else "编辑分割点")
-        }
+            color = extras.accent,
+        )
+        Spacer(Modifier.width(Spacing.sm))
+        TactileIconButton(
+            icon = Icons.Rounded.PhotoCamera,
+            contentDescription = "换封面",
+            onClick = onChangeCover,
+            size = 44.dp,
+            iconSize = 18.dp,
+        )
     }
 }
 

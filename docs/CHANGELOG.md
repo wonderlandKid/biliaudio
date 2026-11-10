@@ -1,5 +1,47 @@
 # 版本记录
 
+## v0.29.0（2026-11-11 · tag `v0.29.0`）
+
+**全站视觉重设计：Editorial + Spatial + Modern Skeuomorphism**
+
+一次视觉语言级重做（不改播放引擎/数据层/导航结构），新增独立设计系统与文档 [VISUAL_LANGUAGE.md](VISUAL_LANGUAGE.md)。
+
+- **设计系统（ui/theme + ui/components）**
+  - 色彩：固定中性色板（Light 暖纸白 `#F3F2EE` / Dark 深石墨 `#101114`），暖铜色为默认强调；
+    **移除 material-kolor Dynamic Color 对全局色板的主导**，新增 `LocalBiliExtras` 扩展 token
+    （background/surfaceLow/surfaceHigh/hairline/textPrimary/Secondary/Tertiary/accent/accentSecondary/shadow）；
+  - 专辑封面取色：新增 `rememberArtworkAmbient`（降采样 + 色相直方图 + 明暗自适应 + LruCache），
+    产出局部 `ArtworkAmbient`（主/辅色 + 氛围渐变），驱动背景、进度、当前歌词行等局部强调；
+  - 字体：display/headline 改系统衬线（编辑式气质），正文/控件无衬线；新增 `BiliType`
+    （overline / masthead / sectionTitle / timecode / trackIndex，数字用 tnum 防跳动）；
+  - 形状收敛（封面 4–6dp、输入框 10dp、主操作 14dp；去掉 20–28dp 大卡片圆角）；
+    新增 `BiliElevation` 投影 token（只给封面/主控件/悬浮条）。
+- **新组件**：`AlbumArtwork`（投影 + 渐变高光边）、`VinylRecord`（现代拟物黑胶，播放时恒速旋转）、
+  `AmbientBackdrop`（封面模糊 + 取色光斑 + 渐变遮罩）、`Overline`/`Hairline`/`MetaLine`/
+  `EditorialSectionHeader`/`IndexNumber`/`TextAction`、`BiliScrubber`（自定义进度条）、
+  `BiliTransportControls`（76dp 实体渐变播放键 + spring 图标切换）、`TactileIconButton`、
+  `BiliPrimaryButton`、`BiliPagerIndicator`。
+- **页面重做（零卡片列表）**
+  - 发现：封面氛围背景 + `YOUR COLLECTION`/衬线「发现」+ 登录行 + 最近播放横向封面墙 +
+    编辑式听歌榜（大序号/44dp 封面/等宽时长）+ 歌单极简行 + 随机专辑双列封面墙；
+  - 音乐库：`YOUR LIBRARY` + 10dp 输入框 + 自定义三分栏（数量 + 下划线）+ `ALL TRACKS` + A-Z 编辑式分组；
+  - 专辑详情：透明顶栏 + 顶部轻 scrim；大封面 hero（入场 spring 缩放）+ `ALBUM · 专辑` + 衬线标题 +
+    MetaLine + 播放 pill + 文字编辑 + 触感换封面；曲目列表 editorial（序号/hairline/当前曲 accent）；
+  - 正在播放：封面取色氛围 + 黑胶从封面右下探出（播放时旋转）+ 大封面（切歌有方向位移/缩放/淡入）+
+    艺术家 overline + 衬线曲名 + 分页细线 + 精致进度条/等宽时间/实体运输控件；歌词页同视觉语言；
+  - 艺术家详情：巨大衬线艺术家名 + `ALBUMS` 封面墙 + `TRACKS` 列表；
+  - 播放队列：`QUEUE` + 衬线标题 + 当前曲 accent 竖线/均衡器 + hairline 行列表；
+  - 迷你播放条：保留 Haze 毛玻璃（唯一允许），改 14dp 圆角/64dp 高/细边/34dp 渐变播放键/底部 2dp 进度线；
+  - 底部导航：自定义扁平导航（hairline 顶线 + 2dp 选中指示线），不再使用 M3 `NavigationBar`。
+- **动效**：新增 `BiliMotion.settleSpring/expandSpring/pressSpring/iconSpring`、`HeroEnterMs`；
+  按压回弹、hero 入场、切歌方向感、进度滑块放大；页面转场保持原 500ms 左右 push/pop（不改为淡入淡出）。
+- **守卫**：`UiArchitectureConsistencyTest` 更新发现页编辑式守卫 + 新增「主题不得使用 Dynamic Color /
+  底部导航不得使用 NavigationBar / 播放页不得使用 M3 Slider」守卫（6 个）。
+- **验证**：195 单测全绿；模拟器（1080×1920 @420dpi）Light/Dark 全页面截图验收
+  `docs/screenshots/v029_*.png`；播放/歌词/队列/迷你条/导航功能回归正常。
+- **已知限制**：列表→详情的 Shared Element 转场本版用「hero 入场 spring + 整页 push」近似；
+  队列拖拽排序未做（不修改播放队列逻辑）。
+
 ## v0.28.0（2026-11-11 · tag `v0.28.0`）
 
 **歌词并入播放页：封面页 ↔ 歌词页左右滑动 + Apple Music 式平滑滚动**

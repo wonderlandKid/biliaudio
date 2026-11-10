@@ -820,3 +820,37 @@
   - 歌词页不作为导航目的地，不新增路由/转场，避免进入退出时闪父页面。
 - **影响**：AppNavHost 删除 `lyricsOpen`/`isImmersive`/歌词覆盖层整段；`LyricsScreen.kt` 改为
   `NowPlayingLyricsPane.kt` 内嵌组件；`NowPlayingScreen` 增加 pager 与页面指示器；单测 194 全绿。
+
+
+## D55 全站视觉语言重设计：Editorial + Spatial + Modern Skeuomorphism（v0.29.0）
+
+- **日期**：2026-11-11
+- **需求**：用户要求「不是简单美化，而是视觉语言和界面层次的重新设计」，方向为
+  Editorial Design + Spatial UI + Modern Skeuomorphism，关键词 Minimalist / Premium / Editorial / Spatial /
+  Tactile / Artwork-centric；明确「不要再把 Material 3 当成视觉模板」，但保留语义色/无障碍/基础交互；
+  要求主流程页面不要都是圆角卡片 + 胶囊按钮 + 鲜艳 Dynamic Color + 淡入淡出。
+- **决策**：
+  1. **独立设计系统**（docs/VISUAL_LANGUAGE.md）：固定中性色板（Light 暖纸白 `#F3F2EE` / Dark 深石墨 `#101114`），
+     暖铜色为默认强调；display/headline 改系统衬线（中文 Noto Serif CJK），正文无衬线；圆角收敛到 3–18dp；
+     新增 `LocalBiliExtras` 扩展 token 与 `BiliElevation` 投影规则。
+  2. **移除 Dynamic Color 主导**：删除 material-kolor `rememberDynamicColorScheme` 的使用（依赖保留但未用）；
+     全局色板固定，色彩来源改为**专辑封面局部取色**（`rememberArtworkAmbient`，降采样 + 色相直方图 + 明暗自适应 + LRU 缓存），
+     只用于氛围背景/进度/当前歌词行等局部强调。
+  3. **空间（Spatial）**：Spatial 页面（发现/专辑/播放/歌手）铺 `AmbientBackdrop`（封面模糊层 API31+ + 两团取色光斑 + 渐变遮罩）；
+     封面使用真实投影 + 1px 渐变高光边；播放页黑胶从封面右下探出并在播放时恒速旋转（现代轻拟物）。
+  4. **编辑式排版**：overline（英文小字距标签）+ 衬线大标题 + bodySmall 副标题 + hairline + 大留白；
+     元信息用 `MetaLine` 的「·」连接，**去掉胶囊 chip**；数字/时间用 `tnum` 等宽。
+  5. **主流程页面零卡片**：发现（封面墙/编辑榜单/极简歌单行/双列封面）、音乐库（自定义三分栏 + A-Z 编辑分组）、
+     专辑详情（hero + 曲目 editorial 列表）、正在播放（封面页 + 歌词页 + 底部控制）、艺人详情、播放队列全部去卡片化；
+     设置等工具页保留 `BiliGroup` 容器但改为细边低圆角。
+  6. **不用 M3 默认视觉模板**：自定义 `BiliScrubber`（进度）、`BiliTransportControls`（76dp 实体播放键 + spring 图标）、
+     自定义 `BiliBottomBar`（替代 NavigationBar）、透明 `BiliDetailScaffold` + 触感圆形返回键。
+  7. **动效**：新增 spring token（settle/expand/press/icon）；hero 入场 spring 缩放；切歌封面有方向位移+缩放+淡入；
+     进度滑块拖动放大；黑胶恒速旋转为物理例外；页面转场保留既有 500ms 左右 push/pop（不改为淡入淡出）。
+- **取舍**：
+  - 不做大面积玻璃拟态/鲜艳渐变（明确克制，只有封面氛围与迷你条允许模糊）；
+  - 不引入第三方 Palette/字体资源：取色自己实现、字体使用系统 Serif/Sans（GitHub 不可达，也避免额外依赖）；
+  - 列表→详情的 Shared Element 本版未做（用 hero 入场 + 整页 push 近似），留待后续；
+  - 不改播放引擎/数据层/导航结构（仅视觉层与少量页面结构）。
+- **影响**：`ui/theme/*` 重写、`ui/components/*` 新增/重做 10+ 组件、6 个主页面重做、底部导航/迷你条重做；
+  `UiArchitectureConsistencyTest` 更新为 6 条守卫；195 单测全绿；模拟器 Light/Dark 截图验收。

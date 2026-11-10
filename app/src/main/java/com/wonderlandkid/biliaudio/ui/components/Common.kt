@@ -40,7 +40,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
-/** 分区标题 + 右侧操作文案。 */
+/**
+ * 分区标题（v0.29.0 编辑式）：衬线标题 + 细字副标题 + 右侧文字操作。
+ *
+ * 旧组件名/参数保持不变，供专辑详情、艺人详情、搜索结果等页面复用；
+ * 视觉上不再使用 M3 的胶囊按钮或卡片容器。
+ */
 @Composable
 fun SectionHeader(
     title: String,
@@ -49,29 +54,44 @@ fun SectionHeader(
     onAction: (() -> Unit)? = null,
     subtitle: String? = null,
 ) {
+    val extras = com.wonderlandkid.biliaudio.ui.theme.LocalBiliExtras.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+            .padding(
+                start = com.wonderlandkid.biliaudio.ui.theme.BiliLayout.pageHorizontal,
+                end = com.wonderlandkid.biliaudio.ui.theme.BiliLayout.pageHorizontal,
+                top = Spacing.xl,
+                bottom = Spacing.sm,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = com.wonderlandkid.biliaudio.ui.theme.BiliType.sectionTitle,
+                color = extras.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(Spacing.xxs))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = extras.textSecondary,
                 )
             }
         }
         if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) { Text(actionLabel) }
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = extras.accent,
+                modifier = Modifier
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
+            )
         }
     }
 }
@@ -196,9 +216,13 @@ private fun SearchBarContainer(
                 indication = null,
                 onClick = onClick,
             ),
-        shape = RoundedCornerShape(percent = 50),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        border = androidx.compose.foundation.BorderStroke(
+            width = 0.7.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+        ),
     ) {
         Row(
             modifier = Modifier
@@ -220,6 +244,7 @@ fun EmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    val extras = com.wonderlandkid.biliaudio.ui.theme.LocalBiliExtras.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -233,15 +258,16 @@ fun EmptyState(
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.headlineSmall,
+            color = extras.textPrimary,
             textAlign = TextAlign.Center,
         )
         if (description != null) {
-            Spacer(Modifier.height(Spacing.xs))
+            Spacer(Modifier.height(Spacing.sm))
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = extras.textSecondary,
                 textAlign = TextAlign.Center,
             )
         }

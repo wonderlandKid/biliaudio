@@ -60,12 +60,28 @@ class UiArchitectureConsistencyTest {
     }
 
     @Test
-    fun `home sections use shared templates`() {
+    fun `home uses editorial design language`() {
         val home = source("home/HomeScreen.kt")
-        assertTrue("发现页区块必须使用 BiliSection", home.contains("BiliSection("))
-        assertTrue("发现页专辑行必须使用 BiliAlbumRow", home.contains("BiliAlbumRow("))
+        assertTrue("发现页页头必须使用 BiliPageHeader", home.contains("BiliPageHeader("))
+        assertTrue("发现页区块必须使用 EditorialSectionHeader", home.contains("EditorialSectionHeader("))
+        assertTrue(
+            "发现页封面必须使用 AlbumArtwork/AlbumCard（封面直接作为内容，不套卡片）",
+            home.contains("AlbumArtwork(") || home.contains("AlbumCard("),
+        )
+        assertFalse("发现页不能再使用统一卡片分区", home.contains("BiliSection("))
         assertFalse("发现页不能再私有实现 HomeSectionCard", home.contains("private fun HomeSectionCard"))
-        assertFalse("发现页不能再私有实现 HomeAlbumRow", home.contains("private fun HomeAlbumRow"))
+    }
+
+    @Test
+    fun `custom design system is not material default`() {
+        val theme = File(uiRoot, "theme/Theme.kt").readText()
+        assertFalse("主题不能再用 Dynamic Color 决定全局色板", theme.contains("rememberDynamicColorScheme"))
+        assertTrue("主题必须提供 LocalBiliExtras 扩展 token", theme.contains("LocalBiliExtras"))
+        val bottomNav = source("components/BottomNav.kt")
+        assertFalse("底部导航不能再用 M3 NavigationBar", bottomNav.contains("NavigationBar("))
+        val nowPlaying = source("player/NowPlayingScreen.kt")
+        assertFalse("正在播放页不能再用 M3 Slider 作为进度条", nowPlaying.contains("Slider("))
+        assertTrue("正在播放页使用自定义 BiliScrubber", nowPlaying.contains("BiliScrubber("))
     }
 
     @Test

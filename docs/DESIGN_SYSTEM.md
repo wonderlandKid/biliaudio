@@ -1,4 +1,15 @@
-# 页面 / 组件设计系统清单（v0.24.0）
+# 页面 / 组件设计系统清单（v0.29.0 视觉重设计）
+
+> **v0.29.0 起先读 [VISUAL_LANGUAGE.md](VISUAL_LANGUAGE.md)**：视觉语言（Editorial + Spatial + Modern Skeuomorphism）、
+> 新色彩/排版/空间/动效规范与完整组件清单都在那里。本文件保留「页面分类 / 通用组件 / token / 豁免」的既有约定，
+> 并补充 v0.29.0 的新组件与禁用项。
+>
+> v0.29.0 关键变化：
+> - 主流程页面（发现/音乐库/专辑/艺术家/正在播放/队列）**零卡片**，用编辑式排版 + hairline + 留白；
+> - 新增组件：`AlbumArtwork`、`VinylRecord`、`AmbientBackdrop`、`EditorialSectionHeader`、`Overline`、`Hairline`、
+>   `MetaLine`、`IndexNumber`、`TextAction`、`BiliScrubber`、`BiliTransportControls`、`TactileIconButton`、
+>   `BiliPrimaryButton`、`BiliPagerIndicator`；
+> - 禁用：M3 `Slider`（播放页进度）、M3 `NavigationBar`（底部导航）、Dynamic Color（全局色板）、主流程页面卡片。
 
 > 目标：先选“页面种类”，再选“组件种类”，最后只填内容；不再每个页面自己决定卡片/留白/字号。
 > 本文是 UI 的**唯一组件目录**；新增页面先查这里，找不到合适组件再新增，不能页面内手写同类实现。
@@ -10,7 +21,7 @@
 | --- | --- | --- | --- |
 | **T1 一级 Tab** | 无自己的 Scaffold；有底部导航；有 `BiliPageHeader`；内容按区块/列表组织 | 发现 / 音乐库 / 设置 | `BiliPageHeader` + `BiliSection` / 业务列表 |
 | **T2 层级详情页** | 有返回、无底部导航；统一 push/pop；页面内系统 inset 由外层管 | 专辑详情、分曲编辑、艺术家、导入、搜索、归档导入、登录、诊断、缓存管理、我的歌单、歌单详情、听歌统计、最近播放 | `BiliDetailScaffold` |
-| **T3 沉浸页** | 页面自管 inset/手势；不套 T2 模板 | 正在播放卡片（页内左右分页：封面/歌词） | `NowPlayingScreen` / `NowPlayingLyricsPane` |
+| **T3 沉浸页** | 页面自管 inset/手势；不套 T2 模板；自带封面取色氛围背景 | 正在播放（封面页/歌词页）、播放队列 Sheet | `NowPlayingScreen` / `NowPlayingLyricsPane` |
 | **T4 弹层/对话框** | 盖在当前页上，不参与导航转场 | 播放列表、封面选择、封面大图、确认框、新建/重命名歌单 | `ModalBottomSheet` / `AlertDialog` / `Dialog` |
 
 ### 页面清单
@@ -99,12 +110,14 @@
 
 ## 6. 自动守卫
 
-`UiArchitectureConsistencyTest` 当前检查（194 个测试中的 5 个）：
+`UiArchitectureConsistencyTest` 当前检查（195 个测试中的 6 个）：
 
 - 详情页必须使用 `BiliDetailScaffold`；
 - UI 层禁止 `onClick = {}` 空实现；
 - 发现页必须用 `BiliSection`/`BiliAlbumRow`，不能恢复私有卡片；
 - 设置卡片必须用 `BiliGroupHeader`，不能恢复私有首行；
-- 有新迷你条的列表必须用 `BiliLayout.contentBottomWithMiniPlayer`，不能硬编码 96dp。
+- 有新迷你条的列表必须用 `BiliLayout.contentBottomWithMiniPlayer`，不能硬编码 96dp；
+- 发现页必须使用 `BiliPageHeader` + `EditorialSectionHeader` + `AlbumArtwork/AlbumCard`，且不能再使用统一卡片分区；
+- 主题禁止 `rememberDynamicColorScheme`；底部导航禁止 `NavigationBar(`；正在播放页禁止 M3 `Slider(`（必须用 `BiliScrubber`）。
 
 新增组件时，同步更新本文档与守卫测试；否则视为未完成。

@@ -1,6 +1,6 @@
-# 项目现状与交接（v0.28.0）
+# 项目现状与交接（v0.29.0）
 
-> 最后更新：2026-11-11 · 版本 v0.28.0 · tag `v0.28.0`（release commit 以 `git rev-parse v0.28.0` 为准）；文档维护提交见 `git log docs/`
+> 最后更新：2026-11-11 · 版本 v0.29.0 · tag `v0.29.0`（release commit 以 `git rev-parse v0.29.0` 为准）；文档维护提交见 `git log docs/`
 > 新会话/上下文清空后，先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话
@@ -18,7 +18,7 @@
 | 技术栈 | Kotlin 2.3.21 / Compose BOM 2026.09 / AGP 9.5.0 / Gradle 9.6（腾讯镜像）/ Media3 1.11.1 / Room / OkHttp / Coil / zxing |
 | 最低支持 | Android 7.0（API 24），targetSdk 37 |
 | 构建 | 交付/性能验收：`./gradlew :app:assembleRelease`（R8，debug 签名可安装）；开发调试用 `assembleDebug` |
-| 单测 | `JAVA_HOME=/opt/android-studio/jbr ./gradlew :app:testDebugUnitTest`（当前 194 个全绿） |
+| 单测 | `JAVA_HOME=/opt/android-studio/jbr ./gradlew :app:testDebugUnitTest`（当前 195 个全绿） |
 | APK 产物 | `app/build/outputs/apk/release/app-release.apk`（性能验收/交付，发布放置 `dist/biliaudio-vX.Y.Z-release.apk`）；`app-debug.apk` 仅开发调试 |
 
 **环境注意**
@@ -44,6 +44,7 @@
 | 播放列表（当前专辑分曲展开、跳转） | ✅ | NowPlaying 播放列表面板 |
 | 后台播放 + MediaSession 通知 + 锁屏控制 | ✅ | Android 13+ 通知权限已申请 |
 | **在线歌词（SPICaMusic 方案）** | ✅ | 与播放页合一：封面页 ↔ 歌词页左右滑动（无「看歌词」按钮）；在线多来源匹配 + Room 缓存 + 来源选择/时间偏移 + 逐行/逐字高亮 + Apple Music 式平滑滚动 |
+| **视觉语言 v0.29.0（Editorial + Spatial + Modern Skeuomorphism）** | ✅ | 自定义设计系统（中性色板 + 封面取色氛围 + 衬线编辑式排版 + 实体感控件）；主流程页面零卡片；发现/音乐库/专辑/播放/歌手/队列全部重做；Light/Dark |
 | 专辑音频离线缓存（按分 P） | ✅ | 多 P 按 `sourceCid` 逐 P 缓存/补缓存；缓存管理按专辑聚合；v0.27.0 起只缓存音频（视频缓存已移除） |
 | 音乐库歌曲/专辑/艺术家搜索、最近播放 | ✅ | 分曲逐首显示、可搜索 |
 | **音乐库三分栏 + A-Z 快速索引** | ✅ | 歌曲/专辑/艺术家；拼音分组、索引拖动定位、拖动气泡 |
@@ -62,6 +63,7 @@
 
 ## 4. 版本记录（详情见 CHANGELOG）
 
+- **v0.29.0** 全站视觉重设计：Editorial + Spatial + Modern Skeuomorphism 设计系统（中性色/衬线排版/封面取色氛围/黑胶/实体控件/自定义进度条与底部导航），六个主页面零卡片重做；195 单测 + 模拟器 Light/Dark 验收
 - **v0.28.0** 歌词并入播放页（封面页 ↔ 歌词页左右滑动，去掉「看歌词」按钮）+ Apple Music 式平滑歌词滚动；多 P 曲名清洗 + 歌词候选补搜
 - **v0.27.0** 移除「看歌词视频」（视频播放/视频缓存全部删除，缓存只留歌曲并按分 P）；在线歌词（SPICaMusic 方案：多来源 API + LRC/YRC/AMLL + Room 缓存 + 歌词页）；Room v6
 - **v0.1.0** 首版：登录/导入/分曲/播放/歌词页/音乐库/设置，模拟器+真机走查通过
@@ -106,7 +108,7 @@
 - **v0.9.0** 归档数据层 v2：DB v3（source + (source,bvid,page) 唯一键 + tracks.uid）、v2 schema/kind/features/cover hash/空语义；
   v1 归档不再兼容，旧快捷导入文本仍归一化为 v2
 
-## 5. 最近验证状态（截至 v0.28.0）
+## 5. 最近验证状态（截至 v0.29.0）
 
 - 单元测试 **192 / 0 失败**（wbi、批量/归档解析、导入模式、播放映射、音频缓存逻辑、歌词 LRC/YRC/AMLL 解析与匹配、曲名清洗、UI 架构守卫等）。
 - 模拟器端到端已验证：
@@ -164,6 +166,12 @@
   - 逐行平滑滚动（520ms Emphasized）：录屏逐帧看到中间过渡位置，无跳变；
   - 点歌词行跳转、点指示器切换、歌词页按返回先回封面页、来源/偏移面板；
   - 截屏：`docs/screenshots/v028_*.png`。
+- v0.29.0 模拟器（biliaudio_api36，1080×1920 @420dpi）全站视觉验收：
+  - Light：发现（编辑式首页/封面墙/榜单）、音乐库（自定义三分栏）、专辑详情（hero/氛围/曲目列表）、
+    正在播放（黑胶/正文排版/进度条/运输控件）、歌词页、播放队列、艺术家详情；
+  - Dark：发现/专辑/播放页/歌词/队列（深石墨背景 + 暖铜强调 + 封面氛围）；
+  - 功能回归：播放/暂停/切歌/拖动进度/队列跳转/歌词来源/迷你条展开/底部导航切换均正常，无崩溃；
+  - 截图：`docs/screenshots/v029_*.png`（13 张，Light+Dark）。
 - **未验证/待用户配合**：
   1. 扫码登录成功后的完整链路（头像/昵称、高清流）——需要真实账号扫码；
   2. 本地相册上传封面在 MIUI 系统相册选择器的完整 UI 走查（代码路径已实现，在线封面/恢复 B 站已真机验证）；
@@ -192,6 +200,17 @@
 - **未分割专辑**：0 首曲目，播放时虚拟整张一首；旧版占位曲启动自动清理。
 - **归档格式**：一个 `.biliaudio.json` 承载整库/单专辑/分割点；只 JSON；导入模式 merge/segments-only/replace；
   replace 自动备份到 `files/backups/`（保留 10 份）。
+### 视觉与交互（v0.29.0）
+- **视觉语言**：Editorial + Spatial + Modern Skeuomorphism；规范见 [VISUAL_LANGUAGE.md](VISUAL_LANGUAGE.md)；
+- **全局色板固定中性色**（Light 暖纸白/深石墨），**禁止 Dynamic Color 决定背景**；强调色优先来自专辑封面
+  （`rememberArtworkAmbient` → `ArtworkAmbient`），默认暖铜；
+- **主流程页面零卡片**：内容直接坐在背景上（overline + 衬线标题 + hairline + 留白建立层次）；
+  设置等工具页才允许 `BiliGroup` 容器（细边低圆角）；
+- **实体感克制**：只有封面、主播放键、触感圆钮、迷你条有投影/高光/按压回弹；
+- **组件**：`AlbumArtwork`、`VinylRecord`、`AmbientBackdrop`、`BiliScrubber`、`BiliTransportControls`、
+  `TactileIconButton`、`BiliPrimaryButton`、`EditorialSectionHeader`/`Overline`/`Hairline`/`MetaLine`/`IndexNumber`/`TextAction`；
+- **字体**：display/headline 系统衬线（中文 Noto Serif CJK），正文无衬线；时间/序号用 `tnum` 等宽数字；
+- **动效**：页面 push/pop 保持 500ms 左右滑动；hero 入场/按压/切歌封面用 spring；黑胶恒速旋转是物理例外。
 - **歌词（v0.28.0）**：在线多来源歌词 API（按曲名搜索，不传 UP 主艺术家；多 P 曲名去「专辑_01_」前缀，
   匹配不到补搜原始标题）→ 候选按标题+时长匹配 → Room v6 `lyrics` 按 `Track.uid` 存原文；解析 LRC/YRC/AMLL-TTML/纯文本。
   歌词是「正在播放」页内左右滑动的第二页（封面页 ↔ 歌词页，非路由/非覆盖层），底部进度/控制固定；
@@ -233,7 +252,8 @@ app/src/main/java/com/wonderlandkid/biliaudio
 │   ├── PlaybackService.kt              MediaSessionService/通知
 │   └── PlaybackMapping.kt              队列/裁剪/进度映射（纯函数 + 单测）
 ├── ui/
-│   ├── theme/ · components/            设计系统与通用组件（集成层）
+│   ├── theme/                          设计系统：色板/LocalBiliExtras/字体/形状/间距/动效 token
+│   ├── components/                     设计系统组件（AlbumArtwork/VinylRecord/AmbientBackdrop/Editorial/Controls/…）
 │   ├── navigation/AppNavHost.kt        导航与底部栏/迷你播放条
 │   ├── home/ library/ album/           发现、音乐库、专辑详情、分曲编辑（含文本导入）
 │   ├── imports/                        BV/搜索/归档导入、分割点文本识别预览
@@ -263,6 +283,7 @@ app/src/main/java/com/wonderlandkid/biliaudio
 - [CHANGELOG.md](CHANGELOG.md)（版本）
 - [API_NOTES.md](API_NOTES.md)（B 站接口）
 - [LIBRARY_ARCHIVE.md](LIBRARY_ARCHIVE.md)（归档格式）
+- [VISUAL_LANGUAGE.md](VISUAL_LANGUAGE.md)（v0.29.0 视觉语言与设计系统）
 - [OFFLINE_CACHE.md](OFFLINE_CACHE.md)（音频缓存）
 - [LYRICS.md](LYRICS.md)（在线歌词方案）
 - [IMPORT_FORMATS.md](IMPORT_FORMATS.md)（导入/分割点文本格式）

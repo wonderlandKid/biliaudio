@@ -257,40 +257,44 @@ private fun LyricsPaneHeader(
     onOpenSource: () -> Unit,
     onOpenOffset: () -> Unit,
 ) {
+    val extras = com.wonderlandkid.biliaudio.ui.theme.LocalBiliExtras.current
+    val accent = com.wonderlandkid.biliaudio.ui.theme.LocalArtworkAmbient.current?.accent ?: extras.accent
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+            .padding(horizontal = com.wonderlandkid.biliaudio.ui.theme.BiliLayout.pageHorizontal, vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
+            com.wonderlandkid.biliaudio.ui.components.Overline(
+                text = "LYRICS",
+                color = accent,
+            )
+            Spacer(Modifier.height(Spacing.xs))
             Text(
                 text = title.ifBlank { "歌词" },
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.headlineSmall,
+                color = extras.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (artist.isNotBlank()) {
                 Text(
                     text = artist,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extras.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        IconButton(
+        com.wonderlandkid.biliaudio.ui.components.TactileIconButton(
+            icon = Icons.Rounded.Lyrics,
+            contentDescription = "歌词来源",
             onClick = onOpenSource,
-            modifier = Modifier.size(36.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Lyrics,
-                contentDescription = "歌词来源",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-        }
+            size = 38.dp,
+            iconSize = 18.dp,
+        )
         TextButton(
             onClick = onOpenOffset,
             enabled = canAdjustOffset,
@@ -298,12 +302,8 @@ private fun LyricsPaneHeader(
         ) {
             Text(
                 text = formatLyricOffset(delayMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (canAdjustOffset) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                style = com.wonderlandkid.biliaudio.ui.theme.BiliType.timecode,
+                color = if (canAdjustOffset) accent else extras.textTertiary,
             )
         }
     }

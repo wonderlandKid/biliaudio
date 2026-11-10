@@ -24,39 +24,50 @@ import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
-/** 网格/列表通用的专辑卡片。 */
+/**
+ * 网格/列表通用的专辑单元（v0.29.0 编辑式）。
+ *
+ * 封面悬空在页面上（无卡片容器），下方是「发行物」式双行文字：
+ * 标题使用衬线；艺术家使用低对比小字。封面自带投影/高光边。
+ */
 @Composable
 fun AlbumCard(
     album: Album,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showArtist: Boolean = true,
 ) {
+    val extras = com.wonderlandkid.biliaudio.ui.theme.LocalBiliExtras.current
     Column(
         modifier = modifier
             .clickable(onClick = onClick)
             .padding(bottom = Spacing.xs),
     ) {
-        CoverImage(
+        AlbumArtwork(
             url = album.coverModel(),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
-            cornerRadius = 20.dp,
+            cornerRadius = 4.dp,
+            elevation = com.wonderlandkid.biliaudio.ui.theme.BiliElevation.artwork,
         )
         Spacer(Modifier.height(Spacing.sm))
         Text(
             text = album.title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
+            color = extras.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            text = album.artist,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (showArtist) {
+            Text(
+                text = album.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = extras.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -97,38 +108,41 @@ fun AlbumCompactRow(
     modifier: Modifier = Modifier,
     rank: Int? = null,
 ) {
+    val extras = com.wonderlandkid.biliaudio.ui.theme.LocalBiliExtras.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(vertical = Spacing.xs),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        CoverImage(
+        AlbumArtwork(
             url = album.coverModel(),
-            modifier = Modifier.size(52.dp),
-            cornerRadius = 14.dp,
+            modifier = Modifier.size(44.dp),
+            cornerRadius = 4.dp,
+            elevation = 8.dp,
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = album.title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = album.artist,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = extras.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         if (rank != null) {
             Text(
-                text = (rank + 1).toString(),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
+                text = (rank + 1).toString().padStart(2, '0'),
+                style = com.wonderlandkid.biliaudio.ui.theme.BiliType.trackIndex,
+                color = extras.textTertiary,
             )
         }
     }

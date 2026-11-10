@@ -1,10 +1,16 @@
 package com.wonderlandkid.biliaudio.ui.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,37 +21,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,25 +53,34 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.player.PlaybackState
+import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.player.RepeatMode
 import com.wonderlandkid.biliaudio.ui.appViewModel
-import com.wonderlandkid.biliaudio.ui.components.CoverImage
+import com.wonderlandkid.biliaudio.ui.components.AlbumArtwork
+import com.wonderlandkid.biliaudio.ui.components.AmbientBackdrop
+import com.wonderlandkid.biliaudio.ui.components.BiliPagerIndicator
+import com.wonderlandkid.biliaudio.ui.components.BiliScrubber
+import com.wonderlandkid.biliaudio.ui.components.BiliTransportControls
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
+import com.wonderlandkid.biliaudio.ui.components.Overline
+import com.wonderlandkid.biliaudio.ui.components.TactileIconButton
+import com.wonderlandkid.biliaudio.ui.components.VinylRecord
 import com.wonderlandkid.biliaudio.ui.components.coverModel
+import com.wonderlandkid.biliaudio.ui.components.rememberArtworkAmbient
 import com.wonderlandkid.biliaudio.ui.player.lyrics.NowPlayingLyricsPane
+import com.wonderlandkid.biliaudio.ui.theme.ArtworkAmbient
+import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
+import com.wonderlandkid.biliaudio.ui.theme.BiliType
+import com.wonderlandkid.biliaudio.ui.theme.LocalArtworkAmbient
+import com.wonderlandkid.biliaudio.ui.theme.LocalBiliExtras
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
 import kotlinx.coroutines.launch
@@ -84,20 +91,18 @@ private const val LYRICS_PAGE = 1
 private const val PAGE_COUNT = 2
 
 /**
- * 正在播放页（全屏路由）。
+ * 正在播放页（v0.29.0 编辑式/空间感重设计）。
  *
- * 结构（v0.28.0）：主题色渐变背景 + 顶栏 + **左右滑动切换的封面页/歌词页** + 分曲进度条 +
- * 播放控制 + 播放列表面板。歌词与播放页合为一体，不再有「看歌词」按钮和独立歌词覆盖层：
- * - 第 1 页（左）：大封面 + 曲名/艺术家；点封面也可以进入歌词页；
- * - 第 2 页（右）：内嵌歌词（自动匹配、逐行/逐字高亮、平滑滚动、来源/偏移）；
- * - 底部进度/控制固定，不随分页滑动；歌词页按返回键先回到封面页。
+ * 空间层次（自下而上）：
+ * 1. 封面取色 + 模糊延展的氛围背景（[AmbientBackdrop]）；
+ * 2. 透明顶栏（触感圆形按钮）；
+ * 3. 左右分页内容：
+ *    - 封面页：黑胶唱片从封面右下角探出（播放时匀速旋转），大封面带真实投影；
+ *    - 歌词页：与播放页合一的歌词（来源/偏移/逐行高亮）；
+ * 4. 固定底部：精致进度条 + 等宽时间 + 实体感运输控件。
  *
- * 注意：
- * - 本页是导航层之外的全屏路由，由页面内的 Scaffold 自行处理系统栏 insets；
- * - 通知权限（POST_NOTIFICATIONS）由 MainActivity 统一申请，这里不处理。
- *
- * @param onBack 返回上一页
- * @param onOpenAlbum 打开当前专辑详情（可选，不传则顶部不显示入口）
+ * 与 v0.28.0 相比：保留「封面页 ↔ 歌词页」的交互结构（用户已确认），
+ * 但整体视觉语言换成 Editorial + Spatial + Modern Skeuomorphism，不再使用 M3 默认外观。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,6 +120,10 @@ fun NowPlayingScreen(
     var showPlaylist by rememberSaveable { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    val entry = state.queue.getOrNull(state.currentIndex)
+    val coverModel = entry?.coverModel()
+    val ambient = rememberArtworkAmbient(coverModel)
+
     // 播放错误（含流地址过期重试失败）统一用 Snackbar 提示，展示后清空
     LaunchedEffect(state.error) {
         val error = state.error ?: return@LaunchedEffect
@@ -122,78 +131,74 @@ fun NowPlayingScreen(
         viewModel.dismissError()
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.colorScheme.surface,
-                    ),
-                ),
-            ),
-    ) {
-        Scaffold(
-            containerColor = Color.Transparent,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                // 顶部栏整块可下拉收起播放页（内部按钮点击不受影响）
-                Box(modifier = dragModifier) {
-                    NowPlayingTopBar(
-                        onBack = onBack,
-                        canOpenAlbum = state.currentAlbumId != null,
-                        onOpenAlbum = { state.currentAlbumId?.let(onOpenAlbum) },
-                        onTogglePlaylist = { showPlaylist = true },
-                    )
-                }
-                if (state.isLoading) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.Transparent,
-                    )
-                }
-                val currentTrack = state.currentTrack
-                if (currentTrack == null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        EmptyState(
-                            title = "还没有正在播放的内容",
-                            description = "从专辑或音乐库选择一首歌开始播放",
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Album,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(40.dp),
-                                )
-                            },
+    CompositionLocalProvider(LocalArtworkAmbient provides ambient) {
+        Box(modifier = modifier.fillMaxSize()) {
+            AmbientBackdrop(
+                ambient = ambient,
+                coverModel = coverModel,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Scaffold(
+                containerColor = Color.Transparent,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
+                    Box(modifier = dragModifier) {
+                        NowPlayingTopBar(
+                            canOpenAlbum = state.currentAlbumId != null,
+                            onBack = onBack,
+                            onOpenAlbum = { state.currentAlbumId?.let(onOpenAlbum) },
+                            onTogglePlaylist = { showPlaylist = true },
                         )
                     }
-                } else {
-                    NowPlayingBody(
-                        state = state,
-                        onSeek = viewModel::seekToTrackPosition,
-                        onTogglePlay = viewModel::togglePlayPause,
-                        onNext = viewModel::next,
-                        onPrevious = viewModel::previous,
-                        onCycleRepeat = viewModel::cycleRepeatMode,
-                        onToggleShuffle = viewModel::toggleShuffle,
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (state.isLoading) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                            color = ambient.accent,
+                            trackColor = Color.Transparent,
+                        )
+                    }
+                    val currentTrack = state.currentTrack
+                    if (currentTrack == null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            EmptyState(
+                                title = "还没有正在播放的内容",
+                                description = "从专辑或音乐库选择一首歌开始播放",
+                                icon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Album,
+                                        contentDescription = null,
+                                        tint = LocalBiliExtras.current.textTertiary,
+                                        modifier = Modifier.size(40.dp),
+                                    )
+                                },
+                            )
+                        }
+                    } else {
+                        NowPlayingBody(
+                            state = state,
+                            entry = entry,
+                            ambient = ambient,
+                            onSeek = viewModel::seekToTrackPosition,
+                            onTogglePlay = viewModel::togglePlayPause,
+                            onNext = viewModel::next,
+                            onPrevious = viewModel::previous,
+                            onCycleRepeat = viewModel::cycleRepeatMode,
+                            onToggleShuffle = viewModel::toggleShuffle,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
@@ -203,6 +208,7 @@ fun NowPlayingScreen(
         ModalBottomSheet(
             onDismissRequest = { showPlaylist = false },
             sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             PlaylistPanel(
                 state = state,
@@ -215,46 +221,59 @@ fun NowPlayingScreen(
     }
 }
 
+/** 透明顶栏：触感圆形按钮 + 中央 overline。 */
 @Composable
 private fun NowPlayingTopBar(
-    onBack: () -> Unit,
     canOpenAlbum: Boolean,
+    onBack: () -> Unit,
     onOpenAlbum: () -> Unit,
     onTogglePlaylist: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+            .padding(horizontal = Spacing.md, vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "返回")
-        }
-        Text(
-            text = "正在播放",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.Center,
+        TactileIconButton(
+            icon = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = "收起播放页",
+            onClick = onBack,
+            size = 40.dp,
+            iconSize = 22.dp,
         )
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Overline(text = "NOW PLAYING", color = LocalBiliExtras.current.textTertiary)
+        }
         if (canOpenAlbum) {
-            IconButton(onClick = onOpenAlbum) {
-                Icon(Icons.Rounded.Album, contentDescription = "专辑详情")
-            }
+            TactileIconButton(
+                icon = Icons.Rounded.Album,
+                contentDescription = "专辑详情",
+                onClick = onOpenAlbum,
+                size = 40.dp,
+                iconSize = 19.dp,
+            )
+            Spacer(Modifier.width(Spacing.sm))
         }
-        IconButton(onClick = onTogglePlaylist) {
-            Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "播放列表")
-        }
+        TactileIconButton(
+            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+            contentDescription = "播放队列",
+            onClick = onTogglePlaylist,
+            size = 40.dp,
+            iconSize = 19.dp,
+        )
     }
 }
 
-/**
- * 播放页主体：横向分页（封面 / 歌词）+ 分页指示器 + 固定的进度条与播放控制。
- */
+/** 播放页主体：横向分页（封面/歌词）+ 指示器 + 固定的进度/运输控件。 */
 @Composable
 private fun NowPlayingBody(
     state: PlaybackState,
+    entry: QueueEntry?,
+    ambient: ArtworkAmbient,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -263,11 +282,11 @@ private fun NowPlayingBody(
     onToggleShuffle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val entry = state.queue.getOrNull(state.currentIndex)
     val pagerState = rememberPagerState(pageCount = { PAGE_COUNT })
     val scope = rememberCoroutineScope()
+    val extras = LocalBiliExtras.current
 
-    // 歌词页按返回键：先滑回封面页，不直接关播放页（与「上下/左右」层级关系一致）。
+    // 歌词页按返回键：先滑回封面页，不直接关播放页。
     BackHandler(enabled = pagerState.currentPage == LYRICS_PAGE) {
         scope.launch { pagerState.animateScrollToPage(COVER_PAGE) }
     }
@@ -284,279 +303,217 @@ private fun NowPlayingBody(
                 else -> NowPlayingCoverPage(
                     state = state,
                     entry = entry,
+                    ambient = ambient,
                     onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(LYRICS_PAGE) } },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
-        PageDots(
+
+        BiliPagerIndicator(
+            pageCount = PAGE_COUNT,
             currentPage = pagerState.currentPage,
             onSelect = { page -> scope.launch { pagerState.animateScrollToPage(page) } },
+            accent = ambient.accent,
+            modifier = Modifier.fillMaxWidth(),
         )
-        Column(modifier = Modifier.padding(horizontal = Spacing.lg)) {
-            TrackProgressSection(state = state, onSeek = onSeek)
-            Spacer(Modifier.height(Spacing.xs))
-            ControlsRow(
-                state = state,
+
+        // 固定底部控制区：进度 + 时间 + 运输控件（编辑式排版，等宽数字）
+        var dragProgress by remember { mutableStateOf<Float?>(null) }
+        val durationMs = state.trackDurationMs.coerceAtLeast(0L)
+        val progress = dragProgress
+            ?: if (durationMs > 0L) (state.positionMs.toFloat() / durationMs) else 0f
+        val displayPositionMs = dragProgress
+            ?.let { (it * durationMs).toLong() }
+            ?: state.positionMs
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = BiliLayout.pageHorizontal),
+        ) {
+            BiliScrubber(
+                progress = progress.coerceIn(0f, 1f),
+                onSeek = { dragProgress = it },
+                onSeekFinished = { fraction ->
+                    if (durationMs > 0L) {
+                        onSeek((fraction * durationMs).toLong().coerceIn(0L, durationMs))
+                    }
+                    dragProgress = null
+                },
+                accent = ambient.accent,
+                accentSecondary = ambient.accentSecondary,
+                enabled = durationMs > 0L,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = TimeUtils.formatDuration(displayPositionMs),
+                    style = BiliType.timecode,
+                    color = extras.textSecondary,
+                )
+                Text(
+                    text = TimeUtils.formatDuration(durationMs),
+                    style = BiliType.timecode,
+                    color = extras.textTertiary,
+                )
+            }
+            BiliTransportControls(
+                isPlaying = state.isPlaying,
+                isLoading = state.isLoading,
+                shuffle = state.shuffle,
+                repeatMode = state.repeatMode,
                 onTogglePlay = onTogglePlay,
                 onNext = onNext,
                 onPrevious = onPrevious,
-                onCycleRepeat = onCycleRepeat,
                 onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+                accent = ambient.accent,
+                accentSecondary = ambient.accentSecondary,
+                onAccent = extras.onAccent,
+                modifier = Modifier.padding(top = Spacing.sm),
             )
             Spacer(Modifier.height(Spacing.md))
         }
     }
 }
 
-/** 封面页：大封面 + 曲名/艺术家；点封面（或左右滑动）进入歌词页。 */
+/**
+ * 封面页：黑胶从背后探出 + 大封面 + 编辑式曲目信息。
+ *
+ * 空间关系：黑胶在右侧靠后（更暗、更大），封面在上层（带投影），形成「唱片在封套里」的层次。
+ */
 @Composable
 private fun NowPlayingCoverPage(
     state: PlaybackState,
     entry: QueueEntry?,
+    ambient: ArtworkAmbient,
     onOpenLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val extras = LocalBiliExtras.current
+    // 入场：轻微放大 + 淡入（spring，不是简单 fade）
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val artworkScale by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.94f,
+        animationSpec = BiliMotion.expandSpring(),
+        label = "artworkEntrance",
+    )
+    val artworkAlpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(durationMillis = BiliMotion.HeroEnterMs),
+        label = "artworkAlpha",
+    )
     Column(
-        modifier = modifier.padding(horizontal = Spacing.lg),
-        horizontalAlignment = Alignment.Start,
+        modifier = modifier.padding(horizontal = BiliLayout.pageHorizontal),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 大封面：在剩余空间内取 min(可用宽, 可用高) 的正方形，小屏不会溢出
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .padding(vertical = Spacing.sm),
+                .fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            val coverSize = minOf(maxWidth * 0.94f, maxHeight * 0.98f)
-            // 暂停时封面轻微缩小，播放时恢复；比“只换按钮图标”更有播放/暂停的体感。
-            val coverScale by animateFloatAsState(
-                targetValue = if (state.isPlaying) 1f else 0.92f,
-                animationSpec = tween(
-                    durationMillis = BiliMotion.Medium2,
-                    easing = BiliMotion.EmphasizedDecelerate,
-                ),
-                label = "coverScale",
-            )
-            // 封面优先用本机自定义封面（coverLocalPath），否则回退 B 站远程图
-            CoverImage(
-                url = entry?.coverModel(),
-                modifier = Modifier
-                    .size(coverSize)
-                    .graphicsLayer {
-                        scaleX = coverScale
-                        scaleY = coverScale
+            // 封面占宽 82%，黑胶容器 = 封面 / 0.82，黑胶在右侧探出
+            val artworkSize = minOf(maxWidth * 0.82f, maxHeight * 0.76f)
+            val compositionSize = artworkSize / 0.82f
+            val vinylSize = compositionSize * 0.94f
+            Box(modifier = Modifier.size(compositionSize)) {
+                // 切歌时封面做有方向感的位移 + 缩放 + 淡入（前进向右、后退向左），
+                // 与背景氛围的交叉淡入一起形成「唱片换片」的连续运动。
+                AnimatedContent(
+                    targetState = state.currentIndex,
+                    transitionSpec = {
+                        val forward = targetState >= initialState
+                        val enter = slideInHorizontally(
+                            animationSpec = tween(
+                                durationMillis = 340,
+                                easing = BiliMotion.EmphasizedDecelerate,
+                            ),
+                        ) { width -> if (forward) width / 5 else -width / 5 } +
+                            fadeIn(animationSpec = tween(200)) +
+                            scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = tween(
+                                    durationMillis = 340,
+                                    easing = BiliMotion.EmphasizedDecelerate,
+                                ),
+                            )
+                        val exit = slideOutHorizontally(
+                            animationSpec = tween(
+                                durationMillis = 300,
+                                easing = BiliMotion.EmphasizedAccelerate,
+                            ),
+                        ) { width -> if (forward) -width / 8 else width / 8 } +
+                            fadeOut(animationSpec = tween(220)) +
+                            scaleOut(
+                                targetScale = 0.96f,
+                                animationSpec = tween(
+                                    durationMillis = 300,
+                                    easing = BiliMotion.EmphasizedAccelerate,
+                                ),
+                            )
+                        enter togetherWith exit
+                    },
+                    label = "coverChange",
+                    modifier = Modifier.size(compositionSize),
+                ) { index ->
+                    val queueEntry = state.queue.getOrNull(index)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        VinylRecord(
+                            ambient = ambient,
+                            playing = state.isPlaying && index == state.currentIndex,
+                            modifier = Modifier
+                                .size(vinylSize)
+                                .align(Alignment.CenterEnd)
+                                .offset(x = compositionSize * 0.015f),
+                        )
+                        AlbumArtwork(
+                            url = queueEntry?.coverModel(),
+                            modifier = Modifier
+                                .size(artworkSize)
+                                .align(Alignment.CenterStart)
+                                .graphicsLayer {
+                                    scaleX = artworkScale
+                                    scaleY = artworkScale
+                                    alpha = artworkAlpha
+                                },
+                            cornerRadius = 6.dp,
+                            elevation = com.wonderlandkid.biliaudio.ui.theme.BiliElevation.artworkHero,
+                        )
                     }
-                    .clickable(onClick = onOpenLyrics),
-                cornerRadius = 22.dp,
-            )
+                }
+            }
         }
+        Spacer(Modifier.height(Spacing.md))
+        // 编辑式信息块：艺术家 overline → 衬线曲名 → 专辑名
+        Overline(
+            text = entry?.artist?.takeIf { it.isNotBlank() } ?: "UNKNOWN ARTIST",
+            color = ambient.accent,
+            modifier = Modifier.padding(bottom = Spacing.xs),
+        )
         Text(
             text = state.currentTrack?.title.orEmpty(),
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineLarge,
+            color = extras.textPrimary,
+            textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenLyrics),
         )
-        Spacer(Modifier.height(Spacing.xxs))
+        Spacer(Modifier.height(Spacing.xs))
         Text(
-            text = listOfNotNull(entry?.artist, entry?.albumTitle)
-                .filter { it.isNotBlank() }
-                .joinToString(" · "),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = entry?.albumTitle.orEmpty(),
+            style = MaterialTheme.typography.bodySmall,
+            color = extras.textSecondary,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(Spacing.md))
-    }
-}
-
-/**
- * 分页指示器：封面页 / 歌词页两个小圆点，当前页拉长为胶囊；可点击切换。
- *
- * 代替 v0.27.0 的「看歌词」按钮：歌词与播放页同页后，用滑动 + 指示器表达两页关系。
- */
-@Composable
-private fun PageDots(
-    currentPage: Int,
-    onSelect: (Int) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = Spacing.xs),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        repeat(PAGE_COUNT) { index ->
-            val selected = index == currentPage
-            val dotWidth by animateDpAsState(
-                targetValue = if (selected) 18.dp else 6.dp,
-                animationSpec = tween(
-                    durationMillis = BiliMotion.LyricsActiveMs,
-                    easing = BiliMotion.Emphasized,
-                ),
-                label = "pageDotWidth$index",
-            )
-            val dotAlpha by animateFloatAsState(
-                targetValue = if (selected) 1f else 0.3f,
-                animationSpec = tween(
-                    durationMillis = BiliMotion.LyricsActiveMs,
-                    easing = BiliMotion.Emphasized,
-                ),
-                label = "pageDotAlpha$index",
-            )
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = Spacing.xxs)
-                    .size(width = 28.dp, height = 28.dp)
-                    .semantics {
-                        contentDescription = if (index == COVER_PAGE) "封面页" else "歌词页"
-                    }
-                    .clickable { onSelect(index) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = dotWidth, height = 6.dp)
-                        .clip(CircleShape)
-                        .background(
-                            MaterialTheme.colorScheme.primary.copy(alpha = dotAlpha),
-                        ),
-                )
-            }
-        }
-    }
-}
-
-/** 分曲进度条 + 时间 + 专辑绝对进度。 */
-@Composable
-private fun TrackProgressSection(
-    state: PlaybackState,
-    onSeek: (Long) -> Unit,
-) {
-    var dragValue by remember { mutableStateOf<Float?>(null) }
-    val maxValue = state.trackDurationMs.coerceAtLeast(1L).toFloat()
-    val displayValue = (dragValue ?: state.positionMs.toFloat()).coerceIn(0f, maxValue)
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Slider(
-            value = displayValue,
-            onValueChange = { dragValue = it },
-            onValueChangeFinished = {
-                dragValue?.let { onSeek(it.toLong()) }
-                dragValue = null
-            },
-            valueRange = 0f..maxValue,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = TimeUtils.formatDuration(displayValue.toLong()),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = TimeUtils.formatDuration(state.trackDurationMs),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (state.albumDurationMs > 0L) {
-            Text(
-                text = "专辑进度 " +
-                    TimeUtils.formatDuration(state.albumPositionMs) +
-                    " / " +
-                    TimeUtils.formatDuration(state.albumDurationMs),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Spacing.xxs),
-            )
-        }
-    }
-}
-
-/** 随机 / 上一首 / 播放暂停 / 下一首 / 循环。 */
-@Composable
-private fun ControlsRow(
-    state: PlaybackState,
-    onTogglePlay: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onToggleShuffle: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onToggleShuffle) {
-            Icon(
-                imageVector = Icons.Rounded.Shuffle,
-                contentDescription = if (state.shuffle) "关闭随机播放" else "开启随机播放",
-                tint = if (state.shuffle) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-        IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
-            Icon(
-                imageVector = Icons.Rounded.SkipPrevious,
-                contentDescription = "上一首",
-                modifier = Modifier.size(36.dp),
-            )
-        }
-        FilledIconButton(
-            onClick = onTogglePlay,
-            modifier = Modifier.size(76.dp),
-        ) {
-            if (state.isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(28.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 3.dp,
-                )
-            } else {
-                Icon(
-                    imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (state.isPlaying) "暂停" else "播放",
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-        }
-        IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
-            Icon(
-                imageVector = Icons.Rounded.SkipNext,
-                contentDescription = "下一首",
-                modifier = Modifier.size(36.dp),
-            )
-        }
-        IconButton(onClick = onCycleRepeat) {
-            Icon(
-                imageVector = when (state.repeatMode) {
-                    RepeatMode.ONE -> Icons.Rounded.RepeatOne
-                    else -> Icons.Rounded.Repeat
-                },
-                contentDescription = when (state.repeatMode) {
-                    RepeatMode.OFF -> "开启列表循环"
-                    RepeatMode.ALL -> "切换为单曲循环"
-                    RepeatMode.ONE -> "关闭循环"
-                },
-                tint = if (state.repeatMode == RepeatMode.OFF) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-            )
-        }
+        Spacer(Modifier.height(Spacing.lg))
     }
 }

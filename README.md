@@ -26,56 +26,38 @@ B 站有很多 UP 主发布整张专辑的完整视频（一个视频 = 一整�
 - 🔎 **可搜索的音乐库**：歌曲 / 专辑搜索，按艺术家、专辑名检索
 - 💾 **音乐库归档（v3 分域 bundle）**：整库备份 = `manifest.json + library.json + settings.json + covers/`，
   单专辑/分割点仍可单 JSON 分享；合并/覆盖前自动备份；旧 CSV/文本块导入继续支持
-- 🎨 **Material 3 扁平设计**：封面大图、大圆角卡片、动态色板，无液态玻璃
+- 🎨 **Editorial + Spatial + Modern Skeuomorphism 视觉语言（v0.29.0）**：中性暖纸白/深石墨底色 +
+  专辑封面取色的局部氛围、衬线标题的编辑式排版、无卡片封面墙、黑胶/实体播放键/触感圆钮的轻拟物；
+  Light / Dark 双主题；详见 [docs/VISUAL_LANGUAGE.md](docs/VISUAL_LANGUAGE.md)
 
 ## 界面截图
 
-| 发现 | 播放页（封面页） | 播放页（歌词页，右滑） |
+> v0.29.0 视觉重设计后的模拟器截图（Light / Dark）；更多见 [`docs/screenshots/`](docs/screenshots/)。
+
+| 发现（Light） | 正在播放 · 封面页（Light） | 正在播放 · 歌词页（Light） |
 | --- | --- | --- |
-| ![home](docs/screenshots/final_01_home.png) | ![player](docs/screenshots/v028_00_nowplaying_cover.png) | ![lyrics](docs/screenshots/v028_01_nowplaying_lyrics.png) |
+| ![home](docs/screenshots/v029_00_home_light.png) | ![player](docs/screenshots/v029_03_nowplaying_light.png) | ![lyrics](docs/screenshots/v029_05_lyrics_light.png) |
 
-| 分曲编辑 | 搜索导入 | 深色主题 |
+| 专辑详情（Light） | 音乐库（Light） | 艺术家详情（Light） |
 | --- | --- | --- |
-| ![split](docs/screenshots/real_19_split_editor.png) | ![search](docs/screenshots/final_02_search.png) | ![dark](docs/screenshots/real_35_home_dark.png) |
+| ![album](docs/screenshots/v029_02_album_light.png) | ![library](docs/screenshots/v029_06_library_light.png) | ![artist](docs/screenshots/v029_07_artist_light.png) |
 
-| 备份与恢复 | 归档导入预览 | 覆盖全库报告 |
+| 播放队列（Light） | 发现（Dark） | 正在播放 · 封面页（Dark） |
 | --- | --- | --- |
-| ![backup](docs/screenshots/archive_01_settings.png) | ![preview](docs/screenshots/archive_04_preview.png) | ![report](docs/screenshots/archive_09_replace_report.png) |
+| ![queue](docs/screenshots/v029_04_queue_light.png) | ![home-dark](docs/screenshots/v029_08_home_dark.png) | ![player-dark](docs/screenshots/v029_10_nowplaying_dark.png) |
 
-| 专辑详情（底部迷你播放条） | 歌词来源面板 | 批量导入 |
+| 发现 · 听歌统计（编辑式榜单） | 播放队列（Dark） | 歌词页（Dark） |
 | --- | --- | --- |
-| ![album](docs/screenshots/final_04_album_mini.png) | ![source](docs/screenshots/v028_02_lyrics_source_sheet.png) | ![batch](docs/screenshots/real_31_batch_result.png) |
+| ![stats](docs/screenshots/v029_01_home_stats_light.png) | ![queue-dark](docs/screenshots/v029_11_queue_dark.png) | ![lyrics-dark](docs/screenshots/v029_12_lyrics_dark.png) |
 
-| 分割点文本识别（导入预览） | 文本导入弹窗 | 长专辑 14 首 |
+| 分曲编辑 | 归档导入预览 | 批量导入 |
 | --- | --- | --- |
-| ![textimport](docs/screenshots/v03_09_import_text_preview.png) | ![dialog](docs/screenshots/v03_06_text_import_dialog.png) | ![longalbum](docs/screenshots/v03_11_long_album_detail.png) |
-
-| 点歌只播该专辑（播放列表 14 首） | 歌词偏移面板 | 诊断日志 |
-| --- | --- | --- |
-| ![albumqueue](docs/screenshots/v04_playlist_album_only.png) | ![offset](docs/screenshots/v028_03_lyrics_offset_sheet.png) | ![diag](docs/screenshots/v04_diagnostics.png) |
-
-| 自定义封面（专辑详情） | 首页卡片同步 | 导入预览换封面 |
-| --- | --- | --- |
-| ![coversheet](docs/screenshots/v05_cover_custom.png) | ![coverdetail](docs/screenshots/v05_cover_home_sync.png) | ![importcover](docs/screenshots/v05_import_cover.png) |
-
-| 三主页面统一页头（音乐库） | 音乐库三分栏 + A-Z 索引 | 艺术家详情 |
-| --- | --- | --- |
-| ![library](docs/screenshots/v06_library_songs.png) | ![artists](docs/screenshots/v06_library_artists.png) | ![artist](docs/screenshots/v06_artist_detail.png) |
-
-| 迷你播放条收起态 | 目录归档导入结果 | 统一页头（设置） |
-| --- | --- | --- |
-| ![mini](docs/screenshots/v06_mini_collapsed.png) | ![dirimport](docs/screenshots/v06_dir_import_result.png) | ![settings](docs/screenshots/v06_settings.png) |
-
-| 搜索框统一（发现/音乐库一致） | 维测日志开关 |
-| --- | --- |
-| ![search](docs/screenshots/v061_search_unified.png) | ![diag](docs/screenshots/v061_diag_toggle.png) |
-
-更多截图见 [`docs/screenshots/`](docs/screenshots/)。
+| ![split](docs/screenshots/real_19_split_editor.png) | ![preview](docs/screenshots/archive_04_preview.png) | ![batch](docs/screenshots/real_31_batch_result.png) |
 
 ## 技术栈
 
-- Kotlin + Jetpack Compose（Material 3，material-kolor 动态色板）
-- Media3 ExoPlayer + MediaSessionService（后台播放 / 媒体通知 / 第二路视频播放器）
+- Kotlin + Jetpack Compose（自定义设计系统：色彩/衬线排版/空间氛围/spring 动效；Material 3 仅保留语义色与基础交互）
+- Media3 ExoPlayer + MediaSessionService（后台播放 / 媒体通知）
 - OkHttp + kotlinx.serialization（B 站 API / wbi 签名 / 扫码登录）
 - Room（专辑与分曲持久化）、Coil（封面加载）、Navigation Compose
 - 最低 Android 7.0（API 24），targetSdk 37
@@ -168,6 +150,8 @@ scripts/screenshot.sh home 8
 - **多 P 视频**：v0.25.0 起按分 P 自动分曲；v0.27.0 起音频缓存也按分 P 缓存整张专辑；
 - **歌词**：歌词与播放页同页（左右滑动）；在线歌词为第三方 HTTP 服务（依据曲名+时长自动匹配，可能匹配不到，
   可手动选源/导入本地）；在线源目前提供 LRC 行级时间轴，逐字 KaraOK 需导入 YRC/TTML；迷你条暂无歌词；
+- **视觉**：列表 → 详情的 Shared Element 转场尚未实现（当前用「hero 入场 spring + 整页 push」近似）；
+  设置/统计/歌单等工具页仍保留少量分组容器（主流程页面已零卡片）；
 - 播放地址会过期，出错时自动重新解析一次；专辑音频可手动缓存（按分 P），不做自动缓存；
 - 搜索接口偶发被 B 站风控（会提示可重试）；
 - 目录归档使用系统文件夹选择器（SAF）；Android 限制直接选 Download 根目录，需新建子文件夹；首次选择后要允许访问；
@@ -194,6 +178,7 @@ docs/           # 设计文档、B站接口笔记、导入/归档格式、截图
 - [docs/DECISIONS.md](docs/DECISIONS.md)：关键设计决策（虚拟歌曲/队列语义/归档格式/缓存/歌词等）
 - [docs/DEBUGGING.md](docs/DEBUGGING.md)：诊断日志与排障（转圈、导入、Studio、网络）
 - [docs/CHANGELOG.md](docs/CHANGELOG.md)：v0.1.0 → v0.28.0 版本记录
+- [docs/VISUAL_LANGUAGE.md](docs/VISUAL_LANGUAGE.md)：**v0.29.0 视觉语言与设计系统（Editorial + Spatial + Modern Skeuomorphism）**
 - [docs/DESIGN.md](docs/DESIGN.md)：架构设计（含当前状态说明）
 - [docs/API_NOTES.md](docs/API_NOTES.md)：B 站接口实测笔记
 - [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md)：音乐库归档格式 / [docs/IMPORT_FORMATS.md](docs/IMPORT_FORMATS.md)：导入与分割点文本格式

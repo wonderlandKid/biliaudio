@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.28.0**（tag `v0.28.0`，2026-11-11；release commit 以 `git rev-parse v0.28.0` 为准）
+- **版本：v0.29.0**（tag `v0.29.0`，2026-11-11；release commit 以 `git rev-parse v0.29.0` 为准）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**194 个**（v0.28.0；含 5 个 UI 架构守卫）
+- 单元测试：**195 个**（v0.29.0；含 6 个 UI 架构守卫）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.28.0: 194 个）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.29.0: 195 个）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -46,7 +46,7 @@ scripts/screenshot.sh home 8
 3. **用户偏好**：中文 UI/中文沟通；Material 3 扁平风格，**不要液态玻璃/大面积毛玻璃**；
    （v0.7.0 起用户明确要求：仅迷你播放条可使用 Haze 毛玻璃，其余页面保持扁平）
    单曲不设独立实体，直接继承专辑艺术家；播放列表=当前播放专辑的分曲；追求「点一下就能听」的轻量体验。
-4. **信息架构（v0.28.0）**：音乐库只做搜索；发现页不放搜索栏，四个 4 条预览区块按
+4. **信息架构（v0.29.0）**：音乐库只做搜索；发现页不放搜索栏，四个 4 条预览区块按
    最近播放 → 听歌统计 → 我的歌单 → 随机专辑排列（详情从右上角进入；最近播放详情 10 张）；
    听歌统计预览可切专辑时长/歌曲次数，选择持久化到 `AppSettings.homeStatsMode`；
    设置卡片首行用 `BiliGroupHeader` 统一图标/标题/副标题；缓存管理属于设备维护，放设置。歌单用 Room v4 的 playlists/playlist_entries
@@ -77,9 +77,9 @@ scripts/screenshot.sh home 8
      `ui/template/BiliPageTemplates.kt` 的 `BiliDetailScaffold`/`BiliTopBar`）、T3 沉浸页（播放/歌词，页面自管）、
      T4 弹层/对话框；禁止再手写“Row + 返回 + 标题”式顶栏；
    - 搜索框统一用 `SearchField`（可编辑）/`SearchBarEntry`（入口）；
-   - **先查 [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) 选页面类型/组件**：
-     区块用 `BiliSection`，卡片用 `BiliGroup`，卡片首行用 `BiliGroupHeader`，组内行用
-     `BiliGroupItem`/`BiliAlbumRow`，专辑/歌曲行用 `BiliAlbumRow`/`TrackRow`；
+   - **先查 [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) / [docs/VISUAL_LANGUAGE.md](docs/VISUAL_LANGUAGE.md) 选页面类型/组件**：
+     主流程页面用 `EditorialSectionHeader` + `AlbumArtwork`/`AlbumCard` + `TrackRow` + `Overline`/`Hairline`
+     （零卡片）；设置/统计/歌单等工具页才用 `BiliSection`/`BiliGroup`/`BiliGroupHeader`/`BiliGroupItem`；
    - 禁止页面内手写大圆角 Surface 卡片、私有 SectionCard/Header、空 `onClick={}`；
      音乐内容行点击必须真正播放并高亮；
    - 页面级留白/迷你条底部留白用 `BiliLayout` token；新增规则要同步 `UiArchitectureConsistencyTest`；
@@ -113,6 +113,22 @@ scripts/screenshot.sh home 8
 
 12. **页面底部安全区**：迷你条可见时由 `AppNavHost` 全局抬升 NavHost 内容区，页面最后一项不会被 Haze 遮住；
     键盘打开时全局 `imePadding()` 接管，并撤销迷你条 inset，避免重复叠加；页面不要再单独写 Snackbar 迷你条避让。
+13. **视觉语言（v0.29.0 重设计，必读 [docs/VISUAL_LANGUAGE.md](docs/VISUAL_LANGUAGE.md)）**：
+    Editorial（衬线标题/overline/细 hairline/大留白）+ Spatial（封面取色氛围、模糊延展、封面投影/黑胶层次）+
+    Modern Skeuomorphism（只有封面、主播放键、触感圆钮、迷你条这些「实体」才有投影/高光/按压回弹）。
+    硬性规则：
+    - **主流程页面零卡片**（发现/音乐库/专辑详情/艺术家/正在播放/队列）：内容直接坐在背景上，
+      用排版 + hairline + 留白建立层次；设置等工具页才允许 `BiliGroup` 容器（细边低圆角）。
+    - **不用 M3 默认视觉模板**：进度条用 `BiliScrubber`、运输控件用 `BiliTransportControls`、
+      底部导航用自定义 `BiliBottomBar`（禁止 `NavigationBar`）、页面壳用透明 `BiliDetailScaffold`；
+      主题**禁止 Dynamic Color** 决定全局色板（`LocalBiliExtras` + `ArtworkAmbient`）。
+    - **色彩**：中性暖纸/石墨打底；强调色优先来自封面（`rememberArtworkAmbient`），默认暖铜色；
+      局部氛围只用于 Spatial 背景，不影响全局语义色。
+    - **字体**：display/headline 用系统衬线（中文 Noto Serif CJK），正文/控件用无衬线；
+      区块统一 `Overline + BiliType.sectionTitle`，数字/时间用 `BiliType.timecode`（tnum）。
+    - **动效**：页面转场保持既有的 500ms 左右 push/pop；hero 入场、切歌封面、按压反馈用 spring
+      （`BiliMotion.expandSpring/settleSpring/pressSpring/iconSpring`）；黑胶旋转是物理恒速例外。
+    - 新增/修改视觉组件后同步 `UiArchitectureConsistencyTest` 与 `docs/VISUAL_LANGUAGE.md`。
 
 ## 文档索引
 
@@ -121,13 +137,14 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.28.0 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.29.0 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |
 | [docs/ARCHIVE_SCHEMA_V2.md](docs/ARCHIVE_SCHEMA_V2.md) | 归档 v2 历史设计（已被 v3 分域布局取代） |
 | [docs/ARCHIVE_LAYOUT_V3.md](docs/ARCHIVE_LAYOUT_V3.md) | 归档/配置布局 v3（已实施：library/playlists/settings/covers + manifest bundle） |
 | [docs/UI_ARCHITECTURE.md](docs/UI_ARCHITECTURE.md) | **页面分四类 + 模板/状态/导航/动画规范（新增页面前必读）** |
+| [docs/VISUAL_LANGUAGE.md](docs/VISUAL_LANGUAGE.md) | **v0.29.0 视觉语言：Editorial + Spatial + Modern Skeuomorphism（色彩/排版/空间/动效/组件/页面结构）** |
 | [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | **页面种类 / 组件目录 / token / 选型流程 / 豁免清单（新页面唯一入口）** |
 | [docs/MOTION.md](docs/MOTION.md) | **动效时长/曲线总表、跟手例外、调参入口（新增动效前必读）** |
 | [docs/PLAYLISTS_STATS.md](docs/PLAYLISTS_STATS.md) | **歌单与听歌统计：信息架构、Room v4、记录规则、边界** |

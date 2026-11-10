@@ -100,4 +100,23 @@ object BiliMotion {
 
     fun <T> standardEffectsSpring(): SpringSpec<T> =
         spring(dampingRatio = 1.0f, stiffness = 1600f)
+
+    // ---------------- v0.29.0 编辑式/空间感动效 ----------------
+    /** 卡片/封面入场的平滑弹簧：轻微回弹、不拖沓。 */
+    fun <T> settleSpring(): SpringSpec<T> = spring(dampingRatio = 0.88f, stiffness = 420f)
+
+    /** 大块面（hero 封面、播放页）舒展：阻尼高、无过冲。 */
+    fun <T> expandSpring(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 300f)
+
+    /** 触感按压反馈：短促、有实体回弹。 */
+    fun <T> pressSpring(): SpringSpec<T> = spring(dampingRatio = 0.62f, stiffness = 900f)
+
+    /** 播放/暂停图标切换。 */
+    fun <T> iconSpring(): SpringSpec<T> = spring(dampingRatio = 0.72f, stiffness = 620f)
+
+    /** 编辑式 hero 内容入场（位移 + 透明度），配合页面 push/pop 使用。 */
+    const val HeroEnterMs = 420
+
+    /** 曲目列表交错入场：每项延迟。 */
+    const val TrackStaggerMs = 28
 }
