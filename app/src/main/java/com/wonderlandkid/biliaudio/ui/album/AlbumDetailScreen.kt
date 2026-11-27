@@ -440,11 +440,13 @@ private fun AlbumHero(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            // v0.65.0：hero 底下加一层封面主色柔和渐变，让大封面"有底色"而不是浮在白板上。
+            // v0.65.1：hero 衬底改「两端透明」的柔光渐变——
+            // 直接从 0.45 透明度起跳会在顶栏下方形成一条硬边，上下都要淡入淡出才不突兀。
             .background(
                 Brush.verticalGradient(
-                    0f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                    1f to MaterialTheme.colorScheme.surface.copy(alpha = 0f),
+                    0f to Color.Transparent,
+                    0.30f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                    1f to Color.Transparent,
                 ),
             )
             .padding(horizontal = Spacing.xl, vertical = Spacing.lg),
