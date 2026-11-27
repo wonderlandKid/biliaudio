@@ -37,6 +37,7 @@
 | 播放进度频谱（v0.38） | 2400ms 循环；拖动压缩 30%（Short4）；暂停收平 420ms | Emphasized | 已播放竖条染色、未播放透明、圆点染色边界；真实频谱（Visualizer，8 频段）优先，未授权回退合成包络；无 LinearEasing |
 | 音量条显形（v0.38） | Short4（约 150ms）淡入；2s 后淡出 | Emphasized | 点按/拖动显形，贴屏幕右缘，Haze 模糊 |
 | 迷你条→播放页连续展开（v0.34） | 跟手（无固定 duration） | 跟手插值；松手 spring(0.90/320) | `PlayerMorphLayer`：封面 Rect 连续插值 + 卡片长到全屏；播放页 alpha 55%→85%、morph alpha 88%→99.5% 交叉 |
+| 播放键形状变形（圆 ↔ 饼干形） | 240ms（`BiliMotion.PlayShapeMorphMs`） | Emphasized | 只在播放/暂停切换时触发（v0.65.0） |
 | M3 组件内置动画（抽屉/导航/Tab/开关/菜单/按钮/波纹） | 库默认 | `MotionScheme.expressive()`（v0.63.0 起） | 主题级注入，组件自带非线性弹簧；不手写覆盖 |
 
 ## 3. 为什么返回“看起来和滑动快慢有关”

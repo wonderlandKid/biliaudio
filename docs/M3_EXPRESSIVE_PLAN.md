@@ -4,7 +4,8 @@
 > 已定档：**C 大胆**（含轮播/视差/形状变形），节奏为**先做到 P1 再验收**。
 > - ✅ P0 v0.63.0：material3 1.5.0 + `MaterialExpressiveTheme` + `MotionScheme.expressive()`，截图证明零视觉差异
 > - ✅ P1 v0.64.0：形状/字体/调色板 token 层，前后对比见 `docs/screenshots/m3e_v0.64/compare/`
-> - ⏭ 下一步 P2：正在播放 / 迷你条 / 专辑详情 / 发现页（含 C 档轮播与形状变形）
+> - ✅ P2 第一批 v0.65.0：播放键形状变形、波浪进度条、专辑详情 hero、发现页横向 rail
+> - ⏭ P2 第二批：`SplitButton`、发现页 carousel、专辑详情封面视差；之后 P3/P4
 >
 > **调色板结论（P1 期间推翻计划原假设）**：`PaletteStyle.Expressive` 会让主/次/三级色相各自漂移
 > （粉 + 绿 + 紫），全站配色散架；改用 `PaletteStyle.Vibrant`（保色相、提彩度）。见 DECISIONS D88。

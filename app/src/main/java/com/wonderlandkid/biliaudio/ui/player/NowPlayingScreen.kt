@@ -136,12 +136,11 @@ fun NowPlayingScreen(
             .fillMaxSize()
             .graphicsLayer { alpha = contentAlpha }
             .background(
+                // v0.65.0：Expressive 双色渐变——封面主色在上、渐变到页面底色，比旧版单色更"有料"。
                 Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.colorScheme.surface,
-                    ),
+                    0f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
+                    0.45f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    1f to MaterialTheme.colorScheme.surface,
                 ),
             ),
     ) {

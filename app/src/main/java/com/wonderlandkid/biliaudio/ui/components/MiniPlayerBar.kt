@@ -109,7 +109,7 @@ fun MiniPlayerBar(
         val cover = state.queue.getOrNull(state.currentIndex)?.coverModel()
         // v0.38 起迷你条只作为「连续展开 morph 层」的起点，不再做自身的拉伸；
         // 展开过程由 AppLayerHost 的 PlayerSheetLayer 完成。
-        val coverSize = 46.dp
+        val coverSize = 48.dp
         val contentVerticalPadding = Spacing.sm + 2.dp
         val shape = RoundedCornerShape(24.dp)
         val containerColor = MaterialTheme.colorScheme.surfaceContainer
@@ -184,7 +184,7 @@ fun MiniPlayerBar(
                         modifier = Modifier
                             .size(coverSize)
                             .onGloballyPositioned { onCoverBounds(it.boundsInWindow()) },
-                        cornerRadius = 14.dp,
+                        cornerRadius = 16.dp,
                     )
                     Column(
                         modifier = Modifier

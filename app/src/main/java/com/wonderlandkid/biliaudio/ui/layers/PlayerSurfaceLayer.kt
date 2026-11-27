@@ -363,7 +363,7 @@ internal fun BoxScope.PlayerSurfaceLayer(
                         with(density) { coverRect.width.toDp() },
                         with(density) { coverRect.height.toDp() },
                     ),
-                cornerRadius = (14f + 8f * morph).dp,
+                cornerRadius = (16f + 16f * morph).dp,
             )
         }
     }

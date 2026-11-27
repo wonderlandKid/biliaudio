@@ -25,6 +25,9 @@ object BiliMotion {
     const val EntranceMaxMs = 650
     const val EntranceStaggerMs = 45
 
+    /** 播放键形状变形（圆 ↔ 饼干形），只在播放/暂停切换时触发。 */
+    const val PlayShapeMorphMs = 240
+
     /** 歌词自动滚动到当前行（长缓出）；当前行着色/透明度过渡。 */
     const val LyricsScrollMs = 520
     const val LyricsActiveMs = 380

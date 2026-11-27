@@ -1,5 +1,22 @@
 # 版本记录
 
+## v0.65.0（2026-11-27）
+
+**M3 Expressive P2 第一批：正在播放 + 迷你条 + 专辑详情 + 发现页 rail**
+
+- **正在播放**：播放键 76→80dp，并在 `MaterialShapes.Circle ↔ Cookie9Sided` 之间做**形状变形**
+  （播放/暂停切换时 240ms，`BiliMotion.PlayShapeMorphMs`）；进度条由普通 Slider 换成
+  `LinearWavyProgressIndicator`（轨道/振幅按 dp 换算成 px；用统一的 pointerInput 同时处理点按与拖拽 seek，
+  分成两个 pointerInput 会互相吞掉 down 事件；补 `progressBarRangeInfo` 保住无障碍）；背景改为封面主色三段渐变（比旧版单色更有层次）。
+- **共享封面衔接**：封面圆角在 v0.64.0 改成 32dp 后，`PlayerSurfaceLayer` 的 overlay 插值终点仍是 22dp
+  → 交接帧会跳变；本版改为 16→32dp 线性插值，迷你条封面同步 46→48dp / 14→16dp。
+- **专辑详情**：hero 封面 72%→82%，下面垫一层封面主色柔和渐变；标题随 token 升到 30sp。
+- **发现页**：「最近播放」由纵向 4 行改为**横向卡片 rail**（148dp 大图卡，可左右滑）。
+  这是 T1 页面的结构例外，已登记 `docs/PAGE_INVENTORY.md` §5。
+- 未做：`SplitButton`、发现页轮播 carousel、专辑详情封面视差（留 P2 第二批）。
+
+验证：216 单测全绿；release 构建成功；模拟器走查截图见 `docs/screenshots/m3e_v0.65/`。
+
 ## v0.64.0（2026-11-27）
 
 **M3 Expressive token 层：形状 / 字体 / 调色板上移一档（页面结构未改）**

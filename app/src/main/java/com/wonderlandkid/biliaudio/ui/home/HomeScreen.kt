@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +41,8 @@ import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
 import com.wonderlandkid.biliaudio.data.model.Playlist
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliAlbumRow
+import com.wonderlandkid.biliaudio.ui.components.BiliSectionContainer
+import com.wonderlandkid.biliaudio.ui.components.AlbumCard
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
 import com.wonderlandkid.biliaudio.ui.components.BiliSection
@@ -359,18 +363,42 @@ private fun RecentPreviewSection(
     onOpenAlbum: (Long) -> Unit,
     onOpenAll: () -> Unit,
 ) {
-    BiliSection(
-        title = "最近播放",
-        subtitle = "最近听过的专辑",
-        actions = {
+    // v0.65.0（M3E）：最近播放改横向卡片 rail，让发现页第一屏有"大图 + 横向浏览"的节奏，
+    // 不再和下面三个区块一样是纵向行。T1 结构例外已登记 docs/PAGE_INVENTORY.md §5。
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = BiliLayout.pageHorizontal)
+                .padding(vertical = BiliLayout.sectionHeaderVertical),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "最近播放", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "最近听过的专辑",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             TextButton(onClick = onOpenAll) { Text("查看全部") }
-        },
-    ) {
+        }
         if (albums.isEmpty()) {
-            SectionEmptyRow("还没有最近播放记录。")
+            BiliSection(title = "", container = BiliSectionContainer.Plain) {
+                SectionEmptyRow("还没有最近播放记录。")
+            }
         } else {
-            albums.take(4).forEach { album ->
-                BiliAlbumRow(album = album, onClick = { onOpenAlbum(album.id) })
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = BiliLayout.pageHorizontal),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                items(albums.take(6), key = { it.id }) { album ->
+                    AlbumCard(
+                        album = album,
+                        onClick = { onOpenAlbum(album.id) },
+                        modifier = Modifier.width(148.dp),
+                    )
+                }
             }
         }
     }

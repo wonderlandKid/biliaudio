@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -439,12 +440,19 @@ private fun AlbumHero(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.xxl, vertical = Spacing.lg),
+            // v0.65.0：hero 底下加一层封面主色柔和渐变，让大封面"有底色"而不是浮在白板上。
+            .background(
+                Brush.verticalGradient(
+                    0f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    1f to MaterialTheme.colorScheme.surface.copy(alpha = 0f),
+                ),
+            )
+            .padding(horizontal = Spacing.xl, vertical = Spacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.72f)
+                .fillMaxWidth(0.82f)
                 .aspectRatio(1f)
                 .clickable(onClick = onOpenCover),
         ) {
