@@ -85,11 +85,10 @@ internal fun PlaybackSeekBar(
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             stroke = Stroke(width = strokeWidth),
             trackStroke = Stroke(width = strokeWidth),
-            // 暂停时振幅归零：波浪摊平成普通进度条，避免"冻住的波浪"看起来像卡住。
+            // 暂停时只收振幅（平滑摊平）。不要动 waveSpeed：库内部会把它动画化，
+            // 切换时会先“转向”再慢慢停下，很突兀（v0.71.0 实测）。
             amplitude = { if (isAnimating) amplitude else 0f },
             wavelength = 26.dp,
-            // v0.69.0：暂停时 waveSpeed=0，波浪静止（只在播放中摆动）。
-            waveSpeed = if (isAnimating) 8.dp else 0.dp,
         )
     }
 }

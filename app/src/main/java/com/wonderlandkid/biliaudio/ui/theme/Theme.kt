@@ -1,22 +1,34 @@
 package com.wonderlandkid.biliaudio.ui.theme
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import com.materialkolor.PaletteStyle
 import com.materialkolor.rememberDynamicColorScheme
 
 /** B 站品牌粉，默认主题种子色。 */
 val BiliPink = Color(0xFFFB7299)
 
+/** 切歌时整套色板的过渡时长。 */
+private const val PaletteTransitionMs = 3000
+
 /**
  * 应用主题：Material 3 Expressive（v0.63.0 起）。
  *
- * 用 [MaterialExpressiveTheme] 而非 MaterialTheme，是为了让 M3 组件走 expressive 的
- * motion scheme（弹簧空间运动）；色板仍由封面种子色动态生成，扁平、无液态玻璃。
- * 见 docs/M3_EXPRESSIVE_PLAN.md / docs/DECISIONS.md D88。
+ * 切歌换种子色时不在中间态重算色板，而是在「旧色板 → 新色板」之间逐 role 插值（v0.71.0）：
+ * 直接动画种子色会让 materialkolor 每帧重算整套色板，中途会经过刺眼颜色并闪烁。
+ * 两端都是成套配色，中点不会跑出色域。见 docs/DECISIONS.md D88。
  */
 @Composable
 fun BiliAudioTheme(
@@ -24,17 +36,73 @@ fun BiliAudioTheme(
     seedColor: Color = BiliPink,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = rememberDynamicColorScheme(
+    val target = rememberDynamicColorScheme(
         seedColor = seedColor,
         isDark = darkTheme,
-        // v0.64.0：TonalSpot 偏灰，换 Expressive 提高彩度，让封面种子色"咬得住"。
         style = PaletteStyle.Vibrant,
     )
+
+    val transition = remember { Animatable(1f) }
+    var fromScheme by remember { mutableStateOf(target) }
+    var toScheme by remember { mutableStateOf(target) }
+
+    LaunchedEffect(target) {
+        if (target == toScheme) return@LaunchedEffect
+        fromScheme = toScheme
+        toScheme = target
+        transition.snapTo(0f)
+        transition.animateTo(1f, tween(PaletteTransitionMs, easing = BiliMotion.Emphasized))
+    }
+
+    val scheme =
+        if (transition.value >= 1f) toScheme
+        else lerpColorScheme(fromScheme, toScheme, transition.value)
+
     MaterialExpressiveTheme(
-        colorScheme = colorScheme,
+        colorScheme = scheme,
         motionScheme = MotionScheme.expressive(),
         typography = BiliTypography,
         shapes = BiliShapes,
         content = content,
     )
 }
+
+/** 两个色板之间逐 role 插值。 */
+private fun lerpColorScheme(a: ColorScheme, b: ColorScheme, t: Float): ColorScheme = a.copy(
+    primary = lerp(a.primary, b.primary, t),
+    onPrimary = lerp(a.onPrimary, b.onPrimary, t),
+    primaryContainer = lerp(a.primaryContainer, b.primaryContainer, t),
+    onPrimaryContainer = lerp(a.onPrimaryContainer, b.onPrimaryContainer, t),
+    inversePrimary = lerp(a.inversePrimary, b.inversePrimary, t),
+    secondary = lerp(a.secondary, b.secondary, t),
+    onSecondary = lerp(a.onSecondary, b.onSecondary, t),
+    secondaryContainer = lerp(a.secondaryContainer, b.secondaryContainer, t),
+    onSecondaryContainer = lerp(a.onSecondaryContainer, b.onSecondaryContainer, t),
+    tertiary = lerp(a.tertiary, b.tertiary, t),
+    onTertiary = lerp(a.onTertiary, b.onTertiary, t),
+    tertiaryContainer = lerp(a.tertiaryContainer, b.tertiaryContainer, t),
+    onTertiaryContainer = lerp(a.onTertiaryContainer, b.onTertiaryContainer, t),
+    background = lerp(a.background, b.background, t),
+    onBackground = lerp(a.onBackground, b.onBackground, t),
+    surface = lerp(a.surface, b.surface, t),
+    onSurface = lerp(a.onSurface, b.onSurface, t),
+    surfaceVariant = lerp(a.surfaceVariant, b.surfaceVariant, t),
+    onSurfaceVariant = lerp(a.onSurfaceVariant, b.onSurfaceVariant, t),
+    surfaceTint = lerp(a.surfaceTint, b.surfaceTint, t),
+    inverseSurface = lerp(a.inverseSurface, b.inverseSurface, t),
+    inverseOnSurface = lerp(a.inverseOnSurface, b.inverseOnSurface, t),
+    error = lerp(a.error, b.error, t),
+    onError = lerp(a.onError, b.onError, t),
+    errorContainer = lerp(a.errorContainer, b.errorContainer, t),
+    onErrorContainer = lerp(a.onErrorContainer, b.onErrorContainer, t),
+    outline = lerp(a.outline, b.outline, t),
+    outlineVariant = lerp(a.outlineVariant, b.outlineVariant, t),
+    scrim = lerp(a.scrim, b.scrim, t),
+    surfaceBright = lerp(a.surfaceBright, b.surfaceBright, t),
+    surfaceDim = lerp(a.surfaceDim, b.surfaceDim, t),
+    surfaceContainer = lerp(a.surfaceContainer, b.surfaceContainer, t),
+    surfaceContainerHigh = lerp(a.surfaceContainerHigh, b.surfaceContainerHigh, t),
+    surfaceContainerHighest = lerp(a.surfaceContainerHighest, b.surfaceContainerHighest, t),
+    surfaceContainerLow = lerp(a.surfaceContainerLow, b.surfaceContainerLow, t),
+    surfaceContainerLowest = lerp(a.surfaceContainerLowest, b.surfaceContainerLowest, t),
+)

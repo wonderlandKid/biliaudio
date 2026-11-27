@@ -83,32 +83,10 @@ fun AppTheme(content: @Composable () -> Unit) {
             .distinctUntilChanged()
             .collect { cover -> value = cover }
     }
-    // v0.70.0：切歌时主题色不再瞬变——种子色做 3000ms 缓出动画，色板每帧跟着重算。
-    val rawCoverSeed = rememberCoverAccentColor(currentCover, BiliPink)
-    val coverSeed by androidx.compose.animation.animateColorAsState(
-        targetValue = rawCoverSeed,
-        animationSpec = androidx.compose.animation.core.tween(
-            durationMillis = 3000,
-            easing = com.wonderlandkid.biliaudio.ui.theme.BiliMotion.Emphasized,
-        ),
-        label = "themeSeed",
-    )
-    // 维测：全局主题种子色变化（封面取色），排查“主题颜色不对/不跟随封面”。
-    LaunchedEffect(coverSeed, dark) {
-        val argb = coverSeed.toArgb().toUInt().toString(16).padStart(8, '0')
-        Diag.log(DiagTag.THEME, "seed=#$argb dark=$dark")
-    }
-    val view = LocalView.current
-    // 系统栏图标明暗必须跟随 App 自己的深色设置，而不是只跟随系统深色模式：
-    // 深色主题下状态栏时钟/图标用浅色，浅色主题下用深色。
-    SideEffect {
-        (view.context as? Activity)?.window?.let { window ->
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !dark
-                isAppearanceLightNavigationBars = !dark
-            }
-        }
-    }
+    // v0.71.0：色板过渡交给 BiliAudioTheme（两个色板逐 role 插值）。
+    // 直接动画种子色会让 materialkolor 每帧重算整套色板，中途经过刺眼颜色并闪烁。
+    val coverSeed = rememberCoverAccentColor(currentCover, BiliPink)
+
     com.wonderlandkid.biliaudio.ui.theme.BiliAudioTheme(darkTheme = dark, seedColor = coverSeed) {
         ProvidePressIndication(content = content)
     }
