@@ -55,6 +55,7 @@ import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.wonderlandkid.biliaudio.ui.theme.Dimens
 
 /**
  * B 站扫码登录页。
@@ -185,7 +186,7 @@ private fun QrCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(Dimens.cardCorner),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
@@ -418,7 +419,7 @@ private fun QrErrorContent(
 private fun LoginTipsCard() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(Dimens.cardCorner),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(

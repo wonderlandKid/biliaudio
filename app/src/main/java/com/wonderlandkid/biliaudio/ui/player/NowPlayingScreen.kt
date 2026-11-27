@@ -63,6 +63,7 @@ import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
 import kotlinx.coroutines.launch
+import com.wonderlandkid.biliaudio.ui.theme.Dimens
 
 /** 播放页横向分页：0 = 封面页，1 = 歌词页（左右滑动切换，无指示条）。 */
 private const val COVER_PAGE = 0
@@ -378,7 +379,7 @@ private fun NowPlayingCoverPage(
                     // 量到的是一个「宽而扁」的矩形（例如 896x50），共享封面会按这个错误目标插值，
                     // 于是慢速拖动时封面被拉成长方形。
                     .onGloballyPositioned { onCoverBounds(it.boundsInWindow(clipBounds = false)) },
-                cornerRadius = 22.dp,
+                cornerRadius = Dimens.heroCorner,
             )
         }
 

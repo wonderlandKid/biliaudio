@@ -33,7 +33,7 @@ fun AlbumCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
-            cornerRadius = 20.dp,
+            cornerRadius = 16.dp,
         )
         Spacer(Modifier.height(Spacing.sm))
         Text(

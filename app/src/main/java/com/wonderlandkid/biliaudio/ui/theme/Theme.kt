@@ -27,7 +27,8 @@ fun BiliAudioTheme(
     val colorScheme = rememberDynamicColorScheme(
         seedColor = seedColor,
         isDark = darkTheme,
-        style = PaletteStyle.TonalSpot,
+        // v0.64.0：TonalSpot 偏灰，换 Expressive 提高彩度，让封面种子色"咬得住"。
+        style = PaletteStyle.Vibrant,
     )
     MaterialExpressiveTheme(
         colorScheme = colorScheme,

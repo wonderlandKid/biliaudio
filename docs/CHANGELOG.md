@@ -1,5 +1,22 @@
 # 版本记录
 
+## v0.64.0（2026-11-27）
+
+**M3 Expressive token 层：形状 / 字体 / 调色板上移一档（页面结构未改）**
+
+- 形状：`BiliShapes` 换 M3E 规范尺度 4/8/12/16/28（原 8/12/16/22/28）；卡片圆角 22→**28**（`Dimens.cardCorner`），
+  hero 封面（专辑详情 / 播放页）22·28→**32**（新增 `Dimens.heroCorner`）；列表封面 12→14。
+  `BiliGroup` 改为消费 `MaterialTheme.shapes.extraLarge`（此前 `MaterialTheme.shapes` 全站引用数为 0）。
+  专辑详情 / 分曲编辑 / 登录 / 发现页登录卡 / 播放列表的硬编码大圆角统一收口到 `Dimens.cardCorner`。
+- 字体：display 44→**52**、displayMedium 36→**40**、headlineLarge 30→**34**、headlineMedium 26→**30**、
+  titleLarge 22→**24**；页头/区块标题/hero 标题整体更重更大，中文不加负字距。
+- 颜色：`PaletteStyle.TonalSpot` → **`Vibrant`**（保封面色相、提高彩度）。
+  先按 M3E 默认试过 `PaletteStyle.Expressive`：主色粉/次色绿/三级紫互不相干，全站配色散架，已弃用。
+- 未改动：页面壳、导航、insets、图层、播放页共享元素几何、动效时长。
+
+验证：216 单测全绿；release 构建成功；模拟器 5 屏前后对比见
+`docs/screenshots/m3e_v0.64/compare/`。
+
 ## v0.63.0（2026-11-27）
 
 **material3 升到 1.5.0 正式版 + 主题切 `MaterialExpressiveTheme`（视觉零差异）**

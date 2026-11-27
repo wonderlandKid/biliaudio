@@ -32,7 +32,7 @@ import com.wonderlandkid.biliaudio.ui.theme.Spacing
  * 通用分组卡片 / 分组条目模板（v0.22.0）。
  *
  * 背景、圆角、分组内边距、标题/副标题字体、点击区域统一在这里维护。
- * 新页面不要再手写 `Surface(shape=RoundedCornerShape(22.dp), color=surfaceContainerHigh)`。
+ * 新页面不要再手写 `Surface(shape=..., color=surfaceContainerHigh)`；形状取 `MaterialTheme.shapes.extraLarge`。
  *
  * 用法：
  * ```
@@ -50,7 +50,7 @@ fun BiliGroup(
     enabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(Dimens.cardCorner)
+    val shape = MaterialTheme.shapes.extraLarge
     Surface(
         modifier = modifier
             .fillMaxWidth()

@@ -65,6 +65,7 @@ import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
+import com.wonderlandkid.biliaudio.ui.theme.Dimens
 
 /**
  * 分曲编辑页：把整段专辑音频按时间点切成歌曲。
@@ -270,7 +271,7 @@ private fun AlbumSummaryCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.lg),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(Dimens.cardCorner),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
@@ -333,7 +334,7 @@ private fun AddSegmentPanel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.lg),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(Dimens.cardCorner),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -624,7 +625,7 @@ private fun TextImportDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Spacing.xl),
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(Dimens.cardCorner),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp,
         ) {

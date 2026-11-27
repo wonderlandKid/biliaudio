@@ -76,6 +76,7 @@ import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
+import com.wonderlandkid.biliaudio.ui.theme.Dimens
 
 /**
  * 专辑详情页：大封面 + 标题/艺术家/BVID 胶囊 + 总时长/曲目数 + 操作按钮 + 分曲列表。
@@ -451,7 +452,7 @@ private fun AlbumHero(
                 // 支持用户自定义本地封面（album.coverModel() 优先本地 File，回退 B 站 URL）
                 url = album.coverModel(),
                 modifier = Modifier.fillMaxSize(),
-                cornerRadius = 28.dp,
+                cornerRadius = Dimens.heroCorner,
             )
         }
         Spacer(Modifier.height(Spacing.xl))

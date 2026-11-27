@@ -1,6 +1,6 @@
-# 项目现状与交接（v0.62.3）
+# 项目现状与交接（v0.64.0）
 
-> 最后更新：2026-11-15 · 版本 v0.62.3 · tag `v0.62.3`（release commit 以 `git rev-parse v0.53.0` 为准）；文档维护提交见 `git log docs/`
+> 最后更新：2026-11-27 · 版本 v0.64.0（M3 Expressive 进行中，见 docs/M3_EXPRESSIVE_PLAN.md）（release commit 以 `git rev-parse v0.53.0` 为准）；文档维护提交见 `git log docs/`
 > 新会话/上下文清空后，先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话

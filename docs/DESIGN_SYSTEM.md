@@ -94,7 +94,9 @@
 | `BiliLayout.leadingIconSize` | 22dp | 组头图标 |
 | `BiliLayout.listCoverSize/Corner` | 48dp / 12dp | 专辑行封面 |
 | `BiliLayout.contentBottomWithMiniPlayer` | 96dp | 有迷你条的列表底部 |
-| `Spacing` / `Dimens` | 基础间距 / 卡片圆角 | 不要散写魔法数字 |
+| `Spacing` / `Dimens` | 基础间距 / `cardCorner` 28dp / `heroCorner` 32dp | 不要散写魔法数字 |
+| `BiliShapes`（`MaterialTheme.shapes`） | M3E 尺度 4/8/12/16/28 | 组件形状优先取 `MaterialTheme.shapes.*`，别再写裸 `RoundedCornerShape(数字)` |
+| `BiliTypography` | display 52/40、headline 34/30、titleLarge 24（v0.64.0） | 标题层级只从这里取，页面内不要 `fontSize = …sp` |
 | `BiliMotion` + `Entrance` | 动效时长/曲线 | 见 docs/MOTION.md |
 
 ## 4. 新页面选择流程
