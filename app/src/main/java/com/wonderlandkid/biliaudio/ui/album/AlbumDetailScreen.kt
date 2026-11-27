@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -377,7 +380,16 @@ private fun AlbumDetailContent(
     onOpenCover: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberLazyListState()
+    // 视差进度：首项可见时按滚动距离 0..1，之后固定为 1（不再生效）。
+    val parallax by remember(listState) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 700f).coerceIn(0f, 1f)
+        }
+    }
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = Spacing.xxl),
     ) {
@@ -387,6 +399,7 @@ private fun AlbumDetailContent(
                 trackCount = tracks.size,
                 isMultiPage = isMultiPage,
                 onOpenCover = onOpenCover,
+                parallax = parallax,
             )
         }
         item(key = "actions") {
@@ -440,6 +453,7 @@ private fun AlbumHero(
     trackCount: Int,
     isMultiPage: Boolean,
     onOpenCover: () -> Unit,
+    parallax: Float,
 ) {
     Column(
         modifier = Modifier
@@ -460,12 +474,22 @@ private fun AlbumHero(
             modifier = Modifier
                 .fillMaxWidth(0.82f)
                 .aspectRatio(1f)
+                // 视差时封面会放大并下移，必须裁在圆角容器内，否则会溢出压到标题。
+                .clip(RoundedCornerShape(Dimens.heroCorner))
                 .clickable(onClick = onOpenCover),
         ) {
             CoverImage(
                 // 支持用户自定义本地封面（album.coverModel() 优先本地 File，回退 B 站 URL）
                 url = album.coverModel(),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        // v0.75.0：滚动视差——放大 18% 抵消下移，保证上下都不露空隙。
+                        val scale = 1f + 0.18f * parallax
+                        scaleX = scale
+                        scaleY = scale
+                        translationY = size.height * 0.05f * parallax
+                    },
                 cornerRadius = Dimens.heroCorner,
             )
         }
