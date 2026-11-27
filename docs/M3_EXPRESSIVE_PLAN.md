@@ -6,8 +6,8 @@
 > - ✅ P1 v0.64.0：形状/字体/调色板 token 层，前后对比见 `docs/screenshots/m3e_v0.64/compare/`
 > - ✅ P2 第一批 v0.65.0：播放键形状变形、波浪进度条、专辑详情 hero、发现页横向 rail
 > - ✅ P2 第二批（部分）v0.66.0：专辑详情 `SplitButton`
-> - ⏭ 待办：发现页 carousel（首轮试装发现默认 `preferredItemWidth` 在少量 item 时会被摊成等宽列，
->   需按屏宽换算宽度并处理 1–2 张专辑的场景）、专辑详情封面视差；之后 P3/P4
+> - ✅ P2 第二批 v0.67.0：发现页 hero 横滑（自绘 LazyRow + 屏宽 72% + snap，替代不可控的 CenteredHeroCarousel）
+> - ⏭ 待办：专辑详情封面视差；然后 P3（ShortNavigationBar / ToggleButton / ButtonGroup / 空态图形）/ P4
 >
 > **调色板结论（P1 期间推翻计划原假设）**：`PaletteStyle.Expressive` 会让主/次/三级色相各自漂移
 > （粉 + 绿 + 紫），全站配色散架；改用 `PaletteStyle.Vibrant`（保色相、提彩度）。见 DECISIONS D88。

@@ -1,5 +1,17 @@
 # 版本记录
 
+## v0.67.0（2026-11-27）
+
+**发现页「最近播放」升级为 hero 横滑（居中大卡 + 两侧露边 + 按卡吸附）**
+
+- 新增 `AlbumHeroCarousel`：卡宽按屏宽 **72%** 换算，左右**对称留白**（所以首张天然居中、
+  两侧露出邻居边缘），`rememberSnapFlingBehavior` 做按卡吸附。
+- 没用 `HorizontalCenteredHeroCarousel`：它在 1–2 张数据下会把卡摊成等宽列、边缘卡被裁（v0.66.0 实测）；
+  自绘 LazyRow 方案在少量数据下同样成立，无需额外降级分支。
+- 卡宽/留白随屏宽自适应，平板与折叠屏不会再出现写死 dp 的偏差。
+
+验证：216 单测全绿；release 构建成功；模拟器截图 docs/screenshots/m3e_v0.65/discover_carousel.png。
+
 ## v0.66.0（2026-11-27）
 
 **专辑详情动作栏换 M3E SplitButton**

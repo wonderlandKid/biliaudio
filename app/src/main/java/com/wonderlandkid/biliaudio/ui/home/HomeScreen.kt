@@ -43,6 +43,7 @@ import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliAlbumRow
 import com.wonderlandkid.biliaudio.ui.components.BiliSectionContainer
 import com.wonderlandkid.biliaudio.ui.components.AlbumCard
+import com.wonderlandkid.biliaudio.ui.components.AlbumHeroCarousel
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
 import com.wonderlandkid.biliaudio.ui.components.BiliSection
@@ -388,18 +389,10 @@ private fun RecentPreviewSection(
                 SectionEmptyRow("还没有最近播放记录。")
             }
         } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = BiliLayout.pageHorizontal),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-            ) {
-                items(albums.take(6), key = { it.id }) { album ->
-                    AlbumCard(
-                        album = album,
-                        onClick = { onOpenAlbum(album.id) },
-                        modifier = Modifier.width(148.dp),
-                    )
-                }
-            }
+            AlbumHeroCarousel(
+                albums = albums.take(6),
+                onOpenAlbum = onOpenAlbum,
+            )
         }
     }
 }
