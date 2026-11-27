@@ -168,7 +168,8 @@ internal fun BoxScope.PlayerSurfaceLayer(
                     // 开始拖动后表面背景才淡入，和迷你条内容淡出/胶囊转为不透明同步，作为展开中的卡片底。
                     // v0.59.3：表面背景淡入/淡出区间从 1% 放宽到 6%，和迷你条材质切换错开，
                     // 收起最后一段是「表面卡片渐隐 + 毛玻璃逐渐透出页面内容」的渐变，而不是不透明→模糊突变。
-                    alpha = appear.value * smoothStep(0f, 0.06f, playerProgress)
+                    // v0.68.0：毛玻璃→不透明卡片原本在 6% 进度内完成，慢拖时有突兀切换；拉长到 35%。
+                    alpha = appear.value * smoothStep(0.03f, 0.35f, playerProgress)
                     this.shape = shape
                     clip = true
                 }
@@ -282,7 +283,8 @@ internal fun BoxScope.PlayerSurfaceLayer(
         onPrevious = { playbackController.previous() },
         onNext = { playbackController.next() },
         hazeState = hazeState,
-        contentAlpha = 1f - smoothStep(0f, 0.10f, playerProgress),
+        // 迷你条内容同步延长淡出，避免它先消失、露出半透明的空壳。
+        contentAlpha = 1f - smoothStep(0f, 0.22f, playerProgress),
         dragModifier = dragModifier,
         onBarBounds = onBarBounds,
         onCoverBounds = { miniCoverRect = it },

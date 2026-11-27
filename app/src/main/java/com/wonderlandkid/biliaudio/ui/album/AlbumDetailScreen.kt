@@ -566,7 +566,11 @@ private fun AlbumActionRow(
                 ) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "更多操作")
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    shape = RoundedCornerShape(24.dp),
+                ) {
                     DropdownMenuItem(
                         text = { Text(if (isMultiPage) "编辑分 P 标题" else "编辑分割点") },
                         onClick = {

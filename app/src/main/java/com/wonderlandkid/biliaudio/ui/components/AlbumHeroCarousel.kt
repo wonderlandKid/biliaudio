@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.wonderlandkid.biliaudio.data.model.Album
+import androidx.compose.ui.unit.dp
+import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 /**
@@ -31,13 +33,18 @@ fun AlbumHeroCarousel(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val itemWidth = maxWidth * 0.72f
-        val sidePadding = (maxWidth - itemWidth) / 2
+        // v0.68.0：静止位置改为「左边界与页面统一留白对齐」（原来居中，用户反馈偏右、和下面区块不齐）。
+        // 尾部留白让最后一张也能停在同一条左基准线上。
+        val endPadding = (maxWidth - itemWidth - BiliLayout.pageHorizontal).coerceAtLeast(0.dp)
         val listState = rememberLazyListState()
 
         LazyRow(
             state = listState,
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = sidePadding),
+            contentPadding = PaddingValues(
+                start = BiliLayout.pageHorizontal,
+                end = endPadding,
+            ),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             flingBehavior = rememberSnapFlingBehavior(listState),
         ) {
