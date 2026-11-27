@@ -32,6 +32,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -531,41 +535,49 @@ private fun AlbumActionRow(
     onOpenSplitEditor: () -> Unit,
     onOpenTrackNameEditor: () -> Unit,
 ) {
-    Row(
+    // v0.66.0：M3E SplitButton——主按钮播全部，右侧分裂按钮收纳编辑类次级操作。
+    var menuOpen by remember { mutableStateOf(false) }
+    SplitButtonLayout(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        Button(
-            onClick = onPlayAll,
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(percent = 50),
-            contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.md),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(Spacing.xs))
-            Text(if (isThisAlbumPlaying) "重新播放" else "播放全部")
-        }
-        OutlinedButton(
-            onClick = if (isMultiPage) onOpenTrackNameEditor else onOpenSplitEditor,
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(percent = 50),
-            contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.md),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Edit,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(Spacing.xs))
-            Text(if (isMultiPage) "编辑分 P 标题" else "编辑分割点")
-        }
-    }
+        leadingButton = {
+            Button(
+                onClick = onPlayAll,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 10.dp, bottomEnd = 10.dp),
+                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.md),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(Spacing.xs))
+                Text(if (isThisAlbumPlaying) "重新播放" else "播放全部")
+            }
+        },
+        trailingButton = {
+            Box {
+                FilledTonalIconButton(
+                    onClick = { menuOpen = true },
+                    shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 28.dp, bottomEnd = 28.dp),
+                    modifier = Modifier.width(56.dp).fillMaxHeight(),
+                ) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "更多操作")
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (isMultiPage) "编辑分 P 标题" else "编辑分割点") },
+                        onClick = {
+                            menuOpen = false
+                            if (isMultiPage) onOpenTrackNameEditor() else onOpenSplitEditor()
+                        },
+                    )
+                }
+            }
+        },
+    )
 }
 
 /** 删除确认弹窗。 */

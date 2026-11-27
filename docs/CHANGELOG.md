@@ -1,5 +1,18 @@
 # 版本记录
 
+## v0.66.0（2026-11-27）
+
+**专辑详情动作栏换 M3E SplitButton**
+
+- 「播放全部」+ 次级操作合成一个分裂按钮：左侧主按钮（`RoundedCornerShape` 左圆 28dp / 右圆 10dp），
+  右侧 `FilledTonalIconButton` 下拉菜单收纳「编辑分割点 / 编辑分 P 标题」。
+  原来两个等宽胶囊按钮占满一行，现在主次更清楚、也更像新版 Android。
+- **发现页 hero 轮播暂缓**：试过 `HorizontalCenteredHeroCarousel`，默认 `preferredItemWidth` 行为下
+  两张专辑会被摊成等宽两列、右卡贴边裁切（当前音乐库只有 2 张，样本太少），观感不如现有横向 rail，
+  已回退保留 rail。下一轮需要按屏幕宽度换算 item 宽度并处理少量 item 场景后再上。
+
+验证：216 单测全绿；release 构建成功。
+
 ## v0.65.1（2026-11-27）
 
 **修复专辑详情 hero 衬底与顶栏之间的硬边**
