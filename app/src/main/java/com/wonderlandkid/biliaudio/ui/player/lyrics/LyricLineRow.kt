@@ -54,7 +54,9 @@ internal fun LyricLineRow(
     // 歌词统一用 titleLarge（22sp）；切行时不改字号，只用缩放/权重/颜色做强调，避免列表高度抖动。
     val mainStyle = MaterialTheme.typography.titleLarge.copy(
         // 整体略微加粗；当前行再重一档，保证在浅色背景上清楚可读。
-        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+        // v0.72.0：原来是 Bold/700 vs SemiBold/600，中文字体常常渲染不出这 100 的差异，
+        // 只剩颜色/透明度在区分，容易被读成"没播放的那行更粗"。改为 Bold vs Normal，拉开字重。
+        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
     )
     val rowAlpha by animateFloatAsState(
         targetValue = when {
