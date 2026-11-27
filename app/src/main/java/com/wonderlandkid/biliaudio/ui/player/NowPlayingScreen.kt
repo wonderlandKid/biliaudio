@@ -416,6 +416,7 @@ private fun NowPlayingFooter(
             positionMs = state.positionMs,
             durationMs = state.trackDurationMs,
             onSeek = onSeek,
+            isAnimating = state.isPlaying,
         )
         Spacer(Modifier.height(Spacing.xs))
         Row(

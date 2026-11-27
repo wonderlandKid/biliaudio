@@ -92,7 +92,8 @@ object BiliLayout {
     val pageBottom = Spacing.xxl
     val sectionGap = Spacing.md
     val sectionHeaderVertical = Spacing.md
-    val groupItemHorizontal = Spacing.md
+    /** 卡片内条目/胶囊按钮的左右留白（v0.69.0：12→16，避免按钮贴卡片边界）。 */
+    val groupItemHorizontal = Spacing.lg
     val groupItemVertical = Spacing.sm + 2.dp
     val leadingIconSize = 22.dp
     val listCoverSize = 48.dp

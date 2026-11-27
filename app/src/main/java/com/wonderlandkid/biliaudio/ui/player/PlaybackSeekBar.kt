@@ -38,6 +38,7 @@ internal fun PlaybackSeekBar(
     positionMs: Long,
     durationMs: Long,
     onSeek: (Long) -> Unit,
+    isAnimating: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val safeDuration = durationMs.coerceAtLeast(1L)
@@ -84,8 +85,11 @@ internal fun PlaybackSeekBar(
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             stroke = Stroke(width = strokeWidth),
             trackStroke = Stroke(width = strokeWidth),
-            amplitude = { amplitude },
+            // 暂停时振幅归零：波浪摊平成普通进度条，避免"冻住的波浪"看起来像卡住。
+            amplitude = { if (isAnimating) amplitude else 0f },
             wavelength = 26.dp,
+            // v0.69.0：暂停时 waveSpeed=0，波浪静止（只在播放中摆动）。
+            waveSpeed = if (isAnimating) 8.dp else 0.dp,
         )
     }
 }
