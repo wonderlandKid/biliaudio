@@ -40,6 +40,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -327,46 +328,24 @@ fun ImportScreen(
 // ---------------------------------------------------------------------------
 
 
-/** 居中胶囊分段 Tab（扁平、大圆角，无模糊材质）。 */
+/** M3E ButtonGroup 分段选择（v0.76.0：替代自绘胶囊）。 */
 @Composable
 private fun ImportTabRow(
     selected: ImportTab,
     onSelect: (ImportTab) -> Unit,
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            Row(
-                modifier = Modifier.padding(Spacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
-            ) {
-                ImportTab.entries.forEach { tab ->
-                    val active = tab == selected
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
-                            )
-                            .clickable { onSelect(tab) }
-                            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (active) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+    ButtonGroup(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.lg),
+        overflowIndicator = {},
+    ) {
+        ImportTab.entries.forEach { tab ->
+            toggleableItem(
+                checked = tab == selected,
+                label = tab.label,
+                onCheckedChange = { onSelect(tab) },
+            )
         }
     }
 }

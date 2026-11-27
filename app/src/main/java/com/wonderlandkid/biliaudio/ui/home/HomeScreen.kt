@@ -29,7 +29,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -309,16 +312,19 @@ private fun StatsPreviewSection(
                 ),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            FilterChip(
-                selected = mode == HomeStatsMode.ALBUM_LISTEN_TIME,
-                onClick = { onModeChange(HomeStatsMode.ALBUM_LISTEN_TIME) },
-                label = { Text("专辑时长") },
-            )
-            FilterChip(
-                selected = mode == HomeStatsMode.TRACK_PLAY_COUNT,
-                onClick = { onModeChange(HomeStatsMode.TRACK_PLAY_COUNT) },
-                label = { Text("歌曲次数") },
-            )
+            // v0.76.0：M3E ToggleButton（有体积的"开关按钮"）替代轻量 FilterChip。
+            ToggleButton(
+                checked = mode == HomeStatsMode.ALBUM_LISTEN_TIME,
+                onCheckedChange = { onModeChange(HomeStatsMode.ALBUM_LISTEN_TIME) },
+            ) {
+                Text("专辑时长")
+            }
+            ToggleButton(
+                checked = mode == HomeStatsMode.TRACK_PLAY_COUNT,
+                onCheckedChange = { onModeChange(HomeStatsMode.TRACK_PLAY_COUNT) },
+            ) {
+                Text("歌曲次数")
+            }
         }
         when (mode) {
             HomeStatsMode.ALBUM_LISTEN_TIME -> {
