@@ -1,5 +1,20 @@
 # 版本记录
 
+## v0.63.0（2026-11-27）
+
+**material3 升到 1.5.0 正式版 + 主题切 `MaterialExpressiveTheme`（视觉零差异）**
+
+- `gradle/libs.versions.toml`：`material3` 单独钉 `1.5.0`（Compose BOM 2026.09.00 仍锁 1.4.0，缺 M3 Expressive 组件）；
+  1.5.0 依赖 compose 1.12.0，与项目 1.12.1 兼容。
+- 主题：`MaterialTheme(...)` → `MaterialExpressiveTheme(motionScheme = MotionScheme.expressive())`，
+  M3 组件（抽屉/导航/Tab/开关/菜单/按钮）获得 Expressive 弹簧空间运动。
+- 迁移 1.5.0 的废弃 API：6 处 `rememberModalBottomSheetState` →
+  `rememberBottomSheetState(initialValue = Hidden, enabledValues = {Hidden, Expanded})`；
+  3 处图标改 `Icons.AutoMirrored.*`；2 处遗留 `dragHandle` 统一为 `null`。
+- 未迁移：`Slider(value, …)` 仍为旧重载（v0.65.0 播放页进度条将换 `WavyProgressIndicator`）。
+- 验证：216 单测全绿；模拟器逐屏截图与 v0.62.3 **像素级一致**（仅时钟差异）；
+  播放列表抽屉开合/下滑关闭、迷你条展开、播放页正常。
+
 ## v0.62.3（2026-11-15 · tag `v0.62.3`）
 
 **修复：根 Tab → 不显示迷你条的详情页切换时，正在滑出的旧页会向下「拽一下」**

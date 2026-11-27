@@ -1,7 +1,8 @@
 package com.wonderlandkid.biliaudio.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.materialkolor.PaletteStyle
@@ -11,8 +12,11 @@ import com.materialkolor.rememberDynamicColorScheme
 val BiliPink = Color(0xFFFB7299)
 
 /**
- * 应用主题：Material 3 动态色板（由种子色生成），扁平、无液态玻璃。
- * 参考 SPICaMusic 的 TonalSpot 风格 + 大圆角。
+ * 应用主题：Material 3 Expressive（v0.63.0 起）。
+ *
+ * 用 [MaterialExpressiveTheme] 而非 MaterialTheme，是为了让 M3 组件走 expressive 的
+ * motion scheme（弹簧空间运动）；色板仍由封面种子色动态生成，扁平、无液态玻璃。
+ * 见 docs/M3_EXPRESSIVE_PLAN.md / docs/DECISIONS.md D88。
  */
 @Composable
 fun BiliAudioTheme(
@@ -25,8 +29,9 @@ fun BiliAudioTheme(
         isDark = darkTheme,
         style = PaletteStyle.TonalSpot,
     )
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = colorScheme,
+        motionScheme = MotionScheme.expressive(),
         typography = BiliTypography,
         shapes = BiliShapes,
         content = content,

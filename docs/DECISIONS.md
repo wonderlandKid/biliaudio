@@ -1405,6 +1405,33 @@
   新代码禁止直接使用 M3 按钮（见 AGENTS §9）。
 
 
+## D88 material3 1.5.0 + Material 3 Expressive（v0.63.0 地基 / v0.64.0 token 层）
+
+- **日期**：2026-11-27
+- **背景**：用户明确要求「使用 M3 Expressive，更大胆更现代」。v0.61.0 曾试过 1.5.0-rc01 +
+  `MotionScheme.expressive()`，因「只开动效无感」回撤（见 D87 补充）。
+- **调查**：material3 已发 **1.5.0 正式版**（Maven 元数据 `lastUpdated=2026-11-19`，其后已有 1.6.0-alpha01）。
+  1.5.0 才有完整的 Expressive 组件集：`MaterialShapes`、`ToggleButton`、`ButtonGroup`、`WavyProgressIndicator`、
+  `ShortNavigationBar`、`FloatingToolbar`、`SplitButton`、carousel（含 `HorizontalCenteredHeroCarousel`）、
+  `AppBarRow/Column`；而 BOM 2026.09.00 锁定的 **1.4.0 只有 `MaterialExpressiveTheme` + `MotionScheme`，组件一个都没有**。
+- **实测**（隔离 worktree，未动仓库）：1.5.0 + `MaterialExpressiveTheme` + `MotionScheme.expressive()`
+  编译通过、**216 单测全绿**；依赖解析无冲突（1.5.0 要求 compose 1.12.0，项目 BOM 为 1.12.1）。
+- **决策**：
+  1. `gradle/libs.versions.toml` 单独钉 `material3 = "1.5.0"`（其余 compose 仍走 BOM）；**升 BOM 时必须手工核对**；
+  2. 主题换 `MaterialExpressiveTheme` + `MotionScheme.expressive()`（v0.63.0，**零视觉差异**已验证）；
+  3. token 换 M3E 尺度：shapes 4/8/12/16/28、display 52/40、headline 34/30、titleLarge 24；
+     卡片圆角 22→28、hero 封面 22/28→32（v0.64.0）；
+  4. 调色板 `TonalSpot` → `Vibrant`。**先试过 `Expressive`：色相漂移（主色粉、次色绿、三级紫）导致全站配色不连贯**
+     （截图对比见 docs/screenshots/m3e_v0.64/compare），改 `Vibrant` 保色相、提高彩度。
+- **代价 / 注意**：
+  - material3 脱离 BOM 后升级需人工核对版本；
+  - 1.5.0 废弃 `rememberModalBottomSheetState` → 6 处迁移到
+    `rememberBottomSheetState(initialValue = Hidden, enabledValues = setOf(Hidden, Expanded))`，
+    已在模拟器验证抽屉开合与下滑关闭；
+  - `Slider(value, …)` 已废弃但**暂不迁移**：v0.65.0 播放页进度条将整体换成 `WavyProgressIndicator`，
+    现在迁移是一次性浪费。
+- **未采纳**：只开 `MotionScheme` 不动视觉 token（v0.61.0 已证伪：感知来自形状/颜色/字号，不是动效）。
+
 ## D87 material3 升级 1.5.0-rc01 + 全局 MotionScheme.expressive（v0.61.0）
 
 - **日期**：2026-11-15
