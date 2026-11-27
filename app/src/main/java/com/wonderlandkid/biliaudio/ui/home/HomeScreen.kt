@@ -298,7 +298,15 @@ private fun StatsPreviewSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = BiliLayout.groupItemHorizontal),
+                // v0.70.0：胶囊原本贴着卡片上沿，补顶部留白（下方条目行仍保持紧凑）。
+                .padding(
+                    start = BiliLayout.groupItemHorizontal,
+                    end = BiliLayout.groupItemHorizontal,
+                    // 胶囊是「有形状的填充物」，和卡片边缘之间需要比无边界文字行更大的视觉留白，
+                    // 否则同一个 16dp 数值在列表行上不挤、在胶囊上就挤。
+                    top = Spacing.xl,
+                    bottom = Spacing.sm,
+                ),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             FilterChip(

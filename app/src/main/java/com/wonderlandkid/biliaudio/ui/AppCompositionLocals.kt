@@ -83,12 +83,12 @@ fun AppTheme(content: @Composable () -> Unit) {
             .distinctUntilChanged()
             .collect { cover -> value = cover }
     }
-    // v0.68.0：切歌时主题色不再瞬变——种子色做 900ms 缓出动画，色板每帧跟着重算。
+    // v0.70.0：切歌时主题色不再瞬变——种子色做 3000ms 缓出动画，色板每帧跟着重算。
     val rawCoverSeed = rememberCoverAccentColor(currentCover, BiliPink)
     val coverSeed by androidx.compose.animation.animateColorAsState(
         targetValue = rawCoverSeed,
         animationSpec = androidx.compose.animation.core.tween(
-            durationMillis = 900,
+            durationMillis = 3000,
             easing = com.wonderlandkid.biliaudio.ui.theme.BiliMotion.Emphasized,
         ),
         label = "themeSeed",
