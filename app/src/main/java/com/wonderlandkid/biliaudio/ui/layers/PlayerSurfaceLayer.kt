@@ -359,6 +359,8 @@ internal fun BoxScope.PlayerSurfaceLayer(
             CoverImage(
                 url = state.queue.getOrNull(state.currentIndex)?.coverModel(),
                 requestSizePx = requestPx,
+                // 首帧不画占位色，避免重装后缓存为空时上滑闪白。
+                showPlaceholder = false,
                 modifier = Modifier
                     .offset { IntOffset(coverRect.left.roundToInt(), coverRect.top.roundToInt()) }
                     .size(

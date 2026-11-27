@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
@@ -30,6 +31,12 @@ fun CoverImage(
      * 传 null 时沿用按实际布局尺寸请求（普通封面）。
      */
     requestSizePx: Int? = null,
+    /**
+     * 是否绘制占位底色。共享封面 overlay 必须关掉（v0.74.0）：
+     * 首次组合时 Coil 还没交付位图，占位色会先画出来 —— 重装后缓存为空时，
+     * 这个占位就是一帧"发白"，表现为上滑初期闪白。关闭后首帧透明，等位图直接出现。
+     */
+    showPlaceholder: Boolean = true,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     AsyncImage(
@@ -46,8 +53,12 @@ fun CoverImage(
             .build(),
         contentDescription = null,
         contentScale = contentScale,
-        placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
-        error = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
+        placeholder = ColorPainter(
+            if (showPlaceholder) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+        ),
+        error = ColorPainter(
+            if (showPlaceholder) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+        ),
         modifier = modifier.clip(shape),
     )
 }

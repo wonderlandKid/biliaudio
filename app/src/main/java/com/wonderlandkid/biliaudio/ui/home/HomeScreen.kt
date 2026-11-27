@@ -304,7 +304,7 @@ private fun StatsPreviewSection(
                     end = BiliLayout.groupItemHorizontal,
                     // 胶囊是「有形状的填充物」，和卡片边缘之间需要比无边界文字行更大的视觉留白，
                     // 否则同一个 16dp 数值在列表行上不挤、在胶囊上就挤。
-                    top = Spacing.xl,
+                    top = 20.dp,
                     bottom = Spacing.sm,
                 ),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
