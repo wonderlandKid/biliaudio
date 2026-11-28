@@ -1451,6 +1451,13 @@
   `translationY`，兼顾「总在封面上方」与「90% 交接不双字」。
 - 迷你条 `contentAlpha` 保持 2% 整体淡出（按 v0.78.0 规格）；没有恢复 artist/图标。
 - **验证**：emulator-5554，v0.78.0 vs v0.78.1；慢拖/甩开/收起；帧见 `docs/screenshots/v0781/`；216 单测。
+
+### v0.78.2 代码整理（2026-11-29）
+
+- 曲名 overlay 的进度窗口/宽度余量集中到 `TitleMorph`；位置计算抽成纯函数 `titleMorphFrame()`，
+  `MorphingTitle` 移到 `TitleMorph.kt`；`lerpRect` 抽到 `SharedElementGeometry.kt` 共用。
+- 新增 4 个 `TitleMorphTest` 锁定源点/卡片跟随/90% 交接/无目标兜底；无 UI 行为变化。
+
 ## D88 material3 1.5.0 + Material 3 Expressive（v0.63.0 地基 / v0.64.0 token 层）
 
 - **日期**：2026-11-27

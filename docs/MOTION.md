@@ -51,6 +51,7 @@
 - 页面/局部时长：`BiliMotion.PageTransitionMs / MiniPlayerEnterMs / MiniPlayerExitMs / ...`
 - 列表入场：`EntranceBaseMs / EntranceStepMs / EntranceMaxMs / EntranceStaggerMs`
 - 播放页弹簧：`AppNavHost` 内 `animatePlayerTo`（交互特殊，保留在调用处）
+- 曲名过渡阈值：`ui/layers/TitleMorph.kt` 的 `TitleMorph` 对象（`titleMorphFrame` 有单测）
 - 任何新增动画必须在本表补一行。
 
 ## 5. 否决记录（v0.62.0）

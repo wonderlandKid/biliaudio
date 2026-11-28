@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,22 +25,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.ui.DiagTag
@@ -278,7 +270,7 @@ internal fun BoxScope.PlayerSurfaceLayer(
                 // 真实曲名单独走 titleAlpha，90%→98% 在 MorphingTitle 背后淡入，避免 p≈0.9 时
                 // artist/中央播放键被连带拖到 90% 才出现。
                 sharedElementsAlpha = 1f,
-                titleAlpha = smoothStep(0.90f, 0.98f, playerProgress),
+                titleAlpha = smoothStep(TitleMorph.RealAlphaStart, TitleMorph.RealAlphaEnd, playerProgress),
                 // v0.59.1：播放页真实封面只在完全展开时出现；过渡中由共享封面 overlay 绘制，
                 // 两者在 p=1 时位置/尺寸/圆角完全一致，所以切换无感，不再出现「重影」。
                 coverAlpha = if (playerProgress >= 0.9995f) 1f else 0f,
@@ -329,7 +321,7 @@ internal fun BoxScope.PlayerSurfaceLayer(
     // ---- 迷你条 → 播放页：共享封面 + 曲名（v0.78 Step 1）----
     // 封面：v0.59.1 起过渡中只由 overlay 绘制（不透明），真实封面只在完全展开时出现；
     // 以前真实封面在 94%→99.5% 交叉淡入，但两者位置/尺寸/圆角不同 → 出现「重影/双封面」。
-    // 曲名：两端测量 rect 后逐帧插值（字号/字重/颜色同步插值），见文件末尾 MorphingTitle。
+    // 曲名：两端测量 rect 后逐帧插值（字号/字重/颜色同步插值），见 TitleMorph.kt。
     val sharingCover = hasTrack && playerProgress > 0.001f && playerProgress < 0.9995f
     // 维测：共享封面 overlay 显隐（排查「封面飞错位置/没有共享元素」）。
     // 首次组合时不记 HIDE（本来就没显示），避免每次进入播放器表面都多一条噪音。
@@ -410,7 +402,7 @@ internal fun BoxScope.PlayerSurfaceLayer(
     // 从第一帧拖动就接管曲名（overlay 与迷你条标题同位置同字号，下面那份即使还在也完全重合），
     // 这样 mini contentAlpha 0%→2% 的淡出不会出现「标题先淡没、overlay 还没画」的一帧空窗。
     val sharingTitle = hasTrack && sourceTitle != null &&
-        playerProgress > 0.001f && playerProgress < 0.98f
+        playerProgress > TitleMorph.OverlayShow && playerProgress < TitleMorph.OverlayHide
     LaunchedEffect(sharingTitle) {
         if (sharingTitle) {
             sharedTitleShown = true
@@ -430,36 +422,23 @@ internal fun BoxScope.PlayerSurfaceLayer(
         val layoutTarget = playerTitleMeasured
             ?.takeIf { it.rect.width > 1f && it.rect.height > 1f }
             ?.let { it.rect.translate(0f, -it.topOffset) }
-        // 标题跟着「卡片顶边 + 顶部留白」走：2% 前与迷你条标题重合，2%→6% 平滑追上卡片顶边，
-        // 之后始终在封面上方（v0.78.1 修 p≈0.3/0.6 标题压封面导致对比度低）。
         val miniTop = rect?.top ?: sourceTitle.top
         val sourceMargin = sourceTitle.top - miniTop
         val endMargin = layoutTarget?.top ?: sourceMargin
-        val ride = smoothStep(0.02f, 0.06f, playerProgress)
-        val cardRelativeTop = topPx + sourceMargin +
-            (endMargin - sourceMargin) * playerProgress
-        val followedTop = sourceTitle.top + (cardRelativeTop - sourceTitle.top) * ride
-        // 真实标题 90% 开始在 override 背后淡入；80%→90% 把标题位置混到它当前的
-        // translationY 位置，90% 时两者完全重合，98% 撤掉 overlay 无跳变。
-        val translatedTop = layoutTarget?.let { it.top + topPx }
-        val align = smoothStep(0.80f, 0.90f, playerProgress)
-        val titleTop = if (translatedTop != null) {
-            followedTop + (translatedTop - followedTop) * align
-        } else {
-            followedTop
-        }
-        // 只有目标 rect 已量到时才做字号/宽高插值；首帧仍用迷你条样式。
-        val morph = if (layoutTarget != null) {
-            ((playerProgress - 0.06f) / (0.90f - 0.06f)).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
+        val frame = titleMorphFrame(
+            progress = playerProgress,
+            sourceTop = sourceTitle.top,
+            sourceMargin = sourceMargin,
+            endMargin = endMargin,
+            surfaceTopPx = topPx,
+            realTitleTopPx = layoutTarget?.let { it.top + topPx },
+        )
         MorphingTitle(
             text = state.currentTrack?.title.orEmpty(),
             startRect = sourceTitle,
             endRect = layoutTarget ?: sourceTitle,
-            progress = morph,
-            top = titleTop,
+            progress = frame.sizeProgress,
+            top = frame.top,
             modifier = Modifier
                 .fillMaxSize()
                 .layer(AppLayer.Player + 1f),
@@ -468,73 +447,3 @@ internal fun BoxScope.PlayerSurfaceLayer(
 }
 
 private data class MeasuredRect(val rect: Rect, val topOffset: Float)
-
-/**
- * 曲名连续形变：rect 提供 x/宽/高，[top] 由调用方按卡片顶边/真实标题位置计算；
- * 字号/行高/字重/颜色插值。
- *
- * 不使用 graphicsLayer scale（放大后文字会发虚）。两端样式必须与迷你条 titleMedium、
- * 播放页 headlineLarge 完全一致，这样 2% / 98% 交接时不会跳字重或颜色。
- */
-@Composable
-private fun MorphingTitle(
-    text: String,
-    startRect: Rect,
-    endRect: Rect,
-    progress: Float,
-    top: Float,
-    modifier: Modifier = Modifier,
-) {
-    val density = LocalDensity.current
-    val startStyle = MaterialTheme.typography.titleMedium
-    val endStyle = MaterialTheme.typography.headlineLarge
-    val startColor = MaterialTheme.colorScheme.onSurface
-    val endColor = MaterialTheme.colorScheme.onSurface
-    val startWeight = startStyle.fontWeight ?: FontWeight.Normal
-    val endWeight = endStyle.fontWeight ?: FontWeight.Normal
-    val rect = lerpRect(startRect, endRect, progress)
-    val fontSize = lerpTextUnit(startStyle.fontSize, endStyle.fontSize, progress)
-    val lineHeight = lerpTextUnit(startStyle.lineHeight, endStyle.lineHeight, progress)
-    val letterSpacing = lerpTextUnit(startStyle.letterSpacing, endStyle.letterSpacing, progress)
-    val weight = FontWeight(
-        (startWeight.weight + (endWeight.weight - startWeight.weight) * progress)
-            .roundToInt()
-            .coerceIn(1, 1000),
-    )
-    Box(modifier = modifier) {
-        Text(
-            text = text,
-            color = lerpColor(startColor, endColor, progress),
-            style = startStyle.copy(
-                fontSize = fontSize,
-                lineHeight = lineHeight,
-                fontWeight = weight,
-                letterSpacing = letterSpacing,
-            ),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .offset { IntOffset(rect.left.roundToInt(), top.roundToInt()) }
-                .size(
-                    // 测量值恰好是文字的自然宽度；浮点取整后少 1px 就会被 Compose 省略成「…」，
-                    // 所以给一点水平余量（左对齐，多余宽度不可见）。
-                    with(density) { (rect.width + 8f).toDp() },
-                    with(density) { rect.height.toDp() },
-                )
-                .clipToBounds(),
-        )
-    }
-}
-
-private fun lerpTextUnit(start: TextUnit, end: TextUnit, progress: Float): TextUnit {
-    val startValue = if (start.isSpecified) start.value else 0f
-    val endValue = if (end.isSpecified) end.value else 0f
-    return (startValue + (endValue - startValue) * progress).sp
-}
-
-private fun lerpRect(a: Rect, b: Rect, t: Float): Rect = Rect(
-    left = a.left + (b.left - a.left) * t,
-    top = a.top + (b.top - a.top) * t,
-    right = a.right + (b.right - a.right) * t,
-    bottom = a.bottom + (b.bottom - a.bottom) * t,
-)

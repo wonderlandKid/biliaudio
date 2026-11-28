@@ -1,3 +1,17 @@
+# 版本记录
+
+## v0.78.2（2026-11-29）
+
+**代码整理：曲名过渡逻辑去重、可单测（无 UI 行为变化）**
+
+- 曲名 overlay 的阈值/宽度余量集中到 `ui/layers/TitleMorph.kt` 的 `TitleMorph` 对象，
+  `PlayerSurfaceLayer` 不再散落 0.02/0.06/0.80/0.90/0.98 等进度常量。
+- 标题位置计算抽成纯函数 `titleMorphFrame()`；`MorphingTitle` 移到同文件；
+  `lerpRect` 抽到 `SharedElementGeometry.kt` 由封面/曲名共用。
+- 新增 4 个 `TitleMorphTest` 单测锁定起点 / 跟随卡片顶边 / 90% 交接 / 无目标兜底；
+  单测 216 → **220**。
+- release v0.78.2；模拟器冒烟，无 UI 行为变化。
+
 ## v0.78.1（2026-11-29）
 
 **v0.78.0 跟进：曲名过渡两处修正**

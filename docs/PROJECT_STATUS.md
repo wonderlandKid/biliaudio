@@ -1,6 +1,6 @@
-# 项目现状与交接（v0.78.1）
+# 项目现状与交接（v0.78.2）
 
-> 最后更新：2026-11-29 · 版本 v0.78.1（D89「真无缝」Step 1 + 跟进修正；release commit 以 `git rev-parse v0.78.1` 为准）；文档维护提交见 `git log docs/`
+> 最后更新：2026-11-29 · 版本 v0.78.2（D89 Step 1 + 跟进 + 代码整理；release commit 以 `git rev-parse v0.78.2` 为准）；文档维护提交见 `git log docs/`
 > 新会话/上下文清空后，先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话
@@ -18,7 +18,7 @@
 | 技术栈 | Kotlin 2.3.21 / Compose BOM 2026.09 / AGP 9.5.0 / Gradle 9.6（腾讯镜像）/ Media3 1.11.1 / Room / OkHttp / Coil / zxing |
 | 最低支持 | Android 7.0（API 24），targetSdk 37 |
 | 构建 | 交付/性能验收：`./gradlew :app:assembleRelease`（R8，debug 签名可安装）；开发调试用 `assembleDebug` |
-| 单测 | `JAVA_HOME=/opt/android-studio/jbr ./gradlew :app:testDebugUnitTest`（当前 216 个全绿） |
+| 单测 | `JAVA_HOME=/opt/android-studio/jbr ./gradlew :app:testDebugUnitTest`（当前 220 个全绿） |
 | APK 产物 | `app/build/outputs/apk/release/app-release.apk`（性能验收/交付，发布放置 `dist/biliaudio-vX.Y.Z-release.apk`）；`app-debug.apk` 仅开发调试 |
 
 **环境注意**
@@ -62,6 +62,7 @@
 
 ## 4. 版本记录（详情见 CHANGELOG）
 
+- **v0.78.2** 代码整理：曲名阈值/纯函数抽到 `TitleMorph`，补 4 个路径单测；无 UI 行为变化（220 测）
 - **v0.78.1** 跟进修正：titleAlpha 拆出，p≈0.9 artist/播放键不再缺；标题改走卡片顶边，p≈0.3/0.6 不再压封面（216 测）
 - **v0.78.0** 播放页「真无缝」Step 1：曲名 rect/字号/字重/颜色连续插值，mini 2% 淡出、真实标题 90→98% 在覆盖层背后淡入（216 测）
 - **v0.77.0** 消费 IME inset，修复键盘覆盖内容（真机待确认）
