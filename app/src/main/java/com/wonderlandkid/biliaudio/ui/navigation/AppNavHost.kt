@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 
 import androidx.compose.foundation.layout.ime
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawing
 
 import com.wonderlandkid.biliaudio.ui.layers.PlayerSurfaceLayer
@@ -499,7 +500,10 @@ fun AppNavHost() {
                     end = safeInsets.calculateEndPadding(layoutDirection),
                     top = safeInsets.calculateTopPadding(),
                 )
-                .padding(bottom = contentBottom),
+                // v0.77.0：edge-to-edge 下 adjustResize 不再自动缩窗，键盘只会覆盖内容。
+                // 系统导航 inset 固定预留，键盘高度交给 imePadding 处理（两者不叠加）。
+                .padding(bottom = systemBottomInset)
+                .imePadding(),
                 // 层级页面统一 push/pop：整页从右侧进入，退出向左 1/4 视差；返回严格反向。
                 // 一级 Tab 自身无转场（见各 composable 的 None），所以底层不会“往右撤”或缩小。
                 enterTransition = { slideInFromRight() },
@@ -834,6 +838,8 @@ private fun RootTabPage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                // 底栏高度由 RootTabPage 自己预留（键盘高度由上层 imePadding 统一处理）。
+
                 .padding(bottom = contentBottom),
         ) {
             content()
