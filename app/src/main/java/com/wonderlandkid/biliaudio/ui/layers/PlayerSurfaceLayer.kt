@@ -274,9 +274,11 @@ internal fun BoxScope.PlayerSurfaceLayer(
                         )
                     }
                 },
-                // v0.78：真实标题在 90% 之前保持 0，由 MorphingTitle 独占绘制；90%→98% 在覆盖层
-                // 背后完成淡入，98% 覆盖层撤掉时两者已经重合，不会出现双字/消失。
-                sharedElementsAlpha = smoothStep(0.90f, 0.98f, playerProgress),
+                // v0.78.1：sharedElementsAlpha 仍管 artist/播放键（让它们保持原来的 55%→92% 节奏）；
+                // 真实曲名单独走 titleAlpha，90%→98% 在 MorphingTitle 背后淡入，避免 p≈0.9 时
+                // artist/中央播放键被连带拖到 90% 才出现。
+                sharedElementsAlpha = 1f,
+                titleAlpha = smoothStep(0.90f, 0.98f, playerProgress),
                 // v0.59.1：播放页真实封面只在完全展开时出现；过渡中由共享封面 overlay 绘制，
                 // 两者在 p=1 时位置/尺寸/圆角完全一致，所以切换无感，不再出现「重影」。
                 coverAlpha = if (playerProgress >= 0.9995f) 1f else 0f,
@@ -401,8 +403,8 @@ internal fun BoxScope.PlayerSurfaceLayer(
         }
     }
 
-    // ---- 曲名连续过渡（v0.78 Step 1）----
-    // 过渡中只由本 overlay 绘制曲名；mini 内容在 2% 内让位，播放页真实标题 90% 才在
+    // ---- 曲名连续过渡（v0.78 Step 1 / v0.78.1 修正）----
+    // 过渡中只由本 overlay 绘制曲名；迷你条曲名 2% 内让位，播放页真实标题 90% 才在
     // overlay 背后淡入，98% 时两端位置/字号/字重已经重合，撤掉 overlay 无跳变。
     val sourceTitle = miniTitleRect
     // 从第一帧拖动就接管曲名（overlay 与迷你条标题同位置同字号，下面那份即使还在也完全重合），
@@ -425,19 +427,39 @@ internal fun BoxScope.PlayerSurfaceLayer(
         }
     }
     if (sharingTitle && sourceTitle != null) {
-        // 目标 rect 必须跟播放页当前 translationY 走：真实标题在 90% 就开始淡入，
-        // 若固定用 p=1 的布局位置，90%~98% 会出现「overlay 在终点、真实标题在下方」的双字。
-        val targetTitle = playerTitleMeasured
+        val layoutTarget = playerTitleMeasured
             ?.takeIf { it.rect.width > 1f && it.rect.height > 1f }
-            ?.let { it.rect.translate(0f, topPx - it.topOffset) }
-        // 播放页内容在 6% 才组合（目标 rect 首帧前用起点兜底）。90% 时真实标题开始淡入，
-        // 所以形变必须在 90% 就到达终点并停在目标位置，把它完全盖住；98% 撤掉 overlay 无跳变。
-        val morph = ((playerProgress - 0.06f) / (0.90f - 0.06f)).coerceIn(0f, 1f)
+            ?.let { it.rect.translate(0f, -it.topOffset) }
+        // 标题跟着「卡片顶边 + 顶部留白」走：2% 前与迷你条标题重合，2%→6% 平滑追上卡片顶边，
+        // 之后始终在封面上方（v0.78.1 修 p≈0.3/0.6 标题压封面导致对比度低）。
+        val miniTop = rect?.top ?: sourceTitle.top
+        val sourceMargin = sourceTitle.top - miniTop
+        val endMargin = layoutTarget?.top ?: sourceMargin
+        val ride = smoothStep(0.02f, 0.06f, playerProgress)
+        val cardRelativeTop = topPx + sourceMargin +
+            (endMargin - sourceMargin) * playerProgress
+        val followedTop = sourceTitle.top + (cardRelativeTop - sourceTitle.top) * ride
+        // 真实标题 90% 开始在 override 背后淡入；80%→90% 把标题位置混到它当前的
+        // translationY 位置，90% 时两者完全重合，98% 撤掉 overlay 无跳变。
+        val translatedTop = layoutTarget?.let { it.top + topPx }
+        val align = smoothStep(0.80f, 0.90f, playerProgress)
+        val titleTop = if (translatedTop != null) {
+            followedTop + (translatedTop - followedTop) * align
+        } else {
+            followedTop
+        }
+        // 只有目标 rect 已量到时才做字号/宽高插值；首帧仍用迷你条样式。
+        val morph = if (layoutTarget != null) {
+            ((playerProgress - 0.06f) / (0.90f - 0.06f)).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
         MorphingTitle(
             text = state.currentTrack?.title.orEmpty(),
             startRect = sourceTitle,
-            endRect = targetTitle ?: sourceTitle,
+            endRect = layoutTarget ?: sourceTitle,
             progress = morph,
+            top = titleTop,
             modifier = Modifier
                 .fillMaxSize()
                 .layer(AppLayer.Player + 1f),
@@ -448,7 +470,8 @@ internal fun BoxScope.PlayerSurfaceLayer(
 private data class MeasuredRect(val rect: Rect, val topOffset: Float)
 
 /**
- * 曲名连续形变：rect 绝对定位 + 字号/行高/字重/颜色插值。
+ * 曲名连续形变：rect 提供 x/宽/高，[top] 由调用方按卡片顶边/真实标题位置计算；
+ * 字号/行高/字重/颜色插值。
  *
  * 不使用 graphicsLayer scale（放大后文字会发虚）。两端样式必须与迷你条 titleMedium、
  * 播放页 headlineLarge 完全一致，这样 2% / 98% 交接时不会跳字重或颜色。
@@ -459,6 +482,7 @@ private fun MorphingTitle(
     startRect: Rect,
     endRect: Rect,
     progress: Float,
+    top: Float,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -490,7 +514,7 @@ private fun MorphingTitle(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
+                .offset { IntOffset(rect.left.roundToInt(), top.roundToInt()) }
                 .size(
                     // 测量值恰好是文字的自然宽度；浮点取整后少 1px 就会被 Compose 省略成「…」，
                     // 所以给一点水平余量（左对齐，多余宽度不可见）。

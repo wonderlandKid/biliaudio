@@ -86,6 +86,8 @@ fun NowPlayingScreen(
     onArtistBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     onPlayBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     sharedElementsAlpha: Float = 1f,
+    /** 只控制曲名：90%→98% 由 MorphingTitle 覆盖层交接，artist/播放键仍走 sharedElementsAlpha。 */
+    titleAlpha: Float = 1f,
     /** 共享封面动画期间只控制真实封面的显隐。 */
     coverAlpha: Float = 1f,
     /** 播放页控件整体渐入（盐系：卡片先只有封面，控件后出现）。 */
@@ -193,6 +195,7 @@ fun NowPlayingScreen(
                         onArtistBounds = onArtistBounds,
                         onPlayBounds = onPlayBounds,
                         sharedElementsAlpha = sharedElementsAlpha,
+                        titleAlpha = titleAlpha,
                         coverAlpha = coverAlpha,
                         onSeek = viewModel::seekToTrackPosition,
                         onTogglePlay = viewModel::togglePlayPause,
@@ -239,6 +242,7 @@ private fun NowPlayingBody(
     onArtistBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     onPlayBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     sharedElementsAlpha: Float,
+    titleAlpha: Float,
     coverAlpha: Float,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
@@ -286,7 +290,7 @@ private fun NowPlayingBody(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .graphicsLayer { alpha = sharedElementsAlpha }
+                    .graphicsLayer { alpha = titleAlpha }
                     // v0.78：曲名是共享元素，展开早期标题会随 surface 移到屏幕外，
                     // 必须用不裁剪的窗口坐标，否则目标 rect 会被窗口边缘压扁。
                     .onGloballyPositioned { onTitleBounds(it.boundsInWindow(clipBounds = false)) },

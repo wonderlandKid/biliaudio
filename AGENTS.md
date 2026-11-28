@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.78.0**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
+- **版本：v0.78.1**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**216 个**（v0.78.0；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
+- 单元测试：**216 个**（v0.78.1；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.78.0: 216 个）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.78.1: 216 个）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -118,7 +118,9 @@ scripts/screenshot.sh home 8
      以测量出的 (起始 rect → 结束 rect) 做逐帧插值，禁止再用交叉淡入冒充连续；
      **v0.78.0 已实施 Step 1：只做曲名**（`MorphingTitle` rect 绝对定位 + 字号/行高/字重/颜色插值，
      不做 scale；mini 内容 0→2% 淡出、真实标题 90→98% 在覆盖层背后淡入）；艺术家/播放键/材质/进度条
-     留 Step 2；控件（上一首/下一首/进度/播放列表）允许在中段出现，但同一元素不得同时存在两套绘制；
+     留 Step 2；**v0.78.1 跟进**：真实曲名单独走 `titleAlpha`（artist/播放键仍 55→92%），
+     曲名位置按「卡片顶边 + 留白」走、80→90% 混到真实 translationY，p≈0.3/0.6 不再压封面；
+     控件（上一首/下一首/进度/播放列表）允许在中段出现，但同一元素不得同时存在两套绘制；
      歌词页没有封面，卡片先空白再淡入歌词；顶部下拉热区从状态栏下方开始（112dp，封面/歌词页均可下拉）；
      **v0.57.0 约束**：共享元素的 bounds 必须用 `boundsInWindow(clipBounds = false)`（默认会裁到窗口，
      展开早期播放页封面在屏幕外时会把目标量成扁矩形 → 封面形变）；顶部下拉热区必须独立于
@@ -155,9 +157,10 @@ scripts/screenshot.sh home 8
    只在 p≈1 时显示（两者在 p=1 位置/尺寸/圆角完全一致，切换无感）；overlay 的 `CoverImage` 必须传
    固定解码尺寸 `requestSizePx`（约等于播放页封面目标像素），否则容器逐帧变化会让 Coil 反复解码、
    拖动中封面发糊（像重影）。
-   **v0.78 曲名**：0.1%<p<98% 只由 `MorphingTitle` 绘制（rect + 字号/行高/字重/颜色插值）；
-   真实标题 90%→98% 在覆盖层背后淡入，98% 后接管；目标 rect 必须跟播放页当前 `translationY`，
-   文字宽度留 8px 余量（测量宽度取整会被 Compose 省略成「…」）。
+   **v0.78.1 曲名**：0.1%<p<98% 只由 `MorphingTitle` 绘制（字号/行高/字重/颜色插值）；
+   位置按「卡片顶边 + 顶部留白」走，80%→90% 混到真实标题当前 `translationY`；真实标题单独
+   `titleAlpha` 90%→98%，artist/播放键仍 55→92%；文字宽度留 8px 余量（测量宽度取整会被 Compose
+   省略成「…」）。
    **v0.59.3 约束（v0.78 部分松绑）**：迷你条材质在 **p < 0.6 的范围内**统一为 Haze 毛玻璃；
    p ≥ 0.6 起允许向不透明表面色**渐变**（不是切换），到 p ≈ 0.9 时完全实心；
    收起时走同一条渐变的反向，禁止在任一进度点出现材质阶跃；表面背景层用 `smoothStep(0, 0.06, p)` 渐变淡入淡出，
@@ -212,7 +215,7 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.78.0 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.78.1 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |
