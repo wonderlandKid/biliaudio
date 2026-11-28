@@ -197,7 +197,11 @@ fun MiniPlayerBar(
                             color = onContainer,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.onGloballyPositioned { onTitleBounds(it.boundsInWindow()) },
+                            // 共享元素用的窗口坐标不能裁到窗口（v0.57.0 约束），
+                            // 否则收起过程中标题被部分移出屏幕时 rect 会被压扁。
+                            modifier = Modifier.onGloballyPositioned {
+                                onTitleBounds(it.boundsInWindow(clipBounds = false))
+                            },
                         )
                         Text(
                             text = state.queue.getOrNull(state.currentIndex)?.artist.orEmpty(),

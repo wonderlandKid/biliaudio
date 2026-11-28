@@ -1422,6 +1422,24 @@
   - Step 2：上一首/下一首 + 材质渐变 + 进度条生长，达成完全无缝。
 - **风险**：这是全项目最脆弱的区域（v0.55–v0.59 连续修过封面拉扁/重影/收起硬切/拖动卡死）。
   每步必须录屏对照、单独版本、可回退。
+
+### Step 1 实施（v0.78.0，2026-11-28）
+
+- **已做**：只做曲名。`MiniPlayerBar` / `NowPlayingScreen` 的标题用
+  `boundsInWindow(clipBounds = false)` 测量；`PlayerSurfaceLayer` 的 `MorphingTitle` 在过渡中
+  独占绘制曲名：lerp rect 绝对定位，字号 16sp→34sp、行高 24sp→40sp、字重 500→700、
+  颜色 onContainer(onSurface)→onSurface 同步插值；不使用 scale。
+- **窗口**：覆盖层 0.1%→98%；形变 6%→90% 到达目标并停住；真实标题 `sharedElementsAlpha`
+  90%→98% 在覆盖层背后淡入；mini `contentAlpha` 22%→2% 淡出。
+- **两个必须保留的修正**：
+  1. 目标 rect 必须跟随播放页当前 `translationY`（`topPx - measured.topOffset`）。真实标题 90% 就
+     开始淡入，若用 p=1 的固定布局位置，90%~98% 会出现覆盖层在上、真实标题在下的双字；
+  2. 覆盖层文字宽度要留 8px 余量。目标 rect 宽度就是文字自然宽度，浮点取整少 1px 会被 Compose
+     截成「…」，98% 交接时又跳回全字。
+- **交接**：覆盖层从第一帧拖动（p>0.1%）就与迷你条标题重合，mini 内容 0→2% 淡出，避免
+  overlay 还没画出来、mini 标题已淡没的一帧空窗。
+- **验证**：仅模拟器 emulator-5554；慢拖 2s / 快速甩开两种手势与 p=0.02/0.3/0.6/0.9 逐帧对照，
+  录屏/帧见 `docs/screenshots/v078/`；216 单测全绿。**Step 2 未做**（艺术家/播放键/材质/进度条）。
 ## D88 material3 1.5.0 + Material 3 Expressive（v0.63.0 地基 / v0.64.0 token 层）
 
 - **日期**：2026-11-27

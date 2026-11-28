@@ -287,7 +287,9 @@ private fun NowPlayingBody(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .graphicsLayer { alpha = sharedElementsAlpha }
-                    .onGloballyPositioned { onTitleBounds(it.boundsInWindow()) },
+                    // v0.78：曲名是共享元素，展开早期标题会随 surface 移到屏幕外，
+                    // 必须用不裁剪的窗口坐标，否则目标 rect 会被窗口边缘压扁。
+                    .onGloballyPositioned { onTitleBounds(it.boundsInWindow(clipBounds = false)) },
             )
             Spacer(Modifier.height(Spacing.xxs))
             Text(

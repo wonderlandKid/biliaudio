@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.77.0**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
+- **版本：v0.78.0**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**216 个**（v0.77.0；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
+- 单元测试：**216 个**（v0.78.0；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.77.0: 216 个）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.78.0: 216 个）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -116,7 +116,9 @@ scripts/screenshot.sh home 8
      v0.55 起曾只保留**封面**作为连续共享元素、其余元素淡出淡入；
      **v0.78 起改回「真无缝」方向（用户批准松绑）**：封面 / 曲名 / 艺术家 / 播放键都作为连续共享元素，
      以测量出的 (起始 rect → 结束 rect) 做逐帧插值，禁止再用交叉淡入冒充连续；
-     控件（上一首/下一首/进度/播放列表）允许在中段出现，但同一元素不得同时存在两套绘制；
+     **v0.78.0 已实施 Step 1：只做曲名**（`MorphingTitle` rect 绝对定位 + 字号/行高/字重/颜色插值，
+     不做 scale；mini 内容 0→2% 淡出、真实标题 90→98% 在覆盖层背后淡入）；艺术家/播放键/材质/进度条
+     留 Step 2；控件（上一首/下一首/进度/播放列表）允许在中段出现，但同一元素不得同时存在两套绘制；
      歌词页没有封面，卡片先空白再淡入歌词；顶部下拉热区从状态栏下方开始（112dp，封面/歌词页均可下拉）；
      **v0.57.0 约束**：共享元素的 bounds 必须用 `boundsInWindow(clipBounds = false)`（默认会裁到窗口，
      展开早期播放页封面在屏幕外时会把目标量成扁矩形 → 封面形变）；顶部下拉热区必须独立于
@@ -124,7 +126,7 @@ scripts/screenshot.sh home 8
      丢失 → progress 卡在中间值，迷你条卡死）；
      歌词页歌词左对齐；
      播放模式为单按钮四态（随机/顺序/列表循环/单曲循环），底部第五个按钮为播放列表；
-     曲名/艺术家在页面顶部（headlineLarge 30sp）共用；**全局主题从当前播放封面取种子色**（AppTheme 级别，
+     曲名/艺术家在页面顶部（headlineLarge 34sp）共用；**全局主题从当前播放封面取种子色**（AppTheme 级别，
      发现/音乐库/设置/详情/播放页/歌词页/底栏统一；无播放时回退品牌粉）；进度条为普通 Material Slider（拖动 seek）；
      已取消频谱/音量微调，音量使用系统音量
    - 一级 Tab 入场规则：**固定页头/搜索/登录卡等静态元素不动；只有列表/内容区播放「淡入 + 上浮」**
@@ -142,7 +144,8 @@ scripts/screenshot.sh home 8
      Material 默认 ripple 关闭；只对 enabled 的可点击组件生效。
 10. **迷你条**：Haze blur（dev.chrisbanes.haze 2.0.1，API31+；低版本 fallback 半透明）+ 跟手拖拽；
     上滑展开是 v0.48 起的 **PlayerSurface 单一表面**：surface 从迷你条 rect 连续长到全屏，
-    v0.55 起只有封面由共享元素 overlay 连续插值，其他元素淡出/淡入；迷你条始终保留在组合中（只淡出 alpha），
+    v0.55 起只有封面由共享元素 overlay 连续插值，其他元素淡出/淡入；v0.78.0 起曲名也由
+    `MorphingTitle` 连续插值（其余元素仍未做，见 D89 Step 1/2）；迷你条始终保留在组合中（只淡出 alpha），
     保证跟手 pointerInput 不被中途销毁；并保存当前页，收起再拉起恢复歌词页；
    不再有拖拽提示条；只允许迷你条使用毛玻璃，其余页面保持 Material 3 扁平（无大面积玻璃）；
    **v0.59.0**：冷启动恢复上次播放会话（暂停态，点播放才解析音频流续播，见 docs/DECISIONS.md D82）；
@@ -152,6 +155,9 @@ scripts/screenshot.sh home 8
    只在 p≈1 时显示（两者在 p=1 位置/尺寸/圆角完全一致，切换无感）；overlay 的 `CoverImage` 必须传
    固定解码尺寸 `requestSizePx`（约等于播放页封面目标像素），否则容器逐帧变化会让 Coil 反复解码、
    拖动中封面发糊（像重影）。
+   **v0.78 曲名**：0.1%<p<98% 只由 `MorphingTitle` 绘制（rect + 字号/行高/字重/颜色插值）；
+   真实标题 90%→98% 在覆盖层背后淡入，98% 后接管；目标 rect 必须跟播放页当前 `translationY`，
+   文字宽度留 8px 余量（测量宽度取整会被 Compose 省略成「…」）。
    **v0.59.3 约束（v0.78 部分松绑）**：迷你条材质在 **p < 0.6 的范围内**统一为 Haze 毛玻璃；
    p ≥ 0.6 起允许向不透明表面色**渐变**（不是切换），到 p ≈ 0.9 时完全实心；
    收起时走同一条渐变的反向，禁止在任一进度点出现材质阶跃；表面背景层用 `smoothStep(0, 0.06, p)` 渐变淡入淡出，
@@ -177,7 +183,8 @@ scripts/screenshot.sh home 8
     - Content 只保留 NavHost；根 Tab 页面内部预留自己的底栏高度，详情页只预留系统导航 inset；
     - 页面切换（根 Tab、详情 push/pop、封面↔歌词 Pager）都在 Content 层内部完成，不要给每个页面分配 z 值；
     - `PlayerSurfaceLayer` 是迷你条 + 播放页的唯一表面：surface 边界/圆角随 progress 插值，
-      迷你条内容只在前 5% 淡出，展开后 surface 在底栏/迷你条之上，收起最后 6% 不再绘制播放页内容；
+      迷你条内容只在前 2% 淡出（v0.78 起让位给曲名 overlay），展开后 surface 在底栏/迷你条之上，
+      收起最后 6% 不再绘制播放页内容；
       播放页内容始终按全屏尺寸布局，再由 mask 裁剪到 surface，避免中间帧布局约束变化；
     - `ui/layers/AppLayer.kt` 是唯一深度来源；新增长期覆盖层必须在这里登记。
     - 系统 Window（Dialog/Popup/IME/状态栏）不受应用内层控制，产品要求「某层永远高于弹层」时必须用应用内弹层。
@@ -205,7 +212,7 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.77.0 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.78.0 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |
