@@ -14,7 +14,7 @@
   另有 `after_close_slow/fling.mp4` 验证收起方向。
 - `*_p*.png` 四帧来自 **10× 放慢的点击展开动画**（`settings put global animator_duration_scale 10`）。
   慢放只改变采样速度，每一帧的渲染状态仍由同一个 `playerProgress` 决定；p 值用临界阻尼弹簧
-  （`dampingRatio=1, stiffness=380`）反推，误差约 ±0.01。
+  （`dampingRatio=1, stiffness=380`）反推，只用于选帧，误差约 ±0.02。
 - `compare_title_p4.png` 是上（v0.77）/ 下（v0.78）逐点对照，四列依次 p≈0.02 / 0.30 / 0.60 / 0.90。
 
 ## 结论
