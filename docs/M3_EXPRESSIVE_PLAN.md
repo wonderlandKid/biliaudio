@@ -7,7 +7,10 @@
 > - ✅ P2 第一批 v0.65.0：播放键形状变形、波浪进度条、专辑详情 hero、发现页横向 rail
 > - ✅ P2 第二批（部分）v0.66.0：专辑详情 `SplitButton`
 > - ✅ P2 第二批 v0.67.0：发现页 hero 横滑（自绘 LazyRow + 屏宽 72% + snap，替代不可控的 CenteredHeroCarousel）
-> - ⏭ 待办：专辑详情封面视差；然后 P3（ShortNavigationBar / ToggleButton / ButtonGroup / 空态图形）/ P4
+> - ✅ P2 第三批 v0.75.0：专辑详情封面视差；v0.76.0：ToggleButton + ButtonGroup
+> - 🔜 P2.5「真无缝过渡」（用户批准松绑 v0.55/v0.59.3，见 DECISIONS D89）：
+>   Step 1 曲名/艺术家/播放键连续 → Step 2 其余控件 + 材质渐变
+> - ⏭ 之后 P3（ShortNavigationBar / 设置页互斥 ToggleButton）/ P4
 >
 > **调色板结论（P1 期间推翻计划原假设）**：`PaletteStyle.Expressive` 会让主/次/三级色相各自漂移
 > （粉 + 绿 + 紫），全站配色散架；改用 `PaletteStyle.Vibrant`（保色相、提彩度）。见 DECISIONS D88。
