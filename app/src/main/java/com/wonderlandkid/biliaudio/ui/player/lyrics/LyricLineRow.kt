@@ -39,6 +39,14 @@ internal const val EMPTY_LINE_PLACEHOLDER = "· · ·"
 private const val PAST_ALPHA = 0.50f
 private const val FUTURE_ALPHA = 0.28f
 
+/**
+ * 三档字重：非本句 / 本句 / 正在唱的逐字。
+ * 400 / 600 / 900 拉开差距；v0.72 的 600 vs 700 在中文字体上几乎看不出。
+ */
+private val NON_ACTIVE_WEIGHT = FontWeight.Normal
+private val ACTIVE_LINE_WEIGHT = FontWeight.SemiBold
+private val PLAYING_WORD_WEIGHT = FontWeight.Black
+
 /** 单行歌词：当前行加粗着色、当前逐字行做卡拉 OK 上色、翻译作副行；只有当前逐字行订阅帧级时间。 */
 @Composable
 internal fun LyricLineRow(
@@ -53,10 +61,8 @@ internal fun LyricLineRow(
     val colorScheme = MaterialTheme.colorScheme
     // 歌词统一用 titleLarge（22sp）；切行时不改字号，只用缩放/权重/颜色做强调，避免列表高度抖动。
     val mainStyle = MaterialTheme.typography.titleLarge.copy(
-        // 整体略微加粗；当前行再重一档，保证在浅色背景上清楚可读。
-        // v0.72.0：原来是 Bold/700 vs SemiBold/600，中文字体常常渲染不出这 100 的差异，
-        // 只剩颜色/透明度在区分，容易被读成"没播放的那行更粗"。改为 Bold vs Normal，拉开字重。
-        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+        // 三档字重：非本句 / 本句 / 正在唱的字（逐字行在 Span 里再抬高）。
+        fontWeight = if (isActive) ACTIVE_LINE_WEIGHT else NON_ACTIVE_WEIGHT,
     )
     val rowAlpha by animateFloatAsState(
         targetValue = when {
@@ -176,6 +182,7 @@ private fun buildProgressWordsText(
     unsungColor: Color,
 ): AnnotatedString = buildAnnotatedString {
     line.words.forEach { word ->
+        val isPlaying = currentTimeMs >= word.startTime && currentTimeMs < word.endTime
         val wordColor = when {
             currentTimeMs >= word.endTime -> sungColor
             currentTimeMs < word.startTime -> unsungColor
@@ -186,7 +193,12 @@ private fun buildProgressWordsText(
                 lerp(unsungColor, sungColor, progress)
             }
         }
-        withStyle(SpanStyle(color = wordColor)) {
+        withStyle(
+            SpanStyle(
+                color = wordColor,
+                fontWeight = if (isPlaying) PLAYING_WORD_WEIGHT else ACTIVE_LINE_WEIGHT,
+            ),
+        ) {
             append(word.content)
         }
     }

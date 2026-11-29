@@ -9,7 +9,8 @@
 > - ✅ P2 第二批 v0.67.0：发现页 hero 横滑（自绘 LazyRow + 屏宽 72% + snap，替代不可控的 CenteredHeroCarousel）
 > - ✅ P2 第三批 v0.75.0：专辑详情封面视差；v0.76.0：ToggleButton + ButtonGroup
 > - 🔜 P2.5「真无缝过渡」（用户批准松绑 v0.55/v0.59.3，见 DECISIONS D89）：
->   Step 1 曲名/艺术家/播放键连续 → Step 2 其余控件 + 材质渐变
+>   v0.79.0 起播放器转场按用户要求回退为「迷你条原地淡出 + 播放页独立淡入 + 仅封面 hero」（D90）；
+>   后续播放页只做页面内部视觉，不再做表面拉伸/曲名连续共享
 > - ⏭ 之后 P3（ShortNavigationBar / 设置页互斥 ToggleButton）/ P4
 >
 > **调色板结论（P1 期间推翻计划原假设）**：`PaletteStyle.Expressive` 会让主/次/三级色相各自漂移
@@ -189,7 +190,7 @@
 
 | 目标 | 具体改动 | 备注 |
 | --- | --- | --- |
-| **正在播放** | 封面 90%→92%、圆角 22→32dp；播放键 76→80dp + 形状变形（C 档签名）；控制行改 `ButtonGroup` 或加大间距；进度改 `WavyProgressIndicator`；背景从单色线性渐变改为**封面主色双色渐变**（不做模糊） | **绝对不动** `PlayerSurfaceLayer` 的几何/alpha/共享元素逻辑，只改页面内部视觉 |
+| **正在播放** | 封面 90%→92%、圆角 22→32dp；播放键 76→80dp + 形状变形（C 档签名）；控制行改 `ButtonGroup` 或加大间距；进度改 `WavyProgressIndicator`；背景从单色线性渐变改为**封面主色双色渐变**（不做模糊） | **绝对不动** `PlayerSurfaceLayer` 的转场/封面 overlay 逻辑，只改页面内部视觉 |
 | **迷你条** | 24dp 圆角胶囊保留、Haze 保留；封面 46→48dp、圆角 14→16dp；播放键形状与播放页统一 | 注意 v0.59.1/0.59.3 的材质约束 |
 | **专辑详情** | hero 封面 72%→80%、圆角 28→32dp；标题 26→30sp；hero 后面加 `primaryContainer` 柔和底；「播放全部」改 `SplitButton`（播放 + 菜单） | 页面壳仍是 `BiliDetailScaffold` |
 | **发现页** | 「最近播放」改横向 `BiliShelf` rail（3.5 卡露出）；「听歌统计」改等宽大数字块；「随机专辑」2 列网格 | **T1 结构变化必须先登记 `PAGE_INVENTORY §5` 例外**，并经用户确认 |
@@ -252,7 +253,7 @@
 | --- | --- | --- |
 | material3 脱离 BOM | 未来升 BOM 时版本错配 | 在 `libs.versions.toml` 写注释 + DECISIONS 记录；P0 里加一条"升 BOM 检查清单" |
 | 抽屉 API 语义变化（`rememberBottomSheetState`） | 6 处抽屉失效 | P0 单独一版只做迁移，逐个人工验证下滑关闭 |
-| 播放页共享元素回归 | 展开/收起形变、卡顿（v0.55–v0.59 的旧伤） | P2 **只改页面内部视觉参数**，禁止触碰 `PlayerSurfaceLayer` 几何与 alpha；每步截图对比 |
+| 播放页转场/封面 hero 回归 | 展开/收起形变、卡顿（v0.55–v0.59 的旧伤） | P2 **只改页面内部视觉参数**，禁止触碰 `PlayerSurfaceLayer` 转场/封面 overlay；每步截图对比 |
 | T1 发现页结构变化 | 违反"严格 M3 实用模板"守卫 | 先登记 `PAGE_INVENTORY §5` 例外并获批准，再动手；守卫测试同步更新 |
 | 中文排版 | 负 letter-spacing 挤压、行高不足 | 中文不用负 tracking；行高按 1.35–1.45 倍校；每档字号截图核对 |
 | 对比度 | `Expressive` 调色板更饱和，`primaryContainer` 上文字可能不达标 | 所有大色块配 `onPrimaryContainer`；P1 做一次 15 页对比度抽查 |

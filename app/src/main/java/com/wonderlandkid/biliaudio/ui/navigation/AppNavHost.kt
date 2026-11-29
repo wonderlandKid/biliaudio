@@ -71,7 +71,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -95,7 +94,6 @@ import com.wonderlandkid.biliaudio.ui.components.MainTab
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.diagNumber
 import com.wonderlandkid.biliaudio.ui.diagProgress
-import com.wonderlandkid.biliaudio.ui.diagRect
 import com.wonderlandkid.biliaudio.ui.home.HomeScreen
 import com.wonderlandkid.biliaudio.ui.home.RecentAlbumsScreen
 import com.wonderlandkid.biliaudio.ui.imports.ImportScreen
@@ -348,11 +346,6 @@ fun AppNavHost() {
                 "miniVisible=${showMiniPlayer || playerProgress > 0.001f}",
         )
     }
-
-    // 迷你条实际 rect，作为 PlayerSurface 收起态边界。
-    var miniBarRect by remember { mutableStateOf<Rect?>(null) }
-    // 维测：迷你条 rect 只在首次测量或明显变化时记录（拖拽时 rect 不变，不会刷屏）。
-    var lastLoggedMiniBarRect by remember { mutableStateOf<Rect?>(null) }
 
     // 兜底：曲目被清空（队列播完/停止）时如果进度还停在中间值——例如最后一个曲目恰好在
     // 拖拽过程中结束，迷你条内容被移出组合会让进行中的拖拽节点被销毁、onDragStopped 丢失——
@@ -748,29 +741,11 @@ fun AppNavHost() {
                 playerProgress = playerProgress,
                 playerPage = playerPage,
                 onPageChanged = { playerPage = it },
-                miniRect = miniBarRect,
                 miniBottomPadding = miniBottomPadding,
                 screenHeight = with(density) { screenHeightPx.toDp() },
                 statusBarInset = statusBarInset,
                 dragModifier = playerDragModifier,
                 onClick = { animatePlayerTo(true, source = "click") },
-                onBarBounds = { rect ->
-                    val last = lastLoggedMiniBarRect
-                    if (
-                        last == null ||
-                            kotlin.math.abs(rect.top - last.top) > 12f ||
-                            kotlin.math.abs(rect.bottom - last.bottom) > 12f ||
-                            kotlin.math.abs(rect.width - last.width) > 12f
-                    ) {
-                        Diag.log(
-                            DiagTag.SHELL,
-                            "miniBar rect=${rect.diagRect()} progress=${diagProgress(playerProgress)} " +
-                                "bottomPad=${diagNumber(miniBottomPadding.value)}dp",
-                        )
-                        lastLoggedMiniBarRect = rect
-                    }
-                    miniBarRect = rect
-                },
                 hazeState = hazeState,
                 onClose = { animatePlayerTo(false, source = "back") },
             )

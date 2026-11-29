@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.78.2**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
+- **版本：v0.79.0**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**220 个**（v0.78.2；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
+- 单元测试：**216 个**（v0.79.0；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.78.2: 220 个）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.79.0: 216 个）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -72,7 +72,8 @@ scripts/screenshot.sh home 8
    Room v6 `lyrics` 表按 `Track.uid` 缓存原文 → `LyricsParser` 解析 LRC / YRC / AMLL-TTML / 纯文本。
    **歌词是「正在播放」页内左右滑动的第二页**（v0.35：曲名/艺术家在页面顶部共用；歌词页隐藏底部进度/控制），
    不是独立路由、也不是覆盖层；返回键在歌词页先回封面页。滚动用 `BiliMotion.LyricsScrollMs` 长缓出 +
-   当前行用深色 onSurface + Bold 填充（v0.54 起整体 SemiBold，提升浅色背景可读性；v0.35 起不再放大字号）+ 上下渐隐遮罩；内容左对齐；来源/偏移在歌词页右下角；
+   三档字重：非本句 Normal 400 / 本句 SemiBold 600 / 正在唱的逐字 Black 900（v0.79.0；v0.35 起不放大字号），
+   配合 onSurface / onSurfaceVariant 颜色与已唱/未唱透明度 + 上下渐隐遮罩；内容左对齐；来源/偏移在歌词页右下角；
    支持来源选择、本地导入、时间偏移、逐行/逐字高亮。
    歌词是设备本地缓存，**不进入归档/备份**；在线接口是 HTTP，仅通过 `network_security_config` 放行该域名；
    详见 [docs/LYRICS.md](docs/LYRICS.md)。
@@ -112,21 +113,17 @@ scripts/screenshot.sh home 8
    - 播放页内部是**左右分页**（v0.28.0；v0.33.0 去掉分页指示条）：第 1 页封面/曲名、第 2 页歌词；
      横向滑动切换；v0.46 起进度/播放控制放在封面页内部，随封面一起横向滑走，歌词页无控制；
      歌词页按返回先滑回封面页；
-     迷你条 ↔ 播放页为上下关系：v0.48 起是单一 PlayerSurface，从迷你条 rect 连续长到全屏；
-     v0.55 起曾只保留**封面**作为连续共享元素、其余元素淡出淡入；
-     **v0.78 起改回「真无缝」方向（用户批准松绑）**：封面 / 曲名 / 艺术家 / 播放键都作为连续共享元素，
-     以测量出的 (起始 rect → 结束 rect) 做逐帧插值，禁止再用交叉淡入冒充连续；
-     **v0.78.0 已实施 Step 1：只做曲名**（`MorphingTitle` rect 绝对定位 + 字号/行高/字重/颜色插值，
-     不做 scale；mini 内容 0→2% 淡出、真实标题 90→98% 在覆盖层背后淡入）；艺术家/播放键/材质/进度条
-     留 Step 2；**v0.78.1 跟进**：真实曲名单独走 `titleAlpha`（artist/播放键仍 55→92%），
-     曲名位置按「卡片顶边 + 留白」走、80→90% 混到真实 translationY，p≈0.3/0.6 不再压封面；
-     v0.78.2 起阈值/纯函数集中在 `ui/layers/TitleMorph.kt`（`titleMorphFrame` 有单测）；
-     控件（上一首/下一首/进度/播放列表）允许在中段出现，但同一元素不得同时存在两套绘制；
-     歌词页没有封面，卡片先空白再淡入歌词；顶部下拉热区从状态栏下方开始（112dp，封面/歌词页均可下拉）；
-     **v0.57.0 约束**：共享元素的 bounds 必须用 `boundsInWindow(clipBounds = false)`（默认会裁到窗口，
-     展开早期播放页封面在屏幕外时会把目标量成扁矩形 → 封面形变）；顶部下拉热区必须独立于
-     `progress >= 0.06` 的播放页内容常驻组合（否则向下拖过该阈值时手势节点被销毁，`onDragStopped`
-     丢失 → progress 卡在中间值，迷你条卡死）；
+     迷你条 ↔ 播放页：**v0.79.0 起按用户明确要求改为「迷你条原地整条淡出 + 播放页独立原地淡入 +
+     仅封面 hero」**（v0.78 的 surface 拉伸/曲名共享已移除，D89 Step 1 回退，见 D90）。
+     迷你条位置完全不动，整条（Haze/内容）alpha 在 0→50% 淡出；播放页是独立全屏页面，
+     背景先淡入（2%→45%）、文字/控件在最终固定布局淡入（10%→85%），不参与任何位移动画；
+     封面由共享 overlay 从迷你封面连续插值到播放页封面，层级最高（Player+1），
+     真实封面 98% 才显示（两者位置/尺寸/圆角完全重合，无重影）；层级/手势见 §13；
+     **v0.57.0 约束**：封面共享元素的 bounds 必须用 `boundsInWindow(clipBounds = false)`
+     （默认会裁到窗口，早期目标会被量成扁矩形 → 封面形变）；顶部下拉热区必须独立常驻组合
+     （不能依赖 `progress >= 0.06` 的播放页内容，否则向下拖过该阈值时手势节点被销毁、
+     `onDragStopped` 丢失 → progress 卡在中间值，迷你条卡死）；
+     歌词页没有封面，只淡入歌词页；顶部下拉热区从状态栏下方开始（112dp，封面/歌词页均可下拉）；
      歌词页歌词左对齐；
      播放模式为单按钮四态（随机/顺序/列表循环/单曲循环），底部第五个按钮为播放列表；
      曲名/艺术家在页面顶部（headlineLarge 34sp）共用；**全局主题从当前播放封面取种子色**（AppTheme 级别，
@@ -146,28 +143,21 @@ scripts/screenshot.sh home 8
    - **按压反馈全局统一**：`AppTheme` 提供自绘 `LocalIndication`（水波纹 + 按压底色），
      Material 默认 ripple 关闭；只对 enabled 的可点击组件生效。
 10. **迷你条**：Haze blur（dev.chrisbanes.haze 2.0.1，API31+；低版本 fallback 半透明）+ 跟手拖拽；
-    上滑展开是 v0.48 起的 **PlayerSurface 单一表面**：surface 从迷你条 rect 连续长到全屏，
-    v0.55 起只有封面由共享元素 overlay 连续插值，其他元素淡出/淡入；v0.78.0 起曲名也由
-    `MorphingTitle` 连续插值（其余元素仍未做，见 D89 Step 1/2）；迷你条始终保留在组合中（只淡出 alpha），
-    保证跟手 pointerInput 不被中途销毁；并保存当前页，收起再拉起恢复歌词页；
-   不再有拖拽提示条；只允许迷你条使用毛玻璃，其余页面保持 Material 3 扁平（无大面积玻璃）；
+    **v0.79.0 起**：上滑展开是「迷你条原地整条淡出 + 播放页独立原地淡入 + 仅封面 hero」——
+    迷你条位置完全不动，整条（Haze/内容）alpha 0→50% 淡出；播放页是独立全屏页面，背景先出现、
+    文字/控件在最终布局淡入；封面由共享 overlay 连续插值，真实封面 98% 才显示；不做 surface 拉伸 /
+    mask / 曲名共享。迷你条始终保留在组合中（只淡 alpha），保证跟手 pointerInput 不被中途销毁；
+    并保存当前页，收起再拉起恢复歌词页；不再有拖拽提示条；只允许迷你条使用毛玻璃，其余页面保持
+    Material 3 扁平（无大面积玻璃）。
    **v0.59.0**：冷启动恢复上次播放会话（暂停态，点播放才解析音频流续播，见 docs/DECISIONS.md D82）；
-   静止迷你条（p=0）不绘制表面背景层（胶囊自身是 Haze 玻璃，外接矩形必须保持透明），
-   表面背景只随展开进度淡入；
-   **v0.59.1 约束**：迷你条↔播放页过渡中（0<p<1）封面**只能由共享封面 overlay 绘制**，播放页真实封面
-   只在 p≈1 时显示（两者在 p=1 位置/尺寸/圆角完全一致，切换无感）；overlay 的 `CoverImage` 必须传
-   固定解码尺寸 `requestSizePx`（约等于播放页封面目标像素），否则容器逐帧变化会让 Coil 反复解码、
+   静止迷你条（p=0）不绘制独立表面背景，胶囊自身是 Haze 玻璃。
+   **v0.59.1 封面约束（v0.79.0 继续有效）**：过渡中（0<p<1）封面**只能由共享封面 overlay 绘制**，
+   播放页真实封面只在 p≈0.98 后显示（两者位置/尺寸/圆角完全一致，切换无感）；overlay 的 `CoverImage`
+   必须传固定解码尺寸 `requestSizePx`（约等于播放页封面目标像素），否则容器逐帧变化会让 Coil 反复解码、
    拖动中封面发糊（像重影）。
-   **v0.78.1 曲名**：0.1%<p<98% 只由 `MorphingTitle` 绘制（字号/行高/字重/颜色插值）；
-   位置按「卡片顶边 + 顶部留白」走，80%→90% 混到真实标题当前 `translationY`；真实标题单独
-   `titleAlpha` 90%→98%，artist/播放键仍 55→92%；文字宽度留 8px 余量。阈值/纯函数集中在
-   `ui/layers/TitleMorph.kt`。
-   **v0.59.3 约束（v0.78 部分松绑）**：迷你条材质在 **p < 0.6 的范围内**统一为 Haze 毛玻璃；
-   p ≥ 0.6 起允许向不透明表面色**渐变**（不是切换），到 p ≈ 0.9 时完全实心；
-   收起时走同一条渐变的反向，禁止在任一进度点出现材质阶跃；表面背景层用 `smoothStep(0, 0.06, p)` 渐变淡入淡出，
-   保证收起末端是渐变而不是硬切换。
    底部导航消失/出现时，迷你条底部位置用 spring 平滑过渡（`animateDpAsState`，**必须无过冲 + 非负兜底**，
    否则会抛 `Padding must be non-negative` 闪退）。
+
 11. **列表性能规范**：ViewModel 里不要直接 combine `playbackController.state`（会随进度 tick 重建）；
    要 map 成 `(trackId,isPlaying)` 后 distinctUntilChanged；重计算（分组/排序）放数据变化阶段；
    Lazy 列表加 contentType + 稳定 key；索引栏高亮用 provider 在组件内部读取，父级不要读滚动派生状态。
@@ -186,10 +176,9 @@ scripts/screenshot.sh home 8
     `Content(0) < MiniPlayer(200) < Player(300) < Modal(400)`。
     - Content 只保留 NavHost；根 Tab 页面内部预留自己的底栏高度，详情页只预留系统导航 inset；
     - 页面切换（根 Tab、详情 push/pop、封面↔歌词 Pager）都在 Content 层内部完成，不要给每个页面分配 z 值；
-    - `PlayerSurfaceLayer` 是迷你条 + 播放页的唯一表面：surface 边界/圆角随 progress 插值，
-      迷你条内容只在前 2% 淡出（v0.78 起让位给曲名 overlay），展开后 surface 在底栏/迷你条之上，
-      收起最后 6% 不再绘制播放页内容；
-      播放页内容始终按全屏尺寸布局，再由 mask 裁剪到 surface，避免中间帧布局约束变化；
+    - `PlayerSurfaceLayer` 是播放器 chrome：迷你条固定在底部整条淡出；播放页是独立全屏页面，
+      背景/正文分 alpha 原地淡入；封面 overlay 在 `Player+1`（最高），顶部下拉热区在 `Player+2`，
+      迷你条在 `MiniPlayer`。不再有 surface 边界/圆角/mask/translation 插值。
     - `ui/layers/AppLayer.kt` 是唯一深度来源；新增长期覆盖层必须在这里登记。
     - 系统 Window（Dialog/Popup/IME/状态栏）不受应用内层控制，产品要求「某层永远高于弹层」时必须用应用内弹层。
 
@@ -216,7 +205,7 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.78.2 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.79.0 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |

@@ -1,10 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.player
 
-import androidx.compose.ui.graphics.graphicsLayer
-
-import androidx.compose.ui.layout.boundsInWindow
-
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Rect
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -46,7 +42,6 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
@@ -65,8 +60,6 @@ internal fun ControlsRow(
     onPrevious: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onOpenPlaylist: () -> Unit,
-    onPlayBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    playAlpha: Float = 1f,
 ) {
     val mode = state.playbackMode
     Row(
@@ -101,11 +94,9 @@ internal fun ControlsRow(
         Box(
             modifier = Modifier
                 .size(80.dp)
-                .graphicsLayer { alpha = playAlpha }
                 .clip(playButtonShape(morphProgress))
                 .background(MaterialTheme.colorScheme.primary)
-                .clickable(onClick = onTogglePlay)
-                .onGloballyPositioned { onPlayBounds(it.boundsInWindow()) },
+                .clickable(onClick = onTogglePlay),
             contentAlignment = Alignment.Center,
         ) {
             if (state.isLoading) {

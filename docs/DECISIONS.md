@@ -1457,6 +1457,34 @@
 - 曲名 overlay 的进度窗口/宽度余量集中到 `TitleMorph`；位置计算抽成纯函数 `titleMorphFrame()`，
   `MorphingTitle` 移到 `TitleMorph.kt`；`lerpRect` 抽到 `SharedElementGeometry.kt` 共用。
 - 新增 4 个 `TitleMorphTest` 锁定源点/卡片跟随/90% 交接/无目标兜底；无 UI 行为变化。
+- **v0.79.0 已整体回退**：用户真机验证后要求改为「迷你条原地淡出 + 播放页独立淡入 + 仅封面 hero」
+  （D90）；`TitleMorph.kt`/`MorphingTitle`/4 个测试已删除，D89 的 Step 2 取消。
+
+## D90 迷你条原地淡出 + 播放页独立淡入 + 仅封面 hero（v0.79.0）
+
+- **日期**：2026-11-30
+- **背景**：v0.78 的「真无缝」Step 1（表面拉伸 + 曲名 MorphingTitle）在真机验证中仍被用户判为不可接受：
+  慢拖时标题抖动、比封面/迷你条跑得快、前期像飞出；迷你条内容先淡成空壳；整体仍像新页面顶替。
+  用户给出明确替代方案：**迷你条原地渐隐，播放页独立进入，文字只在全屏固定位置淡入，
+  只有封面做共享元素 hero**（不要求背景模糊/复杂材质）。
+- **决策**：
+  1. 迷你条位置完全不动，整条（Haze + 内容）随 progress 0→50% 做**整条 alpha 淡出**；
+  2. 播放页是独立全屏页面，**不做 translation / mask / 表面拉伸**；背景先淡入（2%→45%），
+     标题/艺术家/封面/控件在最终固定布局淡入（10%→85%）；文字不参与位移动画；
+  3. 只有封面共享：overlay 从迷你封面 rect 连续 lerp 到播放页封面 rect，层级 `Player+1`
+     （最高，盖住文字变化）；真实封面 98% 才显示，位置/尺寸/圆角一致，切换无重影；
+  4. `NowPlayingScreen` 背景在 Expressive 渐变下补不透明 `surface` 基底；否则渐变中段 45% alpha
+     会透出首页文字/专辑图，形成两页叠影；
+  5. 迷你条始终保留组合（保证 with 手势 pointerInput）；顶部下拉热区独立常驻（`Player+2`）。
+- **删除**：`ui/layers/TitleMorph.kt`（`MorphingTitle` / `titleMorphFrame`）与 4 个 `TitleMorphTest`；
+  曲名/艺术家/播放键的共享测量与 alpha 参数；`PlayerSurfaceLayer` 的 surface 边界/mask/translation/
+  appear 动画；`AppNavHost` 的 miniBarRect 测量日志。单测 220→216。
+- **保留**：封面 `boundsInWindow(clipBounds = false)`；共享封面 overlay 固定解码尺寸；
+  热区 112dp；迷你条 Haze；收起反向；歌词页无封面。
+- **验证**：真机 `7a7ca1d5`（Xiaomi 23113RKC6C / Android 16）慢拖 2.5s、快速甩开、顶部下拉收起；
+  p≈0.1/0.3/0.5/0.9 帧 + 全程录屏见 `docs/screenshots/v079/`；歌词三档字重真机截图。
+- **取代**：D89 的播放页「真无缝」Step 1/Step 2 方向（v0.78）不再执行；D89 记录仅作历史。
+  归档/备份 JSON 冻结的 D89 是另一条（编号历史重复），与本条无关。
 
 ## D88 material3 1.5.0 + Material 3 Expressive（v0.63.0 地基 / v0.64.0 token 层）
 

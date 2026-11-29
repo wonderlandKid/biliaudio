@@ -22,8 +22,8 @@
 | `Play` | 播放引擎（原 tag `PlaybackEngine` 已统一为 `Play`）：播放/暂停/上下首/seek/跳队列/播放模式、队列与裁剪映射、BUFFERING/READY/ENDED、playWhenReady（音频焦点丢失/耳机拔出）、错误重试、准备失败；**上次会话恢复**（`session RESTORE/RESUME/SKIP/FAILED`） |
 | `Service` | 后台播放服务：onCreate/MediaSession 建立/taskRemoved/onDestroy/拉起失败 |
 | `Auth` | 启动登录态、refresh 结果（含网络失败保留缓存）、扫码阶段（WAITING/SCANNED/EXPIRED/SUCCESS）、退出登录；只记状态与布尔值 |
-| `Shell` | 导航壳：路由/Tab 切换、迷你条 rect、底栏高度、IME/mini inset、返回键、播放器展开/收起（settle/drag）、**progress 卡死告警** |
-| `Surface` | 播放器表面：层进入/退出、迷你条进场/退场动画、播放页内容 `progress>=0.06` 组合/销毁、共享封面目标测量（正方形校验）、共享封面 overlay 显隐、迷你条毛玻璃/降级模式；静止迷你条不绘制表面背景（p=0） |
+| `Shell` | 导航壳：路由/Tab 切换、底栏高度、IME/mini inset、返回键、播放器展开/收起（settle/drag）、**progress 卡死告警** |
+| `Surface` | 播放器 chrome：层进入/退出、播放页内容 `progress>=0.06` 组合/销毁、共享封面目标测量（正方形校验）/overlay 显隐、迷你条毛玻璃/降级模式；v0.79.0 起不再有 surface 背景/曲名共享日志 |
 | `NowPlaying` | 播放页：封面页 ↔ 歌词页、歌词页返回、播放列表面板开关、空态 |
 | `Theme` | 全局主题种子色（封面取色/取色失败） |
 | `Settings` | 设置持久化失败、归档/用户数据导入导出失败 |
@@ -39,8 +39,9 @@
 
 先按下面顺序看日志（`Shell` + `Surface` 两组）：
 
-1. **点播放时迷你条「突然弹出」/没有过渡**：看 `[Surface] appear ENTER … duration=280ms` 与
-   `appear done value=1.000`。如果没有 `appear ENTER`（v0.57 前的问题），说明进场动画没有触发。
+1. **点播放时迷你条「突然弹出」/没有过渡**：`MiniPlayerBar` 的入场由 `AnimatedVisibility`
+   （`BiliMotion.MiniPlayerEnterMs`）负责；看 `[Surface] layer ENTER hasTrack=…` 与
+   `miniBar glass=…` 是否出现。v0.79.0 起不再有 `[Surface] appear ENTER`（整块 surface 动画已移除）。
 2. **拖动时封面「变成长方形」**：看 `[Surface] cover target first=…` / `cover target ANOMALY …` /
    `cover target OK …`。正常目标必须是正方形（`WxH` 接近相等，浮点取整允许 1~2px 误差），
    出现 `896x50`、`896x4` 这类明显扁矩形且被标记 `ANOMALY` 说明测量被窗口裁剪
@@ -51,12 +52,12 @@
    - 看 `[Surface] player content ENTER/EXIT progress=…` 是否在拖动中途出现 EXIT；
    - 最后出现 `[Shell] WARN progress stranded=… (no pointer / no settle)` = 进度停在中间值且没有手指/
      没有归位动画，这就是「卡住」的现场（v0.57.0 修复的手势节点销毁问题会留下这类日志）。
-4. **迷你条位置/宽度不对**：看 `[Shell] miniBar rect=…` 与 `screen=…`，正常 mini 条左右各内缩
-   12dp、底部由 `bottomPad` 决定；`[Surface] miniBar glass=blur|translucent(…)` 可确认毛玻璃是否降级。
-5. **迷你条外接矩形出现白边/色块**：静止迷你条（p=0）**不应**绘制 PlayerSurface 背景层
-   （v0.59.0 前的 bug：背景层比胶囊宽 1~2px 且用 surfaceContainer 色，浅色主题下圆角外露出白边）。
-   如果再次出现，看 `[Surface] miniBar glass=…` 与 `[Shell] miniBar rect=…`；v0.59.0 起
-   `PlayerSurfaceLayer` 用 `LocalWindowInfo.containerSize` 做像素对齐，p=0 时背景 alpha=0。
+4. **播放页中段透出首页/迷你条文字（两页叠影）**：v0.79.0 起播放页是独立页面，背景和正文
+   分 alpha 淡入；`NowPlayingScreen` 的背景 Box 必须有不透明 `surface` 基底（否则 Expressive 渐变
+   中段 45% alpha 会透出首页）。看 `[Surface] player content ENTER progress=…`；若 p≈0.3~0.6 仍有
+   首页文字，检查 `pageBackgroundAlpha`（2%→45%）和背景基底是否被删。
+5. **标题飞出/抖动**：v0.79.0 起标题/艺术家不参与共享，只在播放页最终布局淡入；若再看到标题位移，
+   说明旧 `MorphingTitle`/title bounds 代码被误恢复（v0.79.0 已删除 `TitleMorph.kt`）。
 6. **冷启动没有恢复上次播放**：看 `[Play] session RESTORE …` / `session restore SKIP/FAILED`：
    - 没有 `session RESTORE` → 本地没有会话（首次安装/之前从未播放/被清除数据）；
    - `SKIP: album missing` → 上次专辑已被删除，会话自动清空（符合预期）；

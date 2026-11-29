@@ -82,15 +82,11 @@ fun NowPlayingScreen(
     initialPage: Int = 0,
     onPageChanged: (Int) -> Unit = {},
     onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    onTitleBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    onArtistBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    onPlayBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    sharedElementsAlpha: Float = 1f,
-    /** 只控制曲名：90%→98% 由 MorphingTitle 覆盖层交接，artist/播放键仍走 sharedElementsAlpha。 */
-    titleAlpha: Float = 1f,
     /** 共享封面动画期间只控制真实封面的显隐。 */
     coverAlpha: Float = 1f,
-    /** 播放页控件整体渐入（盐系：卡片先只有封面，控件后出现）。 */
+    /** 播放页背景先淡入，文字/控件后淡入；两者分开，避免整页透明时和背后页文字叠影。 */
+    backgroundAlpha: Float = 1f,
+    /** 播放页正文（曲名/艺术家/封面/控制）整体渐入。 */
     contentAlpha: Float = 1f,
     viewModel: NowPlayingViewModel = appViewModel { container ->
         NowPlayingViewModel(container.playbackController)
@@ -133,78 +129,85 @@ fun NowPlayingScreen(
         viewModel.dismissError()
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = contentAlpha }
-            .background(
-                // v0.65.0：Expressive 双色渐变——封面主色在上、渐变到页面底色，比旧版单色更"有料"。
-                Brush.verticalGradient(
-                    0f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
-                    0.45f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                    1f to MaterialTheme.colorScheme.surface,
+    Box(modifier = modifier.fillMaxSize()) {
+        // 背景和正文分开做 alpha：页面先以不透明背景独立出现，文字再在最终位置淡入，
+        // 避免整页半透明时和背后的首页/迷你条文字叠影（v0.79.0 D90）。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = backgroundAlpha }
+                // 不透明页面基底：渐变中间使用透明色是为了和页面底色混合，不是让下层页面透出来。
+                // 缺失这层时玩家页中段会透出首页文字/专辑图，产生“两个页面叠影”（v0.79.0 D90）。
+                .background(MaterialTheme.colorScheme.surface)
+                .background(
+                    // v0.65.0：Expressive 双色渐变——封面主色在上、渐变到页面底色。
+                    Brush.verticalGradient(
+                        0f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
+                        0.45f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        1f to MaterialTheme.colorScheme.surface,
+                    ),
                 ),
-            ),
-    ) {
-        Scaffold(
-            containerColor = Color.Transparent,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                if (state.isLoading) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.Transparent,
-                    )
-                }
-                val currentTrack = state.currentTrack
-                if (currentTrack == null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        EmptyState(
-                            title = "还没有正在播放的内容",
-                            description = "从专辑或音乐库选择一首歌开始播放",
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Album,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(40.dp),
-                                )
-                            },
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = contentAlpha },
+        ) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
+                    if (state.isLoading) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = Color.Transparent,
                         )
                     }
-                } else {
-                    NowPlayingBody(
-                        state = state,
-                        initialPage = initialPage,
-                        onPageChanged = onPageChanged,
-                        onCoverBounds = onCoverBounds,
-                        onTitleBounds = onTitleBounds,
-                        onArtistBounds = onArtistBounds,
-                        onPlayBounds = onPlayBounds,
-                        sharedElementsAlpha = sharedElementsAlpha,
-                        titleAlpha = titleAlpha,
-                        coverAlpha = coverAlpha,
-                        onSeek = viewModel::seekToTrackPosition,
-                        onTogglePlay = viewModel::togglePlayPause,
-                        onNext = viewModel::next,
-                        onPrevious = viewModel::previous,
-                        onCyclePlaybackMode = viewModel::cyclePlaybackMode,
-                        onOpenPlaylist = { showPlaylist = true },
-                        modifier = Modifier.weight(1f),
-                    )
+                    val currentTrack = state.currentTrack
+                    if (currentTrack == null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            EmptyState(
+                                title = "还没有正在播放的内容",
+                                description = "从专辑或音乐库选择一首歌开始播放",
+                                icon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Album,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(40.dp),
+                                    )
+                                },
+                            )
+                        }
+                    } else {
+                        NowPlayingBody(
+                            state = state,
+                            initialPage = initialPage,
+                            onPageChanged = onPageChanged,
+                            onCoverBounds = onCoverBounds,
+                            coverAlpha = coverAlpha,
+                            onSeek = viewModel::seekToTrackPosition,
+                            onTogglePlay = viewModel::togglePlayPause,
+                            onNext = viewModel::next,
+                            onPrevious = viewModel::previous,
+                            onCyclePlaybackMode = viewModel::cyclePlaybackMode,
+                            onOpenPlaylist = { showPlaylist = true },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
@@ -238,11 +241,6 @@ private fun NowPlayingBody(
     initialPage: Int,
     onPageChanged: (Int) -> Unit,
     onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    onTitleBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    onArtistBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    onPlayBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    sharedElementsAlpha: Float,
-    titleAlpha: Float,
     coverAlpha: Float,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
@@ -289,11 +287,6 @@ private fun NowPlayingBody(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .graphicsLayer { alpha = titleAlpha }
-                    // v0.78：曲名是共享元素，展开早期标题会随 surface 移到屏幕外，
-                    // 必须用不裁剪的窗口坐标，否则目标 rect 会被窗口边缘压扁。
-                    .onGloballyPositioned { onTitleBounds(it.boundsInWindow(clipBounds = false)) },
             )
             Spacer(Modifier.height(Spacing.xxs))
             Text(
@@ -304,9 +297,6 @@ private fun NowPlayingBody(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .graphicsLayer { alpha = sharedElementsAlpha }
-                    .onGloballyPositioned { onArtistBounds(it.boundsInWindow()) },
             )
         }
         HorizontalPager(
@@ -328,8 +318,6 @@ private fun NowPlayingBody(
                     onOpenPlaylist = onOpenPlaylist,
                     onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(LYRICS_PAGE) } },
                     onCoverBounds = onCoverBounds,
-                    onPlayBounds = onPlayBounds,
-                    sharedElementsAlpha = sharedElementsAlpha,
                     coverAlpha = coverAlpha,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -351,8 +339,6 @@ private fun NowPlayingCoverPage(
     onOpenPlaylist: () -> Unit,
     onOpenLyrics: () -> Unit,
     onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    onPlayBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    sharedElementsAlpha: Float,
     coverAlpha: Float,
     modifier: Modifier = Modifier,
 ) {
@@ -396,8 +382,6 @@ private fun NowPlayingCoverPage(
             onPrevious = onPrevious,
             onCyclePlaybackMode = onCyclePlaybackMode,
             onOpenPlaylist = onOpenPlaylist,
-            onPlayBounds = onPlayBounds,
-            playAlpha = sharedElementsAlpha,
         )
         }
 
@@ -414,8 +398,6 @@ private fun NowPlayingFooter(
     onPrevious: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onOpenPlaylist: () -> Unit,
-    onPlayBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    playAlpha: Float,
 ) {
     Column(modifier = Modifier.padding(horizontal = Spacing.lg)) {
         PlaybackSeekBar(
@@ -450,8 +432,6 @@ private fun NowPlayingFooter(
             onPrevious = onPrevious,
             onCyclePlaybackMode = onCyclePlaybackMode,
             onOpenPlaylist = onOpenPlaylist,
-            onPlayBounds = onPlayBounds,
-            playAlpha = playAlpha,
         )
         Spacer(Modifier.height(Spacing.xxl))
     }

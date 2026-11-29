@@ -1,7 +1,5 @@
 package com.wonderlandkid.biliaudio.ui.components
 
-import androidx.compose.ui.graphics.graphicsLayer
-
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -68,15 +66,9 @@ fun MiniPlayerBar(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
-    /** 只让内部文字/按钮淡出，卡片背景（Haze/边框）保留到被 PlayerSurface 覆盖。 */
-    contentAlpha: Float = 1f,
     dragModifier: Modifier = Modifier,
-    /** 供 AppNavHost 做共享元素（连续展开）定位用：迷你条/封面/标题/艺术家在窗口中的位置。 */
-    onBarBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    /** 封面共享元素的源 rect；其余元素按新方案不参与共享（v0.79.0 D90）。 */
     onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    onTitleBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    onArtistBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    onPlayBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
 ) {
     val track = state.currentTrack
     AnimatedVisibility(
@@ -165,16 +157,13 @@ fun MiniPlayerBar(
                 .then(glassModifier)
                 .border(1.dp, onContainer.copy(alpha = 0.06f), shape)
                 .then(dragModifier)
-                .clickable(onClick = onClick)
-                .onGloballyPositioned { onBarBounds(it.boundsInWindow()) },
+                .clickable(onClick = onClick),
             shape = shape,
             color = Color.Transparent,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            Column(
-                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
-            ) {
+            Column {
                 Row(
                     modifier = Modifier.padding(horizontal = Spacing.sm, vertical = contentVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
@@ -197,11 +186,6 @@ fun MiniPlayerBar(
                             color = onContainer,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            // 共享元素用的窗口坐标不能裁到窗口（v0.57.0 约束），
-                            // 否则收起过程中标题被部分移出屏幕时 rect 会被压扁。
-                            modifier = Modifier.onGloballyPositioned {
-                                onTitleBounds(it.boundsInWindow(clipBounds = false))
-                            },
                         )
                         Text(
                             text = state.queue.getOrNull(state.currentIndex)?.artist.orEmpty(),
@@ -209,7 +193,6 @@ fun MiniPlayerBar(
                             color = onContainer.copy(alpha = 0.66f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.onGloballyPositioned { onArtistBounds(it.boundsInWindow()) },
                         )
                     }
                     IconButton(onClick = onPrevious) {
@@ -221,9 +204,7 @@ fun MiniPlayerBar(
                     }
                     FilledIconButton(
                         onClick = onTogglePlay,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .onGloballyPositioned { onPlayBounds(it.boundsInWindow()) },
+                        modifier = Modifier.size(40.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                         ),
