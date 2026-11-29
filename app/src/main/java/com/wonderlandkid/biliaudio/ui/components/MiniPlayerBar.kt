@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,8 +68,16 @@ fun MiniPlayerBar(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
+    /** 卡片 Haze/边框的 alpha；展开时淡出，让下面的播放页卡片接管背景。 */
+    backgroundAlpha: Float = 1f,
+    /** 封面/曲名/艺术家的 alpha；播放页同名内容出现时淡出。 */
+    labelsAlpha: Float = 1f,
+    /** 上一首/播放/下一首的 alpha；播放页底部控制出现时才淡出。 */
+    controlsAlpha: Float = 1f,
     dragModifier: Modifier = Modifier,
-    /** 封面共享元素的源 rect；其余元素按新方案不参与共享（v0.79.0 D90）。 */
+    /** 迷你条卡片窗口 rect，作为展开表面起点。 */
+    onBarBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    /** 共享封面源 rect。 */
     onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
 ) {
     val track = state.currentTrack
@@ -153,17 +163,24 @@ fun MiniPlayerBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Spacing.md, vertical = Spacing.xs)
-                .clip(shape)
-                .then(glassModifier)
-                .border(1.dp, onContainer.copy(alpha = 0.06f), shape)
                 .then(dragModifier)
-                .clickable(onClick = onClick),
+                .clickable(onClick = onClick)
+                .onGloballyPositioned { onBarBounds(it.boundsInWindow()) },
             shape = shape,
             color = Color.Transparent,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            Column {
+            Box {
+                // 背景单独一层：展开时只淡 Haze/边框，曲名/控制仍留在卡片内。
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = backgroundAlpha }
+                        .clip(shape)
+                        .then(glassModifier)
+                        .border(1.dp, onContainer.copy(alpha = 0.06f), shape),
+                )
                 Row(
                     modifier = Modifier.padding(horizontal = Spacing.sm, vertical = contentVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
@@ -172,13 +189,15 @@ fun MiniPlayerBar(
                         url = cover,
                         modifier = Modifier
                             .size(coverSize)
+                            .graphicsLayer { alpha = labelsAlpha }
                             .onGloballyPositioned { onCoverBounds(it.boundsInWindow()) },
                         cornerRadius = 16.dp,
                     )
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = Spacing.md),
+                            .padding(horizontal = Spacing.md)
+                            .graphicsLayer { alpha = labelsAlpha },
                     ) {
                         Text(
                             text = track.title,
@@ -195,7 +214,10 @@ fun MiniPlayerBar(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(onClick = onPrevious) {
+                    IconButton(
+                        onClick = onPrevious,
+                        modifier = Modifier.graphicsLayer { alpha = controlsAlpha },
+                    ) {
                         Icon(
                             Icons.Rounded.SkipPrevious,
                             contentDescription = "上一首",
@@ -204,7 +226,9 @@ fun MiniPlayerBar(
                     }
                     FilledIconButton(
                         onClick = onTogglePlay,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .graphicsLayer { alpha = controlsAlpha },
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                         ),
@@ -215,7 +239,10 @@ fun MiniPlayerBar(
                             tint = MaterialTheme.colorScheme.onPrimary,
                         )
                     }
-                    IconButton(onClick = onNext) {
+                    IconButton(
+                        onClick = onNext,
+                        modifier = Modifier.graphicsLayer { alpha = controlsAlpha },
+                    ) {
                         Icon(
                             Icons.Rounded.SkipNext,
                             contentDescription = "下一首",

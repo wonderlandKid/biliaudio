@@ -69,6 +69,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -346,6 +347,9 @@ fun AppNavHost() {
                 "miniVisible=${showMiniPlayer || playerProgress > 0.001f}",
         )
     }
+
+    // 迷你条卡片 rect：PlayerSurfaceLayer 的唯一卡片起点。
+    var miniBarRect by remember { mutableStateOf<Rect?>(null) }
 
     // 兜底：曲目被清空（队列播完/停止）时如果进度还停在中间值——例如最后一个曲目恰好在
     // 拖拽过程中结束，迷你条内容被移出组合会让进行中的拖拽节点被销毁、onDragStopped 丢失——
@@ -741,11 +745,13 @@ fun AppNavHost() {
                 playerProgress = playerProgress,
                 playerPage = playerPage,
                 onPageChanged = { playerPage = it },
+                miniRect = miniBarRect,
                 miniBottomPadding = miniBottomPadding,
                 screenHeight = with(density) { screenHeightPx.toDp() },
                 statusBarInset = statusBarInset,
                 dragModifier = playerDragModifier,
                 onClick = { animatePlayerTo(true, source = "click") },
+                onBarBounds = { miniBarRect = it },
                 hazeState = hazeState,
                 onClose = { animatePlayerTo(false, source = "back") },
             )

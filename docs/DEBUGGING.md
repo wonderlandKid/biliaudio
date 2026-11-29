@@ -23,7 +23,7 @@
 | `Service` | 后台播放服务：onCreate/MediaSession 建立/taskRemoved/onDestroy/拉起失败 |
 | `Auth` | 启动登录态、refresh 结果（含网络失败保留缓存）、扫码阶段（WAITING/SCANNED/EXPIRED/SUCCESS）、退出登录；只记状态与布尔值 |
 | `Shell` | 导航壳：路由/Tab 切换、底栏高度、IME/mini inset、返回键、播放器展开/收起（settle/drag）、**progress 卡死告警** |
-| `Surface` | 播放器 chrome：层进入/退出、播放页内容 `progress>=0.06` 组合/销毁、共享封面目标测量（正方形校验）/overlay 显隐、迷你条毛玻璃/降级模式；v0.79.0 起不再有 surface 背景/曲名共享日志 |
+| `Surface` | 播放器唯一卡片：层进入/退出、卡片 rect/圆角、播放页 `progress>=0.06` 组合 + 顶边平移/卡片 mask、共享封面目标测量（正方形校验）/overlay 显隐、迷你条 Haze/曲名/控制 alpha、毛玻璃降级；v0.80.0 无独立标题 overlay/独立页淡入 |
 | `NowPlaying` | 播放页：封面页 ↔ 歌词页、歌词页返回、播放列表面板开关、空态 |
 | `Theme` | 全局主题种子色（封面取色/取色失败） |
 | `Settings` | 设置持久化失败、归档/用户数据导入导出失败 |
@@ -52,12 +52,13 @@
    - 看 `[Surface] player content ENTER/EXIT progress=…` 是否在拖动中途出现 EXIT；
    - 最后出现 `[Shell] WARN progress stranded=… (no pointer / no settle)` = 进度停在中间值且没有手指/
      没有归位动画，这就是「卡住」的现场（v0.57.0 修复的手势节点销毁问题会留下这类日志）。
-4. **播放页中段透出首页/迷你条文字（两页叠影）**：v0.79.0 起播放页是独立页面，背景和正文
-   分 alpha 淡入；`NowPlayingScreen` 的背景 Box 必须有不透明 `surface` 基底（否则 Expressive 渐变
-   中段 45% alpha 会透出首页）。看 `[Surface] player content ENTER progress=…`；若 p≈0.3~0.6 仍有
-   首页文字，检查 `pageBackgroundAlpha`（2%→45%）和背景基底是否被删。
-5. **标题飞出/抖动**：v0.79.0 起标题/艺术家不参与共享，只在播放页最终布局淡入；若再看到标题位移，
-   说明旧 `MorphingTitle`/title bounds 代码被误恢复（v0.79.0 已删除 `TitleMorph.kt`）。
+4. **卡片不像同一张卡片长大 / 播放页跑到卡片外**：v0.80.0 的卡片 rect 由迷你条 `miniRect` 驱动，
+   播放页 Box 必须 `translationY=topPx` 且被卡片 mask 裁剪；迷你条内容层级在 `Player+0.6`（p<0.9）。
+   看 `[Surface] player content ENTER progress=…` 与 `cover target first=…`；若卡片边缘/内容错位，
+   检查 `miniRect` 是否为空、`sideInsetPx`/`heightPx`/mask 是否同步。
+5. **标题飞出卡片 / 文字叠影**：v0.80.0 不绘制独立标题 overlay；标题是播放页正文，随页面
+   `translationY` 平移并被卡片 mask 裁剪。若标题出现在卡片外，说明旧的 `MorphingTitle`/标题共享
+   代码被误恢复（v0.79.0 已删除 `TitleMorph.kt`），或播放页 Box 的 translation/mask 被删。
 6. **冷启动没有恢复上次播放**：看 `[Play] session RESTORE …` / `session restore SKIP/FAILED`：
    - 没有 `session RESTORE` → 本地没有会话（首次安装/之前从未播放/被清除数据）；
    - `SKIP: album missing` → 上次专辑已被删除，会话自动清空（符合预期）；
