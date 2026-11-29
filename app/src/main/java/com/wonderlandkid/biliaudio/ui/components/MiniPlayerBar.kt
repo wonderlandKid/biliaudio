@@ -70,8 +70,10 @@ fun MiniPlayerBar(
     hazeState: HazeState? = null,
     /** 卡片 Haze/边框的 alpha；展开时淡出，让下面的播放页卡片接管背景。 */
     backgroundAlpha: Float = 1f,
-    /** 封面/曲名/艺术家的 alpha；播放页同名内容出现时淡出。 */
+    /** 曲名/艺术家的 alpha；播放页同名内容出现时淡出。 */
     labelsAlpha: Float = 1f,
+    /** 迷你条自身封面的 alpha；共享封面 overlay 接管后立即隐藏，避免双封面。 */
+    coverAlpha: Float = 1f,
     /** 上一首/播放/下一首的 alpha；播放页底部控制出现时才淡出。 */
     controlsAlpha: Float = 1f,
     dragModifier: Modifier = Modifier,
@@ -189,7 +191,7 @@ fun MiniPlayerBar(
                         url = cover,
                         modifier = Modifier
                             .size(coverSize)
-                            .graphicsLayer { alpha = labelsAlpha }
+                            .graphicsLayer { alpha = coverAlpha }
                             .onGloballyPositioned { onCoverBounds(it.boundsInWindow()) },
                         cornerRadius = 16.dp,
                     )

@@ -216,9 +216,10 @@ internal fun BoxScope.PlayerSurfaceLayer(
                     }
                     coverTargetAnomaly = anomaly
                 },
-                // 页面背景先出现，标题/艺术家/控制随后在卡片内淡入；文字不独立位移。
+                // 页面背景先出现；标题/艺术家/控制在迷你条同名内容完全退场后再淡入，
+                // 避免卡片里同时出现两套标题/封面。
                 backgroundAlpha = smoothStep(0.06f, 0.22f, playerProgress),
-                contentAlpha = smoothStep(0.08f, 0.35f, playerProgress),
+                contentAlpha = smoothStep(0.16f, 0.42f, playerProgress),
                 // 过渡中真实封面隐藏，由共享封面覆盖层绘制；p≈1 时交回。
                 coverAlpha = if (playerProgress >= 0.9995f) 1f else 0f,
                 modifier = Modifier.fillMaxSize(),
@@ -266,7 +267,8 @@ internal fun BoxScope.PlayerSurfaceLayer(
         onNext = { playbackController.next() },
         hazeState = hazeState,
         backgroundAlpha = 1f - smoothStep(0.02f, 0.15f, playerProgress),
-        labelsAlpha = 1f - smoothStep(0.05f, 0.25f, playerProgress),
+        labelsAlpha = 1f - smoothStep(0.02f, 0.12f, playerProgress),
+        coverAlpha = 1f - smoothStep(0f, 0.01f, playerProgress),
         controlsAlpha = 1f - smoothStep(0.88f, 1f, playerProgress),
         dragModifier = dragModifier,
         onBarBounds = onBarBounds,
