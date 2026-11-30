@@ -1,6 +1,5 @@
 package com.wonderlandkid.biliaudio.ui
 
-import androidx.compose.ui.geometry.Rect
 import java.util.Locale
 
 /**
@@ -15,7 +14,7 @@ internal object DiagTag {
     /** 导航壳：路由、Tab、播放器展开/收起、拖拽手势、inset、底栏、返回键。 */
     const val SHELL = "Shell"
 
-    /** 播放器表面：出现动画、播放页内容组合阈值、共享元素测量、卡死兜底。 */
+    /** 播放器表面：紧凑、跟手与展开阶段。 */
     const val SURFACE = "Surface"
 
     /** 播放页内部：封面/歌词分页、播放列表面板、seek、播放模式。 */
@@ -30,8 +29,3 @@ internal fun diagProgress(value: Float): String = String.format(Locale.US, "%.3f
 
 /** 速度/间距等数值统一格式化为 1 位小数。 */
 internal fun diagNumber(value: Float): String = String.format(Locale.US, "%.1f", value)
-
-/** 矩形统一格式化为 `L,T,R,B(WxH)`，便于日志 grep。 */
-internal fun Rect.diagRect(): String =
-    "L${left.toInt()},T${top.toInt()},R${right.toInt()},B${bottom.toInt()}" +
-        "(${width.toInt()}x${height.toInt()})"

@@ -1,19 +1,16 @@
 package com.wonderlandkid.biliaudio.ui.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -25,11 +22,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,68 +37,62 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.lerp
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.player.PlaybackState
-import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.coverModel
+import com.wonderlandkid.biliaudio.ui.layers.smoothStep
 import com.wonderlandkid.biliaudio.ui.player.lyrics.NowPlayingLyricsPane
-import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
-import com.wonderlandkid.biliaudio.util.Diag
+import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
+import com.wonderlandkid.biliaudio.ui.theme.Dimens
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.util.TimeUtils
 import kotlinx.coroutines.launch
-import com.wonderlandkid.biliaudio.ui.theme.Dimens
+import kotlin.math.roundToInt
 
-/** 播放页横向分页：0 = 封面页，1 = 歌词页（左右滑动切换，无指示条）。 */
 private const val COVER_PAGE = 0
 private const val LYRICS_PAGE = 1
-private const val PAGE_COUNT = 2
 
-/**
- * 正在播放页（全屏覆盖层）：左右翻页（封面/歌词）+ 底部进度与播放控制；
- * 展开/收起由 AppNavHost 的连续手势驱动。布局约定见 docs/UI_ARCHITECTURE.md。
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NowPlayingScreen(
+internal fun NowPlayingScreen(
+    progress: Float,
+    initialPage: Int,
+    onPageChanged: (Int) -> Unit,
+    miniHeight: Dp,
+    statusBarInset: Dp,
+    bottomInset: Dp,
+    coverRequestPx: Int,
     modifier: Modifier = Modifier,
-    /** 重新打开播放页时恢复的页（0 封面 / 1 歌词）；由 AppNavHost 保存。 */
-    initialPage: Int = 0,
-    onPageChanged: (Int) -> Unit = {},
-    onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    /** 共享封面动画期间只控制真实封面的显隐。 */
-    coverAlpha: Float = 1f,
-    /** 播放页背景先淡入，文字/控件后淡入；两者分开，避免整页透明时和背后页文字叠影。 */
-    backgroundAlpha: Float = 1f,
-    /** 播放页正文（曲名/艺术家/封面/控制）整体渐入。 */
-    contentAlpha: Float = 1f,
     viewModel: NowPlayingViewModel = appViewModel { container ->
         NowPlayingViewModel(container.playbackController)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-
+    val expanded = progress == 1f
     var showPlaylist by rememberSaveable { mutableStateOf(false) }
-    val sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
-
-    // 维测：播放列表面板开关（排查“面板没弹出/播放列表和队列不一致”）。
-    // 只在真正打开/关闭时记录；播放页每次组合时的初始 false 不记，避免噪音。
     var playlistPanelOpened by remember { mutableStateOf(false) }
     LaunchedEffect(showPlaylist) {
         if (showPlaylist) {
@@ -115,109 +105,83 @@ fun NowPlayingScreen(
             Diag.log(DiagTag.NOW_PLAYING, "playlist panel CLOSE")
         }
     }
-    // 维测：播放页打开但队列为空（空态）时记一条。
-    LaunchedEffect(state.currentTrack == null) {
-        if (state.currentTrack == null) {
+
+    LaunchedEffect(state.currentTrack == null, expanded) {
+        if (expanded && state.currentTrack == null) {
             Diag.log(DiagTag.NOW_PLAYING, "empty state: no current track")
         }
     }
 
-    // 播放错误（含流地址过期重试失败）统一用 Snackbar 提示，展示后清空
-    LaunchedEffect(state.error) {
+    LaunchedEffect(state.error, expanded) {
         val error = state.error ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(error)
-        viewModel.dismissError()
+        if (expanded) {
+            snackbarHostState.showSnackbar(error)
+            viewModel.dismissError()
+        }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // 背景和正文分开做 alpha：页面先以不透明背景独立出现，文字再在最终位置淡入，
-        // 避免整页半透明时和背后的首页/迷你条文字叠影（v0.79.0 D90）。
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = backgroundAlpha }
-                // 不透明页面基底：渐变中间使用透明色是为了和页面底色混合，不是让下层页面透出来。
-                // 缺失这层时玩家页中段会透出首页文字/专辑图，产生“两个页面叠影”（v0.79.0 D90）。
-                .background(MaterialTheme.colorScheme.surface)
-                .background(
-                    // v0.65.0：Expressive 双色渐变——封面主色在上、渐变到页面底色。
-                    Brush.verticalGradient(
-                        0f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
-                        0.45f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        1f to MaterialTheme.colorScheme.surface,
-                    ),
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = contentAlpha },
-        ) {
-            Scaffold(
-                containerColor = Color.Transparent,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
-                    if (state.isLoading) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = Color.Transparent,
+    Box(modifier) {
+        if (state.currentTrack == null) {
+            if (progress > 0f) {
+                EmptyState(
+                    title = "还没有正在播放的内容",
+                    description = "从专辑或音乐库选择一首歌开始播放",
+                    modifier = Modifier.align(Alignment.Center),
+                    icon = {
+                        Icon(
+                            Icons.Rounded.Album,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(40.dp),
                         )
-                    }
-                    val currentTrack = state.currentTrack
-                    if (currentTrack == null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            EmptyState(
-                                title = "还没有正在播放的内容",
-                                description = "从专辑或音乐库选择一首歌开始播放",
-                                icon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Album,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(40.dp),
-                                    )
-                                },
-                            )
-                        }
-                    } else {
-                        NowPlayingBody(
-                            state = state,
-                            initialPage = initialPage,
-                            onPageChanged = onPageChanged,
-                            onCoverBounds = onCoverBounds,
-                            coverAlpha = coverAlpha,
-                            onSeek = viewModel::seekToTrackPosition,
-                            onTogglePlay = viewModel::togglePlayPause,
-                            onNext = viewModel::next,
-                            onPrevious = viewModel::previous,
-                            onCyclePlaybackMode = viewModel::cyclePlaybackMode,
-                            onOpenPlaylist = { showPlaylist = true },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+                    },
+                )
             }
+        } else {
+            NowPlayingBody(
+                state = state,
+                progress = progress,
+                initialPage = initialPage,
+                onPageChanged = onPageChanged,
+                miniHeight = miniHeight,
+                statusBarInset = statusBarInset,
+                bottomInset = bottomInset,
+                coverRequestPx = coverRequestPx,
+                onSeek = viewModel::seekToTrackPosition,
+                onTogglePlay = viewModel::togglePlayPause,
+                onNext = viewModel::next,
+                onPrevious = viewModel::previous,
+                onCyclePlaybackMode = viewModel::cyclePlaybackMode,
+                onOpenPlaylist = { showPlaylist = true },
+            )
+        }
+        if (expanded) {
+            if (state.isLoading) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .padding(top = statusBarInset)
+                        .fillMaxWidth()
+                        .height(2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.Transparent,
+                )
+            }
+            SnackbarHost(
+                snackbarHostState,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset),
+            )
         }
     }
 
     if (showPlaylist) {
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
         ModalBottomSheet(
             onDismissRequest = { showPlaylist = false },
             sheetState = sheetState,
-                dragHandle = null,
+            dragHandle = null,
         ) {
             PlaylistPanel(
                 state = state,
@@ -230,107 +194,172 @@ fun NowPlayingScreen(
     }
 }
 
-/**
- * 播放页主体：横向分页（封面 / 歌词）+ 底部固定进度与控制。
- *
- * 底部控制区上方没有分页指示条、没有专辑进度文字；控制区整体靠底部留白上移。
- */
 @Composable
 private fun NowPlayingBody(
     state: PlaybackState,
+    progress: Float,
     initialPage: Int,
     onPageChanged: (Int) -> Unit,
-    onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    coverAlpha: Float,
+    miniHeight: Dp,
+    statusBarInset: Dp,
+    bottomInset: Dp,
+    coverRequestPx: Int,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onOpenPlaylist: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val entry = state.queue.getOrNull(state.currentIndex)
-    val pagerState = rememberPagerState(
-        initialPage = initialPage.coerceIn(0, PAGE_COUNT - 1),
-        pageCount = { PAGE_COUNT },
-    )
+    val expanded = progress == 1f
+    val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(COVER_PAGE, LYRICS_PAGE)) { 2 }
     val scope = rememberCoroutineScope()
+    val stacked = smoothStep(0f, 0.24f, progress)
+    val reflow = smoothStep(0.24f, 0.94f, progress)
+    val footerReveal = smoothStep(0.76f, 0.96f, progress)
+    val lyricReveal = smoothStep(0.54f, 0.95f, progress)
 
-    // 记录当前页，供 AppNavHost 在收起/重新打开时恢复（歌词页收起后再拉起来仍是歌词页）。
     LaunchedEffect(pagerState.currentPage) {
         onPageChanged(pagerState.currentPage)
-        // 维测：封面页 / 歌词页切换。
-        Diag.log(
-            DiagTag.NOW_PLAYING,
-            "page=${if (pagerState.currentPage == LYRICS_PAGE) "lyrics" else "cover"}",
-        )
+        Diag.log(DiagTag.NOW_PLAYING, "page=${if (pagerState.currentPage == LYRICS_PAGE) "lyrics" else "cover"}")
     }
 
-    // 歌词页按返回键：先滑回封面页，不直接关播放页。
-    BackHandler(enabled = pagerState.currentPage == LYRICS_PAGE) {
+    BackHandler(enabled = expanded && pagerState.currentPage == LYRICS_PAGE) {
         Diag.log(DiagTag.NOW_PLAYING, "back lyrics → cover")
         scope.launch { pagerState.animateScrollToPage(COVER_PAGE) }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // 曲名/艺术家移到页面顶部（封面页与歌词页共用），字号放大到 headlineLarge（30sp），
-        // 与歌词页/播放页的排版统一；封面页不再在封面下方重复显示。
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-        ) {
-            Text(
-                text = state.currentTrack?.title.orEmpty(),
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+    Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = {
+            NowPlayingHeading(
+                title = state.currentTrack?.title.orEmpty(),
+                artist = entry?.artist.orEmpty(),
+                album = entry?.albumTitle.orEmpty(),
+                reflow = reflow,
             )
-            Spacer(Modifier.height(Spacing.xxs))
-            Text(
-                text = listOfNotNull(entry?.artist, entry?.albumTitle)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) { page ->
-            when (page) {
-                LYRICS_PAGE -> NowPlayingLyricsPane(modifier = Modifier.fillMaxSize())
-                else -> NowPlayingCoverPage(
-                    state = state,
-                    entry = entry,
-                    onSeek = onSeek,
-                    onTogglePlay = onTogglePlay,
-                    onNext = onNext,
-                    onPrevious = onPrevious,
-                    onCyclePlaybackMode = onCyclePlaybackMode,
-                    onOpenPlaylist = onOpenPlaylist,
-                    onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(LYRICS_PAGE) } },
-                    onCoverBounds = onCoverBounds,
-                    coverAlpha = coverAlpha,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = expanded,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                Box(Modifier.fillMaxSize()) {
+                    val lyricsPage = page == LYRICS_PAGE
+                    if (!lyricsPage || !expanded) {
+                        NowPlayingCoverPage(
+                            state = state,
+                            progress = progress,
+                            reflow = reflow,
+                            footerReveal = if (lyricsPage) 0f else footerReveal,
+                            miniHeight = miniHeight,
+                            bottomInset = bottomInset,
+                            coverRequestPx = coverRequestPx,
+                            onSeek = onSeek,
+                            onTogglePlay = onTogglePlay,
+                            onNext = onNext,
+                            onPrevious = onPrevious,
+                            onCyclePlaybackMode = onCyclePlaybackMode,
+                            onOpenPlaylist = onOpenPlaylist,
+                            onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(LYRICS_PAGE) } },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = if (lyricsPage) 1f - lyricReveal else 1f },
+                        )
+                    }
+                    if (lyricsPage && progress >= 0.45f) {
+                        NowPlayingLyricsPane(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bottom = bottomInset * reflow)
+                                .graphicsLayer { alpha = lyricReveal }
+                                .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() }),
+                        )
+                    }
+                }
             }
+        },
+    ) { (heading, pager), constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val compactStart = (Spacing.sm + BiliLayout.listCoverSize + Spacing.md).roundToPx()
+        val compactEnd = Spacing.sm.roundToPx() + 3 * CompactControlSize.roundToPx() + Spacing.md.roundToPx()
+        val fullPadding = Spacing.lg.roundToPx()
+        val headingX = lerp(compactStart, fullPadding, reflow)
+        val headingEnd = lerp(compactEnd, fullPadding, reflow)
+        val topPadding = ((statusBarInset + Spacing.sm).roundToPx() * stacked).roundToInt()
+        val title = heading.measure(
+            Constraints(
+                maxWidth = (width - headingX - headingEnd).coerceAtLeast(0),
+                maxHeight = (height - topPadding).coerceAtLeast(0),
+            ),
+        )
+        val restingY = ((miniHeight.roundToPx() - title.height) / 2).coerceAtLeast(0)
+        val headingY = lerp(restingY, (statusBarInset + Spacing.sm).roundToPx(), stacked)
+        // 先在纵向腾出标题区，再展开横向排布，避免标题越过封面或控制键。
+        val pagerY = ((headingY + title.height + Spacing.sm.roundToPx()) * stacked)
+            .roundToInt().coerceAtMost(height)
+        val pages = pager.measure(Constraints.fixed(width, height - pagerY))
+        layout(width, height) {
+            pages.placeRelative(0, pagerY)
+            title.placeRelative(headingX, headingY)
         }
     }
 }
 
-/** 封面页：大封面 + 进度/播放控制。控制条在 pager 内部，左右切换时和封面一起滑走。 */
+@Composable
+private fun NowPlayingHeading(
+    title: String,
+    artist: String,
+    album: String,
+    reflow: Float,
+) {
+    val typography = MaterialTheme.typography
+    val colors = MaterialTheme.colorScheme
+    val titleStyle = lerp(typography.titleMedium, typography.headlineLarge, reflow)
+    val subtitleColor = lerp(colors.onSurface.copy(alpha = 0.66f), colors.onSurfaceVariant, reflow)
+    val albumAlpha = smoothStep(0.42f, 0.84f, reflow)
+    val titleHeight = with(LocalDensity.current) {
+        titleStyle.lineHeight.toDp() * (1f + reflow) + 1.dp
+    }
+
+    Column {
+        Text(
+            text = title,
+            modifier = Modifier.heightIn(max = titleHeight),
+            style = titleStyle,
+            color = colors.onSurface,
+            maxLines = if (reflow == 0f) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(Spacing.xxs * reflow))
+        Text(
+            text = buildAnnotatedString {
+                append(artist)
+                if (albumAlpha > 0f && album.isNotBlank()) {
+                    withStyle(SpanStyle(color = subtitleColor.copy(alpha = subtitleColor.alpha * albumAlpha))) {
+                        if (artist.isNotBlank()) append(" · ")
+                        append(album)
+                    }
+                }
+            },
+            style = lerp(typography.bodySmall, typography.bodyMedium, reflow),
+            color = subtitleColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 private fun NowPlayingCoverPage(
     state: PlaybackState,
-    entry: QueueEntry?,
+    progress: Float,
+    reflow: Float,
+    footerReveal: Float,
+    miniHeight: Dp,
+    bottomInset: Dp,
+    coverRequestPx: Int,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -338,79 +367,92 @@ private fun NowPlayingCoverPage(
     onCyclePlaybackMode: () -> Unit,
     onOpenPlaylist: () -> Unit,
     onOpenLyrics: () -> Unit,
-    onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
-    coverAlpha: Float,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-            contentAlignment = Alignment.Center,
-        ) {
-            // 比 v0.35 略小一点：给封面右侧的音量微调小球留出空间，同时保证单手可拨。
-            val coverSize = minOf(maxWidth * 0.90f, maxHeight * 0.94f)
-            // 共享封面交接要求真实封面与 overlay 尺寸完全一致；不再做播放/暂停缩放。
-            val coverScale = 1f
+    val expanded = progress == 1f
+    val transportTravel = smoothStep(0f, 0.22f, progress)
+    val seekSpace = smoothStep(0.33f, 0.68f, progress)
+    Layout(
+        modifier = modifier,
+        content = {
             CoverImage(
-                url = entry?.coverModel(),
-                modifier = Modifier
-                    .size(coverSize)
-                    .graphicsLayer {
-                        alpha = coverAlpha
-                        scaleX = coverScale
-                        scaleY = coverScale
-                    }
-                    .clickable(onClick = onOpenLyrics)
-                    // v0.57.0：必须用「不裁剪到窗口」的 bounds。默认 boundsInWindow() 会把
-                    // 超出窗口的矩形裁到窗口边缘；展开过程中播放页封面被 surface 平移到屏幕下方时，
-                    // 量到的是一个「宽而扁」的矩形（例如 896x50），共享封面会按这个错误目标插值，
-                    // 于是慢速拖动时封面被拉成长方形。
-                    .onGloballyPositioned { onCoverBounds(it.boundsInWindow(clipBounds = false)) },
-                cornerRadius = Dimens.heroCorner,
+                url = state.queue.getOrNull(state.currentIndex)?.coverModel(),
+                requestSizePx = coverRequestPx,
+                cornerRadius = lerp(Spacing.lg, Dimens.heroCorner, reflow),
+                modifier = if (expanded) Modifier.clickable(onClick = onOpenLyrics) else Modifier,
             )
-        }
+            Box(
+                Modifier
+                    .graphicsLayer { alpha = footerReveal }
+                    .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() }),
+            ) {
+                if (seekSpace > 0f) {
+                    NowPlayingSeekArea(state, expanded, onSeek)
+                }
+            }
+            ControlsRow(
+                state = state,
+                reflow = reflow,
+                extrasAlpha = footerReveal,
+                interactive = progress == 0f || expanded,
+                onTogglePlay = onTogglePlay,
+                onNext = onNext,
+                onPrevious = onPrevious,
+                onCyclePlaybackMode = onCyclePlaybackMode,
+                onOpenPlaylist = onOpenPlaylist,
+            )
+        },
+    ) { (art, seek, transport), constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val compactPadding = Spacing.sm.roundToPx()
+        val pagePadding = Spacing.lg.roundToPx()
+        val controls = transport.measure(Constraints(maxWidth = width, maxHeight = height))
+        val seekWidth = (width - 2 * pagePadding).coerceAtLeast(0)
+        val slider = seek.measure(Constraints.fixedWidth(seekWidth).copy(maxHeight = height))
 
-        NowPlayingFooter(
-            state = state,
-            onSeek = onSeek,
-            onTogglePlay = onTogglePlay,
-            onNext = onNext,
-            onPrevious = onPrevious,
-            onCyclePlaybackMode = onCyclePlaybackMode,
-            onOpenPlaylist = onOpenPlaylist,
-        )
-        }
+        val maxControlsY = (height - controls.height).coerceAtLeast(0)
+        val miniCenter = miniHeight.roundToPx() / 2
+        val compactControlsY = (miniCenter - controls.height / 2).coerceAtMost(maxControlsY)
+        val fullControlsY = (maxControlsY - (bottomInset + Spacing.xxl).roundToPx()).coerceAtLeast(0)
+        val controlsY = lerp(compactControlsY, fullControlsY, transportTravel).coerceAtLeast(0)
+        val artBottom = (controlsY - slider.height * seekSpace).roundToInt().coerceAtLeast(0)
 
+        val compactCoverSize = BiliLayout.listCoverSize.roundToPx()
+        val fullCoverSize = minOf(
+            (width - pagePadding * 2).coerceAtLeast(0) * 0.90f,
+            (artBottom - compactPadding * 2).coerceAtLeast(0) * 0.94f,
+        ).roundToInt()
+        // 排成上下布局后，封面和底部控件共享同一条边界。
+        val coverLimit = lerp(height, artBottom, smoothStep(0.24f, 0.36f, progress))
+        val coverSize = lerp(compactCoverSize, fullCoverSize, reflow)
+            .coerceIn(0, minOf(coverLimit, (width - 2 * compactPadding).coerceAtLeast(0)))
+        val cover = art.measure(Constraints.fixed(coverSize, coverSize))
+        val coverX = lerp(compactPadding, (width - coverSize) / 2, reflow)
+        val coverY = lerp(miniCenter - coverSize / 2, (artBottom - coverSize) / 2, reflow)
+            .coerceIn(0, (coverLimit - coverSize).coerceAtLeast(0))
+
+        layout(width, height) {
+            cover.placeRelative(coverX, coverY)
+            if (footerReveal > 0f) slider.placeRelative(pagePadding, controlsY - slider.height)
+            controls.placeRelative(0, controlsY)
+        }
     }
 }
 
-/** 封面页底部：频谱进度、时间、播放控制（在 pager 内，随封面页一起滑动）。 */
 @Composable
-private fun NowPlayingFooter(
-    state: PlaybackState,
-    onSeek: (Long) -> Unit,
-    onTogglePlay: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
-    onCyclePlaybackMode: () -> Unit,
-    onOpenPlaylist: () -> Unit,
-) {
-    Column(modifier = Modifier.padding(horizontal = Spacing.lg)) {
+private fun NowPlayingSeekArea(state: PlaybackState, enabled: Boolean, onSeek: (Long) -> Unit) {
+    Column {
         PlaybackSeekBar(
             positionMs = state.positionMs,
             durationMs = state.trackDurationMs,
             onSeek = onSeek,
             isAnimating = state.isPlaying,
+            enabled = enabled,
         )
         Spacer(Modifier.height(Spacing.xs))
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.xxs),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xxs),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
@@ -425,14 +467,5 @@ private fun NowPlayingFooter(
             )
         }
         Spacer(Modifier.height(Spacing.sm))
-        ControlsRow(
-            state = state,
-            onTogglePlay = onTogglePlay,
-            onNext = onNext,
-            onPrevious = onPrevious,
-            onCyclePlaybackMode = onCyclePlaybackMode,
-            onOpenPlaylist = onOpenPlaylist,
-        )
-        Spacer(Modifier.height(Spacing.xxl))
     }
 }

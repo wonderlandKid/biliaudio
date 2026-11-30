@@ -81,7 +81,7 @@
 | `SearchField` / `SearchBarEntry` | 可编辑搜索 / 搜索入口 |
 | `LoadingBox` / `EmptyState` | 加载 / 空态 |
 | `CoverImage` | 统一封面加载 + 圆角 |
-| `MiniPlayerBar` | 唯一允许毛玻璃的组件 |
+| `PlayerSurfaceLayer` 的紧凑态 | 唯一允许毛玻璃的播放器表面 |
 | `LyricLineRow` / 歌词面板等 | T3 歌词页专用，不参与页面模板 |
 
 ## 3. 设计 token

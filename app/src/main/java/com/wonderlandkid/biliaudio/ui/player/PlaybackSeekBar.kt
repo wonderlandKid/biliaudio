@@ -40,6 +40,7 @@ internal fun PlaybackSeekBar(
     onSeek: (Long) -> Unit,
     isAnimating: Boolean,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val safeDuration = durationMs.coerceAtLeast(1L)
     val actual = (positionMs.toFloat() / safeDuration).coerceIn(0f, 1f)
@@ -51,18 +52,13 @@ internal fun PlaybackSeekBar(
     val strokeWidth = with(density) { 7.dp.toPx() }
     val amplitude = with(density) { 4.dp.toPx() }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.xs)
-            .height(40.dp)
-            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) }
-            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
-            .pointerInput(safeDuration) {
-                fun fractionAt(x: Float) = (x / widthPx).coerceIn(0f, 1f)
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    isDragging = true
+    val seekGesture = if (enabled) {
+        Modifier.pointerInput(safeDuration) {
+            fun fractionAt(x: Float) = (x / widthPx).coerceIn(0f, 1f)
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                isDragging = true
+                try {
                     dragging = fractionAt(down.position.x)
                     down.consume()
                     while (true) {
@@ -73,9 +69,23 @@ internal fun PlaybackSeekBar(
                         change.consume()
                     }
                     onSeek((dragging * safeDuration).toLong())
+                } finally {
                     isDragging = false
                 }
-            },
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.xs)
+            .height(40.dp)
+            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) }
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .then(seekGesture),
         contentAlignment = Alignment.CenterStart,
     ) {
         LinearWavyProgressIndicator(

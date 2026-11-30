@@ -1,16 +1,12 @@
 package com.wonderlandkid.biliaudio.ui.player
 
-import androidx.compose.ui.geometry.Rect
-
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -25,108 +21,164 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toPath
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.util.lerp
 import androidx.graphics.shapes.Morph
 import com.wonderlandkid.biliaudio.player.PlaybackMode
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
+import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import kotlin.math.roundToInt
 
-/**
- * 播放控制：合并播放模式 + 上一首 + 播放/暂停 + 下一首 + 播放列表。
- */
+internal val CompactControlSize = 48.dp
+
 @Composable
 internal fun ControlsRow(
     state: PlaybackState,
+    reflow: Float,
+    extrasAlpha: Float,
+    interactive: Boolean,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onOpenPlaylist: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     val mode = state.playbackMode
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onCyclePlaybackMode) {
-            Icon(
-                imageVector = modeIcon(mode),
-                contentDescription = "播放模式：${modeLabel(mode)}（点击切换）",
-                tint = if (mode == PlaybackMode.SEQUENTIAL) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-            )
-        }
-        IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
-            Icon(
-                imageVector = Icons.Rounded.SkipPrevious,
-                contentDescription = "上一首",
-                modifier = Modifier.size(36.dp),
-            )
-        }
-        // M3E 签名动作：播放/暂停时在「圆形 ↔ Cookie9Sided」之间做形状变形（v0.65.0）。
-        val morphProgress by animateFloatAsState(
-            targetValue = if (state.isPlaying) 1f else 0f,
-            animationSpec = tween(BiliMotion.PlayShapeMorphMs, easing = BiliMotion.Emphasized),
-            label = "playShapeMorph",
-        )
-        Box(
-            modifier = Modifier
-                .size(80.dp)
-                .clip(playButtonShape(morphProgress))
-                .background(MaterialTheme.colorScheme.primary)
-                .clickable(onClick = onTogglePlay),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (state.isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(28.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 3.dp,
-                )
-            } else {
+    val morphProgress by animateFloatAsState(
+        targetValue = if (state.isPlaying) 1f else 0f,
+        animationSpec = tween(BiliMotion.PlayShapeMorphMs, easing = BiliMotion.Emphasized),
+        label = "playShapeMorph",
+    )
+    val modeButtonSize = 48.dp
+    val skipSize = lerp(CompactControlSize, 52.dp, reflow)
+    val skipIconSize = lerp(24.dp, 36.dp, reflow)
+    val playSize = lerp(40.dp, 80.dp, reflow)
+    val playTouchSize = maxOf(CompactControlSize, playSize)
+    val skipTint = colors.onSurface.copy(alpha = lerp(0.86f, 1f, reflow))
+
+    Layout(
+        content = {
+            IconButton(
+                onClick = onCyclePlaybackMode,
+                enabled = interactive && extrasAlpha == 1f,
+                modifier = Modifier.size(modeButtonSize).graphicsLayer { alpha = extrasAlpha },
+            ) {
                 Icon(
-                    imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (state.isPlaying) "暂停" else "播放",
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(40.dp),
+                    imageVector = modeIcon(mode),
+                    contentDescription = "播放模式：${modeLabel(mode)}（点击切换）",
+                    tint = if (mode == PlaybackMode.SEQUENTIAL) colors.onSurfaceVariant else colors.primary,
                 )
             }
-        }
-        IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
-            Icon(
-                imageVector = Icons.Rounded.SkipNext,
-                contentDescription = "下一首",
-                modifier = Modifier.size(36.dp),
+            IconButton(onClick = onPrevious, enabled = interactive, modifier = Modifier.size(skipSize)) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipPrevious,
+                    contentDescription = "上一首",
+                    tint = skipTint,
+                    modifier = Modifier.size(skipIconSize),
+                )
+            }
+            Box(
+                modifier = Modifier.size(playTouchSize),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(playSize)
+                        .clip(if (reflow == 0f) CircleShape else playButtonShape(morphProgress * reflow))
+                        .background(colors.primary)
+                        .clickable(enabled = interactive, onClick = onTogglePlay),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (state.isLoading && reflow == 1f) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            color = colors.onPrimary,
+                            strokeWidth = 3.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (state.isPlaying) "暂停" else "播放",
+                            tint = colors.onPrimary,
+                            modifier = Modifier.size(lerp(24.dp, 40.dp, reflow)),
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = onNext, enabled = interactive, modifier = Modifier.size(skipSize)) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = "下一首",
+                    tint = skipTint,
+                    modifier = Modifier.size(skipIconSize),
+                )
+            }
+            IconButton(
+                onClick = onOpenPlaylist,
+                enabled = interactive && extrasAlpha == 1f,
+                modifier = Modifier.size(modeButtonSize).graphicsLayer { alpha = extrasAlpha },
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                    contentDescription = "播放列表",
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val fullPadding = Spacing.lg.roundToPx()
+        val desiredWidths = listOf(modeButtonSize, skipSize, playTouchSize, skipSize, modeButtonSize)
+            .map { it.roundToPx() }
+        val available = (width - 2 * fullPadding).coerceAtLeast(0)
+        val sizeFraction = (available.toFloat() / desiredWidths.sum().coerceAtLeast(1)).coerceAtMost(1f)
+        val buttons = measurables.mapIndexed { index, button ->
+            button.measure(
+                Constraints(
+                    maxWidth = (desiredWidths[index] * sizeFraction).toInt(),
+                    maxHeight = constraints.maxHeight,
+                ),
             )
         }
-        IconButton(onClick = onOpenPlaylist) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                contentDescription = "播放列表",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        val height = buttons.maxOf { it.height }
+        val compactSize = CompactControlSize.roundToPx()
+        val compactStart = width - Spacing.sm.roundToPx() - compactSize * 3
+        val gap = (width - 2 * fullPadding - buttons.sumOf { it.width })
+            .coerceAtLeast(0).toFloat() / (buttons.size + 1)
+
+        layout(width, height) {
+            var fullX = fullPadding + gap
+            buttons.forEachIndexed { index, button ->
+                val compactX = compactStart + (index - 1) * compactSize + (compactSize - button.width) / 2
+                val extra = index == 0 || index == buttons.lastIndex
+                if (!extra || extrasAlpha > 0f) {
+                    val x = if (extra) fullX.roundToInt() else lerp(compactX, fullX.roundToInt(), reflow)
+                    button.placeRelative(x, (height - button.height) / 2)
+                }
+                fullX += button.width + gap
+            }
         }
     }
 }

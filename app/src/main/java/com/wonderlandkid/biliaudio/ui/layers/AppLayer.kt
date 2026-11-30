@@ -18,7 +18,6 @@ import androidx.compose.ui.zIndex
  */
 object AppLayer {
     const val Content = 0f
-    const val MiniPlayer = 200f
     const val Player = 300f
     const val Modal = 400f
 }

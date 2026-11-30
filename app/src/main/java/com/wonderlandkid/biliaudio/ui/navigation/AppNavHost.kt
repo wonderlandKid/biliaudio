@@ -69,7 +69,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -255,6 +254,7 @@ fun AppNavHost() {
     }
     // 0f = 迷你条，1f = 全屏播放页；拖拽期间实时变化
     var playerProgress by remember { mutableFloatStateOf(0f) }
+    var playerDragTravelPx by remember { mutableFloatStateOf(0f) }
     var playerOpenTarget by rememberSaveable { mutableStateOf(false) }
     // 收起时记住当前页（0 封面 / 1 歌词），重新拉起时恢复同一页。
     var playerPage by rememberSaveable { mutableIntStateOf(0) }
@@ -298,6 +298,12 @@ fun AppNavHost() {
         }
     }
 
+    fun playerDragDistance(): Float = if (playerDragTravelPx > 0f) {
+        playerDragTravelPx
+    } else {
+        screenHeightPx.coerceAtLeast(1).toFloat()
+    }
+
     val playerDragState = rememberDraggableState { delta ->
         if (settleJob?.isActive == true) {
             Diag.log(
@@ -306,21 +312,24 @@ fun AppNavHost() {
             )
         }
         settleJob?.cancel()
-        playerProgress = (playerProgress - delta / screenHeightPx.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        playerProgress = (playerProgress - delta / playerDragDistance()).coerceIn(0f, 1f)
     }
+    var playerDragging by remember { mutableStateOf(false) }
     val playerDragModifier = Modifier.draggable(
         state = playerDragState,
         orientation = Orientation.Vertical,
         onDragStarted = {
+            playerDragging = true
             Diag.log(
                 DiagTag.SHELL,
                 "drag START progress=${diagProgress(playerProgress)} page=$playerPage",
             )
         },
         onDragStopped = { velocity ->
+            playerDragging = false
             // 方向 + 速度 + 预测最终位置共同决定，保留松手瞬间的惯性：
             // 用 220ms 的位移预测，避免「慢慢拖到一半松手」时被硬阈值瞬间甩到顶/底。
-            val progressVelocity = -velocity / screenHeightPx.coerceAtLeast(1).toFloat()
+            val progressVelocity = -velocity / playerDragDistance()
             val projected = (playerProgress + progressVelocity * 0.22f).coerceIn(0f, 1f)
             val byVelocity = velocity < -600f || velocity > 600f
             val open = when {
@@ -347,9 +356,6 @@ fun AppNavHost() {
                 "miniVisible=${showMiniPlayer || playerProgress > 0.001f}",
         )
     }
-
-    // 迷你条卡片 rect：PlayerSurfaceLayer 的唯一卡片起点。
-    var miniBarRect by remember { mutableStateOf<Rect?>(null) }
 
     // 兜底：曲目被清空（队列播完/停止）时如果进度还停在中间值——例如最后一个曲目恰好在
     // 拖拽过程中结束，迷你条内容被移出组合会让进行中的拖拽节点被销毁、onDragStopped 丢失——
@@ -740,18 +746,22 @@ fun AppNavHost() {
 
             // 持久 chrome 层：播放器/迷你条由 AppLayerHost 统一绘制；底栏属于根 Tab 页面自身。
             PlayerSurfaceLayer(
-                visible = showMiniPlayer || playerProgress > 0.001f,
-                playbackController = container.playbackController,
+                visible = showMiniPlayer || playerProgress > 0f,
+                hasTrack = playbackState.currentTrack != null,
                 playerProgress = playerProgress,
                 playerPage = playerPage,
                 onPageChanged = { playerPage = it },
-                miniRect = miniBarRect,
+                onDragTravelChanged = { playerDragTravelPx = it },
                 miniBottomPadding = miniBottomPadding,
-                screenHeight = with(density) { screenHeightPx.toDp() },
                 statusBarInset = statusBarInset,
+                bottomInset = systemBottomInset,
+                compactDragModifier = if (playerProgress < 1f || playerDragging) {
+                    playerDragModifier
+                } else {
+                    Modifier
+                },
                 dragModifier = playerDragModifier,
                 onClick = { animatePlayerTo(true, source = "click") },
-                onBarBounds = { miniBarRect = it },
                 hazeState = hazeState,
                 onClose = { animatePlayerTo(false, source = "back") },
             )
@@ -760,7 +770,7 @@ fun AppNavHost() {
             val context = LocalContext.current
             var lastBackAt by remember { mutableLongStateOf(0L) }
             val isTabRoot = currentRoute in tabRoutes &&
-                playerProgress <= 0.01f &&
+                playerProgress == 0f &&
                 !WindowInsets.isImeVisible
             BackHandler(enabled = isTabRoot) {
                 val now = SystemClock.elapsedRealtime()

@@ -23,7 +23,7 @@
 | `Service` | 后台播放服务：onCreate/MediaSession 建立/taskRemoved/onDestroy/拉起失败 |
 | `Auth` | 启动登录态、refresh 结果（含网络失败保留缓存）、扫码阶段（WAITING/SCANNED/EXPIRED/SUCCESS）、退出登录；只记状态与布尔值 |
 | `Shell` | 导航壳：路由/Tab 切换、底栏高度、IME/mini inset、返回键、播放器展开/收起（settle/drag）、**progress 卡死告警** |
-| `Surface` | 播放器唯一卡片：层进入/退出、卡片 rect/圆角、播放页 `progress>=0.06` 组合 + 顶边平移/卡片 mask、共享封面目标测量（正方形校验）/overlay 显隐、迷你条 Haze/曲名/控制 alpha、毛玻璃降级；v0.80.0 无独立标题 overlay/独立页淡入 |
+| `Surface` | 播放器卡片阶段（`card phase=compact/moving/expanded`），阶段变化才记录 |
 | `NowPlaying` | 播放页：封面页 ↔ 歌词页、歌词页返回、播放列表面板开关、空态 |
 | `Theme` | 全局主题种子色（封面取色/取色失败） |
 | `Settings` | 设置持久化失败、归档/用户数据导入导出失败 |
@@ -39,27 +39,17 @@
 
 先按下面顺序看日志（`Shell` + `Surface` 两组）：
 
-1. **点播放时迷你条「突然弹出」/没有过渡**：`MiniPlayerBar` 的入场由 `AnimatedVisibility`
-   （`BiliMotion.MiniPlayerEnterMs`）负责；看 `[Surface] layer ENTER hasTrack=…` 与
-   `miniBar glass=…` 是否出现。v0.79.0 起不再有 `[Surface] appear ENTER`（整块 surface 动画已移除）。
-2. **拖动时封面「变成长方形」**：看 `[Surface] cover target first=…` / `cover target ANOMALY …` /
-   `cover target OK …`。正常目标必须是正方形（`WxH` 接近相等，浮点取整允许 1~2px 误差），
-   出现 `896x50`、`896x4` 这类明显扁矩形且被标记 `ANOMALY` 说明测量被窗口裁剪
-   （v0.57.0 已修复；再出现即回归）。
-3. **拖动后迷你条卡死 / 半展开**：
-   - 看 `[Shell] drag START` 与 `drag STOP` 是否成对；`[Shell] settle START` 与 `settle END` 是否成对
-     （有 START 无 END，且之后没有新的 START/CANCEL → 收敛动画被打断，进度可能停在中间）；
-   - 看 `[Surface] player content ENTER/EXIT progress=…` 是否在拖动中途出现 EXIT；
-   - 最后出现 `[Shell] WARN progress stranded=… (no pointer / no settle)` = 进度停在中间值且没有手指/
-     没有归位动画，这就是「卡住」的现场（v0.57.0 修复的手势节点销毁问题会留下这类日志）。
-4. **卡片不像同一张卡片长大 / 播放页跑到卡片外**：v0.80.0 的卡片 rect 由迷你条 `miniRect` 驱动，
-   播放页 Box 必须 `translationY=topPx` 且被卡片 mask 裁剪；迷你条内容层级在 `Player+0.6`（p<0.9）。
-   看 `[Surface] player content ENTER progress=…` 与 `cover target first=…`；若卡片边缘/内容错位，
-   检查 `miniRect` 是否为空、`sideInsetPx`/`heightPx`/mask 是否同步。
-5. **标题飞出卡片 / 文字叠影**：v0.80.0 不绘制独立标题 overlay；标题是播放页正文，随页面
-   `translationY` 平移并被卡片 mask 裁剪。若标题出现在卡片外，说明旧的 `MorphingTitle`/标题共享
-   代码被误恢复（v0.79.0 已删除 `TitleMorph.kt`），或播放页 Box 的 translation/mask 被删。
-6. **冷启动没有恢复上次播放**：看 `[Play] session RESTORE …` / `session restore SKIP/FAILED`：
+1. **播放时迷你条突然弹出**：检查 `PlayerSurfaceLayer` 中按当前曲目控制的 `AnimatedVisibility` 与
+   `BiliMotion.MiniPlayerEnterMs`。
+2. **拖动后停在半展开**：核对 `[Shell] drag START/STOP` 与 `settle START/END` 是否成对。
+   `[Surface] card phase=moving` 后应回到 `compact` 或到达 `expanded`。
+   `[Shell] WARN progress stranded` 表示手指已松开且归位动画也已退出。
+3. **中途叠影、封面变形或元素越界**：在开始、半程和接近全屏的位置停住手指，检查紧凑行重排为
+   全屏布局的过程。卡片边界和裁剪在 `PlayerSurfaceLayer`；封面按正方形约束在
+   `NowPlayingCoverPage` 测量，和控件共用同一张卡片。
+4. **歌词页恢复或返回异常**：核对 `[NowPlaying] page=lyrics/cover` 与
+   `back lyrics → cover`。在歌词页收起并重开时应恢复歌词，按返回键应先回封面。
+5. **冷启动没有恢复上次播放**：看 `[Play] session RESTORE …` / `session restore SKIP/FAILED`：
    - 没有 `session RESTORE` → 本地没有会话（首次安装/之前从未播放/被清除数据）；
    - `SKIP: album missing` → 上次专辑已被删除，会话自动清空（符合预期）；
    - 有 `RESTORE` 但点播放不续播 → 看 `session RESUME` 与随后 `startQueue … startPos=…ms`；

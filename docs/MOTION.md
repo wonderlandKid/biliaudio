@@ -30,13 +30,13 @@
 | 底部导航消失 | 250ms | EmphasizedAccelerate | 高度收缩 + 淡出；迷你条避让同步 |
 | 播放页展开/收起（手指） | 跟手 | 手指位置 | 拖动期间实时；这是交互，不是自动动画 |
 | 播放页松手归位 | spring | damping 1.0 / stiffness 380 | 临界阻尼、无过冲；带初速度自然收敛 |
-| 播放页左右分页（封面 ↔ 歌词） | 跟手 | pager 默认 fling 曲线 | 水平滑动切换；底部进度/控制固定不跟页（v0.28.0） |
+| 播放页左右分页（封面 ↔ 歌词） | 跟手 | pager 默认 fling 曲线 | 水平滑动切换；封面页的底部进度/控制随页滑动 |
 | 歌词行高亮（颜色/透明度） | `BiliMotion.LyricsActiveMs`（380ms） | Emphasized | v0.35 起不再缩放字号：当前行主题色填充，非当前行分层透明度 |
 | 歌词自动滚动 | `BiliMotion.LyricsScrollMs`（520ms） | Emphasized | 当前行平滑滚动到视口中心（长缓出，Apple Music 手感）；用户手动滚动后暂停 3s 再恢复 |
 | 歌词上下边缘渐隐 | - | 渐变遮罩（DstIn） | 歌词在面板上下边缘淡出，避免生硬截断 |
 | 播放进度频谱（v0.38） | 2400ms 循环；拖动压缩 30%（Short4）；暂停收平 420ms | Emphasized | 已播放竖条染色、未播放透明、圆点染色边界；真实频谱（Visualizer，8 频段）优先，未授权回退合成包络；无 LinearEasing |
 | 音量条显形（v0.38） | Short4（约 150ms）淡入；2s 后淡出 | Emphasized | 点按/拖动显形，贴屏幕右缘，Haze 模糊 |
-| 迷你条→播放页（v0.80.0 重构） | 跟手（无固定 duration） | 松手 spring(1.0/380) | `PlayerSurfaceLayer`：迷你条卡片 rect/圆角/留白连续插值到全屏；播放页全屏布局随卡片顶边平移并由 mask 裁剪；封面 overlay rect 连续插值；迷你条 Haze/曲名/艺术家先淡出，播放键留到播放页控制；98% 交给真实封面 |
+| 迷你条 ↔ 播放页（D92） | 跟手 | 松手 spring(1.0/380) | 同一个卡片改变边界和圆角，内部同一组封面、曲名、艺术家、上一首/播放/下一首从紧凑行重新排成全屏布局。进度、模式和列表逐渐显露；只有静止迷你条保留现有 Haze |
 | 播放键形状变形（圆 ↔ 饼干形） | 240ms（`BiliMotion.PlayShapeMorphMs`） | Emphasized | 只在播放/暂停切换时触发（v0.65.0） |
 | M3 组件内置动画（抽屉/导航/Tab/开关/菜单/按钮/波纹） | 库默认 | `MotionScheme.expressive()`（v0.63.0 起） | 主题级注入，组件自带非线性弹簧；不手写覆盖 |
 
@@ -51,7 +51,7 @@
 - 页面/局部时长：`BiliMotion.PageTransitionMs / MiniPlayerEnterMs / MiniPlayerExitMs / ...`
 - 列表入场：`EntranceBaseMs / EntranceStepMs / EntranceMaxMs / EntranceStaggerMs`
 - 播放页弹簧：`AppNavHost` 内 `animatePlayerTo`（交互特殊，保留在调用处）
-- 播放页转场：`ui/layers/PlayerSurfaceLayer.kt` 的卡片 `topPx/bottomPx`、页面 `backgroundAlpha/contentAlpha`、迷你条 `backgroundAlpha/labelsAlpha/controlsAlpha`、封面 `coverMorph`；封面 rect 插值见 `SharedElementGeometry.kt`
+- 播放页转场：`ui/layers/PlayerSurfaceLayer.kt` 控制卡片边界和材质，`NowPlayingScreen.kt` 控制内容排布，`PlaybackControls.kt` 控制按钮间距和大小。
 - 任何新增动画必须在本表补一行。
 
 ## 5. 否决记录（v0.62.0）
