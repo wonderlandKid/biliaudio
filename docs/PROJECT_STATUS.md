@@ -1,9 +1,9 @@
-# 项目现状与交接（v0.80.2）
+# 项目现状与交接（v0.80.3）
 
-> 最后更新：2026-11-30 · 版本 v0.80.2（D92：迷你条与全屏共用布局；发版提交见 `git rev-parse v0.80.2^{}`）；文档维护提交见 `git log docs/`
+> 最后更新：2026-12-01 · 版本 v0.80.3（D92：封面直连与标题淡隐交接；发版提交见 `git rev-parse v0.80.3^{}`）；文档维护提交见 `git log docs/`
 > 新会话/上下文清空后，先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
-> 本版改动（D92）：迷你条与全屏改用同一个播放器布局，封面、标题和基础控制直接跟手重排。详见 [DECISIONS.md](DECISIONS.md#d92-迷你条与全屏共用播放器布局取代-d91-的分层淡变)。
+> 本版改动（D92）：封面采用固定布局端点，经过文字时短暂遮挡。迷你标题随卡片上移并渐隐，全屏标题从目标位置渐显。详见 [DECISIONS.md](DECISIONS.md#d92-迷你条与全屏共用播放器布局取代-d91-的分层淡变)。
 
 ## 1. 一句话
 
@@ -20,7 +20,7 @@
 | 技术栈 | Kotlin 2.3.21 / Compose BOM 2026.09 / AGP 9.5.0 / Gradle 9.6（腾讯镜像）/ Media3 1.11.1 / Room / OkHttp / Coil / zxing |
 | 最低支持 | Android 7.0（API 24），targetSdk 37 |
 | 构建 | 交付/性能验收：`./gradlew :app:assembleRelease`（R8，debug 签名可安装）；开发调试用 `assembleDebug` |
-| 单测 | `JAVA_HOME=/opt/android-studio/jbr ./gradlew :app:testDebugUnitTest`（当前 216 个全绿） |
+| 单测 | `JAVA_HOME=/opt/android-studio/jbr ./gradlew :app:testDebugUnitTest`（当前 218 个全绿） |
 | APK 产物 | `app/build/outputs/apk/release/app-release.apk`（性能验收/交付，发布放置 `dist/biliaudio-vX.Y.Z-release.apk`）；`app-debug.apk` 仅开发调试 |
 
 **环境注意**
@@ -64,6 +64,7 @@
 
 ## 4. 版本记录（详情见 CHANGELOG）
 
+- **v0.80.3** 封面从第一段拖动开始移动和缩放，经过标题时保持前景层级。迷你和全屏标题在透明时交接。218 项单测通过。
 - **v0.80.2** 迷你条与全屏共用播放器布局，卡片内元素跟手重排。216 项单测、Release 构建及模拟器封面页展开/收起验证通过；真机体验与歌词页恢复待复测。
 - **v0.80.1** 播放器转场按图1重做为「同一张卡片长大」：迷你条卡片唯一表面、播放页内容卡片内平移/裁剪、封面 hero；取代 v0.79.0 独立页淡入（216 测；真机安装待手机插回）
 - **v0.79.0** 播放器转场：迷你条原地淡出 + 播放页独立淡入 + 仅封面 hero；用户否决，保留为历史（216 测）

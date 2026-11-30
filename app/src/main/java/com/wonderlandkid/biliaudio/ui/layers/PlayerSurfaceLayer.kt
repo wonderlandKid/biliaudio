@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.wonderlandkid.biliaudio.ui.DiagTag
@@ -82,13 +83,19 @@ internal fun PlayerSurfaceLayer(
             expanded -> "expanded"
             else -> "moving"
         }
-        Diag.log(DiagTag.SURFACE, "card phase=$phase progress=${diagProgress(playerProgress)} page=$playerPage")
+        Diag.log(
+            DiagTag.SURFACE,
+            "card phase=$phase progress=${diagProgress(playerProgress)} page=$playerPage coverPath=endpoints",
+        )
     }
 
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
     val direction = LocalLayoutDirection.current
     BoxWithConstraints(Modifier.fillMaxSize().layer(AppLayer.Player)) {
         val availableWidth = maxWidth
+        val safeStart = safeInsets.calculateStartPadding(direction)
+        val safeEnd = safeInsets.calculateEndPadding(direction)
+        val expandedContentSize = DpSize((maxWidth - safeStart - safeEnd).coerceAtLeast(0.dp), maxHeight)
         val density = LocalDensity.current
         val typography = MaterialTheme.typography
         val labelHeight = with(density) {
@@ -101,7 +108,9 @@ internal fun PlayerSurfaceLayer(
         LaunchedEffect(dragTravel, density) {
             onDragTravelChanged(with(density) { dragTravel.toPx() })
         }
-        val inset = lerp(Spacing.md.coerceAtMost(maxWidth / 2), 0.dp, playerProgress)
+        val miniInset = Spacing.md.coerceAtMost(maxWidth / 2)
+        val compactContentSize = DpSize(maxWidth - miniInset * 2, miniHeight)
+        val inset = lerp(miniInset, 0.dp, playerProgress)
         val top = lerp(miniTop, 0.dp, playerProgress)
         val height = lerp(miniHeight, maxHeight, playerProgress)
         val shape = RoundedCornerShape(lerp(Dimens.cardCorner, 0.dp, playerProgress))
@@ -161,15 +170,16 @@ internal fun PlayerSurfaceLayer(
                     progress = playerProgress,
                     initialPage = playerPage,
                     onPageChanged = onPageChanged,
-                    miniHeight = miniHeight,
+                    compactContentSize = compactContentSize,
+                    expandedContentSize = expandedContentSize,
                     statusBarInset = statusBarInset,
                     bottomInset = bottomInset,
                     coverRequestPx = with(density) { availableWidth.roundToPx().coerceIn(720, 1536) },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
-                            start = safeInsets.calculateStartPadding(direction) * playerProgress,
-                            end = safeInsets.calculateEndPadding(direction) * playerProgress,
+                            start = safeStart * playerProgress,
+                            end = safeEnd * playerProgress,
                         ),
                 )
                 if (!expanded) {

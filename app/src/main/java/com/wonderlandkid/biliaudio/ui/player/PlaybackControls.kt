@@ -51,6 +51,7 @@ import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import kotlin.math.roundToInt
 
 internal val CompactControlSize = 48.dp
+internal val ExpandedPlayControlSize = 80.dp
 
 @Composable
 internal fun ControlsRow(
@@ -74,7 +75,7 @@ internal fun ControlsRow(
     val modeButtonSize = 48.dp
     val skipSize = lerp(CompactControlSize, 52.dp, reflow)
     val skipIconSize = lerp(24.dp, 36.dp, reflow)
-    val playSize = lerp(40.dp, 80.dp, reflow)
+    val playSize = lerp(40.dp, ExpandedPlayControlSize, reflow)
     val playTouchSize = maxOf(CompactControlSize, playSize)
     val skipTint = colors.onSurface.copy(alpha = lerp(0.86f, 1f, reflow))
 

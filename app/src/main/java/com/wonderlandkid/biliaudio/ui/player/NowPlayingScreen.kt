@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -39,18 +38,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.lerp
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
@@ -61,6 +58,7 @@ import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.coverModel
+import com.wonderlandkid.biliaudio.ui.diagProgress
 import com.wonderlandkid.biliaudio.ui.layers.smoothStep
 import com.wonderlandkid.biliaudio.ui.player.lyrics.NowPlayingLyricsPane
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
@@ -69,10 +67,13 @@ import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.util.TimeUtils
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 private const val COVER_PAGE = 0
 private const val LYRICS_PAGE = 1
+
+private const val HEADING_SWITCH = 0.42f
+
+private enum class PlayerSlot { CompactHeading, ExpandedHeading, Pager }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,7 +81,8 @@ internal fun NowPlayingScreen(
     progress: Float,
     initialPage: Int,
     onPageChanged: (Int) -> Unit,
-    miniHeight: Dp,
+    compactContentSize: DpSize,
+    expandedContentSize: DpSize,
     statusBarInset: Dp,
     bottomInset: Dp,
     coverRequestPx: Int,
@@ -143,7 +145,8 @@ internal fun NowPlayingScreen(
                 progress = progress,
                 initialPage = initialPage,
                 onPageChanged = onPageChanged,
-                miniHeight = miniHeight,
+                compactContentSize = compactContentSize,
+                expandedContentSize = expandedContentSize,
                 statusBarInset = statusBarInset,
                 bottomInset = bottomInset,
                 coverRequestPx = coverRequestPx,
@@ -200,7 +203,8 @@ private fun NowPlayingBody(
     progress: Float,
     initialPage: Int,
     onPageChanged: (Int) -> Unit,
-    miniHeight: Dp,
+    compactContentSize: DpSize,
+    expandedContentSize: DpSize,
     statusBarInset: Dp,
     bottomInset: Dp,
     coverRequestPx: Int,
@@ -215,10 +219,22 @@ private fun NowPlayingBody(
     val expanded = progress == 1f
     val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(COVER_PAGE, LYRICS_PAGE)) { 2 }
     val scope = rememberCoroutineScope()
-    val stacked = smoothStep(0f, 0.24f, progress)
-    val reflow = smoothStep(0.24f, 0.94f, progress)
     val footerReveal = smoothStep(0.76f, 0.96f, progress)
     val lyricReveal = smoothStep(0.54f, 0.95f, progress)
+    val title = state.currentTrack?.title.orEmpty()
+    val artist = entry?.artist.orEmpty()
+    val album = entry?.albumTitle.orEmpty()
+    val useExpandedHeading = progress >= HEADING_SWITCH
+    val headingOpacity = if (useExpandedHeading) {
+        smoothStep(0.48f, 0.76f, progress)
+    } else {
+        1f - smoothStep(0.06f, HEADING_SWITCH, progress)
+    }
+
+    LaunchedEffect(useExpandedHeading) {
+        val layout = if (useExpandedHeading) "expanded" else "compact"
+        Diag.log(DiagTag.NOW_PLAYING, "heading layout=$layout progress=${diagProgress(progress)}")
+    }
 
     LaunchedEffect(pagerState.currentPage) {
         onPageChanged(pagerState.currentPage)
@@ -230,15 +246,44 @@ private fun NowPlayingBody(
         scope.launch { pagerState.animateScrollToPage(COVER_PAGE) }
     }
 
-    Layout(
-        modifier = Modifier.fillMaxSize(),
-        content = {
-            NowPlayingHeading(
-                title = state.currentTrack?.title.orEmpty(),
-                artist = entry?.artist.orEmpty(),
-                album = entry?.albumTitle.orEmpty(),
-                reflow = reflow,
+    SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val targetSize = if (expanded) IntSize(width, height) else {
+            IntSize(expandedContentSize.width.roundToPx(), expandedContentSize.height.roundToPx())
+        }
+        val fullPadding = Spacing.lg.roundToPx()
+        val fullHeadingY = (statusBarInset + Spacing.sm).roundToPx()
+        // 全屏标题始终用最终约束测量，封面终点与文字淡入解耦。
+        val fullHeading = subcompose(PlayerSlot.ExpandedHeading) {
+            NowPlayingHeading(title, artist, album, expanded = true)
+        }.single().measure(
+            Constraints(
+                maxWidth = (targetSize.width - 2 * fullPadding).coerceAtLeast(0),
+                maxHeight = (targetSize.height - fullHeadingY).coerceAtLeast(0),
+            ),
+        )
+        val compactStart = (Spacing.sm + BiliLayout.listCoverSize + Spacing.md).roundToPx()
+        val compactEnd = Spacing.sm.roundToPx() + 3 * CompactControlSize.roundToPx() + Spacing.md.roundToPx()
+        val heading = if (useExpandedHeading) fullHeading else {
+            val compactWidth = if (progress == 0f) width else compactContentSize.width.roundToPx()
+            subcompose(PlayerSlot.CompactHeading) {
+                NowPlayingHeading(title, artist, album, expanded = false)
+            }.single().measure(
+                Constraints(
+                    maxWidth = (compactWidth - compactStart - compactEnd).coerceAtLeast(0),
+                    maxHeight = compactContentSize.height.roundToPx(),
+                ),
             )
+        }
+        val headingX = if (useExpandedHeading) fullPadding else compactStart
+        val headingY = if (useExpandedHeading) fullHeadingY else {
+            ((compactContentSize.height.roundToPx() - heading.height) / 2).coerceAtLeast(0)
+        }
+        val targetContentTop = (fullHeadingY + fullHeading.height + Spacing.sm.roundToPx())
+            .coerceAtMost(targetSize.height)
+        val lyricTop = targetContentTop.toDp() * progress
+        val pages = subcompose(PlayerSlot.Pager) {
             HorizontalPager(
                 state = pagerState,
                 userScrollEnabled = expanded,
@@ -250,9 +295,10 @@ private fun NowPlayingBody(
                         NowPlayingCoverPage(
                             state = state,
                             progress = progress,
-                            reflow = reflow,
                             footerReveal = if (lyricsPage) 0f else footerReveal,
-                            miniHeight = miniHeight,
+                            miniHeight = compactContentSize.height,
+                            targetSize = targetSize,
+                            targetContentTop = targetContentTop,
                             bottomInset = bottomInset,
                             coverRequestPx = coverRequestPx,
                             onSeek = onSeek,
@@ -271,38 +317,20 @@ private fun NowPlayingBody(
                         NowPlayingLyricsPane(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = bottomInset * reflow)
+                                .padding(top = lyricTop, bottom = bottomInset * progress)
                                 .graphicsLayer { alpha = lyricReveal }
                                 .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() }),
                         )
                     }
                 }
             }
-        },
-    ) { (heading, pager), constraints ->
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        val compactStart = (Spacing.sm + BiliLayout.listCoverSize + Spacing.md).roundToPx()
-        val compactEnd = Spacing.sm.roundToPx() + 3 * CompactControlSize.roundToPx() + Spacing.md.roundToPx()
-        val fullPadding = Spacing.lg.roundToPx()
-        val headingX = lerp(compactStart, fullPadding, reflow)
-        val headingEnd = lerp(compactEnd, fullPadding, reflow)
-        val topPadding = ((statusBarInset + Spacing.sm).roundToPx() * stacked).roundToInt()
-        val title = heading.measure(
-            Constraints(
-                maxWidth = (width - headingX - headingEnd).coerceAtLeast(0),
-                maxHeight = (height - topPadding).coerceAtLeast(0),
-            ),
-        )
-        val restingY = ((miniHeight.roundToPx() - title.height) / 2).coerceAtLeast(0)
-        val headingY = lerp(restingY, (statusBarInset + Spacing.sm).roundToPx(), stacked)
-        // 先在纵向腾出标题区，再展开横向排布，避免标题越过封面或控制键。
-        val pagerY = ((headingY + title.height + Spacing.sm.roundToPx()) * stacked)
-            .roundToInt().coerceAtMost(height)
-        val pages = pager.measure(Constraints.fixed(width, height - pagerY))
+        }.single().measure(Constraints.fixed(width, height))
         layout(width, height) {
-            pages.placeRelative(0, pagerY)
-            title.placeRelative(headingX, headingY)
+            if (headingOpacity > 0f) {
+                heading.placeRelativeWithLayer(headingX, headingY) { alpha = headingOpacity }
+            }
+            // 封面经过标题时由绘制顺序处理遮挡。
+            pages.placeRelative(0, 0)
         }
     }
 }
@@ -312,39 +340,29 @@ private fun NowPlayingHeading(
     title: String,
     artist: String,
     album: String,
-    reflow: Float,
+    expanded: Boolean,
 ) {
     val typography = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
-    val titleStyle = lerp(typography.titleMedium, typography.headlineLarge, reflow)
-    val subtitleColor = lerp(colors.onSurface.copy(alpha = 0.66f), colors.onSurfaceVariant, reflow)
-    val albumAlpha = smoothStep(0.42f, 0.84f, reflow)
-    val titleHeight = with(LocalDensity.current) {
-        titleStyle.lineHeight.toDp() * (1f + reflow) + 1.dp
+    val subtitle = if (expanded) {
+        listOf(artist, album).filter { it.isNotBlank() }.joinToString(" · ")
+    } else {
+        artist
     }
 
     Column {
         Text(
             text = title,
-            modifier = Modifier.heightIn(max = titleHeight),
-            style = titleStyle,
+            style = if (expanded) typography.headlineLarge else typography.titleMedium,
             color = colors.onSurface,
-            maxLines = if (reflow == 0f) 1 else 2,
+            maxLines = if (expanded) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(Spacing.xxs * reflow))
+        if (expanded) Spacer(Modifier.height(Spacing.xxs))
         Text(
-            text = buildAnnotatedString {
-                append(artist)
-                if (albumAlpha > 0f && album.isNotBlank()) {
-                    withStyle(SpanStyle(color = subtitleColor.copy(alpha = subtitleColor.alpha * albumAlpha))) {
-                        if (artist.isNotBlank()) append(" · ")
-                        append(album)
-                    }
-                }
-            },
-            style = lerp(typography.bodySmall, typography.bodyMedium, reflow),
-            color = subtitleColor,
+            text = subtitle,
+            style = if (expanded) typography.bodyMedium else typography.bodySmall,
+            color = if (expanded) colors.onSurfaceVariant else colors.onSurface.copy(alpha = 0.66f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -355,9 +373,10 @@ private fun NowPlayingHeading(
 private fun NowPlayingCoverPage(
     state: PlaybackState,
     progress: Float,
-    reflow: Float,
     footerReveal: Float,
     miniHeight: Dp,
+    targetSize: IntSize,
+    targetContentTop: Int,
     bottomInset: Dp,
     coverRequestPx: Int,
     onSeek: (Long) -> Unit,
@@ -370,15 +389,13 @@ private fun NowPlayingCoverPage(
     modifier: Modifier = Modifier,
 ) {
     val expanded = progress == 1f
-    val transportTravel = smoothStep(0f, 0.22f, progress)
-    val seekSpace = smoothStep(0.33f, 0.68f, progress)
     Layout(
         modifier = modifier,
         content = {
             CoverImage(
                 url = state.queue.getOrNull(state.currentIndex)?.coverModel(),
                 requestSizePx = coverRequestPx,
-                cornerRadius = lerp(Spacing.lg, Dimens.heroCorner, reflow),
+                cornerRadius = lerp(Spacing.lg, Dimens.heroCorner, progress),
                 modifier = if (expanded) Modifier.clickable(onClick = onOpenLyrics) else Modifier,
             )
             Box(
@@ -386,13 +403,13 @@ private fun NowPlayingCoverPage(
                     .graphicsLayer { alpha = footerReveal }
                     .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() }),
             ) {
-                if (seekSpace > 0f) {
-                    NowPlayingSeekArea(state, expanded, onSeek)
+                if (progress > 0f) {
+                    NowPlayingSeekArea(state, expanded, footerReveal > 0f, onSeek)
                 }
             }
             ControlsRow(
                 state = state,
-                reflow = reflow,
+                reflow = progress,
                 extrasAlpha = footerReveal,
                 interactive = progress == 0f || expanded,
                 onTogglePlay = onTogglePlay,
@@ -407,47 +424,63 @@ private fun NowPlayingCoverPage(
         val height = constraints.maxHeight
         val compactPadding = Spacing.sm.roundToPx()
         val pagePadding = Spacing.lg.roundToPx()
-        val controls = transport.measure(Constraints(maxWidth = width, maxHeight = height))
-        val seekWidth = (width - 2 * pagePadding).coerceAtLeast(0)
-        val slider = seek.measure(Constraints.fixedWidth(seekWidth).copy(maxHeight = height))
+        val targetViewportHeight = targetSize.height - targetContentTop
+        val controls = transport.measure(
+            Constraints(maxWidth = width, maxHeight = lerp(height, targetViewportHeight, progress)),
+        )
+        val targetSeekWidth = (targetSize.width - 2 * pagePadding).coerceAtLeast(0)
+        val slider = seek.measure(Constraints.fixedWidth(targetSeekWidth).copy(maxHeight = targetViewportHeight))
 
         val maxControlsY = (height - controls.height).coerceAtLeast(0)
         val miniCenter = miniHeight.roundToPx() / 2
-        val compactControlsY = (miniCenter - controls.height / 2).coerceAtMost(maxControlsY)
-        val fullControlsY = (maxControlsY - (bottomInset + Spacing.xxl).roundToPx()).coerceAtLeast(0)
-        val controlsY = lerp(compactControlsY, fullControlsY, transportTravel).coerceAtLeast(0)
-        val artBottom = (controlsY - slider.height * seekSpace).roundToInt().coerceAtLeast(0)
+        val compactControlsY = (miniCenter - CompactControlSize.roundToPx() / 2).coerceAtLeast(0)
+        val targetControlsHeight = ExpandedPlayControlSize.roundToPx().coerceAtMost(targetViewportHeight)
+        val targetControlsY = (targetSize.height - targetControlsHeight - (bottomInset + Spacing.xxl).roundToPx())
+            .coerceAtLeast(targetContentTop)
+        val controlsY = lerp(compactControlsY, targetControlsY, progress).coerceIn(0, maxControlsY)
 
-        val compactCoverSize = BiliLayout.listCoverSize.roundToPx()
-        val fullCoverSize = minOf(
-            (width - pagePadding * 2).coerceAtLeast(0) * 0.90f,
-            (artBottom - compactPadding * 2).coerceAtLeast(0) * 0.94f,
-        ).roundToInt()
-        // 排成上下布局后，封面和底部控件共享同一条边界。
-        val coverLimit = lerp(height, artBottom, smoothStep(0.24f, 0.36f, progress))
-        val coverSize = lerp(compactCoverSize, fullCoverSize, reflow)
-            .coerceIn(0, minOf(coverLimit, (width - 2 * compactPadding).coerceAtLeast(0)))
+        val compactCoverSize = BiliLayout.listCoverSize.roundToPx().coerceAtMost(miniHeight.roundToPx())
+        val compactCoverTop = miniCenter - compactCoverSize / 2
+        val coverBounds = playerCoverBounds(
+            compact = IntRect(
+                left = compactPadding,
+                top = compactCoverTop,
+                right = compactPadding + compactCoverSize,
+                bottom = compactCoverTop + compactCoverSize,
+            ),
+            expandedArea = IntRect(
+                left = pagePadding,
+                top = targetContentTop,
+                right = pagePadding + targetSeekWidth,
+                bottom = (targetControlsY - slider.height).coerceAtLeast(targetContentTop),
+            ),
+            verticalPadding = compactPadding,
+            progress = progress,
+        )
+        val coverSize = coverBounds.width.coerceAtMost(minOf(width, height))
         val cover = art.measure(Constraints.fixed(coverSize, coverSize))
-        val coverX = lerp(compactPadding, (width - coverSize) / 2, reflow)
-        val coverY = lerp(miniCenter - coverSize / 2, (artBottom - coverSize) / 2, reflow)
-            .coerceIn(0, (coverLimit - coverSize).coerceAtLeast(0))
 
         layout(width, height) {
-            cover.placeRelative(coverX, coverY)
-            if (footerReveal > 0f) slider.placeRelative(pagePadding, controlsY - slider.height)
+            cover.placeRelative(coverBounds.left, coverBounds.top)
+            if (footerReveal > 0f) slider.placeRelative((width - slider.width) / 2, controlsY - slider.height)
             controls.placeRelative(0, controlsY)
         }
     }
 }
 
 @Composable
-private fun NowPlayingSeekArea(state: PlaybackState, enabled: Boolean, onSeek: (Long) -> Unit) {
+private fun NowPlayingSeekArea(
+    state: PlaybackState,
+    enabled: Boolean,
+    visible: Boolean,
+    onSeek: (Long) -> Unit,
+) {
     Column {
         PlaybackSeekBar(
             positionMs = state.positionMs,
             durationMs = state.trackDurationMs,
             onSeek = onSeek,
-            isAnimating = state.isPlaying,
+            isAnimating = visible && state.isPlaying,
             enabled = enabled,
         )
         Spacer(Modifier.height(Spacing.xs))

@@ -24,7 +24,7 @@
 | `Auth` | 启动登录态、refresh 结果（含网络失败保留缓存）、扫码阶段（WAITING/SCANNED/EXPIRED/SUCCESS）、退出登录；只记状态与布尔值 |
 | `Shell` | 导航壳：路由/Tab 切换、底栏高度、IME/mini inset、返回键、播放器展开/收起（settle/drag）、**progress 卡死告警** |
 | `Surface` | 播放器卡片阶段（`card phase=compact/moving/expanded`），阶段变化才记录 |
-| `NowPlaying` | 播放页：封面页 ↔ 歌词页、歌词页返回、播放列表面板开关、空态 |
+| `NowPlaying` | 播放页：封面页 ↔ 歌词页、歌词页返回、播放列表面板开关、空态、标题布局交接（`heading layout=compact/expanded`） |
 | `Theme` | 全局主题种子色（封面取色/取色失败） |
 | `Settings` | 设置持久化失败、归档/用户数据导入导出失败 |
 | `Stats` | 听歌统计落库失败 |
@@ -45,8 +45,8 @@
    `[Surface] card phase=moving` 后应回到 `compact` 或到达 `expanded`。
    `[Shell] WARN progress stranded` 表示手指已松开且归位动画也已退出。
 3. **中途叠影、封面变形或元素越界**：在开始、半程和接近全屏的位置停住手指，检查紧凑行重排为
-   全屏布局的过程。卡片边界和裁剪在 `PlayerSurfaceLayer`；封面按正方形约束在
-   `NowPlayingCoverPage` 测量，和控件共用同一张卡片。
+   全屏布局的过程。卡片边界和裁剪在 `PlayerSurfaceLayer`。封面经标题时会短暂盖住文字，路径由
+   `playerCoverBounds` 在两个布局端点间插值，始终保持正方形。
 4. **歌词页恢复或返回异常**：核对 `[NowPlaying] page=lyrics/cover` 与
    `back lyrics → cover`。在歌词页收起并重开时应恢复歌词，按返回键应先回封面。
 5. **冷启动没有恢复上次播放**：看 `[Play] session RESTORE …` / `session restore SKIP/FAILED`：

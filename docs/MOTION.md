@@ -36,7 +36,7 @@
 | 歌词上下边缘渐隐 | - | 渐变遮罩（DstIn） | 歌词在面板上下边缘淡出，避免生硬截断 |
 | 播放进度频谱（v0.38） | 2400ms 循环；拖动压缩 30%（Short4）；暂停收平 420ms | Emphasized | 已播放竖条染色、未播放透明、圆点染色边界；真实频谱（Visualizer，8 频段）优先，未授权回退合成包络；无 LinearEasing |
 | 音量条显形（v0.38） | Short4（约 150ms）淡入；2s 后淡出 | Emphasized | 点按/拖动显形，贴屏幕右缘，Haze 模糊 |
-| 迷你条 ↔ 播放页（D92） | 跟手 | 松手 spring(1.0/380) | 同一个卡片改变边界和圆角，内部同一组封面、曲名、艺术家、上一首/播放/下一首从紧凑行重新排成全屏布局。进度、模式和列表逐渐显露；只有静止迷你条保留现有 Haze |
+| 迷你条 ↔ 播放页（D92） | 跟手 | 松手 spring(1.0/380) | 封面沿紧凑和全屏边界跟手移动和缩放。紧凑标题随卡片上移并在 6%→42% 渐隐，全屏标题在目标位置 48%→76% 渐显。封面交错时在文字前，收起时反向。只有静止迷你条保留现有 Haze |
 | 播放键形状变形（圆 ↔ 饼干形） | 240ms（`BiliMotion.PlayShapeMorphMs`） | Emphasized | 只在播放/暂停切换时触发（v0.65.0） |
 | M3 组件内置动画（抽屉/导航/Tab/开关/菜单/按钮/波纹） | 库默认 | `MotionScheme.expressive()`（v0.63.0 起） | 主题级注入，组件自带非线性弹簧；不手写覆盖 |
 
@@ -51,7 +51,7 @@
 - 页面/局部时长：`BiliMotion.PageTransitionMs / MiniPlayerEnterMs / MiniPlayerExitMs / ...`
 - 列表入场：`EntranceBaseMs / EntranceStepMs / EntranceMaxMs / EntranceStaggerMs`
 - 播放页弹簧：`AppNavHost` 内 `animatePlayerTo`（交互特殊，保留在调用处）
-- 播放页转场：`ui/layers/PlayerSurfaceLayer.kt` 控制卡片边界和材质，`NowPlayingScreen.kt` 控制内容排布，`PlaybackControls.kt` 控制按钮间距和大小。
+- 播放页转场：`ui/layers/PlayerSurfaceLayer.kt` 控制卡片边界和材质，`NowPlayingScreen.kt` 测量排布端点，`PlayerCoverLayout.kt` 按手势进度插值封面，`PlaybackControls.kt` 控制按钮间距和大小。
 - 任何新增动画必须在本表补一行。
 
 ## 5. 否决记录（v0.62.0）
