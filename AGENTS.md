@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.80.3**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
+- **版本：v0.80.4**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**218 个**（v0.80.3；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
+- 单元测试：**218 个**（v0.80.4；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.80.3: 218 个）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.80.4: 218 个）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -118,7 +118,8 @@ scripts/screenshot.sh home 8
      空间出现。封面由紧凑态与全屏边界随手势直接插值，经过标题时短暂盖在文字前。迷你标题随卡片
      上移渐隐，全屏标题在目标位置渐显，两套排版在透明时交接。
      顶部下拉热区独立常驻，完整展开时从状态栏下方开始（112dp）。
-     歌词页歌词左对齐，收起后保留当前页；
+     歌词左对齐，收起后保留当前页。歌词页沿用标题淡隐交接，封面和基础播放键只在迷你条位置于
+     收起末段渐显，展开初段反向淡出；
      播放模式为单按钮四态（随机/顺序/列表循环/单曲循环），底部第五个按钮为播放列表；
      曲名/艺术家在页面顶部（headlineLarge 34sp）共用；**全局主题从当前播放封面取种子色**（AppTheme 级别，
      发现/音乐库/设置/详情/播放页/歌词页/底栏统一；无播放时回退品牌粉）；进度条为普通 Material Slider（拖动 seek）；
@@ -190,7 +191,7 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.80.3 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.80.4 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |

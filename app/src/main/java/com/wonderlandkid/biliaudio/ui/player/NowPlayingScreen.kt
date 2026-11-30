@@ -72,6 +72,7 @@ private const val COVER_PAGE = 0
 private const val LYRICS_PAGE = 1
 
 private const val HEADING_SWITCH = 0.42f
+private const val LYRICS_MINI_MEDIA_END = 0.16f
 
 private enum class PlayerSlot { CompactHeading, ExpandedHeading, Pager }
 
@@ -216,11 +217,14 @@ private fun NowPlayingBody(
     onOpenPlaylist: () -> Unit,
 ) {
     val entry = state.queue.getOrNull(state.currentIndex)
+    val compact = progress == 0f
     val expanded = progress == 1f
     val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(COVER_PAGE, LYRICS_PAGE)) { 2 }
     val scope = rememberCoroutineScope()
     val footerReveal = smoothStep(0.76f, 0.96f, progress)
     val lyricReveal = smoothStep(0.54f, 0.95f, progress)
+    val lyricMiniMediaAlpha = 1f - smoothStep(0f, LYRICS_MINI_MEDIA_END, progress)
+    val lyricMiniMediaVisible = lyricMiniMediaAlpha > 0f
     val title = state.currentTrack?.title.orEmpty()
     val artist = entry?.artist.orEmpty()
     val album = entry?.albumTitle.orEmpty()
@@ -239,6 +243,15 @@ private fun NowPlayingBody(
     LaunchedEffect(pagerState.currentPage) {
         onPageChanged(pagerState.currentPage)
         Diag.log(DiagTag.NOW_PLAYING, "page=${if (pagerState.currentPage == LYRICS_PAGE) "lyrics" else "cover"}")
+    }
+
+    LaunchedEffect(pagerState.currentPage, lyricMiniMediaVisible) {
+        if (pagerState.currentPage == LYRICS_PAGE) {
+            Diag.log(
+                DiagTag.NOW_PLAYING,
+                "lyrics mini media visible=$lyricMiniMediaVisible progress=${diagProgress(progress)}",
+            )
+        }
     }
 
     BackHandler(enabled = expanded && pagerState.currentPage == LYRICS_PAGE) {
@@ -292,9 +305,19 @@ private fun NowPlayingBody(
                 Box(Modifier.fillMaxSize()) {
                     val lyricsPage = page == LYRICS_PAGE
                     if (!lyricsPage || !expanded) {
-                        NowPlayingCoverPage(
+                        // 歌词转场只在紧凑位置渐显封面和控件。提前组合可预热封面。
+                        val mediaModifier = if (lyricsPage) {
+                            Modifier
+                                .size(compactContentSize)
+                                .graphicsLayer { alpha = lyricMiniMediaAlpha }
+                                .then(if (compact) Modifier else Modifier.semantics { hideFromAccessibility() })
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                        NowPlayingMedia(
                             state = state,
-                            progress = progress,
+                            progress = if (lyricsPage) 0f else progress,
+                            controlsInteractive = compact || expanded,
                             footerReveal = if (lyricsPage) 0f else footerReveal,
                             miniHeight = compactContentSize.height,
                             targetSize = targetSize,
@@ -308,9 +331,7 @@ private fun NowPlayingBody(
                             onCyclePlaybackMode = onCyclePlaybackMode,
                             onOpenPlaylist = onOpenPlaylist,
                             onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(LYRICS_PAGE) } },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = if (lyricsPage) 1f - lyricReveal else 1f },
+                            modifier = mediaModifier,
                         )
                     }
                     if (lyricsPage && progress >= 0.45f) {
@@ -370,9 +391,10 @@ private fun NowPlayingHeading(
 }
 
 @Composable
-private fun NowPlayingCoverPage(
+private fun NowPlayingMedia(
     state: PlaybackState,
     progress: Float,
+    controlsInteractive: Boolean,
     footerReveal: Float,
     miniHeight: Dp,
     targetSize: IntSize,
@@ -411,7 +433,7 @@ private fun NowPlayingCoverPage(
                 state = state,
                 reflow = progress,
                 extrasAlpha = footerReveal,
-                interactive = progress == 0f || expanded,
+                interactive = controlsInteractive,
                 onTogglePlay = onTogglePlay,
                 onNext = onNext,
                 onPrevious = onPrevious,

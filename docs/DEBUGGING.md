@@ -49,6 +49,7 @@
    `playerCoverBounds` 在两个布局端点间插值，始终保持正方形。
 4. **歌词页恢复或返回异常**：核对 `[NowPlaying] page=lyrics/cover` 与
    `back lyrics → cover`。在歌词页收起并重开时应恢复歌词，按返回键应先回封面。
+   `lyrics mini media visible` 记录迷你封面及播放键进入或离开末段显隐区。
 5. **冷启动没有恢复上次播放**：看 `[Play] session RESTORE …` / `session restore SKIP/FAILED`：
    - 没有 `session RESTORE` → 本地没有会话（首次安装/之前从未播放/被清除数据）；
    - `SKIP: album missing` → 上次专辑已被删除，会话自动清空（符合预期）；
