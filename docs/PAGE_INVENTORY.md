@@ -39,7 +39,7 @@
 | | 多 P 曲目标题编辑 | `multi-page-tracks/{albumId}` | 专辑详情（多 P） | 分 P 标题批量编辑 |
 | **系统/账号** | 登录 | `login` | 发现/设置/导入 | 扫码登录 + 登录态 |
 | | 诊断日志 | `diagnostics` | 设置 | 日志开关 + 日志列表 |
-| | 缓存管理 | `cache_management` | 设置 | 缓存统计 + 列表 + 清理 |
+| | 缓存管理 | `cache_management` | 设置 | 缓存统计 + 列表 + 分 P 音频详情弹层 + 清理 |
 | **歌词** | 专辑导入歌词 | `album_lyrics/{albumId}` | 专辑详情 → 更多 | 选文件夹后按曲序匹配 |
 | | 歌词管理 | `lyrics_management` | 设置 → 存储 → 歌词管理 | 同页展开艺术家 → 专辑 → 本地歌词 |
 

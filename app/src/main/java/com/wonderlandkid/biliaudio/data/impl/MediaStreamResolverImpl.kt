@@ -14,17 +14,7 @@ import com.wonderlandkid.biliaudio.util.Diag
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 
-/**
- * B 站播放流解析：wbi playurl + 音质选择 + 30 分钟缓存。
- *
- * 装配：`MediaStreamResolverImpl(biliApi, settingsRepository)`。
- *
- * 要点：
- * - 音质按设置选择（AUTO 取最高：30280→30232→30216）；
- * - [ResolvedStreams.headers] 带 UA / Referer / Cookie，播放器必须透传给 DataSource，否则 403；
- * - 缓存 30 分钟；Cookie 变化（登录/退出）时自动清空；[forceRefresh] 强制重新解析；
- * - [invalidateAll] 供 AuthRepository 在登录态变化时清缓存（接口外的扩展方法）。
- */
+/** 解析登录态可用的音轨；有时效的流地址按分 P 与音质偏好复用。见 docs/API_NOTES.md。 */
 class MediaStreamResolverImpl(
     private val biliApi: BiliApi,
     private val settingsRepository: SettingsRepository,
@@ -127,11 +117,9 @@ class MediaStreamResolverImpl(
     private fun dropCacheIfSessionChanged() {
         val snapshot = biliApi.cookieSnapshot()
         if (snapshot != lastCookieSnapshot) {
-            // 只记“会话变化清缓存”这件事，不记录 Cookie 内容。
-            val first = lastCookieSnapshot == null
             cache.clear()
             lastCookieSnapshot = snapshot
-            if (!first) Diag.log(TAG, "cache dropped: login/session changed")
+            Diag.log(TAG, "cache dropped: login/session changed")
         }
     }
 

@@ -57,7 +57,7 @@ interface AudioCacheRepository {
 
     /**
      * 缓存整张专辑的音频：对 {track.sourceCid>0 ? sourceCid : album.cid} 去重后逐 P 解析并下载，
-     * 已存在的分 P 直接跳过（补缓存语义）；单个分 P 失败会清理 .part 并抛错（错误信息含已下载进度）。
+     * 默认跳过已缓存分 P。升级模式仅保存得到 Hi-Res 的分 P，下载失败保留原文件。
      *
      * 下载使用解析流时携带的 UA/Referer/Cookie 请求头；进度按所有分 P 已下载字节汇总。
      *
@@ -70,6 +70,9 @@ interface AudioCacheRepository {
         upgradeToHiRes: Boolean = false,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> },
     ): List<CachedAudio>
+
+    /** 读取该组实际存在的分 P 文件，供按需读取音轨信息。 */
+    suspend fun listCachedPages(group: CachedAlbumAudio): List<CachedAudio>
 
     /** 缓存管理页：枚举当前设备上的全部音频缓存，按专辑聚合。 */
     suspend fun listCached(): List<CachedAlbumAudio>

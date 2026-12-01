@@ -24,16 +24,7 @@ import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/**
- * 音频缓存实现：按分 P 下载 DASH 音频完整文件 + 同目录元数据。
- *
- * 为什么缓存“整段音频”而不是每首歌一个文件：
- * - B 站 album 的一个分 P = 一个视频，分曲只是同一音频流上的时间裁剪；
- * - 一个分 P 下载一次，离线时该 P 的所有分曲都能播放；
- * - 多 P 专辑按 [Track.sourceCid] 逐 P 缓存整张专辑，避免“只缓存首 P”的问题。
- *
- * 注意 URL 会过期：缓存时立即用解析结果下载，落盘后离线播放不再依赖 URL。
- */
+/** 缓存完整分 P 的源音轨，供该分 P 的所有分曲离线播放。见 docs/OFFLINE_CACHE.md。 */
 class AudioCacheRepositoryImpl(
     context: Context,
     private val streamResolver: MediaStreamResolver,
@@ -126,6 +117,11 @@ class AudioCacheRepositoryImpl(
         }
     }
 
+    override suspend fun listCachedPages(group: CachedAlbumAudio): List<CachedAudio> = withContext(Dispatchers.IO) {
+        group.cids.mapNotNull { cid -> readCached(AudioCacheLogic.keyOf(group.bvid, cid)) }
+            .sortedWith(compareBy<CachedAudio> { it.page.takeIf { page -> page > 0 } ?: Int.MAX_VALUE }.thenBy { it.cid })
+    }
+
     override suspend fun listCached(): List<CachedAlbumAudio> = withContext(Dispatchers.IO) {
         // v0.27.0 起不再缓存歌词视频：顺手清理旧版本遗留的视频缓存文件。
         cacheMutex.withLock {
@@ -202,20 +198,7 @@ class AudioCacheRepositoryImpl(
                 coroutineContext.ensureActive()
                 val cachedAt = System.currentTimeMillis()
                 writeProperties(pendingMetadata, album, streams, cachedAt)
-                synchronized(publicationLock) {
-                    val previous = File(dir, "$key.previous")
-                    if (replaceExisting && !target.renameTo(previous)) {
-                        throw IOException("无法暂存原音频缓存")
-                    }
-                    try {
-                        if (!temp.renameTo(target)) throw IOException("无法提交缓存音频")
-                        if (!pendingMetadata.renameTo(metadata)) throw IOException("无法提交缓存元数据")
-                    } catch (e: IOException) {
-                        if (previous.exists()) restorePrevious(previous, target) else target.delete()
-                        throw e
-                    }
-                    previous.delete()
-                }
+                publishDownload(key, target, temp, metadata, pendingMetadata, replaceExisting)
                 Diag.log(
                     TAG,
                     "cached album=${album.id} bvid=${album.bvid} cid=${album.cid} page=${album.page} " +
@@ -237,6 +220,30 @@ class AudioCacheRepositoryImpl(
             temp.delete()
             pendingMetadata.delete()
         }
+    }
+
+    private fun publishDownload(
+        key: String,
+        target: File,
+        temp: File,
+        metadata: File,
+        pendingMetadata: File,
+        replaceExisting: Boolean,
+    ) = synchronized(publicationLock) {
+        // 新文件下载完整后才暂存旧文件，元数据提交前可恢复。
+        val previous = File(dir, "$key.previous")
+        if (replaceExisting && !target.renameTo(previous)) {
+            throw IOException("无法暂存原音频缓存")
+        }
+        try {
+            if (!temp.renameTo(target)) throw IOException("无法提交缓存音频")
+            if (!pendingMetadata.renameTo(metadata)) throw IOException("无法提交缓存元数据")
+        } catch (error: IOException) {
+            if (previous.exists()) restorePrevious(previous, target) else target.delete()
+            throw error
+        }
+        previous.delete()
+        Unit
     }
 
     private fun cacheFailure(index: Int, total: Int, done: Int, cause: Throwable): Throwable {

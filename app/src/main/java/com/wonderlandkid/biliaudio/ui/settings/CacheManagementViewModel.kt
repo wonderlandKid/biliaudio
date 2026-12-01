@@ -1,12 +1,19 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.AudioCacheRepository
 import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
+import com.wonderlandkid.biliaudio.data.repository.CachedAudio
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +31,12 @@ data class CachedItemUi(
     val key: String
         get() = if (summary.albumId > 0L) "album:${summary.albumId}" else "bvid:${summary.bvid}"
 }
+
+internal data class CachedPageDetails(
+    val audio: CachedAudio,
+    val codec: String?,
+    val averageKbps: Int?,
+)
 
 data class CacheManagementUiState(
     val isLoading: Boolean = true,
@@ -77,6 +90,10 @@ class CacheManagementViewModel(
         }
     }
 
+    internal suspend fun loadDetails(item: CachedItemUi): List<CachedPageDetails> = withContext(Dispatchers.IO) {
+        cacheRepository.listCachedPages(item.summary).map { audio -> readAudioDetails(audio) }
+    }
+
     fun delete(item: CachedItemUi) = clean(
         success = "已删除缓存",
         failure = "删除失败",
@@ -124,5 +141,45 @@ class CacheManagementViewModel(
 
     fun consumeMessage() {
         _uiState.update { it.copy(message = null) }
+    }
+}
+
+
+private fun readAudioDetails(audio: CachedAudio): CachedPageDetails {
+    val format = MediaExtractor().let { extractor ->
+        try {
+            extractor.setDataSource(audio.filePath)
+            (0 until extractor.trackCount)
+                .asSequence()
+                .map(extractor::getTrackFormat)
+                .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+        } catch (_: Exception) {
+            null
+        } finally {
+            extractor.release()
+        }
+    }
+    val codec = when (format?.getString(MediaFormat.KEY_MIME)) {
+        "audio/mp4a-latm" -> "AAC"
+        "audio/flac" -> "FLAC"
+        "audio/mpeg" -> "MP3"
+        else -> null
+    }
+    val durationMs = format?.takeIf { it.containsKey(MediaFormat.KEY_DURATION) }
+        ?.getLong(MediaFormat.KEY_DURATION)?.div(1_000L)?.takeIf { it > 0L }
+        ?: readDurationMs(audio.filePath)
+    val averageKbps = durationMs?.let { (audio.bytes * 8.0 / it).roundToInt() }
+    return CachedPageDetails(audio, codec, averageKbps)
+}
+
+private fun readDurationMs(path: String): Long? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(path)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0L }
+    } catch (_: Exception) {
+        null
+    } finally {
+        retriever.release()
     }
 }

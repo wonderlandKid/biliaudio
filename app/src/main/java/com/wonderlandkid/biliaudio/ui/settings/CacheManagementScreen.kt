@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +46,7 @@ import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import kotlinx.coroutines.CancellationException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,9 +70,10 @@ fun CacheManagementScreen(
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var detailsItem by remember { mutableStateOf<CachedItemUi?>(null) }
     var pendingDelete by remember { mutableStateOf<CachedItemUi?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
 
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
@@ -122,14 +127,20 @@ fun CacheManagementScreen(
                 items(
                     items = state.items,
                     key = { item -> item.key },
+                    contentType = { "cached_album" },
                 ) { item ->
                     CacheAlbumCard(
                         item = item,
                         onDelete = { pendingDelete = item },
+                        onDetails = { detailsItem = item },
                     )
                 }
             }
         }
+    }
+
+    detailsItem?.let { item ->
+        CacheAudioDetails(item, load = { viewModel.loadDetails(item) }, onDismiss = { detailsItem = null })
     }
 
     pendingDelete?.let { item ->
@@ -168,7 +179,7 @@ private fun CacheSummaryCard(
     isClearing: Boolean,
     onClearAll: () -> Unit,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     BiliGroup(contentPadding = PaddingValues(0.dp)) {
         Row(
             modifier = Modifier.padding(Spacing.lg),
@@ -200,6 +211,7 @@ private fun CacheSummaryCard(
 private fun CacheAlbumCard(
     item: CachedItemUi,
     onDelete: () -> Unit,
+    onDetails: () -> Unit,
 ) {
     val summary = item.summary
     val context = LocalContext.current
@@ -237,7 +249,8 @@ private fun CacheAlbumCard(
                     append(" · ${formatBytes(context = context, bytes = summary.bytes)}")
                 },
             )
-            CacheChip("${summary.cachedPageCount} 个分P")
+            CacheChip("${summary.cachedPageCount} 个分 P")
+            TextButton(onClick = onDetails) { Text("音频详情") }
             Text(
                 text = "更新于 ${formatDate(summary.updatedAtMs)}",
                 style = MaterialTheme.typography.labelSmall,
@@ -246,7 +259,51 @@ private fun CacheAlbumCard(
             )
         }
     }
+}
 
+@Composable
+private fun CacheAudioDetails(
+    item: CachedItemUi,
+    load: suspend () -> List<CachedPageDetails>,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val details by produceState<Result<List<CachedPageDetails>>?>(null, item.key) {
+        value = try {
+            Result.success(load())
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("音频缓存详情") },
+        text = {
+            val result = details
+            val pages = result?.getOrNull().orEmpty()
+            when {
+                result == null -> Text("正在读取音轨…")
+                result.isFailure -> Text("暂时无法读取音轨")
+                pages.isEmpty() -> Text("这张专辑的缓存已移除")
+                else -> LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                    items(pages, key = { it.audio.cid }, contentType = { "audio_page" }) { page ->
+                        val audio = page.audio
+                        val label = if (audio.page > 0) "第 ${audio.page} 分 P" else "音轨 ${audio.cid}"
+                        val summary = listOfNotNull(
+                            audio.audioQualityLabel.takeIf { it.isNotBlank() },
+                            page.codec,
+                            formatBytes(context, audio.bytes),
+                            page.averageKbps?.let { "约 $it kbps" },
+                        ).joinToString(" · ")
+                        BiliGroupItem(title = label, subtitle = summary)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
 }
 
 @Composable
