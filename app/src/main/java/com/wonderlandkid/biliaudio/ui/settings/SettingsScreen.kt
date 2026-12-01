@@ -605,8 +605,9 @@ private fun AudioQualityCard(
 }
 
 private fun qualityDescription(preference: AudioQualityPreference): String = when (preference) {
-    AudioQualityPreference.AUTO -> "按账号权限选择最高可用音质"
-    AudioQualityPreference.HIGH -> "192K，音质最好，流量较大"
+    AudioQualityPreference.AUTO -> "优先使用最高可用的普通音质"
+    AudioQualityPreference.HI_RES -> "视频和账号支持时使用无损音轨，流量较大"
+    AudioQualityPreference.HIGH -> "192K，普通音质中最高，流量较大"
     AudioQualityPreference.MEDIUM -> "132K，音质与流量平衡"
     AudioQualityPreference.LOW -> "64K，流量最小，适合移动网络"
 }

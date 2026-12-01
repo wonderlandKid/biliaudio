@@ -117,6 +117,7 @@ data class UserProfile(
 
 enum class AudioQualityPreference(val label: String) {
     AUTO("自动（最高）"),
+    HI_RES("Hi-Res 优先"),
     HIGH("192K"),
     MEDIUM("132K"),
     LOW("64K"),

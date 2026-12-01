@@ -4,6 +4,7 @@ import android.content.Context
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.ResolvedStreams
 import com.wonderlandkid.biliaudio.data.model.Track
+import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.data.repository.AudioCacheRepository
 import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
 import com.wonderlandkid.biliaudio.data.repository.CachedAudio
@@ -36,19 +37,19 @@ import okhttp3.Request
 class AudioCacheRepositoryImpl(
     context: Context,
     private val streamResolver: MediaStreamResolver,
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build(),
 ) : AudioCacheRepository {
 
     private val dir = File(context.filesDir, "audio_cache").apply { mkdirs() }
 
     /** 串行化缓存操作：同一专辑重复点击/并发调用不会重复下载同一个分 P。 */
     private val cacheMutex = Mutex()
-
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
+    private val publicationLock = Any()
 
     override fun getCached(album: Album): CachedAudio? =
         readCached(AudioCacheLogic.keyOf(album.bvid, album.cid), fallbackPage = album.page)
@@ -69,6 +70,7 @@ class AudioCacheRepositoryImpl(
     override suspend fun cache(
         album: Album,
         tracks: List<Track>,
+        upgradeToHiRes: Boolean,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
     ): List<CachedAudio> = withContext(Dispatchers.IO) {
         val targets = AudioCacheLogic.targetPages(album.cid, album.page, tracks)
@@ -80,7 +82,7 @@ class AudioCacheRepositoryImpl(
             targets.forEachIndexed { index, page ->
                 val key = AudioCacheLogic.keyOf(album.bvid, page.cid)
                 val existing = readCached(key, fallbackPage = page.page)
-                if (existing != null) {
+                if (existing != null && (!upgradeToHiRes || existing.audioQualityId == StreamSelector.HI_RES_ID)) {
                     finishedBytes += existing.bytes
                     result += existing
                     Diag.log(TAG, "skip exists album=${album.id} cid=${page.cid} page=${page.page}")
@@ -88,15 +90,23 @@ class AudioCacheRepositoryImpl(
                 }
                 val pageAlbum = album.copy(cid = page.cid, page = page.page)
                 val streams = try {
-                    streamResolver.resolve(pageAlbum)
+                    streamResolver.resolve(pageAlbum, forceRefresh = upgradeToHiRes)
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (throwable: Throwable) {
                     throw cacheFailure(index, targets.size, result.size, throwable)
                 }
+                if (upgradeToHiRes && streams.audioQualityId != StreamSelector.HI_RES_ID) {
+                    existing?.let {
+                        finishedBytes += it.bytes
+                        result += it
+                    }
+                    Diag.log(TAG, "Hi-Res unavailable album=${album.id} cid=${page.cid}")
+                    return@forEachIndexed
+                }
                 val baseBytes = finishedBytes
                 val cached = try {
-                    download(key, pageAlbum, streams) { downloaded, total ->
+                    download(key, pageAlbum, streams, replaceExisting = existing != null) { downloaded, total ->
                         onProgress(
                             baseBytes + downloaded,
                             total?.let { baseBytes + it },
@@ -152,6 +162,7 @@ class AudioCacheRepositoryImpl(
         key: String,
         album: Album,
         streams: ResolvedStreams,
+        replaceExisting: Boolean,
         onProgress: (Long, Long?) -> Unit,
     ): CachedAudio {
         val target = File(dir, "$key.m4a")
@@ -191,12 +202,19 @@ class AudioCacheRepositoryImpl(
                 coroutineContext.ensureActive()
                 val cachedAt = System.currentTimeMillis()
                 writeProperties(pendingMetadata, album, streams, cachedAt)
-                // 读方只认同时存在的音频和元数据，完整音频始终最后发布。
-                deleteFiles(listOf(target))
-                if (!pendingMetadata.renameTo(metadata)) throw IOException("无法提交缓存元数据")
-                if (!temp.renameTo(target)) {
-                    metadata.delete()
-                    throw IOException("无法提交缓存音频")
+                synchronized(publicationLock) {
+                    val previous = File(dir, "$key.previous")
+                    if (replaceExisting && !target.renameTo(previous)) {
+                        throw IOException("无法暂存原音频缓存")
+                    }
+                    try {
+                        if (!temp.renameTo(target)) throw IOException("无法提交缓存音频")
+                        if (!pendingMetadata.renameTo(metadata)) throw IOException("无法提交缓存元数据")
+                    } catch (e: IOException) {
+                        if (previous.exists()) restorePrevious(previous, target) else target.delete()
+                        throw e
+                    }
+                    previous.delete()
                 }
                 Diag.log(
                     TAG,
@@ -260,14 +278,28 @@ class AudioCacheRepositoryImpl(
         )
     }
 
-    private fun readCachedMeta(key: String): CachedAudioMeta? {
+    private fun readCachedMeta(key: String): CachedAudioMeta? = synchronized(publicationLock) {
         val audio = File(dir, "$key.m4a")
         val meta = File(dir, "$key.properties")
-        if (!audio.isFile || !meta.isFile || audio.length() <= 0L) return null
-        return runCatching {
+        if (!meta.isFile) return@synchronized null
+        runCatching {
             val props = Properties().apply { meta.inputStream().use { load(it) } }
+            val previous = File(dir, "$key.previous")
+            if (previous.exists()) {
+                // 升级以元数据发布为提交点。进程中断后，普通音质元数据仍指向旧音频。
+                if (props.getProperty("qualityId")?.toIntOrNull() == StreamSelector.HI_RES_ID) {
+                    previous.delete()
+                } else {
+                    restorePrevious(previous, audio)
+                }
+            }
+            if (!audio.isFile || audio.length() <= 0L) return@synchronized null
             cachedMetaOf(key, props, audio.length())
         }.getOrNull()
+    }
+
+    private fun restorePrevious(previous: File, target: File) {
+        if (!previous.renameTo(target)) throw IOException("无法恢复原音频缓存")
     }
 
     private fun cachedMetaOf(key: String, props: Properties, bytes: Long): CachedAudioMeta {
@@ -297,16 +329,11 @@ class AudioCacheRepositoryImpl(
                 val key = meta.nameWithoutExtension
                 // 旧版歌词视频缓存的 properties（<key>_video.properties）不再属于音频缓存
                 if (key.endsWith(VIDEO_SUFFIX)) return@mapNotNull null
-                val audio = File(dir, "$key.m4a")
-                if (!audio.isFile || audio.length() <= 0L) return@mapNotNull null
-                runCatching {
-                    val props = Properties().apply { meta.inputStream().use { load(it) } }
-                    cachedMetaOf(key, props, audio.length())
-                }.getOrNull()
+                readCachedMeta(key)
             }
 
     private fun filesForKey(key: String): List<File> = listOf(
-        "$key.m4a", "$key.properties", "$key.part", "$key.properties.part",
+        "$key.m4a", "$key.properties", "$key.part", "$key.properties.part", "$key.previous",
         "$key$VIDEO_SUFFIX.mp4", "$key$VIDEO_SUFFIX.part", "$key$VIDEO_SUFFIX.properties",
     ).map { File(dir, it) }
 

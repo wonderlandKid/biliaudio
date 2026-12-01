@@ -1,6 +1,9 @@
 package com.wonderlandkid.biliaudio.data.impl
 
+import android.media.MediaCodecList
+import android.media.MediaFormat
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.model.BiliApiException
 import com.wonderlandkid.biliaudio.data.model.ResolvedStreams
 import com.wonderlandkid.biliaudio.data.net.BiliApi
@@ -9,6 +12,7 @@ import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
 import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.util.Diag
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 
 /**
  * B 站播放流解析：wbi playurl + 音质选择 + 30 分钟缓存。
@@ -29,20 +33,33 @@ class MediaStreamResolverImpl(
     private data class CacheEntry(
         val streams: ResolvedStreams,
         val fetchedAtMs: Long,
-        val cid: Long,
+        val preference: AudioQualityPreference,
     )
 
     // 多 P 专辑同一 albumId 下每首曲目有不同 cid，缓存键必须带 cid。
     private val cache = ConcurrentHashMap<Pair<Long, Long>, CacheEntry>()
+
+    private val supportsFlac by lazy {
+        runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS)
+                .findDecoderForFormat(MediaFormat.createAudioFormat("audio/flac", 96_000, 2)) != null
+        }.getOrDefault(false)
+    }
 
     @Volatile
     private var lastCookieSnapshot: String = biliApi.cookieSnapshot()
 
     override suspend fun resolve(album: Album, forceRefresh: Boolean): ResolvedStreams {
         dropCacheIfSessionChanged()
+        val configured = settingsRepository.settings.value.audioQuality
+        val preference = if (configured == AudioQualityPreference.HI_RES && !supportsFlac) {
+            AudioQualityPreference.AUTO
+        } else {
+            configured
+        }
         if (!forceRefresh && album.id > 0L) {
             val cached = cache[album.id to album.cid]
-            if (cached != null && isFresh(cached)) {
+            if (cached != null && cached.preference == preference && isFresh(cached)) {
                 Diag.log(TAG, "resolve cache HIT album=${album.id} bvid=${album.bvid} cid=${album.cid}")
                 return cached.streams
             }
@@ -50,11 +67,7 @@ class MediaStreamResolverImpl(
 
         val startMs = System.currentTimeMillis()
         Diag.log(TAG, "resolve START album=${album.id} bvid=${album.bvid} cid=${album.cid} force=$forceRefresh")
-        val preference = settingsRepository.settings.value.audioQuality
-        val playData = biliApi.playurl(album.bvid, album.cid, forceRefresh = forceRefresh)
-        val dash = playData.dash
-            ?: throw BiliApiException("该视频不支持 DASH 音频流，暂时无法播放")
-        val audio = StreamSelector.selectAudio(dash.audio, preference)
+        val audio = resolveAudio(album, forceRefresh, preference)
             ?: throw BiliApiException("未获取到可用的音频流（视频可能已失效或需要大会员）")
 
         val now = System.currentTimeMillis()
@@ -66,7 +79,7 @@ class MediaStreamResolverImpl(
             headers = biliApi.mediaHeaders(),
         )
         if (album.id > 0L) {
-            cache[album.id to album.cid] = CacheEntry(streams = streams, fetchedAtMs = now, cid = album.cid)
+            cache[album.id to album.cid] = CacheEntry(streams = streams, fetchedAtMs = now, preference = preference)
         }
         Diag.log(
             TAG,
@@ -74,6 +87,30 @@ class MediaStreamResolverImpl(
                 "audio=${audio.qualityId}(QLabel ${audio.label})",
         )
         return streams
+    }
+
+    private suspend fun resolveAudio(
+        album: Album,
+        forceRefresh: Boolean,
+        preference: AudioQualityPreference,
+    ): StreamSelector.AudioChoice? {
+        if (preference == AudioQualityPreference.HI_RES) {
+            val enhanced = try {
+                biliApi.playurl(album.bvid, album.cid, forceRefresh, includeHiRes = true).dash
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Diag.log(TAG, "Hi-Res request failed; retry standard DASH: ${e.javaClass.simpleName}")
+                null
+            }
+            enhanced?.let { dash ->
+                val selected = StreamSelector.selectAudio(listOfNotNull(dash.flac?.audio) + dash.audio, preference)
+                if (selected != null) return selected
+            }
+        }
+        val dash = biliApi.playurl(album.bvid, album.cid, forceRefresh).dash
+            ?: throw BiliApiException("该视频不支持 DASH 音频流，暂时无法播放")
+        return StreamSelector.selectAudio(dash.audio, preference)
     }
 
     override fun invalidate(albumId: Long) {

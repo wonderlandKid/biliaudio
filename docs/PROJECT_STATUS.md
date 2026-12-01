@@ -1,6 +1,6 @@
-# 项目现状与交接（v0.85.0）
+# 项目现状与交接（v0.86.0）
 
-> 最后更新：2026-12-01 · 版本 v0.85.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-02 · 版本 v0.86.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话
@@ -18,7 +18,7 @@
 | 技术栈 | Kotlin 2.3.21 / Compose BOM 2026.09 / AGP 9.5.0 / Gradle 9.6（腾讯镜像）/ Media3 1.11.1 / Room / OkHttp / Coil / zxing |
 | 最低支持 | Android 7.0（API 24），targetSdk 37 |
 | 构建 | 交付/性能验收：`./gradlew :app:assembleRelease`（R8，debug 签名可安装）；开发调试用 `assembleDebug` |
-| 单测 | `JAVA_HOME=/opt/android-studio/jbr ./gradlew :app:testDebugUnitTest`（223 项通过） |
+| 单测 | `JAVA_HOME=/opt/android-studio/jbr ./gradlew :app:testDebugUnitTest`（224 项通过） |
 | APK 产物 | `app/build/outputs/apk/release/app-release.apk`（性能验收/交付，发布放置 `dist/biliaudio-vX.Y.Z-release.apk`）；`app-debug.apk` 仅开发调试 |
 
 **环境注意**
@@ -62,6 +62,7 @@
 
 ## 4. 版本记录（详情见 CHANGELOG）
 
+- **v0.86.0** 支持在线选取和离线缓存 Hi-Res FLAC，专辑缓存可按分 P 手动升级。
 - **v0.85.0** 歌词管理支持两级展开，设置子页面复用统一跳转行。
 - **v0.84.0** 播放页支持切换本地与在线歌词。专辑歌词先复核再保存，支持补选和更换。
 

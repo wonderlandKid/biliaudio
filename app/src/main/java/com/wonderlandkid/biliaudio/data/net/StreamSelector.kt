@@ -6,9 +6,10 @@ import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
  * DASH 音频流选择（纯函数，便于单测）。
  *
  * 音质 id（docs/API_NOTES.md §3）：30280=192K、30232=132K、30216=64K；
- * 30250/30251 是杜比/Hi-Res，需要大会员，主动排除。
+ * 30251 仅在 Hi-Res 优先模式下使用。
  */
 object StreamSelector {
+    const val HI_RES_ID = 30251
 
     data class AudioChoice(
         val url: String,
@@ -22,7 +23,7 @@ object StreamSelector {
         30232 -> "132K"
         30216 -> "64K"
         30250 -> "杜比全景声"
-        30251 -> "Hi-Res 无损"
+        HI_RES_ID -> "Hi-Res 无损"
         else -> "音质 $qualityId"
     }
 
@@ -32,12 +33,16 @@ object StreamSelector {
         preference: AudioQualityPreference,
     ): AudioChoice? {
         val candidates = audios.mapNotNull { media ->
+            if (media.id == 30250 || (media.id == HI_RES_ID && preference != AudioQualityPreference.HI_RES)) {
+                return@mapNotNull null
+            }
             val url = media.url ?: media.backupUrls.firstOrNull() ?: return@mapNotNull null
             AudioChoice(url = url, qualityId = media.id, label = qualityLabel(media.id))
         }
         if (candidates.isEmpty()) return null
         // 按偏好从高到低尝试；AUTO 取最高可用
         val preferredOrder = when (preference) {
+            AudioQualityPreference.HI_RES -> listOf(HI_RES_ID, 30280, 30232, 30216)
             AudioQualityPreference.AUTO -> listOf(30280, 30232, 30216)
             AudioQualityPreference.HIGH -> listOf(30280, 30232, 30216)
             AudioQualityPreference.MEDIUM -> listOf(30232, 30216)

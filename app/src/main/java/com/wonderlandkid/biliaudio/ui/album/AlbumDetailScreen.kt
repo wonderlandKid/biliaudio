@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.ui.appViewModel
@@ -111,10 +112,12 @@ fun AlbumDetailScreen(
             appContext = container.appContext,
             albumCoverRepository = container.albumCoverRepository,
             audioCacheRepository = container.audioCacheRepository,
+            settingsRepository = container.settingsRepository,
         )
     },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val hiResEnabled by viewModel.hiResEnabled.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -158,6 +161,8 @@ fun AlbumDetailScreen(
                 cachedPages = state.cachedAudio.cachedPageCount,
                 totalPages = state.cacheTotalPages,
                 cachedQuality = state.cachedAudio.audioQualityLabel,
+                showHiResUpgrade = hiResEnabled && state.cachedAudio.hasAny &&
+                    state.cachedAudio.audioQualityLabel != StreamSelector.qualityLabel(StreamSelector.HI_RES_ID),
                 menuEnabled = state.album != null,
                 onMenuClick = { menuExpanded = true },
                 menuExpanded = menuExpanded,
@@ -177,6 +182,10 @@ fun AlbumDetailScreen(
                 onToggleCache = {
                     menuExpanded = false
                     viewModel.toggleAudioCache()
+                },
+                onUpgradeCache = {
+                    menuExpanded = false
+                    viewModel.toggleAudioCache(upgradeToHiRes = true)
                 },
                 onDelete = {
                     menuExpanded = false
@@ -275,6 +284,7 @@ private fun RowScope.AlbumDetailActions(
     cachedPages: Int,
     totalPages: Int,
     cachedQuality: String?,
+    showHiResUpgrade: Boolean,
     menuEnabled: Boolean,
     onMenuClick: () -> Unit,
     menuExpanded: Boolean,
@@ -282,6 +292,7 @@ private fun RowScope.AlbumDetailActions(
     onRefresh: () -> Unit,
     onExport: () -> Unit,
     onToggleCache: () -> Unit,
+    onUpgradeCache: () -> Unit,
     onImportLyrics: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -319,6 +330,14 @@ private fun RowScope.AlbumDetailActions(
             enabled = menuEnabled && !isCaching,
             onClick = onToggleCache,
         )
+        if (showHiResUpgrade) {
+            DropdownMenuItem(
+                text = { Text("升级音频缓存至 Hi-Res") },
+                leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+                enabled = menuEnabled && !isCaching,
+                onClick = onUpgradeCache,
+            )
+        }
         DropdownMenuItem(
             text = { Text("导入专辑歌词") },
             leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },

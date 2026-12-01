@@ -27,6 +27,15 @@ class StreamSelectorTest {
     }
 
     @Test
+    fun `Hi-Res 只在显式开启时优先选取并正常回退`() {
+        val available = listOf(audio(30251), audio(30280))
+        assertEquals(30251, StreamSelector.selectAudio(available, AudioQualityPreference.HI_RES)?.qualityId)
+        assertEquals(30280, StreamSelector.selectAudio(available, AudioQualityPreference.AUTO)?.qualityId)
+        assertEquals(30280, StreamSelector.selectAudio(listOf(audio(30280)), AudioQualityPreference.HI_RES)?.qualityId)
+        assertNull(StreamSelector.selectAudio(listOf(audio(30251)), AudioQualityPreference.AUTO))
+    }
+
+    @Test
     fun `指定音质精确匹配`() {
         val audios = listOf(audio(30216), audio(30280), audio(30232))
         assertEquals(30280, StreamSelector.selectAudio(audios, AudioQualityPreference.HIGH)?.qualityId)

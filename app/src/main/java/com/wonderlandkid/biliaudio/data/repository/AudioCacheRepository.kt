@@ -67,6 +67,7 @@ interface AudioCacheRepository {
     suspend fun cache(
         album: Album,
         tracks: List<Track>,
+        upgradeToHiRes: Boolean = false,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> },
     ): List<CachedAudio>
 

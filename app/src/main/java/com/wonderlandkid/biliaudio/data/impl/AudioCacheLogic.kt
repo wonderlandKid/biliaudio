@@ -67,13 +67,12 @@ internal object AudioCacheLogic {
         }
         return groups.map { (groupKey, groupEntries) ->
             val sorted = groupEntries.sortedBy { it.cachedAtMs }
-            val latest = sorted.lastOrNull()
             CachedAlbumAudio(
                 albumId = groupKey.first,
                 bvid = groupKey.second.ifBlank { sorted.first().bvid },
                 cids = sorted.map { it.cid }.distinct(),
                 bytes = sorted.sumOf { it.bytes },
-                audioQualityLabel = latest?.audioQualityLabel?.takeIf { it.isNotBlank() },
+                audioQualityLabel = qualityLabel(sorted),
                 updatedAtMs = sorted.maxOfOrNull { it.cachedAtMs } ?: 0L,
             )
         }.sortedByDescending { it.updatedAtMs }
@@ -114,6 +113,11 @@ internal object AudioCacheLogic {
         return keys
     }
 
+    private fun qualityLabel(entries: List<CachedAudioMeta>): String? {
+        val labels = entries.map { it.audioQualityLabel }.distinct()
+        return if (labels.size > 1) "混合音质" else labels.singleOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     /** 专辑详情「已缓存 x/y 分P」：只保留目标分 P 中真正有缓存的条目并汇总。 */
     fun summarize(
         albumId: Long,
@@ -123,13 +127,12 @@ internal object AudioCacheLogic {
     ): CachedAlbumAudio {
         val cachedByCid = cached.associateBy { it.cid }
         val matched = targets.mapNotNull { target -> cachedByCid[target.cid] }
-        val latest = matched.maxByOrNull { it.cachedAtMs }
         return CachedAlbumAudio(
             albumId = albumId,
             bvid = bvid,
             cids = matched.map { it.cid },
             bytes = matched.sumOf { it.bytes },
-            audioQualityLabel = latest?.audioQualityLabel?.takeIf { it.isNotBlank() },
+            audioQualityLabel = qualityLabel(matched),
             updatedAtMs = matched.maxOfOrNull { it.cachedAtMs } ?: 0L,
         )
     }

@@ -225,16 +225,21 @@ class BiliApi(
      * wbi 签名端点失败（风控 / 密钥异常）时自动降级到普通 playurl（未登录实测可用）。
      * [forceRefresh] 为 true 时会先强制刷新 wbi 密钥（播放地址过期后重新解析用）。
      */
-    suspend fun playurl(bvid: String, cid: Long, forceRefresh: Boolean = false): PlayUrlData {
+    suspend fun playurl(
+        bvid: String,
+        cid: Long,
+        forceRefresh: Boolean = false,
+        includeHiRes: Boolean = false,
+    ): PlayUrlData {
         if (bvid.isBlank() || cid <= 0) throw BiliApiException("视频信息不完整，无法获取播放地址")
         ensureBaseCookies()
         val params = mapOf(
             "bvid" to bvid,
             "cid" to cid.toString(),
-            "fnval" to "16",
+            "fnval" to if (includeHiRes) "4048" else "16",
             "fnver" to "0",
             "fourk" to "1",
-        )
+        ) + if (includeHiRes) mapOf("qn" to "80") else emptyMap()
         try {
             val query = buildSignedQuery(params, forceRefresh = forceRefresh)
             val body = execute(buildGet("${BiliConstants.API_BASE}/x/player/wbi/playurl?$query"))

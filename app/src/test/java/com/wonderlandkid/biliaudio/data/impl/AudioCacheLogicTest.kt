@@ -126,8 +126,7 @@ class AudioCacheLogicTest {
         assertEquals(listOf(100L, 200L), album.cids)
         assertEquals(400L, album.bytes)
         assertEquals(2, album.cachedPageCount)
-        // 档位取最近一次缓存的分 P
-        assertEquals("132K", album.audioQualityLabel)
+        assertEquals("混合音质", album.audioQualityLabel)
         assertEquals(2_000L, album.updatedAtMs)
     }
 
@@ -216,7 +215,7 @@ class AudioCacheLogicTest {
         assertEquals(listOf(100L, 300L), summary.cids)
         assertEquals(2, summary.cachedPageCount)
         assertEquals(400L, summary.bytes)
-        assertEquals("132K", summary.audioQualityLabel)
+        assertEquals("混合音质", summary.audioQualityLabel)
         assertEquals(2_000L, summary.updatedAtMs)
     }
 

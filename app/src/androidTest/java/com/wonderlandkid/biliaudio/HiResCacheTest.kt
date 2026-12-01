@@ -1,0 +1,143 @@
+package com.wonderlandkid.biliaudio
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.net.Uri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.wonderlandkid.biliaudio.data.impl.AudioCacheRepositoryImpl
+import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.ResolvedStreams
+import com.wonderlandkid.biliaudio.data.net.StreamSelector
+import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.buffer
+import okio.source
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@UnstableApi
+@RunWith(AndroidJUnit4::class)
+class HiResCacheTest {
+    @Test
+    fun upgradeKeepsOldCacheOnFailureAndPlaysTheExactFlacBytes() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val directory = kotlin.io.path.createTempDirectory(context.cacheDir.toPath(), "hires-").toFile()
+        val isolated = object : ContextWrapper(context) {
+            override fun getFilesDir() = directory
+        }
+        try {
+            val sample = File(directory, "sample.m4a")
+            val provided = InstrumentationRegistry.getArguments().getString("hires_sample")
+            if (provided != null) {
+                File(context.filesDir, provided).copyTo(sample)
+            } else {
+                instrumentation.context.assets.open("hires-fixture.m4a").use { input ->
+                    sample.outputStream().use { input.copyTo(it) }
+                }
+            }
+
+            val album = Album(id = 1, bvid = "BV1ye4y1W7mm", cid = 1234L, title = "Hi-Res fixture", artist = "", coverUrl = "", durationMs = 1_000L)
+            var qualityId = 30280
+            var status = 200
+            val oldBytes = byteArrayOf(10, 20, 30)
+            val resolver = object : MediaStreamResolver {
+                override suspend fun resolve(album: Album, forceRefresh: Boolean) = ResolvedStreams(
+                    audioUrl = "https://example.invalid/audio",
+                    audioQualityId = qualityId,
+                    audioQualityLabel = StreamSelector.qualityLabel(qualityId),
+                    expiresAtEpochMs = Long.MAX_VALUE,
+                    headers = emptyMap(),
+                )
+
+                override fun invalidate(albumId: Long) = Unit
+            }
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val body = if (status == 200 && qualityId == StreamSelector.HI_RES_ID) {
+                    sample.source().buffer().asResponseBody(contentLength = sample.length())
+                } else {
+                    oldBytes.toResponseBody()
+                }
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(status)
+                    .message("fixture")
+                    .body(body)
+                    .build()
+            }.build()
+            val cache = AudioCacheRepositoryImpl(isolated, resolver, client)
+            val original = cache.cache(album, emptyList()).single()
+            assertTrue(File(original.filePath).readBytes().contentEquals(oldBytes))
+
+            assertEquals(original, cache.cache(album, emptyList(), upgradeToHiRes = true).single())
+
+            qualityId = StreamSelector.HI_RES_ID
+            status = 503
+            try {
+                cache.cache(album, emptyList(), upgradeToHiRes = true)
+                fail("Expected the upgrade download to fail")
+            } catch (_: IllegalStateException) {
+                assertEquals(original, cache.getCached(album))
+                assertTrue(File(original.filePath).readBytes().contentEquals(oldBytes))
+            }
+
+            status = 200
+            val upgraded = cache.cache(album, emptyList(), upgradeToHiRes = true).single()
+            assertEquals(StreamSelector.HI_RES_ID, upgraded.audioQualityId)
+            assertEquals(upgraded, cache.getCached(album))
+            val stored = File(upgraded.filePath)
+            assertTrue(stored.readBytes().contentEquals(sample.readBytes()))
+
+            withContext(Dispatchers.Main) {
+                val player = ExoPlayer.Builder(context).build()
+                try {
+                    var audioAdvancing = false
+                    player.addAnalyticsListener(object : AnalyticsListener {
+                        override fun onAudioPositionAdvancing(
+                            eventTime: AnalyticsListener.EventTime,
+                            playoutStartSystemTimeMs: Long,
+                        ) {
+                            audioAdvancing = true
+                        }
+                    })
+                    player.setAudioAttributes(AudioAttributes.DEFAULT, false)
+                    player.setMediaItem(MediaItem.fromUri(Uri.fromFile(stored)))
+                    player.prepare()
+                    player.play()
+                    withTimeout(15_000L) {
+                        while (!audioAdvancing || player.currentPosition < 100L) {
+                            player.playerError?.let { throw it }
+                            delay(50)
+                        }
+                    }
+                    assertEquals(MimeTypes.AUDIO_FLAC, player.audioFormat?.sampleMimeType)
+                } finally {
+                    player.release()
+                }
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+}

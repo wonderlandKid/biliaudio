@@ -4,8 +4,11 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
+import com.wonderlandkid.biliaudio.data.net.StreamSelector
+import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.AudioCacheRepository
@@ -17,11 +20,13 @@ import com.wonderlandkid.biliaudio.ui.components.CoverPick
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,10 +77,15 @@ class AlbumDetailViewModel(
     private val appContext: Context,
     private val albumCoverRepository: AlbumCoverRepository,
     private val audioCacheRepository: AudioCacheRepository,
+    settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AlbumDetailUiState())
     val uiState: StateFlow<AlbumDetailUiState> = _uiState.asStateFlow()
+    val hiResEnabled = settingsRepository.settings
+        .map { it.audioQuality == AudioQualityPreference.HI_RES }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), settingsRepository.settings.value.audioQuality == AudioQualityPreference.HI_RES)
 
     init {
         observeAlbum()
@@ -169,14 +179,14 @@ class AlbumDetailViewModel(
      * 手动触发，避免用户没决定就消耗流量；按分 P 缓存/补齐，已缓存的分 P 自动跳过。
      * 已缓存全部分 P 时为「删除缓存」语义。
      */
-    fun toggleAudioCache() {
+    fun toggleAudioCache(upgradeToHiRes: Boolean = false) {
         val state = _uiState.value
         val album = state.album ?: return
         if (state.isCaching) return
         val tracks = state.tracks
         viewModelScope.launch {
             // 全部分 P 已缓存 → 删除该专辑全部音频缓存
-            if (state.cacheTotalPages > 0 && state.cachedAudio.cachedPageCount >= state.cacheTotalPages) {
+            if (!upgradeToHiRes && state.cacheTotalPages > 0 && state.cachedAudio.cachedPageCount >= state.cacheTotalPages) {
                 try {
                     audioCacheRepository.remove(album)
                     _uiState.update {
@@ -194,7 +204,7 @@ class AlbumDetailViewModel(
             }
             _uiState.update { it.copy(isCaching = true, cacheProgress = 0f) }
             try {
-                audioCacheRepository.cache(album, tracks) { downloaded, total ->
+                val cached = audioCacheRepository.cache(album, tracks, upgradeToHiRes) { downloaded, total ->
                     val progress = if (total != null && total > 0L) {
                         downloaded.toFloat() / total.toFloat()
                     } else {
@@ -206,10 +216,12 @@ class AlbumDetailViewModel(
                     audioCacheRepository.getCachedSummary(album, tracks)
                 }
                 val size = android.text.format.Formatter.formatShortFileSize(appContext, summary.bytes)
-                val message = if (summary.cachedPageCount >= state.cacheTotalPages) {
-                    "已缓存整张专辑音频（$size）"
-                } else {
-                    "已缓存 ${summary.cachedPageCount}/${state.cacheTotalPages} 个分P（$size）"
+                val hiResPages = cached.count { it.audioQualityId == StreamSelector.HI_RES_ID }
+                val message = when {
+                    upgradeToHiRes && hiResPages == 0 -> "未取得 Hi-Res 音轨，原缓存已保留"
+                    hiResPages > 0 -> "已缓存 ${summary.cachedPageCount}/${state.cacheTotalPages} 个分 P，其中 $hiResPages 个为 Hi-Res（$size）"
+                    summary.cachedPageCount >= state.cacheTotalPages -> "已缓存整张专辑音频（$size）"
+                    else -> "已缓存 ${summary.cachedPageCount}/${state.cacheTotalPages} 个分 P（$size）"
                 }
                 _uiState.update {
                     it.copy(

@@ -101,7 +101,11 @@ data class PlayUrlData(
 data class Dash(
     val duration: Long = 0L,
     val audio: List<DashMedia> = emptyList(),
+    val flac: DashFlac? = null,
 )
+
+@Serializable
+data class DashFlac(val audio: DashMedia? = null)
 
 /**
  * DASH 音频流条目。
