@@ -72,10 +72,12 @@ class AppContainer(context: Context) {
         streamResolver = streamResolver,
     )
 
-    val albumRepository: AlbumRepository = AlbumRepositoryImpl(
+    private val albumRepositoryImpl = AlbumRepositoryImpl(
         database = AppDatabase.getInstance(appContext),
         biliRepository = biliRepository,
     )
+
+    val albumRepository: AlbumRepository = albumRepositoryImpl
 
     /** 用户自建歌单。 */
     val playlistRepository: PlaylistRepository = PlaylistRepositoryImpl(
@@ -118,6 +120,7 @@ class AppContainer(context: Context) {
         biliRepository = biliRepository,
         settingsRepository = settingsRepository,
         albumCoverRepository = albumCoverRepository,
+        commitAlbums = albumRepositoryImpl::commitArchive,
     )
 
     // ---------------- 播放层 ----------------

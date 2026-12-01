@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.80.4**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
+- **版本：v0.81.0**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**218 个**（v0.80.4；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
+- 单元测试：**223 个**（v0.81.0；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.80.4: 218 个）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.81.0: 223 个）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -57,7 +57,7 @@ scripts/screenshot.sh home 8
    设置卡片首行用 `BiliGroupHeader` 统一图标/标题/副标题；缓存管理属于设备维护，放设置。歌单用 Room v4 的 playlists/playlist_entries
    （trackUid 关联，唯一防重复）；统计用 track_stats（播放次数+实际收听时长，5 秒批量落库）。
    多 P BV：`ImportMode.MULTI_PAGE` 每个分 P 一首，Room v5 的 `tracks.sourceCid/sourcePage` 记录来源；
-   播放前预解析全部分 P 并入队，完整分 P 不裁剪，自动无缝衔接；
+   完整队列先入队，Media3 在加载音频时按需解析分 P 来源；完整分 P 不裁剪；
    歌单/统计持久化在 Room v4；**不进入音乐库归档**，通过设置 → 用户数据 →「歌单与听歌统计备份」
    独立 JSON 导出/导入（按专辑稳定键 + startMs 关联，统计恢复用 max 合并）；详见 [docs/PLAYLISTS_STATS.md](docs/PLAYLISTS_STATS.md)。
 5. **离线缓存（v0.27.0 只缓存音频、按分 P）**：`AudioCacheRepository` 按 `Track.sourceCid` 逐 P
@@ -191,7 +191,7 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.80.4 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.81.0 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |

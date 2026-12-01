@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.player
 
 import android.content.Context
+import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.AudioAttributes
@@ -17,7 +18,6 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.wonderlandkid.biliaudio.data.model.Album
-import com.wonderlandkid.biliaudio.data.model.ResolvedStreams
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
@@ -27,11 +27,7 @@ import com.wonderlandkid.biliaudio.data.repository.PlaybackStatsRepository
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,10 +35,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import java.io.File
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * 单例播放引擎：唯一 ExoPlayer + 专辑分曲队列 + PlaybackState。
@@ -69,12 +68,6 @@ class PlaybackEngine private constructor(
 
         /** 收听时长先内存累计，每累计约 5 秒落库一次，避免每 250ms 写 DB。 */
         private const val STATS_FLUSH_MS = 5_000L
-
-        /** 封面字节上限（超过则丢弃，避免把超大图塞进通知）。 */
-        private const val MAX_ARTWORK_BYTES = 512 * 1024
-
-        /** 跨专辑队列解析流时的最大并发数，避免触发 B 站风控。 */
-        private const val MAX_CONCURRENT_RESOLVES = 4
 
         /** 播放中保存「上次会话」的节流间隔（暂停/切歌/seek 会立即保存）。 */
         private const val SESSION_SAVE_INTERVAL_MS = 5_000L
@@ -129,28 +122,38 @@ class PlaybackEngine private constructor(
     /** 拉流 / 预取封面共用的 OkHttp。 */
     internal val httpClient: OkHttpClient = MediaHttp.createClient()
 
-    /** URL → 该流必须携带的请求头（来自 [ResolvedStreams.headers]）。 */
-    private val streamHeadersByUrl = ConcurrentHashMap<String, Map<String, String>>()
+    private class AudioSource(val album: Album) {
+        val refresh = AtomicBoolean()
+        @Volatile var bypassCache = false
+        @Volatile var openedCache = false
+    }
 
-    /**
-     * 音频数据源：OkHttpDataSource + 按 URL 追加请求头（Referer/UA/Cookie）。
-     *
-     * 之所以不直接给 Factory 设一份全局 defaultRequestProperties：
-     * 跨专辑队列里不同专辑的 Cookie 可能不同，按 URL 路由最稳妥。
-     */
-    private val httpDataSourceFactory = OkHttpDataSource.Factory(httpClient)
+    // Media3 加载线程只读已提交的队列来源；实际流地址在打开媒体时解析。
+    @Volatile private var queueSources: Map<Uri, AudioSource> = emptyMap()
+    private var queueGeneration = 0L
 
     private val audioDataSourceFactory: DataSource.Factory = ResolvingDataSource.Factory(
-        // DefaultDataSource 同时支持 http(s)（在线）和 file://（离线缓存）；
-        // 在线请求仍由 OkHttp 发，headers 由下面的 Resolver 按 URL 补。
-        DefaultDataSource.Factory(appContext, httpDataSourceFactory),
+        DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory(httpClient)),
         object : ResolvingDataSource.Resolver {
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
-                val extraHeaders = streamHeadersByUrl[dataSpec.uri.toString()]
-                return if (extraHeaders.isNullOrEmpty()) {
-                    dataSpec
-                } else {
-                    dataSpec.withAdditionalHeaders(extraHeaders)
+                val source = queueSources[dataSpec.uri] ?: throw IOException("播放队列已变化")
+                try {
+                    if (!source.bypassCache) {
+                        audioCacheRepository.getCached(source.album)?.let {
+                            source.openedCache = true
+                            return dataSpec.withUri(Uri.fromFile(File(it.filePath)))
+                        }
+                    }
+                    val stream = runBlocking {
+                        streamResolver.resolve(source.album, forceRefresh = source.refresh.getAndSet(false))
+                    }
+                    if (stream.audioUrl.isBlank()) throw IOException(PlayerErrorMessages.AUDIO_STREAM_UNAVAILABLE)
+                    return dataSpec.withUri(Uri.parse(stream.audioUrl))
+                        .withAdditionalHeaders(MediaHttp.mergeHeaders(stream.headers))
+                } catch (error: InterruptedException) {
+                    throw InterruptedIOException("音频流请求已取消").apply { initCause(error) }
+                } catch (error: Exception) {
+                    throw IOException("音频流解析失败", error)
                 }
             }
         },
@@ -188,12 +191,7 @@ class PlaybackEngine private constructor(
     /** 与 player 媒体项一一对应的队列（用于进度换算 / 队列面板 / 重试）。 */
     private var queueEntries: List<QueueEntry> = emptyList()
 
-    /** albumId → Album 缓存（重试 / 歌词页需要）。 */
-    private val albumCache = mutableMapOf<Long, Album>()
-
-    /** 封面 URL → 字节缓存（通知栏与播放列表封面）。 */
-    private val artworkCache = ConcurrentHashMap<String, ByteArray>()
-
+    private var restoreJob: Job? = null
     private var operationJob: Job? = null
     private var progressJob: Job? = null
 
@@ -237,18 +235,14 @@ class PlaybackEngine private constructor(
         launchOperation {
             Diag.log(TAG, "playAlbum album=$albumId startIndex=$startTrackIndex")
             // 重新播放时从 DB 取最新专辑（换封面后控制中心 artwork 要跟着变）
-            albumCache.remove(albumId)
             val album = requireAlbum(albumId)
             val storedTracks = albumRepository.getTracks(albumId).sortedBy { it.index }
             // 未分割专辑：逻辑上作为一首歌参与队列，物理上就是整段专辑音频流（startMs=0, endMs=duration）
             val tracks = storedTracks.ifEmpty { listOf(wholeAlbumTrack(album)) }
             val entries = PlaybackMapping.buildQueueEntries(album, tracks)
-            val audioUrls = resolveAudioUrls(entries = entries, forceRefresh = false)
-            val specs = PlaybackMapping.buildPlaySpecsForTracks(entries, audioUrls)
             startQueue(
                 entries = entries,
-                specs = specs,
-                artworkByAlbumId = mapOf(albumId to loadArtwork(album)),
+                albums = mapOf(albumId to album),
                 startIndex = startTrackIndex.coerceIn(0, entries.lastIndex),
                 startPositionMs = 0L,
             )
@@ -269,7 +263,6 @@ class PlaybackEngine private constructor(
     override fun playTrack(albumId: Long, trackId: Long) {
         launchOperation {
             Diag.log(TAG, "playTrack album=$albumId track=$trackId")
-            albumCache.remove(albumId)
             val album = requireAlbum(albumId)
             val storedTracks = albumRepository.getTracks(albumId).sortedBy { it.index }
             // 未分割专辑：逻辑上作为一首歌参与队列，物理上就是整段专辑音频流（startMs=0, endMs=duration）
@@ -277,12 +270,9 @@ class PlaybackEngine private constructor(
             val entries = PlaybackMapping.buildQueueEntries(album, tracks)
             val targetIndex = entries.indexOfFirst { it.track.id == trackId }
             require(targetIndex >= 0) { "歌曲不存在或已被删除" }
-            val audioUrls = resolveAudioUrls(entries = entries, forceRefresh = false)
-            val specs = PlaybackMapping.buildPlaySpecsForTracks(entries, audioUrls)
             startQueue(
                 entries = entries,
-                specs = specs,
-                artworkByAlbumId = mapOf(albumId to loadArtwork(album)),
+                albums = mapOf(albumId to album),
                 startIndex = targetIndex,
                 startPositionMs = 0L,
             )
@@ -299,14 +289,9 @@ class PlaybackEngine private constructor(
             require(songs.isNotEmpty()) { "没有可播放的歌曲" }
             val safeStartIndex = startIndex.coerceIn(0, songs.lastIndex)
             val entries = PlaybackMapping.buildQueueEntries(songs)
-            // 搜索结果自带专辑信息，先放进缓存，重试时不必回查数据库
-            songs.forEach { albumCache[it.album.id] = it.album }
-            val audioUrls = resolveAudioUrls(entries = entries, forceRefresh = false)
-            val specs = PlaybackMapping.buildPlaySpecsForTracks(entries, audioUrls)
             startQueue(
                 entries = entries,
-                specs = specs,
-                artworkByAlbumId = loadArtworkByAlbum(entries),
+                albums = songs.associate { it.album.id to it.album },
                 startIndex = safeStartIndex,
                 startPositionMs = 0L,
             )
@@ -316,6 +301,10 @@ class PlaybackEngine private constructor(
     override fun togglePlayPause() {
         if (pendingRestore != null) {
             resumeRestoredSession()
+            return
+        }
+        if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
+            play()
             return
         }
         if (player.playbackState == Player.STATE_ENDED) {
@@ -341,6 +330,11 @@ class PlaybackEngine private constructor(
         }
         if (queueEntries.isEmpty()) return
         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition(0)
+        if (player.playbackState == Player.STATE_IDLE) {
+            retriedForCurrentItem = false
+            _state.update { it.copy(error = null) }
+            player.prepare()
+        }
         player.play()
         ensureServiceStarted()
     }
@@ -361,9 +355,11 @@ class PlaybackEngine private constructor(
                 "shuffle=${player.shuffleModeEnabled} repeat=${player.repeatMode}",
         )
         if (player.mediaItemCount == 0) return
+        val needsPrepare = player.playbackState == Player.STATE_IDLE
         if (player.shuffleModeEnabled) {
             // 随机模式交给播放器按随机顺序前进（会遵循循环模式）
             player.seekToNext()
+            if (needsPrepare) play()
             return
         }
         val currentIndex = player.currentMediaItemIndex
@@ -378,6 +374,7 @@ class PlaybackEngine private constructor(
             // 已是队列末尾：回到本曲开头
             player.seekTo(0)
         }
+        if (needsPrepare) play()
     }
 
     override fun previous() {
@@ -390,13 +387,16 @@ class PlaybackEngine private constructor(
             "cmd previous index=${player.currentMediaItemIndex} pos=${player.currentPosition}ms",
         )
         if (player.mediaItemCount == 0) return
+        val needsPrepare = player.playbackState == Player.STATE_IDLE
         // 播放超过 4 秒时，上一首先回本曲开头（音乐播放器通用行为）
         if (player.currentPosition > PREVIOUS_RESTART_THRESHOLD_MS) {
             player.seekTo(0)
+            if (needsPrepare) play()
             return
         }
         if (player.shuffleModeEnabled) {
             player.seekToPrevious()
+            if (needsPrepare) play()
             return
         }
         val currentIndex = player.currentMediaItemIndex
@@ -410,6 +410,7 @@ class PlaybackEngine private constructor(
         } else {
             player.seekTo(0)
         }
+        if (needsPrepare) play()
     }
 
     override fun seekToTrackPosition(positionMs: Long) {
@@ -476,10 +477,8 @@ class PlaybackEngine private constructor(
                 "track=${queueEntries.getOrNull(index)?.track?.id}",
         )
         if (index !in queueEntries.indices) return
-        if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.seekToDefaultPosition(index)
-        player.play()
-        ensureServiceStarted()
+        play()
     }
 
     override fun setRepeatMode(mode: RepeatMode) {
@@ -531,6 +530,7 @@ class PlaybackEngine private constructor(
 
     /** 启动一次“准备队列”的任务（新的操作会取消上一次尚未完成的准备）。 */
     private fun launchOperation(block: suspend () -> Unit) {
+        restoreJob?.cancel()
         operationJob?.cancel()
         operationJob = scope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
@@ -557,193 +557,33 @@ class PlaybackEngine private constructor(
         }
     }
 
-    private suspend fun requireAlbum(albumId: Long): Album {
-        albumCache[albumId]?.let { return it }
-        val album = albumRepository.getAlbum(albumId)
-            ?: throw IllegalStateException("专辑不存在或已被删除")
-        albumCache[albumId] = album
-        return album
-    }
+    private suspend fun requireAlbum(albumId: Long): Album =
+        albumRepository.getAlbum(albumId) ?: throw IllegalStateException("专辑不存在或已被删除")
 
-    /**
-     * 解析本次队列每一首曲目的音频地址。
-     *
-     * - 普通曲目：共用所属专辑的音频流；
-     * - 多 P 曲目：按 sourceCid 解析各自分 P 的音频流；
-     * - 所有地址在 [startQueue] 前全部解析完成，随后一次性交给 ExoPlayer，
-     *   这样切歌不需要在播放中等待网络解析，才能做到自动无缝衔接。
-     */
-    private suspend fun resolveAudioUrls(
-        entries: List<QueueEntry>,
-        forceRefresh: Boolean,
-    ): Map<String, String> = coroutineScope {
-        val albumsById = mutableMapOf<Long, Album>()
-        entries.forEach { entry ->
-            albumCache[entry.albumId]?.let { albumsById[entry.albumId] = it }
-        }
-        for (entry in entries) {
-            if (albumsById.containsKey(entry.albumId)) continue
-            albumsById[entry.albumId] = requireAlbum(entry.albumId)
-        }
-
-        data class Request(val album: Album, val cid: Long, val page: Int, val cacheAlbum: Boolean)
-
-        val requests = mutableMapOf<Pair<Long, Long>, Request>()
-        for (entry in entries) {
-            val album = albumsById.getValue(entry.albumId)
-            val track = entry.track
-            if (track.hasOwnSource) {
-                val key = album.id to track.sourceCid
-                requests.putIfAbsent(
-                    key,
-                    Request(
-                        album = album.copy(cid = track.sourceCid, page = track.sourcePage),
-                        cid = track.sourceCid,
-                        page = track.sourcePage,
-                        cacheAlbum = false,
-                    ),
-                )
-            } else {
-                val key = album.id to album.cid
-                requests.putIfAbsent(
-                    key,
-                    Request(album = album, cid = album.cid, page = album.page, cacheAlbum = true),
-                )
-            }
-        }
-
-        val urlBySource = mutableMapOf<Pair<Long, Long>, String>()
-        requests.entries.chunked(MAX_CONCURRENT_RESOLVES).forEach { chunk ->
-            val resolved = chunk.map { (key, request) ->
-                async {
-                    val stream = resolveStream(request.album, forceRefresh, request.cacheAlbum)
-                    key to stream.audioUrl
-                }
-            }.awaitAll()
-            resolved.forEach { (key, url) -> urlBySource[key] = url }
-        }
-
-        val urls = entries.associate { entry ->
-            val track = entry.track
-            val key = entry.albumId to if (track.hasOwnSource) track.sourceCid else albumsById.getValue(entry.albumId).cid
-            entry.track.uid to (urlBySource[key] ?: throw IllegalStateException("音频流获取失败，请重试"))
-        }
-        Diag.log(
-            TAG,
-            "resolveAudioUrls tracks=${entries.size} sources=${urlBySource.size} " +
-                "multiPageTracks=${entries.count { it.track.hasOwnSource }} force=$forceRefresh",
-        )
-        urls
-    }
-
-    private suspend fun loadArtworkByAlbum(entries: List<QueueEntry>): Map<Long, ByteArray?> =
-        coroutineScope {
-            val albums = mutableMapOf<Long, Album>()
-            entries.forEach { entry -> albumCache[entry.albumId]?.let { albums[entry.albumId] = it } }
-            for (entry in entries) {
-                if (albums.containsKey(entry.albumId)) continue
-                albums[entry.albumId] = requireAlbum(entry.albumId)
-            }
-            albums.map { (albumId, album) ->
-                async { albumId to loadArtwork(album) }
-            }.awaitAll().toMap()
-        }
-
-    private suspend fun resolveStream(
-        album: Album,
-        forceRefresh: Boolean = false,
-        cacheAlbum: Boolean = true,
-    ): ResolvedStreams {
-        val startMs = System.currentTimeMillis()
-        // 有完整音频缓存时直接播放本地文件：离线可用，也不再消耗流量。
-        // 出错重试（forceRefresh）时不走缓存，避免损坏的缓存导致死循环。
-        if (!forceRefresh) {
-            audioCacheRepository.getCached(album)?.let { cached ->
-                val fileUri = android.net.Uri.fromFile(java.io.File(cached.filePath)).toString()
-                if (cacheAlbum) albumCache[album.id] = album
-                Diag.log(
-                    TAG,
-                    "offlineCache HIT album=${album.id} file=${cached.filePath} " +
-                        "quality=${cached.audioQualityLabel} bytes=${cached.bytes}",
-                )
-                return ResolvedStreams(
-                    audioUrl = fileUri,
-                    audioQualityId = cached.audioQualityId,
-                    audioQualityLabel = cached.audioQualityLabel,
-                    expiresAtEpochMs = Long.MAX_VALUE,
-                    headers = emptyMap(),
-                )
-            }
-        }
-        val stream = streamResolver.resolve(album, forceRefresh)
-        val costMs = System.currentTimeMillis() - startMs
-        if (stream.audioUrl.isBlank()) {
-            throw IllegalStateException(PlayerErrorMessages.AUDIO_STREAM_UNAVAILABLE)
-        }
-        if (cacheAlbum) albumCache[album.id] = album
-        // 记录该流需要的请求头（音频流）
-        streamHeadersByUrl[stream.audioUrl] = MediaHttp.mergeHeaders(stream.headers)
-        Diag.log(
-            TAG,
-            "resolve album=${album.id} in ${costMs}ms audio=${stream.audioQualityLabel}" +
-                "(${stream.audioQualityId}) force=$forceRefresh",
-        )
-        return stream
-    }
-
-    /**
-     * 取专辑封面字节给媒体通知/锁屏（控制中心）。
-     *
-     * 优先用户自定义封面（本地文件，能立即反映换封面）；否则回退 B 站远程封面。
-     * 远程图床需要 UA/Referer，所以这里用 OkHttp 预取再塞 artworkData。
-     */
-    private suspend fun loadArtwork(album: Album): ByteArray? {
-        val localPath = album.coverLocalPath
-        if (!localPath.isNullOrBlank()) {
-            val local = withContext(Dispatchers.IO) {
-                runCatching {
-                    val file = java.io.File(localPath)
-                    if (file.isFile && file.length() in 1..MAX_ARTWORK_BYTES.toLong()) file.readBytes() else null
-                }.getOrNull()
-            }
-            if (local != null) return local
-        }
-        return loadRemoteArtwork(album.coverUrl)
-    }
-
-    private suspend fun loadRemoteArtwork(coverUrl: String): ByteArray? {
-        if (coverUrl.isBlank()) return null
-        artworkCache[coverUrl]?.let { return it }
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val request = Request.Builder().url(coverUrl).build()
-                httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use null
-                    val body = response.body
-                    val bytes = body.bytes()
-                    if (bytes.isEmpty() || bytes.size > MAX_ARTWORK_BYTES) {
-                        null
-                    } else {
-                        artworkCache[coverUrl] = bytes
-                        bytes
-                    }
-                }
-            }.getOrNull()
-        }
-    }
-
-    /** 把队列真正交给 ExoPlayer 并开始播放。 */
     private fun startQueue(
         entries: List<QueueEntry>,
-        specs: List<TrackPlaySpec>,
-        artworkByAlbumId: Map<Long, ByteArray?>,
+        albums: Map<Long, Album>,
         startIndex: Int,
         startPositionMs: Long,
         autoPlay: Boolean = true,
     ) {
-        require(specs.size == entries.size) { "队列构建失败，请重试" }
+        val generation = ++queueGeneration
+        val sources = mutableMapOf<Uri, AudioSource>()
+        val urls = entries.associate { entry ->
+            val album = albums.getValue(entry.albumId)
+            val track = entry.track
+            val source = if (track.hasOwnSource) album.copy(cid = track.sourceCid, page = track.sourcePage) else album
+            val uri = Uri.parse("biliaudio://queue/$generation/${source.id}/${source.cid}")
+            sources.getOrPut(uri) { AudioSource(source) }
+            track.uid to uri.toString()
+        }
+        val specs = PlaybackMapping.buildPlaySpecsForTracks(entries, urls)
         val items = specs.map { spec ->
-            PlaybackMapping.toMediaItem(spec = spec, artworkData = artworkByAlbumId[spec.albumId])
+            PlaybackMapping.toMediaItem(
+                spec,
+                artworkData = null,
+                localArtworkPath = albums[spec.albumId]?.coverLocalPath,
+            )
         }
         val safeIndex = startIndex.coerceIn(0, items.lastIndex)
         val safePosition = startPositionMs.coerceAtLeast(0L)
@@ -754,6 +594,7 @@ class PlaybackEngine private constructor(
         statsPendingMs = 0L
         statsLastTickMs = 0L
         queueEntries = entries
+        queueSources = sources
         pendingRestore = null
         retriedForCurrentItem = false
         lastRecordedTrackId = null
@@ -802,7 +643,7 @@ class PlaybackEngine private constructor(
      */
     private fun restoreLastSession() {
         val session = sessionStore.load() ?: return
-        scope.launch {
+        restoreJob = scope.launch {
             try {
                 val album = albumRepository.getAlbum(session.albumId)
                 if (album == null) {
@@ -892,23 +733,18 @@ class PlaybackEngine private constructor(
             after?.invoke()
             return
         }
-        pendingRestore = null
         Diag.log(
             TAG,
             "session RESUME album=${pending.albumId} index=${pending.index} " +
                 "pos=${pending.positionMs}ms autoPlay=$autoPlay",
         )
         launchOperation {
-            albumCache.remove(pending.albumId)
             val album = requireAlbum(pending.albumId)
             player.repeatMode = pending.repeatMode.toPlayerRepeatMode()
             player.shuffleModeEnabled = pending.shuffle
-            val audioUrls = resolveAudioUrls(entries = pending.entries, forceRefresh = false)
-            val specs = PlaybackMapping.buildPlaySpecsForTracks(pending.entries, audioUrls)
             startQueue(
                 entries = pending.entries,
-                specs = specs,
-                artworkByAlbumId = mapOf(album.id to loadArtwork(album)),
+                albums = mapOf(album.id to album),
                 startIndex = pending.index,
                 startPositionMs = pending.positionMs,
                 autoPlay = autoPlay,
@@ -1071,11 +907,22 @@ class PlaybackEngine private constructor(
                 "index=${_state.value.currentIndex} retried=$retriedForCurrentItem: ${error.message}",
             error,
         )
-        if (!retriedForCurrentItem && queueEntries.isNotEmpty()) {
-            // 地址过期最常见：强制刷新当前专辑的流，恢复本次曲内位置后继续播放（仅一次）
+        val source = player.currentMediaItem?.localConfiguration?.uri?.let { queueSources[it] }
+        if (!retriedForCurrentItem && source != null) {
             retriedForCurrentItem = true
+            source.bypassCache = source.openedCache
+            source.refresh.set(true)
             _state.update { it.copy(isLoading = true, error = null) }
-            retryCurrentAlbum()
+            val mediaId = player.currentMediaItem?.mediaId
+            val generation = queueGeneration
+            Diag.log(TAG, "forceRefresh retry index=${player.currentMediaItemIndex}")
+            // Media3 在分发错误回调时仍在发布 IDLE 状态。
+            scope.launch {
+                yield()
+                if (generation == queueGeneration && player.currentMediaItem?.mediaId == mediaId &&
+                    player.playbackState == Player.STATE_IDLE
+                ) player.prepare()
+            }
             return
         }
         _state.update {
@@ -1084,71 +931,6 @@ class PlaybackEngine private constructor(
                 isPlaying = false,
                 error = PlayerErrorMessages.forPlaybackErrorCode(error.errorCode),
             )
-        }
-    }
-
-    /** 强制刷新当前专辑的流并重建该专辑的媒体项，恢复到出错时的曲内位置。 */
-    private fun retryCurrentAlbum() {
-        val snapshot = _state.value
-        val albumId = snapshot.currentAlbumId ?: return
-        val resumeIndex = snapshot.currentIndex
-        val resumePositionMs = snapshot.positionMs
-        val retryStartedAtMs = System.currentTimeMillis()
-        Diag.log(
-            TAG,
-            "forceRefresh retry START album=$albumId resumeIndex=$resumeIndex resumePos=${resumePositionMs}ms",
-        )
-        operationJob?.cancel()
-        operationJob = scope.launch {
-            try {
-                val album = albumCache[albumId]
-                    ?: albumRepository.getAlbum(albumId)
-                    ?: throw IllegalStateException("专辑不存在或已被删除")
-                val artwork = loadArtwork(album)
-                // 只替换当前专辑的媒体项，其它专辑的队列保持不变
-                val indices = queueEntries.indices.filter { queueEntries[it].albumId == albumId }
-                if (indices.isNotEmpty()) {
-                    val retryEntries = indices.map { queueEntries[it] }
-                    val audioUrls = resolveAudioUrls(entries = retryEntries, forceRefresh = true)
-                    val specs = PlaybackMapping.buildPlaySpecsForTracks(retryEntries, audioUrls)
-                    indices.forEachIndexed { specIndex, queueIndex ->
-                        player.replaceMediaItem(
-                            queueIndex,
-                            PlaybackMapping.toMediaItem(specs[specIndex], artwork),
-                        )
-                    }
-                }
-                if (resumeIndex in queueEntries.indices) {
-                    player.seekTo(resumeIndex, resumePositionMs.coerceAtLeast(0L))
-                }
-                player.prepare()
-                player.play()
-                itemStartedAtMs = System.currentTimeMillis()
-                itemReadyLogged = false
-                itemBufferingLogged = false
-                _state.update { it.copy(isLoading = true, error = null) }
-                Diag.log(
-                    TAG,
-                    "forceRefresh retry DONE album=$albumId in ${System.currentTimeMillis() - retryStartedAtMs}ms",
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                Log.w(TAG, "强制刷新播放流失败", error)
-                Diag.log(
-                    TAG,
-                    "forceRefresh retry FAILED album=$albumId in ${System.currentTimeMillis() - retryStartedAtMs}ms: " +
-                        "${error.javaClass.simpleName}: ${error.message}",
-                    error,
-                )
-                _state.update {
-                    it.copy(
-                        isLoading = false,
-                        isPlaying = false,
-                        error = PlayerErrorMessages.AUDIO_STREAM_UNAVAILABLE,
-                    )
-                }
-            }
         }
     }
 
@@ -1290,12 +1072,7 @@ class PlaybackEngine private constructor(
         val shuffle: Boolean,
     )
 
-    /** 一张专辑的播放准备数据。 */
-    private data class AlbumPlaybackData(
-        val album: Album,
-        val stream: ResolvedStreams,
-        val artwork: ByteArray?,
-    )
+
 }
 
 // ----------------------------------------------------------------------------

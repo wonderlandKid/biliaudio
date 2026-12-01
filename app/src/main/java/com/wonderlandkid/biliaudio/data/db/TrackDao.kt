@@ -25,6 +25,9 @@ interface TrackDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(tracks: List<TrackEntity>)
 
+    @Insert
+    suspend fun insertArchiveTracks(tracks: List<TrackEntity>)
+
     @Query("DELETE FROM tracks WHERE albumId = :albumId")
     suspend fun deleteByAlbum(albumId: Long)
 }

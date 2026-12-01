@@ -295,14 +295,14 @@ fun SettingsScreen(
                     )
                     TreeImportModeOption(
                         label = "覆盖全库",
-                        description = "先自动备份当前音乐库，再清空并导入（危险）",
+                        description = "先检查归档并验证备份，再替换音乐库",
                         selected = treeImportMode == ArchiveImportMode.REPLACE,
                         onSelect = { treeImportMode = ArchiveImportMode.REPLACE },
                         isDanger = true,
                     )
                     if (treeImportMode == ArchiveImportMode.REPLACE) {
                         Text(
-                            text = "覆盖前会自动备份到应用私有目录；如需长期保留，请先在「单文件备份」里导出。",
+                            text = "归档中没有的专辑会被移除，关联的歌单条目和统计也会移除。可通过「歌单与听歌统计备份」单独导出这些数据。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -328,7 +328,10 @@ fun SettingsScreen(
     if (treeReport != null) {
         AlertDialog(
             onDismissRequest = viewModel::dismissTreeImportResult,
-            title = { Text("目录导入完成") },
+            title = {
+                val canceled = treeReport.mode == ArchiveImportMode.REPLACE && treeReport.backupFilePath == null
+                Text(if (canceled) "覆盖已取消" else "目录导入结果")
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(
@@ -356,7 +359,7 @@ fun SettingsScreen(
                             )
                         } else {
                             Text(
-                                text = "自动备份失败，请确认已手动导出备份。",
+                                text = "本次覆盖未修改音乐库。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
@@ -364,10 +367,13 @@ fun SettingsScreen(
                     }
                     if (treeReport.parseErrors.isNotEmpty()) {
                         Text(
-                            text = "有 ${treeReport.parseErrors.size} 条条目解析失败，详见诊断日志。",
+                            text = "有 ${treeReport.parseErrors.size} 条导入提示",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
+                    }
+                    treeReport.parseErrors.take(3).forEach { error ->
+                        Text(error.message, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },

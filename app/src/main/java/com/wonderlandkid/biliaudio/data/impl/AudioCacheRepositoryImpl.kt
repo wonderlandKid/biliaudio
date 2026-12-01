@@ -11,10 +11,13 @@ import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import kotlin.coroutines.coroutineContext
 import java.util.Properties
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
@@ -115,36 +118,37 @@ class AudioCacheRepositoryImpl(
 
     override suspend fun listCached(): List<CachedAlbumAudio> = withContext(Dispatchers.IO) {
         // v0.27.0 起不再缓存歌词视频：顺手清理旧版本遗留的视频缓存文件。
-        deleteLegacyVideoFiles()
-        AudioCacheLogic.groupByAlbum(scanEntries())
+        cacheMutex.withLock {
+            deleteLegacyVideoFiles()
+            AudioCacheLogic.groupByAlbum(scanEntries())
+        }
     }
 
     override suspend fun remove(album: Album) = withContext(Dispatchers.IO) {
-        val keys = AudioCacheLogic.keysToRemove(
-            albumId = album.id,
-            bvid = album.bvid,
-            cid = album.cid,
-            entries = scanEntries(),
-        )
-        keys.forEach { key -> deleteFiles(key) }
-        Unit
+        cacheMutex.withLock {
+            val keys = AudioCacheLogic.keysToRemove(album.id, album.bvid, album.cid, scanEntries())
+            deleteFiles(keys.flatMap(::filesForKey))
+        }
     }
 
     override suspend fun removeCached(item: CachedAlbumAudio) = withContext(Dispatchers.IO) {
-        val keys = AudioCacheLogic.keysToRemoveForGroup(item, scanEntries())
-        keys.forEach { key -> deleteFiles(key) }
-        Unit
+        cacheMutex.withLock {
+            val keys = AudioCacheLogic.keysToRemoveForGroup(item, scanEntries())
+            deleteFiles(keys.flatMap(::filesForKey))
+        }
     }
 
     override suspend fun clearAll() = withContext(Dispatchers.IO) {
-        dir.listFiles()?.forEach { it.delete() }
-        Unit
+        cacheMutex.withLock {
+            val files = dir.listFiles() ?: throw IOException("无法读取缓存目录")
+            deleteFiles(files.asList())
+        }
     }
 
     // ------------------------------------------------------------------ 内部实现
 
     /** 下载单个分 P 的音频文件并写元数据；失败清理 .part 后抛出。 */
-    private fun download(
+    private suspend fun download(
         key: String,
         album: Album,
         streams: ResolvedStreams,
@@ -152,6 +156,8 @@ class AudioCacheRepositoryImpl(
     ): CachedAudio {
         val target = File(dir, "$key.m4a")
         val temp = File(dir, "$key.part")
+        val metadata = File(dir, "$key.properties")
+        val pendingMetadata = File(dir, "$key.properties.part")
         val request = Request.Builder()
             .url(streams.audioUrl)
             .apply { streams.headers.forEach { (name, value) -> header(name, value) } }
@@ -169,6 +175,7 @@ class AudioCacheRepositoryImpl(
                     temp.outputStream().use { output ->
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                         while (true) {
+                            coroutineContext.ensureActive()
                             val read = input.read(buffer)
                             if (read < 0) break
                             output.write(buffer, 0, read)
@@ -181,12 +188,16 @@ class AudioCacheRepositoryImpl(
                 if (total != null && downloaded != total) {
                     throw IllegalStateException("音频下载不完整（$downloaded/$total 字节），请重试")
                 }
-                if (!temp.renameTo(target)) {
-                    temp.copyTo(target, overwrite = true)
-                    temp.delete()
-                }
+                coroutineContext.ensureActive()
                 val cachedAt = System.currentTimeMillis()
-                writeProperties(key, album, streams, cachedAt)
+                writeProperties(pendingMetadata, album, streams, cachedAt)
+                // 读方只认同时存在的音频和元数据，完整音频始终最后发布。
+                deleteFiles(listOf(target))
+                if (!pendingMetadata.renameTo(metadata)) throw IOException("无法提交缓存元数据")
+                if (!temp.renameTo(target)) {
+                    metadata.delete()
+                    throw IOException("无法提交缓存音频")
+                }
                 Diag.log(
                     TAG,
                     "cached album=${album.id} bvid=${album.bvid} cid=${album.cid} page=${album.page} " +
@@ -204,9 +215,9 @@ class AudioCacheRepositoryImpl(
                     cachedAtMs = cachedAt,
                 )
             }
-        } catch (throwable: Throwable) {
+        } finally {
             temp.delete()
-            throw throwable
+            pendingMetadata.delete()
         }
     }
 
@@ -217,7 +228,7 @@ class AudioCacheRepositoryImpl(
     }
 
     private fun writeProperties(
-        key: String,
+        file: File,
         album: Album,
         streams: ResolvedStreams,
         cachedAtMs: Long,
@@ -231,7 +242,7 @@ class AudioCacheRepositoryImpl(
             setProperty("qualityLabel", streams.audioQualityLabel)
             setProperty("cachedAtMs", cachedAtMs.toString())
         }
-        File(dir, "$key.properties").outputStream().use { props.store(it, "BiliAudio audio cache") }
+        file.outputStream().use { props.store(it, "BiliAudio audio cache") }
     }
 
     private fun readCached(key: String, fallbackPage: Int = 0): CachedAudio? {
@@ -294,13 +305,14 @@ class AudioCacheRepositoryImpl(
                 }.getOrNull()
             }
 
-    /** 删除某个 key 对应的全部文件（音频 + 旧版歌词视频遗留文件）。 */
-    private fun deleteFiles(key: String) {
-        File(dir, "$key.m4a").delete()
-        File(dir, "$key.properties").delete()
-        File(dir, "$key$VIDEO_SUFFIX.mp4").delete()
-        File(dir, "$key$VIDEO_SUFFIX.part").delete()
-        File(dir, "$key$VIDEO_SUFFIX.properties").delete()
+    private fun filesForKey(key: String): List<File> = listOf(
+        "$key.m4a", "$key.properties", "$key.part", "$key.properties.part",
+        "$key$VIDEO_SUFFIX.mp4", "$key$VIDEO_SUFFIX.part", "$key$VIDEO_SUFFIX.properties",
+    ).map { File(dir, it) }
+
+    private fun deleteFiles(files: List<File>) {
+        val failures = files.count { file -> file.exists() && !file.delete() && file.exists() }
+        if (failures > 0) throw IOException("有 $failures 个缓存文件未能删除")
     }
 
     /** 清理旧版本（≤v0.26.1）遗留的歌词视频缓存文件。 */

@@ -95,7 +95,7 @@ internal object PlaybackMapping {
     }
 
     /** 规格 → Media3 MediaItem（含裁剪配置与通知栏元数据）。 */
-    fun toMediaItem(spec: TrackPlaySpec, artworkData: ByteArray?): MediaItem {
+    fun toMediaItem(spec: TrackPlaySpec, artworkData: ByteArray?, localArtworkPath: String? = null): MediaItem {
         val metadataBuilder = MediaMetadata.Builder()
             .setTitle(spec.title)
             .setArtist(spec.artist)
@@ -106,6 +106,7 @@ internal object PlaybackMapping {
             // 优先用预取的封面字节（B 站图床需要 Referer，预取可绕开通知栏加载器的请求头问题）
             artworkData != null && artworkData.isNotEmpty() ->
                 metadataBuilder.setArtworkData(artworkData, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            !localArtworkPath.isNullOrBlank() -> metadataBuilder.setArtworkUri(Uri.fromFile(java.io.File(localArtworkPath)))
             spec.coverUrl.isNotBlank() -> metadataBuilder.setArtworkUri(Uri.parse(spec.coverUrl))
         }
         return MediaItem.Builder()

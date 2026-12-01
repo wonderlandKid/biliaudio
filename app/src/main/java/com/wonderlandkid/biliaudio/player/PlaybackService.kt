@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -81,8 +82,11 @@ class PlaybackService : MediaSessionService() {
         // 通知栏封面加载器：带 UA/Referer，artworkData（bytes）与 artworkUri 都支持
         val bitmapLoader = DataSourceBitmapLoader.Builder(this)
             .setDataSourceFactory(
-                OkHttpDataSource.Factory(playbackEngine.httpClient)
-                    .setDefaultRequestProperties(MediaHttp.baseHeaders()),
+                DefaultDataSource.Factory(
+                    this,
+                    OkHttpDataSource.Factory(playbackEngine.httpClient)
+                        .setDefaultRequestProperties(MediaHttp.baseHeaders()),
+                ),
             )
             .build()
         artworkBitmapLoader = bitmapLoader

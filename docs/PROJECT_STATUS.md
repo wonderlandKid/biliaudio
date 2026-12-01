@@ -1,9 +1,7 @@
-# 项目现状与交接（v0.80.4）
+# 项目现状与交接（v0.81.0）
 
-> 最后更新：2026-12-01 · 版本 v0.80.4（D92：歌词页紧凑控件渐显；发版提交见 `git rev-parse v0.80.4^{}`）；文档维护提交见 `git log docs/`
-> 新会话/上下文清空后，先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
-
-> 本版改动（D92）：歌词页只在收起末段渐显迷你封面和基础播放键，标题沿用淡隐交接。详见 [DECISIONS.md](DECISIONS.md#d92-迷你条与全屏共用播放器布局取代-d91-的分层淡变)。
+> 最后更新：2026-12-01 · 版本 v0.81.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话
 
@@ -20,7 +18,7 @@
 | 技术栈 | Kotlin 2.3.21 / Compose BOM 2026.09 / AGP 9.5.0 / Gradle 9.6（腾讯镜像）/ Media3 1.11.1 / Room / OkHttp / Coil / zxing |
 | 最低支持 | Android 7.0（API 24），targetSdk 37 |
 | 构建 | 交付/性能验收：`./gradlew :app:assembleRelease`（R8，debug 签名可安装）；开发调试用 `assembleDebug` |
-| 单测 | `JAVA_HOME=/opt/android-studio/jbr ./gradlew :app:testDebugUnitTest`（当前 218 个全绿） |
+| 单测 | `JAVA_HOME=/opt/android-studio/jbr ./gradlew :app:testDebugUnitTest`（223 项通过） |
 | APK 产物 | `app/build/outputs/apk/release/app-release.apk`（性能验收/交付，发布放置 `dist/biliaudio-vX.Y.Z-release.apk`）；`app-debug.apk` 仅开发调试 |
 
 **环境注意**
@@ -296,7 +294,7 @@
 - **播放队列语义**：从专辑/音乐库点某曲 → 队列=该曲所属专辑的分曲；「播放全部歌曲」才全库。
 - **未分割专辑**：0 首曲目，播放时虚拟整张一首；旧版占位曲启动自动清理。
 - **归档格式**：一个 `.biliaudio.json` 承载整库/单专辑/分割点；只 JSON；导入模式 merge/segments-only/replace；
-  replace 自动备份到 `files/backups/`（保留 10 份）。
+  覆盖仅支持整库目录，先预检并校验落盘备份，再用事务提交（备份保留 10 份）。
 - **歌词（v0.28.0）**：在线多来源歌词 API（按曲名搜索，不传 UP 主艺术家；多 P 曲名去「专辑_01_」前缀，
   匹配不到补搜原始标题）→ 候选按标题+时长匹配 → Room v6 `lyrics` 按 `Track.uid` 存原文；解析 LRC/YRC/AMLL-TTML/纯文本。
   歌词是「正在播放」页内左右滑动的第二页（封面页 ↔ 歌词页，非路由/非覆盖层），底部进度/控制固定；

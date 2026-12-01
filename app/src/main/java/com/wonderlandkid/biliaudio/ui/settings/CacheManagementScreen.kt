@@ -115,6 +115,7 @@ fun CacheManagementScreen(
                     CacheSummaryCard(
                         count = state.items.size,
                         totalBytes = state.totalBytes,
+                        isClearing = state.isClearing,
                         onClearAll = { showClearConfirm = true },
                     )
                 }
@@ -183,6 +184,7 @@ fun CacheManagementScreen(
 private fun CacheSummaryCard(
     count: Int,
     totalBytes: Long,
+    isClearing: Boolean,
     onClearAll: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -206,7 +208,9 @@ private fun CacheSummaryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(onClick = onClearAll) { Text("清空全部") }
+            TextButton(onClick = onClearAll, enabled = !isClearing) {
+                Text(if (isClearing) "正在清空…" else "清空全部")
+            }
         }
     }
 }

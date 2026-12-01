@@ -372,6 +372,7 @@ class ImportViewModel(
 
     /** 切换导入模式；模式影响预览的计划动作，因此清空旧预览与报告。 */
     fun setArchiveMode(mode: ArchiveImportMode) {
+        if (mode == ArchiveImportMode.REPLACE) return
         _uiState.update { state ->
             if (state.archive.mode == mode) {
                 state
@@ -497,7 +498,7 @@ class ImportViewModel(
         }
     }
 
-    /** 按当前模式执行归档导入（REPLACE 的二次确认由 UI 在选模式时完成）。 */
+    /** 按当前模式执行分享文件导入。 */
     fun importArchive() {
         val state = _uiState.value.archive
         if (state.text.isBlank()) {
@@ -854,11 +855,7 @@ class ImportViewModel(
             append(" / 跳过 ${report.skippedCount}")
             append(" / 失败 ${report.failedCount}")
         }
-        return if (report.mode == ArchiveImportMode.REPLACE) {
-            if (report.backupFilePath != null) "$base（覆盖前已自动备份）" else "$base（自动备份失败，请谨慎操作）"
-        } else {
-            base
-        }
+        return base
     }
 
     private companion object {

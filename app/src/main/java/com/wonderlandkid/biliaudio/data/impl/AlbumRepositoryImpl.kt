@@ -140,15 +140,58 @@ class AlbumRepositoryImpl(
         }
     }
 
-    override suspend fun deleteAlbum(albumId: Long) {
-        // 先删本地自定义封面文件，避免孤儿文件占用空间
-        val coverPath = albumDao.getById(albumId)?.coverLocalPath
-        albumDao.deleteById(albumId)
-        coverPath?.let { path ->
-            runCatching {
-                java.io.File(path).takeIf { it.isFile }?.delete()
+    internal suspend fun commitArchive(
+        writes: List<ArchiveAlbumWrite>,
+        previous: List<Album>?,
+    ): List<Long> {
+        val removed = if (previous == null) emptyList() else {
+            val retainedIds = writes.map { it.album.id }.toSet()
+            previous.filterNot { it.id in retainedIds }
+        }
+        val ids = database.withTransaction {
+            if (previous != null) {
+                val current = albumDao.getAll().associate { it.id to it.toModel() }
+                check(current == previous.associateBy { it.id }) { "音乐库已变化，请重新开始覆盖恢复" }
+                removed.forEach { albumDao.deleteById(it.id) }
+            }
+            writes.map { write ->
+                val album = write.album
+                val current = albumDao.getBySourceKey(album.source, album.bvid, album.page)
+                check((current?.id ?: 0L) == album.id) { "专辑已变化，请重新导入" }
+                val id = when {
+                    current == null -> albumDao.insertNew(album.toEntity())
+                    write.tracksOnly -> current.id
+                    else -> current.id.also { albumDao.update(album.toEntity()) }
+                }
+                write.tracks?.let { tracks ->
+                    val oldUids = trackDao.getByAlbum(id).associate { it.startMs to it.uid }
+                    trackDao.deleteByAlbum(id)
+                    if (tracks.isNotEmpty()) {
+                        trackDao.insertArchiveTracks(tracks.mapIndexed { index, track ->
+                            track.copy(
+                                id = 0L,
+                                albumId = id,
+                                index = index,
+                                uid = oldUids[track.startMs] ?: track.uid,
+                            ).toEntity()
+                        })
+                    }
+                }
+                id
             }
         }
+        removed.forEach { album -> deleteLocalCover(album.coverLocalPath) }
+        return ids
+    }
+
+    override suspend fun deleteAlbum(albumId: Long) {
+        val coverPath = albumDao.getById(albumId)?.coverLocalPath
+        albumDao.deleteById(albumId)
+        deleteLocalCover(coverPath)
+    }
+
+    private fun deleteLocalCover(path: String?) {
+        if (path != null) runCatching { java.io.File(path).takeIf { it.isFile }?.delete() }
     }
 
     override suspend fun updateAlbumCover(albumId: Long, coverLocalPath: String?): Boolean {
@@ -295,7 +338,7 @@ class AlbumRepositoryImpl(
      *
      * 曲目的 startMs/endMs 是整张专辑的累计时间轴（进度条/歌词用）；
      * sourceCid/sourcePage/sourceOffsetMs 记录实际音频来源，播放层按曲目解析各自的分 P 流。
-     * 所有分 P 的音频 URL 会在开始播放前一次性解析并全部入 ExoPlayer 队列，实现自动无缝切歌。
+     * 完整队列会交给 ExoPlayer，由媒体加载按需解析分 P 的音频。
      */
     private suspend fun importMultiPage(
         request: AlbumImportRequest,

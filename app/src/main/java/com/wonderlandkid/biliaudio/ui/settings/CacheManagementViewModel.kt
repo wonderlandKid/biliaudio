@@ -6,6 +6,9 @@ import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.AudioCacheRepository
 import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,67 +47,78 @@ class CacheManagementViewModel(
     private val _uiState = MutableStateFlow(CacheManagementUiState())
     val uiState: StateFlow<CacheManagementUiState> = _uiState.asStateFlow()
 
+    private val operations = Mutex()
+
     init {
         reload()
     }
 
+    private suspend fun refresh() {
+        val summaries = cacheRepository.listCached()
+        val albums = albumRepository.albums.first().associateBy { album -> album.id }
+        val items = summaries.map { summary -> CachedItemUi(summary, albums[summary.albumId]) }
+        _uiState.update { it.copy(items = items, totalBytes = items.sumOf { item -> item.summary.bytes }) }
+    }
+
     fun reload() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            runCatching {
-                val summaries = cacheRepository.listCached()
-                val albums = albumRepository.albums.first().associateBy { album -> album.id }
-                val items = summaries.map { summary -> CachedItemUi(summary, albums[summary.albumId]) }
-                items to items.sumOf { it.summary.bytes }
-            }.onSuccess { (items, total) ->
-                _uiState.update {
-                    it.copy(isLoading = false, items = items, totalBytes = total)
-                }
-            }.onFailure { throwable ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        message = "读取缓存失败：${throwable.message ?: "未知错误"}",
-                    )
+            operations.withLock {
+                _uiState.update { it.copy(isLoading = true) }
+                try {
+                    refresh()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Exception) {
+                    _uiState.update { it.copy(message = "读取缓存失败：${error.message ?: "未知错误"}") }
+                } finally {
+                    _uiState.update { it.copy(isLoading = false) }
                 }
             }
         }
     }
 
-    fun delete(item: CachedItemUi) {
-        viewModelScope.launch {
-            runCatching { cacheRepository.removeCached(item.summary) }
-                .onSuccess {
-                    _uiState.update { state ->
-                        val left = state.items.filterNot { it.key == item.key }
-                        state.copy(
-                            items = left,
-                            totalBytes = left.sumOf { it.summary.bytes },
-                            message = "已删除缓存",
-                        )
-                    }
-                }
-                .onFailure { throwable ->
-                    _uiState.update { it.copy(message = "删除失败：${throwable.message ?: "未知错误"}") }
-                }
+    fun delete(item: CachedItemUi) = clean(
+        success = "已删除缓存",
+        failure = "删除失败",
+    ) { cacheRepository.removeCached(item.summary) }
+
+    fun clearAll() {
+        if (_uiState.value.isClearing) return
+        clean(success = "已清空全部缓存", failure = "清空失败", clearAll = true) {
+            cacheRepository.clearAll()
         }
     }
 
-    fun clearAll() {
-        if (_uiState.value.isClearing || _uiState.value.items.isEmpty()) return
+    private fun clean(
+        success: String,
+        failure: String,
+        clearAll: Boolean = false,
+        action: suspend () -> Unit,
+    ) {
+        if (clearAll) _uiState.update { it.copy(isClearing = true) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isClearing = true) }
-            runCatching { cacheRepository.clearAll() }
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(isClearing = false, items = emptyList(), totalBytes = 0L, message = "已清空全部缓存")
+            try {
+                operations.withLock {
+                    var message = success
+                    try {
+                        action()
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (error: Exception) {
+                        message = "$failure：${error.message ?: "未知错误"}"
                     }
-                }
-                .onFailure { throwable ->
-                    _uiState.update {
-                        it.copy(isClearing = false, message = "清空失败：${throwable.message ?: "未知错误"}")
+                    try {
+                        refresh()
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (error: Exception) {
+                        message += "。刷新缓存列表失败：${error.message ?: "未知错误"}"
                     }
+                    _uiState.update { it.copy(message = message) }
                 }
+            } finally {
+                if (clearAll) _uiState.update { it.copy(isClearing = false) }
+            }
         }
     }
 

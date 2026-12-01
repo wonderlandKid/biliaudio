@@ -1,0 +1,215 @@
+package com.wonderlandkid.biliaudio
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.util.UnstableApi
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.wonderlandkid.biliaudio.data.db.AppDatabase
+import com.wonderlandkid.biliaudio.data.db.PlaylistEntity
+import com.wonderlandkid.biliaudio.data.db.PlaylistEntryEntity
+import com.wonderlandkid.biliaudio.data.impl.AlbumRepositoryImpl
+import com.wonderlandkid.biliaudio.data.impl.ArchiveAlbumWrite
+import com.wonderlandkid.biliaudio.data.impl.AudioCacheRepositoryImpl
+import com.wonderlandkid.biliaudio.data.impl.PlaybackStatsRepositoryImpl
+import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
+import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
+import com.wonderlandkid.biliaudio.data.model.ResolvedStreams
+import com.wonderlandkid.biliaudio.data.model.Track
+import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
+import com.wonderlandkid.biliaudio.data.repository.BiliRepository
+import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
+import com.wonderlandkid.biliaudio.player.PlaybackEngine
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Properties
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LibraryAndPlaybackTest {
+    private val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val bili = object : BiliRepository {
+        override suspend fun previewVideo(bvidOrUrl: String): BiliVideoInfo = error("unexpected metadata request")
+        override suspend fun searchVideos(keyword: String, page: Int): List<BiliVideoSearchItem> = emptyList()
+    }
+
+    @Test
+    fun replacementRollsBackOnTrackConflictAndKeepsRetainedPlaylistLinks() = runBlocking {
+        withDatabase { db ->
+            val repo = AlbumRepositoryImpl(db, bili)
+            val retainedId = repo.saveAlbumWithTracks(album("BV1GJ411x7h7", 87), listOf(track("retained")))
+            val removedId = repo.saveAlbumWithTracks(album("BV17x411w7KC", 88), listOf(track("removed")))
+            val playlists = db.playlistDao()
+            val playlistId = playlists.insertPlaylist(PlaylistEntity(name = "安静", createdAt = 1, updatedAt = 1))
+            playlists.insertEntries(listOf(PlaylistEntryEntity(
+                playlistId = playlistId, albumId = retainedId, trackUid = "retained", position = 0,
+            )))
+            val before = repo.albums.first()
+            val retained = before.single { it.id == retainedId }
+            val updated = ArchiveAlbumWrite(retained.copy(title = "恢复后"), listOf(track("imported")))
+            val conflict = ArchiveAlbumWrite(album("BV1Q541167Qg", 89), listOf(track("retained")))
+
+            assertTrue(runCatching { repo.commitArchive(listOf(updated, conflict), before) }.isFailure)
+            assertEquals(before.associateBy { it.id }, repo.albums.first().associateBy { it.id })
+            assertEquals("removed", repo.getTracks(removedId).single().uid)
+
+            assertEquals(listOf(retainedId), repo.commitArchive(listOf(updated), before))
+            assertEquals("恢复后", repo.getAlbum(retainedId)?.title)
+            assertEquals("retained", repo.getTracks(retainedId).single().uid)
+            assertEquals("retained", playlists.getEntries(playlistId).single().trackUid)
+            assertEquals(listOf(retainedId), repo.albums.first().map { it.id })
+        }
+    }
+
+    @Test
+    @androidx.annotation.OptIn(UnstableApi::class)
+    fun cachedFirstTrackPlaysWithAnUnresolvableLaterSource() = runBlocking {
+        withDatabase { db ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            val resolver = object : MediaStreamResolver {
+                override suspend fun resolve(album: Album, forceRefresh: Boolean): ResolvedStreams {
+                    throw IOException("fixture: later source is offline")
+                }
+                override fun invalidate(albumId: Long) = Unit
+            }
+            val first = album("BV1GJ411x7h7", 8877).copy(id = 111)
+            val later = album("BV17x411w7KC", 8878).copy(id = 222)
+            val directory = isolatedDirectory()
+            val dir = File(directory, "audio_cache").apply { mkdirs() }
+            val file = File(dir, "${first.bvid}_${first.cid}.m4a")
+            val metadata = File(dir, "${first.bvid}_${first.cid}.properties")
+            file.writeBytes(silentWave())
+            metadata.outputStream().use { output ->
+                Properties().apply { setProperty("albumId", first.id.toString()) }.store(output, null)
+            }
+            val engine = withContext(Dispatchers.Main) {
+                PlaybackEngine.getOrCreate(
+                    context, scope, AlbumRepositoryImpl(db, bili), resolver,
+                    AudioCacheRepositoryImpl(cacheContext(directory), resolver), PlaybackStatsRepositoryImpl(db),
+                )
+            }
+            try {
+                withContext(Dispatchers.Main) {
+                    engine.exoPlayer.setAudioAttributes(AudioAttributes.DEFAULT, false)
+                    engine.playSongs(listOf(
+                        TrackWithAlbum(track("first").copy(id = 111, albumId = first.id), first),
+                        TrackWithAlbum(track("later").copy(id = 222, albumId = later.id), later),
+                    ), 0)
+                    withTimeout(15_000) {
+                        while (!engine.exoPlayer.isPlaying || engine.exoPlayer.currentPosition < 100L) delay(50)
+                    }
+                    assertEquals(2, engine.exoPlayer.mediaItemCount)
+                    assertEquals(0, engine.exoPlayer.currentMediaItemIndex)
+                }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    engine.pause()
+                    scope.cancel()
+                }
+                directory.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun clearWaitsForDownloadAndSurfacesDeletionFailure() = runBlocking {
+        val directory = isolatedDirectory()
+        val resolverStarted = CompletableDeferred<Unit>()
+        val resolver = object : MediaStreamResolver {
+            override suspend fun resolve(album: Album, forceRefresh: Boolean): ResolvedStreams {
+                resolverStarted.complete(Unit)
+                awaitCancellation()
+            }
+            override fun invalidate(albumId: Long) = Unit
+        }
+        val cache = AudioCacheRepositoryImpl(cacheContext(directory), resolver)
+        try {
+            withTimeout(5_000) {
+                val download = launch { cache.cache(album("BV1GJ411x7h7", 8877), emptyList()) }
+                resolverStarted.await()
+                val clear = async(start = CoroutineStart.UNDISPATCHED) { cache.clearAll() }
+                try {
+                    assertNull(withTimeoutOrNull(400) {
+                        clear.await()
+                        true
+                    })
+                } finally {
+                    download.cancelAndJoin()
+                }
+                clear.await()
+            }
+            val undeletable = File(directory, "audio_cache/opaque")
+            assertTrue(undeletable.mkdir())
+            File(undeletable, "child").writeText("keeps the directory nonempty")
+            assertTrue(runCatching { cache.clearAll() }.exceptionOrNull() is IOException)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun isolatedDirectory(): File =
+        java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "audio-regression-").toFile()
+
+    private fun cacheContext(directory: File): Context = object : ContextWrapper(context) {
+        override fun getFilesDir(): File = directory
+    }
+
+    private suspend fun withDatabase(test: suspend (AppDatabase) -> Unit) {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            test(db)
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun album(bvid: String, cid: Long) =
+        Album(bvid = bvid, cid = cid, title = bvid, artist = "测试", coverUrl = "", durationMs = 10_000)
+
+    private fun track(uid: String) =
+        Track(uid = uid, albumId = 0, index = 0, title = uid, startMs = 0, endMs = 10_000)
+
+    private fun silentWave(): ByteArray {
+        val sampleRate = 8_000
+        val dataSize = sampleRate * 2 * 10
+        return ByteBuffer.allocate(44 + dataSize).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray())
+            putInt(36 + dataSize)
+            put("WAVEfmt ".toByteArray())
+            putInt(16)
+            putShort(1)
+            putShort(1)
+            putInt(sampleRate)
+            putInt(sampleRate * 2)
+            putShort(2)
+            putShort(16)
+            put("data".toByteArray())
+            putInt(dataSize)
+        }.array()
+    }
+}

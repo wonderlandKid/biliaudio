@@ -5,6 +5,7 @@ import com.wonderlandkid.biliaudio.data.model.AlbumImportRequest
 import com.wonderlandkid.biliaudio.data.model.AlbumWithTracks
 import com.wonderlandkid.biliaudio.data.model.AppSettings
 import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
+import com.wonderlandkid.biliaudio.data.model.ArchiveAlbum
 import com.wonderlandkid.biliaudio.data.model.ArchiveFormatException
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.ArchiveKind
@@ -149,7 +150,8 @@ class LibraryArchiveRepositoryTest {
 
         val entries = fakes.repository.exportTreeEntries()
         val report = fakes.repository.importTreeEntries(entries, ArchiveImportMode.REPLACE)
-        assertEquals(1, report.createdCount)
+        assertEquals(1, report.updatedCount)
+        assertEquals(1L, fakes.albumRepo.albumsFlow.value.single().id)
         assertNotNull(report.backupFilePath)
         assertTrue(File(report.backupFilePath!!).isDirectory)
     }
@@ -174,6 +176,92 @@ class LibraryArchiveRepositoryTest {
     // Fixtures
     // ------------------------------------------------------------------
 
+    @Test
+    fun `failed automatic backup leaves the existing library untouched`() = runBlocking {
+        val fakes = fakes()
+        val albumId = fakes.seed()
+        val entries = fakes.repository.exportTreeEntries()
+        val original = fakes.albumRepo.allTracks(albumId)
+        assertTrue(fakes.backupDir.delete())
+        fakes.backupDir.writeText("blocks directory creation")
+        val result = runCatching { fakes.repository.importTreeEntries(entries, ArchiveImportMode.REPLACE) }
+        assertTrue(result.isFailure)
+        assertEquals(albumId, fakes.albumRepo.albumsFlow.value.single().id)
+        assertEquals(original, fakes.albumRepo.allTracks(albumId))
+    }
+
+    @Test
+    fun `a share file cannot replace the library`() = runBlocking {
+        val fakes = fakes()
+        val id = fakes.seed()
+        val json = fakes.repository.exportAlbumJson(id)!!
+        val failure = runCatching { fakes.repository.importArchive(json, ArchiveImportMode.REPLACE) }
+        assertTrue(failure.exceptionOrNull() is ArchiveFormatException)
+        assertEquals(id, fakes.albumRepo.albumsFlow.value.single().id)
+    }
+
+    @Test
+    fun `multi page sources survive bundle and share round trips`() = runBlocking {
+        val fakes = fakes()
+        val id = fakes.seed()
+        val tracks = fakes.albumRepo.allTracks(id).mapIndexed { index, track ->
+            track.copy(sourceCid = index + 101L, sourcePage = index + 1, sourceOffsetMs = 0)
+        }
+        fakes.albumRepo.replaceTracks(id, tracks)
+        val tree = fakes.repository.exportTreeEntries()
+        val share = fakes.repository.exportAlbumJson(id)!!
+        for (restore in listOf<suspend () -> Unit>(
+            { fakes.repository.importTreeEntries(tree, ArchiveImportMode.MERGE) },
+            { fakes.repository.importArchive(share, ArchiveImportMode.MERGE) },
+        )) {
+            fakes.albumRepo.clear()
+            restore()
+            val restored = fakes.albumRepo.allTracks(fakes.albumRepo.albumsFlow.value.single().id)
+            assertEquals(tracks.map { Triple(it.sourceCid, it.sourcePage, it.sourceOffsetMs) },
+                restored.map { Triple(it.sourceCid, it.sourcePage, it.sourceOffsetMs) })
+        }
+    }
+
+    @Test
+    fun `invalid implicit track end leaves both new and existing albums untouched`() = runBlocking {
+        val fakes = fakes()
+        val id = fakes.seed()
+        val before = fakes.albumRepo.getAlbum(id)
+        val beforeTracks = fakes.albumRepo.allTracks(id)
+        val json = """
+            {"format":"biliaudio-library","version":3,"kind":"album",
+             "albums":[{"bvid":"BV1GJ411x7h7","page":1,"title":"改名","segments":[{"startMs":300000}]}]}
+        """.trimIndent()
+        assertEquals(1, fakes.repository.importArchive(json, ArchiveImportMode.MERGE).failedCount)
+        assertEquals(before, fakes.albumRepo.getAlbum(id))
+        assertEquals(beforeTracks, fakes.albumRepo.allTracks(id))
+        fakes.albumRepo.clear()
+        assertEquals(1, fakes.repository.importArchive(json, ArchiveImportMode.MERGE).failedCount)
+        assertTrue(fakes.albumRepo.albumsFlow.value.isEmpty())
+    }
+
+    @Test
+    fun `empty or unresolvable bundles cannot replace the library`() = runBlocking {
+        val fakes = fakes()
+        val id = fakes.seed()
+        val codec = ArchiveBundleCodec()
+        val unavailableAlbum = ArchiveAlbum(
+            bvid = "BV1GJ411x7h7",
+            page = 4,
+        )
+        for (albums in listOf(emptyList(), listOf(unavailableAlbum))) {
+            val entries = codec.buildEntries(
+                LibraryArchive.create(kind = ArchiveKind.LIBRARY, albums = albums),
+                settings = null, playlists = null, coverBytes = emptyMap(),
+            )
+            val report = fakes.repository.importTreeEntries(entries, ArchiveImportMode.REPLACE)
+            assertEquals(0, report.successCount)
+            assertTrue(report.failedCount > 0)
+            assertNull(report.backupFilePath)
+            assertEquals(id, fakes.albumRepo.albumsFlow.value.single().id)
+        }
+    }
+
     private fun fakes(): Fakes {
         val settings = FakeSettingsRepository()
         val bili = FakeBiliRepository()
@@ -186,6 +274,7 @@ class LibraryArchiveRepositoryTest {
             biliRepository = bili,
             settingsRepository = settings,
             albumCoverRepository = cover,
+            commitAlbums = albumRepo::commitArchive,
         )
         return Fakes(repo, albumRepo, settings, bili, cover, backupDir)
     }
@@ -334,6 +423,21 @@ class LibraryArchiveRepositoryTest {
             tracksFlow.value = tracksFlow.value + (albumId to tracks.mapIndexed { index, track ->
                 track.copy(albumId = albumId, index = index, uid = track.uid.ifBlank { UUID.randomUUID().toString() })
             })
+        }
+
+        suspend fun commitArchive(writes: List<ArchiveAlbumWrite>, previous: List<Album>?): List<Long> {
+            if (previous != null) {
+                val retainedIds = writes.map { it.album.id }.toSet()
+                previous.filterNot { it.id in retainedIds }.forEach { deleteAlbum(it.id) }
+            }
+            return writes.map { write ->
+                val album = write.album
+                when {
+                    write.tracksOnly -> album.id.also { replaceTracks(it, checkNotNull(write.tracks)) }
+                    write.tracks != null || album.id == 0L -> saveAlbumWithTracks(album, write.tracks.orEmpty())
+                    else -> album.id.also { updateAlbum(album) }
+                }
+            }
         }
 
         override suspend fun deleteAlbum(albumId: Long) {

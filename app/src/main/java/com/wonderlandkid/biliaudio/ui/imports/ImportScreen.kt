@@ -30,10 +30,8 @@ import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -110,7 +108,6 @@ fun ImportScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
     // 「覆盖全库」模式的二次确认弹窗
-    var showReplaceConfirm by remember { mutableStateOf(false) }
     // 封面选择弹层当前服务于哪个预览（null = 关闭）
     var coverPickerTarget by remember { mutableStateOf<CoverPickerTarget?>(null) }
 
@@ -173,16 +170,7 @@ fun ImportScreen(
                     ImportTab.BATCH -> ArchiveImportTab(
                         state = state.archive,
                         sampleSegmentJson = viewModel.sampleSegmentJson,
-                        onModeSelect = { mode ->
-                            if (mode == ArchiveImportMode.REPLACE &&
-                                state.archive.mode != ArchiveImportMode.REPLACE
-                            ) {
-                                // 覆盖全库：先弹二次确认，确认后才真正切换模式
-                                showReplaceConfirm = true
-                            } else {
-                                viewModel.setArchiveMode(mode)
-                            }
-                        },
+                        onModeSelect = viewModel::setArchiveMode,
                         onTextChange = viewModel::updateArchiveText,
                         onPickFile = { filePicker.launch(arrayOf("*/*")) },
                         onPreview = {
@@ -294,33 +282,7 @@ fun ImportScreen(
         }
     }
 
-    // 「覆盖全库」二次确认：说明会先自动备份，避免误清空本地库
-    if (showReplaceConfirm) {
-        AlertDialog(
-            onDismissRequest = { showReplaceConfirm = false },
-            title = { Text("覆盖全库？") },
-            text = {
-                Text(
-                    "覆盖全库会先把当前音乐库自动备份到应用私有目录，" +
-                        "然后清空本地库并导入此文件。\n\n" +
-                        "自动备份保留最近 10 份；如需长期保留，建议先在「设置 → 备份与恢复」导出音乐库。",
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showReplaceConfirm = false
-                        viewModel.setArchiveMode(ArchiveImportMode.REPLACE)
-                    },
-                ) {
-                    Text("覆盖全库", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showReplaceConfirm = false }) { Text("取消") }
-            },
-        )
-    }
+
 }
 
 // ---------------------------------------------------------------------------
@@ -535,7 +497,7 @@ private fun ArchiveImportTab(
             ) {
                 Text(text = "归档 / 批量导入", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = "支持整库备份恢复、单张专辑分享、评论区分割点文件；" +
+                    text = "支持单张专辑分享、评论区分割点文件；" +
                         "也兼容旧的 JSON 数组 / CSV / 文本块。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -543,7 +505,7 @@ private fun ArchiveImportTab(
             }
         }
 
-        // ---- 导入模式（「覆盖全库」的二次确认在页面层弹窗） ----
+        // ---- 导入模式 ----
         item {
             ArchiveModeSelector(mode = state.mode, onSelect = onModeSelect)
         }
@@ -707,13 +669,6 @@ private fun ArchiveImportTab(
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    if (state.mode == ArchiveImportMode.REPLACE) {
-                        Text(
-                            text = "将先自动备份当前音乐库，再清空本地库并导入。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
                     Button(
                         onClick = onImport,
                         modifier = Modifier
@@ -721,35 +676,17 @@ private fun ArchiveImportTab(
                             .height(50.dp),
                         enabled = state.canImport,
                         shape = RoundedCornerShape(16.dp),
-                        colors = if (state.mode == ArchiveImportMode.REPLACE) {
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError,
-                            )
-                        } else {
-                            ButtonDefaults.buttonColors()
-                        },
                     ) {
                         if (state.isImporting) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = if (state.mode == ArchiveImportMode.REPLACE) {
-                                    MaterialTheme.colorScheme.onError
-                                } else {
-                                    MaterialTheme.colorScheme.onPrimary
-                                },
+                                color = MaterialTheme.colorScheme.onPrimary,
                             )
                             Spacer(Modifier.width(Spacing.sm))
                             Text("正在导入…")
                         } else {
-                            Text(
-                                text = if (state.mode == ArchiveImportMode.REPLACE) {
-                                    "覆盖全库并导入"
-                                } else {
-                                    "开始导入"
-                                },
-                            )
+                            Text("开始导入")
                         }
                     }
                 }

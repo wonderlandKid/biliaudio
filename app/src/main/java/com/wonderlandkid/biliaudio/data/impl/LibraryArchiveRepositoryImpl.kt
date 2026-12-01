@@ -3,7 +3,6 @@ package com.wonderlandkid.biliaudio.data.impl
 import android.content.Context
 import com.wonderlandkid.biliaudio.BuildConfig
 import com.wonderlandkid.biliaudio.data.model.Album
-import com.wonderlandkid.biliaudio.data.model.AlbumImportRequest
 import com.wonderlandkid.biliaudio.data.model.ArchiveAlbum
 import com.wonderlandkid.biliaudio.data.model.ArchiveCover
 import com.wonderlandkid.biliaudio.data.model.ArchiveFormatException
@@ -19,8 +18,6 @@ import com.wonderlandkid.biliaudio.data.model.ArchiveSegment
 import com.wonderlandkid.biliaudio.data.model.ArchiveSettingsDocument
 import com.wonderlandkid.biliaudio.data.model.ArchiveTreeEntry
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
-import com.wonderlandkid.biliaudio.data.model.ImportMode
-import com.wonderlandkid.biliaudio.data.model.ImportResult
 import com.wonderlandkid.biliaudio.data.model.LibraryArchive
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.net.BiliUrlParser
@@ -30,9 +27,15 @@ import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
 import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.util.Diag
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okio.ByteString.Companion.decodeBase64
 import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,7 +49,7 @@ import java.util.UUID
  * - 导入按 albumKey upsert；REPLACE 前自动备份为私有目录下的 bundle；
  * - 设置只在 REPLACE 恢复时应用（默认不覆盖本地设置）。
  */
-class LibraryArchiveRepositoryImpl(
+class LibraryArchiveRepositoryImpl internal constructor(
     private val backupDir: File?,
     private val albumRepository: AlbumRepository,
     private val biliRepository: BiliRepository,
@@ -54,15 +57,19 @@ class LibraryArchiveRepositoryImpl(
     private val albumCoverRepository: AlbumCoverRepository = NoopAlbumCoverRepository,
     private val codec: LibraryArchiveCodec = LibraryArchiveCodec(),
     private val bundleCodec: ArchiveBundleCodec = ArchiveBundleCodec(codec),
+    private val commitAlbums: suspend (List<ArchiveAlbumWrite>, List<Album>?) -> List<Long>,
 ) : LibraryArchiveRepository {
 
-    constructor(
+    private val importMutex = Mutex()
+
+    internal constructor(
         context: Context,
         albumRepository: AlbumRepository,
         biliRepository: BiliRepository,
         settingsRepository: SettingsRepository,
         albumCoverRepository: AlbumCoverRepository = NoopAlbumCoverRepository,
         codec: LibraryArchiveCodec = LibraryArchiveCodec(),
+        commitAlbums: suspend (List<ArchiveAlbumWrite>, List<Album>?) -> List<Long>,
     ) : this(
         backupDir = File(context.applicationContext.filesDir, "backups"),
         albumRepository = albumRepository,
@@ -70,6 +77,7 @@ class LibraryArchiveRepositoryImpl(
         settingsRepository = settingsRepository,
         albumCoverRepository = albumCoverRepository,
         codec = codec,
+        commitAlbums = commitAlbums,
     )
 
     // ------------------------------------------------------------------
@@ -128,11 +136,10 @@ class LibraryArchiveRepositoryImpl(
 
     private fun Album.toArchiveAlbum(tracks: List<Track>, inlineCover: Boolean): ArchiveAlbum {
         val coverFile = readCoverBytes(coverLocalPath)
-        val hash = coverFile?.let(LibraryArchiveCodec::sha256Hex)
-        val cover = if (hash != null && coverFile != null) {
+        val cover = if (coverFile != null) {
             val mime = detectMime(coverFile)
             ArchiveCover(
-                hash = hash,
+                hash = LibraryArchiveCodec.sha256Hex(coverFile),
                 mime = mime,
                 byteLength = coverFile.size,
                 dataBase64 = if (inlineCover) okio.ByteString.of(*coverFile).base64() else null,
@@ -161,6 +168,9 @@ class LibraryArchiveRepositoryImpl(
                     startMs = track.startMs,
                     endMs = track.endMs.takeIf { it > track.startMs },
                     title = track.title,
+                    sourceCid = track.sourceCid.takeIf { it > 0 },
+                    sourcePage = track.sourcePage.takeIf { it > 0 },
+                    sourceOffsetMs = track.sourceOffsetMs,
                 )
             },
         )
@@ -185,13 +195,13 @@ class LibraryArchiveRepositoryImpl(
 
     override suspend fun preview(text: String, mode: ArchiveImportMode): ArchivePreview {
         val parsed = codec.parse(text)
-        requireShareKind(parsed.archive)
+        requireShareImport(parsed.archive, mode)
         return previewLibrary(parsed.archive, mode, parsed.recognizedAs, parsed.errors)
     }
 
     override suspend fun importArchive(text: String, mode: ArchiveImportMode): ArchiveImportReport {
         val parsed = codec.parse(text)
-        requireShareKind(parsed.archive)
+        requireShareImport(parsed.archive, mode)
         return importParsed(
             library = parsed.archive,
             settings = null,
@@ -201,7 +211,10 @@ class LibraryArchiveRepositoryImpl(
         )
     }
 
-    private fun requireShareKind(archive: LibraryArchive) {
+    private fun requireShareImport(archive: LibraryArchive, mode: ArchiveImportMode) {
+        if (mode == ArchiveImportMode.REPLACE) {
+            throw ArchiveFormatException("覆盖全库只支持从设置恢复整库备份目录")
+        }
         if (archive.kind == ArchiveKind.LIBRARY) {
             throw ArchiveFormatException("整库备份现在是目录 bundle（manifest/library/settings/covers），不支持单 JSON 导入")
         }
@@ -230,7 +243,7 @@ class LibraryArchiveRepositoryImpl(
             listOf(
                 ArchiveParseError(
                     "playlists.json",
-                    "当前版本还不支持导入歌单，已忽略 ${contents.playlists!!.playlists.size} 个歌单",
+                    "当前版本还不支持导入歌单，已忽略 ${contents.playlists.playlists.size} 个歌单",
                 ),
             )
         }
@@ -280,154 +293,165 @@ class LibraryArchiveRepositoryImpl(
         )
     }
 
+    private data class PreparedAlbum(
+        val archive: ArchiveAlbum,
+        val write: ArchiveAlbumWrite,
+        val action: ArchiveItemAction,
+    ) {
+        fun result() = ArchiveItemResult(
+            albumKey = archive.albumKey ?: "${write.album.source}:${write.album.bvid}#${write.album.page}",
+            title = write.album.title,
+            action = action,
+            message = when {
+                write.tracks == null -> "保留原分曲"
+                write.tracks.isEmpty() -> "未分割"
+                else -> "已写入 ${write.tracks.size} 首"
+            },
+        )
+    }
+
     private suspend fun importParsed(
         library: LibraryArchive,
         settings: ArchiveSettingsDocument?,
         covers: Map<String, ByteArray>,
         errors: List<ArchiveParseError>,
         mode: ArchiveImportMode,
-    ): ArchiveImportReport {
-        val startMs = System.currentTimeMillis()
-        Diag.log(TAG, "archive import START mode=$mode albums=${library.albums.size}")
-        var backupFilePath: String? = null
+    ): ArchiveImportReport = importMutex.withLock {
+        val replacing = mode == ArchiveImportMode.REPLACE
+        val previous = if (replacing) albumRepository.albums.first() else null
+        val prepared = ArrayList<PreparedAlbum>()
+        val results = ArrayList<ArchiveItemResult>()
+        val warnings = errors.toMutableList()
+        var backupPath: String? = null
 
-        if (mode == ArchiveImportMode.REPLACE) {
-            backupFilePath = runCatching { createAutoBackup() }.getOrNull()
-            albumRepository.albums.first().forEach { album ->
-                runCatching { albumRepository.deleteAlbum(album.id) }
+        suspend fun restoreCover(item: PreparedAlbum, id: Long) {
+            try {
+                applyCover(id, item.archive.cover, covers)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                Diag.log(TAG, "cover restore failed album=$id", error)
+                warnings += ArchiveParseError(displayKey(item.archive), "专辑已写入，封面恢复失败")
             }
         }
-        if (mode == ArchiveImportMode.REPLACE && settings != null) {
-            applySettings(settings)
-        }
 
-        val results = ArrayList<ArchiveItemResult>(library.albums.size)
-        for (archiveAlbum in library.albums) {
-            results += importOne(archiveAlbum, covers, mode)
-        }
-        val report = ArchiveImportReport(
-            mode = mode,
-            items = results,
-            parseErrors = errors,
-            backupFilePath = backupFilePath,
-        )
-        Diag.log(
-            TAG,
-            "archive import DONE mode=$mode created=${report.createdCount} updated=${report.updatedCount} " +
-                "segmentsUpdated=${report.segmentsUpdatedCount} skipped=${report.skippedCount} " +
-                "failed=${report.failedCount} backup=${backupFilePath ?: "-"} in ${System.currentTimeMillis() - startMs}ms",
-        )
-        return report
-    }
-
-    private suspend fun importOne(
-        archiveAlbum: ArchiveAlbum,
-        covers: Map<String, ByteArray>,
-        mode: ArchiveImportMode,
-    ): ArchiveItemResult {
-        val bvid = resolveBvidOnline(archiveAlbum)
-            ?: return itemResult(archiveAlbum, ArchiveItemAction.FAILED, "无法解析视频地址（需要联网获取 BV 号）")
-        val existing = albumRepository.getAlbumBySourceKey(archiveAlbum.source, bvid, archiveAlbum.page)
-        return when {
-            mode == ArchiveImportMode.SEGMENTS_ONLY -> {
-                if (existing == null) {
-                    itemResult(archiveAlbum, ArchiveItemAction.SKIPPED, "本地没有这张专辑，已跳过分割点更新")
+        for (archive in library.albums) {
+            try {
+                val item = prepareAlbum(archive, mode)
+                if (item == null) {
+                    results += itemResult(archive, ArchiveItemAction.SKIPPED, "本地没有这张专辑，或文件未包含分曲")
+                } else if (replacing) {
+                    prepared += item
                 } else {
-                    val segments = archiveAlbum.segments
-                    if (segments == null) {
-                        itemResult(archiveAlbum, ArchiveItemAction.SKIPPED, "文件未包含分曲，已跳过")
-                    } else if (applyTracks(existing, segments)) {
-                        itemResult(
-                            archiveAlbum,
-                            ArchiveItemAction.SEGMENTS_UPDATED,
-                            if (segments.isEmpty()) "已清空分曲（恢复未分割）" else "已更新 ${segments.size} 个分曲",
-                        )
-                    } else {
-                        itemResult(archiveAlbum, ArchiveItemAction.FAILED, "分曲时间点无效")
+                    val id = commitAlbums(listOf(item.write), null).single()
+                    results += item.result()
+                    if (mode != ArchiveImportMode.SEGMENTS_ONLY) restoreCover(item, id)
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                Diag.log(TAG, "archive album preparation or write failed", error)
+                results += itemResult(archive, ArchiveItemAction.FAILED, error.message ?: "专辑导入失败")
+            }
+        }
+
+        if (previous != null) {
+            val uniqueKeys = prepared.map { with(it.write.album) { Triple(source, bvid, page) } }.toSet()
+            when {
+                library.albums.isEmpty() ->
+                    warnings += ArchiveParseError("", "归档没有专辑，已取消覆盖")
+                results.isNotEmpty() || uniqueKeys.size != prepared.size ->
+                    warnings += ArchiveParseError("", "归档存在无效或重复专辑，已取消覆盖")
+                else -> {
+                    // 只有完整备份已提交到磁盘，才会进入 Room 写事务。
+                    backupPath = createAutoBackup()
+                    val ids = commitAlbums(prepared.map { it.write }, previous)
+                    prepared.zip(ids).forEach { (item, id) ->
+                        results += item.result()
+                        restoreCover(item, id)
+                    }
+                    if (settings != null) {
+                        try {
+                            applySettings(settings)
+                        } catch (cancellation: CancellationException) {
+                            throw cancellation
+                        } catch (error: Exception) {
+                            Diag.log(TAG, "settings restore failed", error)
+                            warnings += ArchiveParseError("settings.json", "音乐库已恢复，部分设置写入失败")
+                        }
                     }
                 }
             }
-            existing == null -> createNew(archiveAlbum, bvid, covers)
-            else -> updateExisting(existing, archiveAlbum, covers)
+        }
+
+        ArchiveImportReport(mode, results, warnings, backupPath).also {
+            Diag.log(TAG, "archive import DONE mode=$mode created=${it.createdCount} " +
+                "updated=${it.updatedCount} failed=${it.failedCount} backup=${backupPath != null}")
         }
     }
 
-    private suspend fun createNew(
-        archiveAlbum: ArchiveAlbum,
-        bvid: String,
-        covers: Map<String, ByteArray>,
-    ): ArchiveItemResult {
-        val request = AlbumImportRequest(
-            bvidOrUrl = bvid,
-            albumTitle = archiveAlbum.title,
-            artist = archiveAlbum.artist,
-            mode = ImportMode.SINGLE_VIDEO,
-            page = archiveAlbum.page,
-            segments = emptyList(),
+    private suspend fun prepareAlbum(archive: ArchiveAlbum, mode: ArchiveImportMode): PreparedAlbum? {
+        val bvid = resolveBvidOffline(archive)
+            ?: biliRepository.previewVideo(archive.url.orEmpty()).bvid
+        val existing = albumRepository.getAlbumBySourceKey(archive.source, bvid, archive.page)
+        if (mode == ArchiveImportMode.SEGMENTS_ONLY) {
+            val segments = archive.segments ?: return null
+            val album = existing ?: return null
+            return PreparedAlbum(
+                archive,
+                ArchiveAlbumWrite(album, buildTracks(album, segments), tracksOnly = true),
+                ArchiveItemAction.SEGMENTS_UPDATED,
+            )
+        }
+
+        val base = existing ?: newAlbum(archive, bvid)
+        val album = base.copy(
+            title = archive.title ?: base.title,
+            artist = archive.artist ?: base.artist,
+            pageCount = archive.pageCount ?: base.pageCount,
+            durationMs = archive.durationMs ?: base.durationMs,
+            createdAt = archive.createdAt ?: base.createdAt,
+            updatedAt = archive.updatedAt ?: base.updatedAt,
+            lastPlayedAt = maxOf(base.lastPlayedAt ?: 0L, archive.lastPlayedAt ?: 0L).takeIf { it > 0L },
+            playCount = maxOf(base.playCount, archive.playCount ?: 0),
         )
-        return when (val result = albumRepository.importAlbum(request)) {
-            is ImportResult.Success -> {
-                albumRepository.getAlbum(result.albumId)?.let { created ->
-                    val merged = created.copy(
-                        source = archiveAlbum.source,
-                        title = archiveAlbum.title ?: created.title,
-                        artist = archiveAlbum.artist ?: created.artist,
-                        pageCount = archiveAlbum.pageCount ?: created.pageCount,
-                        durationMs = archiveAlbum.durationMs ?: created.durationMs,
-                        updatedAt = archiveAlbum.updatedAt ?: System.currentTimeMillis(),
-                        createdAt = archiveAlbum.createdAt ?: created.createdAt,
-                        lastPlayedAt = archiveAlbum.lastPlayedAt ?: created.lastPlayedAt,
-                        playCount = archiveAlbum.playCount ?: created.playCount,
-                    )
-                    albumRepository.updateAlbum(merged)
-                    archiveAlbum.segments?.let { applyTracks(merged, it) }
-                }
-                applyCover(result.albumId, archiveAlbum.cover, covers)
-                itemResult(archiveAlbum, ArchiveItemAction.CREATED, "已创建，共 ${archiveAlbum.segments?.size ?: 0} 首")
+        val tracks = archive.segments?.let { buildTracks(album, it) }
+        return PreparedAlbum(
+            archive,
+            ArchiveAlbumWrite(album, tracks),
+            if (existing == null) ArchiveItemAction.CREATED else ArchiveItemAction.UPDATED,
+        )
+    }
+
+    private suspend fun newAlbum(archive: ArchiveAlbum, bvid: String): Album {
+        val info = biliRepository.previewVideo(bvid)
+        val page = info.pages.firstOrNull { it.page == archive.page }
+            ?: info.pages.firstOrNull()?.takeIf { archive.page == 1 }
+            ?: throw ArchiveFormatException("视频没有第 ${archive.page} 个分 P")
+        val duration = archive.durationMs ?: page.durationMs.takeIf { it > 0 } ?: info.durationMs
+        if (page.cid <= 0 || duration <= 0) throw ArchiveFormatException("视频来源或时长无效")
+        val title = if (archive.page > 1 && page.title.isNotBlank()) "${info.title} P${archive.page}" else info.title
+        return Album(
+            source = archive.source,
+            bvid = info.bvid,
+            cid = page.cid,
+            page = archive.page,
+            pageCount = info.pages.size,
+            title = title,
+            artist = info.ownerName,
+            coverUrl = info.coverUrl,
+            durationMs = duration,
+        )
+    }
+
+    private fun buildTracks(album: Album, segments: List<ArchiveSegment>): List<Track> =
+        segments.mapIndexed { index, segment ->
+            val endMs = segment.endMs ?: segments.getOrNull(index + 1)?.startMs ?: album.durationMs
+            if (endMs <= segment.startMs || endMs > album.durationMs) {
+                throw ArchiveFormatException("第 ${index + 1} 首曲目的时间范围超出专辑时长")
             }
-            is ImportResult.Failure -> itemResult(archiveAlbum, ArchiveItemAction.FAILED, result.message)
-        }
-    }
-
-    private suspend fun updateExisting(
-        existing: Album,
-        archiveAlbum: ArchiveAlbum,
-        covers: Map<String, ByteArray>,
-    ): ArchiveItemResult {
-        val merged = existing.copy(
-            title = archiveAlbum.title ?: existing.title,
-            artist = archiveAlbum.artist ?: existing.artist,
-            pageCount = archiveAlbum.pageCount ?: existing.pageCount,
-            durationMs = archiveAlbum.durationMs ?: existing.durationMs,
-            updatedAt = archiveAlbum.updatedAt ?: System.currentTimeMillis(),
-            createdAt = archiveAlbum.createdAt ?: existing.createdAt,
-            lastPlayedAt = maxOf(existing.lastPlayedAt ?: 0L, archiveAlbum.lastPlayedAt ?: 0L).takeIf { it > 0 },
-            playCount = maxOf(existing.playCount, archiveAlbum.playCount ?: 0),
-        )
-        albumRepository.updateAlbum(merged)
-        applyCover(existing.id, archiveAlbum.cover, covers)
-        val segments = archiveAlbum.segments
-        val message = when {
-            segments == null -> "已更新元信息（文件未包含分曲，保留原分曲）"
-            applyTracks(merged, segments) ->
-                if (segments.isEmpty()) "已清空分曲（恢复未分割）" else "已更新为 ${segments.size} 个分曲"
-            else -> return itemResult(archiveAlbum, ArchiveItemAction.FAILED, "分曲时间点无效")
-        }
-        return itemResult(archiveAlbum, ArchiveItemAction.UPDATED, message)
-    }
-
-    private suspend fun applyTracks(album: Album, segments: List<ArchiveSegment>): Boolean {
-        if (segments.isEmpty()) {
-            albumRepository.replaceTracks(album.id, emptyList())
-            return true
-        }
-        val duration = album.durationMs
-        val tracks = segments.mapIndexed { index, segment ->
-            val endMs = segment.endMs ?: segments.getOrNull(index + 1)?.startMs ?: duration
-            if (endMs <= segment.startMs) return false
             Track(
-                id = 0L,
-                uid = segment.id ?: UUID.randomUUID().toString(),
+                uid = segment.id.orEmpty(),
                 albumId = album.id,
                 index = index,
                 title = segment.title ?: "曲目 ${index + 1}",
@@ -438,26 +462,23 @@ class LibraryArchiveRepositoryImpl(
                 sourceOffsetMs = segment.sourceOffsetMs,
             )
         }
-        albumRepository.replaceTracks(album.id, tracks)
-        return true
-    }
 
     private suspend fun applyCover(albumId: Long, cover: ArchiveCover?, covers: Map<String, ByteArray>) {
         cover ?: return
         val bytes = if (cover.dataBase64 != null) {
-            runCatching { cover.dataBase64.filterNot { it.isWhitespace() }.decodeBase64() }
-                .getOrNull()?.toByteArray()
+            cover.dataBase64.filterNot { it.isWhitespace() }.decodeBase64()?.toByteArray()
         } else {
             covers[cover.hash]
-        } ?: return
-        if (bytes.isEmpty() || bytes.size > MAX_COVER_BYTES) return
-        if (!LibraryArchiveCodec.sha256Hex(bytes).equals(cover.hash, ignoreCase = true)) {
-            Diag.log(TAG, "archive cover hash mismatch album=$albumId, skipped")
-            return
         }
-        val path = albumCoverRepository.saveAlbumCover(albumId, bytes) ?: return
-        albumRepository.updateAlbumCover(albumId, path)
-        Diag.log(TAG, "archive cover applied album=$albumId bytes=${bytes.size}")
+        if (bytes == null || bytes.isEmpty() || bytes.size > MAX_COVER_BYTES ||
+            !LibraryArchiveCodec.sha256Hex(bytes).equals(cover.hash, ignoreCase = true)
+        ) throw ArchiveFormatException("封面数据校验失败")
+        val path = albumCoverRepository.saveAlbumCover(albumId, bytes)
+            ?: throw IOException("无法写入本地封面")
+        if (!albumRepository.updateAlbumCover(albumId, path)) {
+            albumCoverRepository.deleteAlbumCoverFile(path)
+            throw IOException("专辑已移除")
+        }
     }
 
     private suspend fun applySettings(settings: ArchiveSettingsDocument) {
@@ -473,36 +494,40 @@ class LibraryArchiveRepositoryImpl(
     // 自动备份 / 工具
     // ------------------------------------------------------------------
 
-    private suspend fun createAutoBackup(): String? {
-        val root = backupDir ?: return null
-        val dir = File(root, "biliaudio-backup-${timestampForFile()}")
-        dir.mkdirs()
-        val entries = exportTreeEntries()
-        for (entry in entries) {
-            val file = File(dir, entry.relativePath)
-            file.parentFile?.mkdirs()
-            file.writeBytes(entry.bytes)
+    private suspend fun createAutoBackup(): String = withContext(Dispatchers.IO) {
+        val root = backupDir ?: throw IOException("无法访问自动备份目录，已取消覆盖")
+        if (!root.isDirectory && !root.mkdirs()) throw IOException("无法创建自动备份目录，已取消覆盖")
+        val name = "biliaudio-backup-${timestampForFile()}-${UUID.randomUUID()}"
+        val pending = File(root, ".$name")
+        val target = File(root, name)
+        if (!pending.mkdir()) throw IOException("无法创建自动备份，已取消覆盖")
+        try {
+            val entries = exportTreeEntries()
+            bundleCodec.parseEntries(entries)
+            for (entry in entries) {
+                val file = File(pending, entry.relativePath)
+                file.parentFile?.mkdirs()
+                file.outputStream().use { stream ->
+                    stream.write(entry.bytes)
+                    stream.fd.sync()
+                }
+                if (!file.readBytes().contentEquals(entry.bytes)) throw IOException("自动备份校验失败")
+            }
+            if (!pending.renameTo(target)) throw IOException("无法提交自动备份，已取消覆盖")
+            listBackups(root).sortedByDescending { it.lastModified() }
+                .drop(10).forEach { it.deleteRecursively() }
+            target.absolutePath
+        } finally {
+            if (pending.exists()) pending.deleteRecursively()
         }
-        pruneBackups(root)
-        return dir.absolutePath
     }
 
-    override fun lastAutoBackupAt(): Long? =
-        backupDir?.listFiles()?.filter { it.isDirectory }?.maxOfOrNull { it.lastModified() }
-
-    private fun pruneBackups(root: File) {
-        root.listFiles()?.filter { it.isDirectory }
-            ?.sortedByDescending { it.lastModified() }
-            ?.drop(10)
-            ?.forEach { runCatching { it.deleteRecursively() } }
+    override fun lastAutoBackupAt(): Long? = backupDir?.let { root ->
+        listBackups(root).maxOfOrNull { it.lastModified() }
     }
 
-    private suspend fun resolveBvidOnline(archiveAlbum: ArchiveAlbum): String? {
-        archiveAlbum.bvid?.let { return it }
-        val raw = archiveAlbum.url?.trim().orEmpty()
-        if (raw.isEmpty()) return null
-        return runCatching { biliRepository.previewVideo(raw).bvid }.getOrNull()
-    }
+    private fun listBackups(root: File): List<File> =
+        root.listFiles { file -> file.isDirectory && file.name.startsWith("biliaudio-backup-") }.orEmpty().toList()
 
     private fun resolveBvidOffline(archiveAlbum: ArchiveAlbum): String? {
         archiveAlbum.bvid?.let { return it }
@@ -528,6 +553,12 @@ class LibraryArchiveRepositoryImpl(
     private fun timestampForFile(): String =
         SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
 }
+
+internal data class ArchiveAlbumWrite(
+    val album: Album,
+    val tracks: List<Track>?,
+    val tracksOnly: Boolean = false,
+)
 
 private const val TAG = "Archive"
 private const val MAX_COVER_BYTES = 2 * 1024 * 1024

@@ -33,6 +33,9 @@ interface AlbumDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(album: AlbumEntity): Long
 
+    @Insert
+    suspend fun insertNew(album: AlbumEntity): Long
+
     @Update
     suspend fun update(album: AlbumEntity)
 

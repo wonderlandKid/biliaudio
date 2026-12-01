@@ -628,7 +628,7 @@ private fun archiveModeDescription(mode: ArchiveImportMode): String = when (mode
         "先自动备份当前音乐库，再清空本地库并导入此文件；操作不可撤销，请谨慎选择。"
 }
 
-/** 导入模式单选（胶囊分段按钮 + 危险项样式）。 */
+/** 导入模式单选（胶囊分段按钮）。 */
 @Composable
 fun ArchiveModeSelector(
     mode: ArchiveImportMode,
@@ -657,19 +657,10 @@ fun ArchiveModeSelector(
                         .padding(Spacing.xs),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 ) {
-                    ArchiveImportMode.entries.forEach { candidate ->
+                    listOf(ArchiveImportMode.MERGE, ArchiveImportMode.SEGMENTS_ONLY).forEach { candidate ->
                         val selected = candidate == mode
-                        val isDanger = candidate == ArchiveImportMode.REPLACE
-                        val container = when {
-                            selected && isDanger -> MaterialTheme.colorScheme.errorContainer
-                            selected -> MaterialTheme.colorScheme.surface
-                            else -> Color.Transparent
-                        }
-                        val content = when {
-                            selected && isDanger -> MaterialTheme.colorScheme.error
-                            selected -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        val container = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
+                        val content = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -695,24 +686,7 @@ fun ArchiveModeSelector(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (mode == ArchiveImportMode.REPLACE) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Warning,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "覆盖前会自动备份当前音乐库到应用私有目录；如需保留数据，建议先「导出音乐库」。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
+
         }
     }
 }
@@ -743,7 +717,7 @@ fun ArchiveFormatGuide(
             Text(text = "支持的格式", style = MaterialTheme.typography.titleMedium)
             Text(
                 text = "推荐归档 JSON（*.biliaudio.json）：一个文件承载「专辑 + 分曲时间点」，" +
-                    "可做整库备份、单张专辑分享、评论区分割点文件；导入时自动识别格式。",
+                    "支持单张专辑分享和评论区分割点导入。整库恢复在设置中进行。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -933,58 +907,7 @@ fun ArchiveImportReportCard(
                 )
                 ArchiveStatColumn("失败", report.failedCount, MaterialTheme.colorScheme.error, Modifier.weight(1f))
             }
-            // 覆盖全库：自动备份路径提示
-            if (report.mode == ArchiveImportMode.REPLACE) {
-                val backupPath = report.backupFilePath
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (backupPath != null) {
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-                    },
-                ) {
-                    Column(
-                        modifier = Modifier.padding(Spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-                    ) {
-                        Text(
-                            text = if (backupPath != null) {
-                                "覆盖前已自动备份当前音乐库"
-                            } else {
-                                "覆盖前自动备份失败"
-                            },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (backupPath != null) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            },
-                        )
-                        if (backupPath != null) {
-                            Text(
-                                text = backupPath,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "如需回滚，可在「归档导入」里选择该备份文件并使用「覆盖全库」恢复。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-                            )
-                        } else {
-                            Text(
-                                text = "未能创建自动备份（可能没有存储空间）。若未手动导出备份，请勿继续依赖旧数据。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        }
-                    }
-                }
-            }
+
         }
     }
 }
