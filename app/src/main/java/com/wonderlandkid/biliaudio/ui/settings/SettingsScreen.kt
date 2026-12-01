@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -73,6 +72,7 @@ import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupHeader
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupSectionTitle
+import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
@@ -239,22 +239,26 @@ fun SettingsScreen(
                 }
             }
             item { SettingsPadded { SectionTitle("存储") } }
-            item {
+            item(key = "cache_management") {
                 SettingsPadded {
-                    CacheManagementEntryCard(onClick = onOpenCacheManagement)
+                    SettingsNavigationCard(
+                        icon = Icons.Rounded.Storage,
+                        title = "缓存管理",
+                        subtitle = "查看和清理已缓存的专辑音频",
+                        onClick = onOpenCacheManagement,
+                    )
                 }
             }
             item(key = "lyrics_management") {
-                    SettingsPadded {
-                        BiliGroup(onClick = onOpenLyricsManagement) {
-                            BiliGroupHeader(
-                                icon = Icons.Rounded.LibraryMusic,
-                                title = "歌词管理",
-                                subtitle = "按艺术家、专辑查看并导出本地歌词",
-                            )
-                        }
-                    }
+                SettingsPadded {
+                    SettingsNavigationCard(
+                        icon = Icons.Rounded.LibraryMusic,
+                        title = "歌词管理",
+                        subtitle = "按艺术家和专辑管理本地歌词",
+                        onClick = onOpenLyricsManagement,
+                    )
                 }
+            }
             item { SettingsPadded { SectionTitle("诊断与维护") } }
             item {
                 SettingsPadded {
@@ -266,8 +270,11 @@ fun SettingsScreen(
             }
             item {
                 SettingsPadded {
-                    DiagnosticsEntryCard(
-                        lineCount = diagLineCount,
+                    SettingsNavigationCard(
+                        icon = Icons.Rounded.BugReport,
+                        title = "诊断日志",
+                        subtitle = "查看、复制或导出运行日志",
+                        detail = "$diagLineCount 行",
                         onClick = onOpenDiagnostics,
                     )
                 }
@@ -447,6 +454,15 @@ private fun AccountCard(
     onOpenLogin: () -> Unit,
     onLogoutClick: () -> Unit,
 ) {
+    if (authState is AuthState.LoggedOut) {
+        SettingsNavigationCard(
+            icon = Icons.Rounded.Person,
+            title = "去登录",
+            subtitle = "显示账号资料并使用可用音质",
+            onClick = onOpenLogin,
+        )
+        return
+    }
     SettingsCard {
         Row(
             modifier = Modifier
@@ -499,7 +515,7 @@ private fun AccountCard(
                     }
                 }
 
-                AuthState.LoggedOut, AuthState.Unknown -> {
+                AuthState.Unknown -> {
                     Box(
                         modifier = Modifier
                             .size(56.dp)
@@ -516,7 +532,7 @@ private fun AccountCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (authState is AuthState.Unknown) "正在检查登录状态…" else "未登录",
+                            text = "正在检查登录状态…",
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
@@ -527,20 +543,13 @@ private fun AccountCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (authState is AuthState.Unknown) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.5.dp,
-                        )
-                    } else {
-                        Button(
-                            onClick = onOpenLogin,
-                            shape = RoundedCornerShape(50),
-                        ) {
-                            Text("去登录")
-                        }
-                    }
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.5.dp,
+                    )
                 }
+
+                AuthState.LoggedOut -> Unit
             }
         }
     }
@@ -729,19 +738,11 @@ private fun BackupRestoreCard(
             },
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-        SettingsActionRow(
+        BiliNavigationRow(
             icon = Icons.Rounded.FileUpload,
             title = "导入分享文件",
-            description = "导入单专辑 / 分割点 JSON（整库恢复请用上面的 bundle 目录）",
-            action = {
-                OutlinedButton(
-                    onClick = onImportShareClick,
-                    shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = Spacing.md),
-                ) {
-                    Text("导入")
-                }
-            },
+            subtitle = "导入单专辑或分割点 JSON",
+            onClick = onImportShareClick,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
@@ -926,66 +927,20 @@ private fun buildUserDataFileName(): String {
 }
 
 @Composable
-private fun CacheManagementEntryCard(onClick: () -> Unit) {
-    BiliGroup(contentPadding = PaddingValues(0.dp)) {
-        BiliGroupItem(
-            title = "缓存管理",
-            subtitle = "查看已缓存的专辑音频，删除或清空全部",
-            onClick = onClick,
-            leading = {
-                Icon(
-                    imageVector = Icons.Rounded.Storage,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-            },
-            trailing = {
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-        )
-    }
-}
-
-@Composable
-private fun DiagnosticsEntryCard(
-    lineCount: Int,
+private fun SettingsNavigationCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
     onClick: () -> Unit,
+    detail: String? = null,
 ) {
     BiliGroup(contentPadding = PaddingValues(0.dp)) {
-        BiliGroupItem(
-            title = "诊断日志",
-            subtitle = "查看 / 复制 / 导出运行日志，帮助定位播放、缓冲、导入问题",
+        BiliNavigationRow(
+            icon = icon,
+            title = title,
+            subtitle = subtitle,
+            detail = detail,
             onClick = onClick,
-            leading = {
-                Icon(
-                    imageVector = Icons.Rounded.BugReport,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-            },
-            trailing = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "$lineCount 行",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.width(Spacing.xs))
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            },
         )
     }
 }

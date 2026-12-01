@@ -4,22 +4,38 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -28,6 +44,7 @@ import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.LyricsRepository
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
+import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
@@ -56,7 +73,7 @@ private data class ManagedLyric(
     val title: String,
     val albumId: Long?,
     val album: String,
-    val artist: String,
+    val artist: String?,
     val index: Int,
 )
 
@@ -87,7 +104,7 @@ private class LyricsManagementViewModel(
                     title = song?.track?.title ?: album?.title ?: entry.sourceName,
                     albumId = album?.id,
                     album = album?.title ?: "未关联专辑",
-                    artist = album?.artist?.takeIf { it.isNotBlank() } ?: "未知艺术家",
+                    artist = album?.artist?.takeIf { it.isNotBlank() },
                     index = song?.track?.index ?: 0,
                 )
             }.sortedWith(compareBy<ManagedLyric> { it.artist }.thenBy { it.album }.thenBy { it.index }))
@@ -135,7 +152,9 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var deleting by remember { mutableStateOf<ManagedLyric?>(null) }
-    var exportUid by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var exportUid by rememberSaveable { mutableStateOf<String?>(null) }
+    var expandedArtists by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var expandedAlbums by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val uid = exportUid
         exportUid = null
@@ -145,7 +164,9 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
 
     BiliDetailScaffold(title = "歌词管理", onBack = onBack, snackbarHostState = snackbar) { padding ->
         val body = Modifier.fillMaxSize().padding(padding)
-        val artists = remember(state.entries) { state.entries.groupBy { it.artist } }
+        val artists = remember(state.entries) {
+            state.entries.groupBy { it.artist }.mapValues { (_, entries) -> entries.groupBy { it.albumId } }
+        }
         when {
             state.loading -> LoadingBox(body)
             state.error -> EmptyState("无法读取本地歌词", modifier = body, actionLabel = "重试", onAction = vm::retry)
@@ -154,29 +175,56 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
                 "可从播放页导入单首歌词，或在专辑详情的更多菜单中批量导入。",
                 modifier = body,
             )
-            else -> LazyColumn(modifier = body, contentPadding = PaddingValues(bottom = BiliLayout.pageBottom)) {
-                artists.forEach { (artist, entries) ->
-                    item(key = "artist:$artist") {
-                        Text(artist, Modifier.padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.md),
-                            style = MaterialTheme.typography.titleLarge)
+            else -> LazyColumn(
+                modifier = body,
+                contentPadding = PaddingValues(
+                    start = BiliLayout.pageHorizontal,
+                    end = BiliLayout.pageHorizontal,
+                    top = Spacing.sm,
+                    bottom = BiliLayout.pageBottom,
+                ),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                artists.forEach { (artist, albums) ->
+                    val artistKey = if (artist == null) "artist:unknown" else "artist:name:$artist"
+                    val artistExpanded = artistKey in expandedArtists
+                    item(key = artistKey, contentType = "artist") {
+                        LyricsFolderRow(
+                            title = artist ?: "未知艺术家",
+                            subtitle = "${albums.size} 张专辑 · ${albums.values.sumOf { it.size }} 首歌词",
+                            icon = Icons.Rounded.Person,
+                            expanded = artistExpanded,
+                            onClick = { expandedArtists = expandedArtists.toggled(artistKey) },
+                        )
                     }
-                    entries.groupBy { it.albumId to it.album }.forEach { (album, songs) ->
-                        item(key = "album:${songs.first().uid}") {
-                            Text(album.second, Modifier.padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
-                                style = MaterialTheme.typography.titleMedium)
-                        }
-                        items(songs, key = { "track:${it.uid}" }) { song ->
-                            BiliGroupItem(title = song.title, subtitle = song.fileName, trailing = {
-                                TextButton(
-                                    enabled = !busy,
-                                    onClick = {
-                                        exportUid = song.uid
-                                        val fileName = song.fileName.replace('/', '_').replace('\\', '_')
-                                        export.launch(if ('.' in fileName) fileName else "${fileName.ifBlank { song.title }}.txt")
-                                    },
-                                ) { Text("导出") }
-                                TextButton(enabled = !busy, onClick = { deleting = song }) { Text("移除") }
-                            })
+                    if (artistExpanded) {
+                        albums.forEach { (albumId, songs) ->
+                            val albumKey = albumId?.let { "album:$it" } ?: "album:unlinked:$artistKey"
+                            val albumExpanded = albumKey in expandedAlbums
+                            item(key = albumKey, contentType = "album") {
+                                LyricsFolderRow(
+                                    title = songs.first().album,
+                                    subtitle = "${songs.size} 首歌词",
+                                    icon = Icons.Rounded.Album,
+                                    expanded = albumExpanded,
+                                    modifier = Modifier.padding(start = Spacing.lg),
+                                    onClick = { expandedAlbums = expandedAlbums.toggled(albumKey) },
+                                )
+                            }
+                            if (albumExpanded) {
+                                items(songs, key = { "track:${it.uid}" }, contentType = { "lyric" }) { song ->
+                                    ManagedLyricRow(
+                                        song = song,
+                                        busy = busy,
+                                        onExport = {
+                                            exportUid = song.uid
+                                            val fileName = song.fileName.replace('/', '_').replace('\\', '_')
+                                            export.launch(if ('.' in fileName) fileName else "${fileName.ifBlank { song.title }}.txt")
+                                        },
+                                        onRemove = { deleting = song },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -187,7 +235,7 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
     deleting?.let { song ->
         BiliDestructiveConfirmation(
             title = "移除本地歌词？",
-            description = "《${song.title}》会恢复为自动匹配歌词，原文件保持原样。",
+            description = "移除《${song.title}》的应用内副本后，将重新匹配在线歌词。",
             confirmLabel = "移除",
             onConfirm = {
                 deleting = null
@@ -196,4 +244,75 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
             onDismiss = { deleting = null },
         )
     }
+}
+
+
+private fun List<String>.toggled(key: String): ArrayList<String> =
+    ArrayList(this).apply { if (!remove(key)) add(key) }
+
+@Composable
+private fun LyricsFolderRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BiliGroup(modifier = modifier, contentPadding = PaddingValues(0.dp)) {
+        BiliGroupItem(
+            title = title,
+            subtitle = subtitle,
+            modifier = Modifier.semantics { stateDescription = if (expanded) "已展开" else "已收拢" },
+            onClick = onClick,
+            leading = {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            },
+            trailing = {
+                Icon(
+                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun ManagedLyricRow(
+    song: ManagedLyric,
+    busy: Boolean,
+    onExport: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    var showActions by remember { mutableStateOf(false) }
+    BiliGroupItem(
+        title = song.title,
+        subtitle = song.fileName,
+        modifier = Modifier.padding(start = Spacing.xxl),
+        trailing = {
+            Box {
+                IconButton(onClick = { showActions = true }, enabled = !busy) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "管理${song.title}的歌词")
+                }
+                DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
+                    DropdownMenuItem(
+                        text = { Text("导出歌词") },
+                        onClick = {
+                            showActions = false
+                            onExport()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("移除歌词") },
+                        onClick = {
+                            showActions = false
+                            onRemove()
+                        },
+                    )
+                }
+            }
+        },
+    )
 }

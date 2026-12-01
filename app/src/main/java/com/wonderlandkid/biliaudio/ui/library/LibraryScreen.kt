@@ -1,7 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.library
 
 import com.wonderlandkid.biliaudio.ui.navigation.LocalMiniPlayerContentInset
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +25,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
 import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
 import com.wonderlandkid.biliaudio.ui.components.AlbumCard
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
@@ -54,6 +53,7 @@ import com.wonderlandkid.biliaudio.ui.components.PageContentTopPadding
 import com.wonderlandkid.biliaudio.ui.components.SearchField
 import com.wonderlandkid.biliaudio.ui.components.SongRow
 import com.wonderlandkid.biliaudio.ui.components.coverModel
+import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.ui.theme.entrance
 import kotlinx.coroutines.launch
@@ -472,39 +472,16 @@ private fun ArtistRow(
     artist: ArtistEntry,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        CoverImage(
-            url = artist.firstAlbum.coverModel(),
-            modifier = Modifier.size(52.dp),
-            cornerRadius = 14.dp,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = artist.name,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    BiliNavigationRow(
+        title = artist.name,
+        subtitle = artist.subtitle,
+        onClick = onClick,
+        leading = {
+            CoverImage(
+                url = artist.firstAlbum.coverModel(),
+                modifier = Modifier.size(BiliLayout.listCoverSize),
+                cornerRadius = BiliLayout.listCoverCorner,
             )
-            Text(
-                text = artist.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-    }
+        },
+    )
 }

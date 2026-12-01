@@ -96,6 +96,8 @@ object BiliLayout {
     val groupItemHorizontal = Spacing.lg
     val groupItemVertical = Spacing.sm + 2.dp
     val leadingIconSize = 22.dp
+    val navigationRowMinHeight = 72.dp
+    val navigationArrowSize = 18.dp
     val listCoverSize = 48.dp
     /** 列表封面圆角（v0.64.0：12 → 14，和 M3E 形状尺度对齐）。 */
     val listCoverCorner = 14.dp

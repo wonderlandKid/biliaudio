@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,7 +29,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
-import com.wonderlandkid.biliaudio.ui.theme.Dimens
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 /**
@@ -126,6 +129,47 @@ fun BiliGroupItem(
             it()
         }
     }
+}
+
+/** 打开子页面的整行入口。用于设置、功能卡片及带箭头的列表入口。 */
+@Composable
+fun BiliNavigationRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    leading: (@Composable RowScope.() -> Unit)? = null,
+    detail: String? = null,
+) {
+    BiliGroupItem(
+        title = title,
+        subtitle = subtitle,
+        modifier = modifier.heightIn(min = BiliLayout.navigationRowMinHeight),
+        onClick = onClick,
+        leading = leading ?: if (icon != null) {
+            {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(BiliLayout.leadingIconSize),
+                )
+            }
+        } else null,
+        trailing = {
+            detail?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(Spacing.xs))
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(BiliLayout.navigationArrowSize),
+            )
+        },
+    )
 }
 
 /** 设置/详情卡片统一首行：图标 + 标题 + 副标题 + 可选 trailing。 */

@@ -71,6 +71,7 @@
 | 组件 | 用途 | 点击行为 |
 | --- | --- | --- |
 | `BiliGroupItem` | 分组内标准条目（leading/title/subtitle/trailing） | `onClick=null` = 纯展示；有回调 = 整行可点击 |
+| `BiliNavigationRow` | 打开子页面的整行入口 | 共用最小行高、间距与右箭头。展开同页内容用展开箭头，文件选择和开关保留对应控件 |
 | `BiliAlbumRow` | 专辑行（封面 48dp + 标题/艺术家 + trailing） | 打开专辑详情 |
 | `TrackRow` / `SongRow` | 歌曲行 | 当前曲显示播放或暂停，带封面的行在封面上叠加指示 |
 

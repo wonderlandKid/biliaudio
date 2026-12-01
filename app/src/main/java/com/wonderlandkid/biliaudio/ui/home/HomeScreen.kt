@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.FilterChip
@@ -43,6 +42,7 @@ import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
 import com.wonderlandkid.biliaudio.data.model.Playlist
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
 import com.wonderlandkid.biliaudio.ui.components.BiliAlbumRow
 import com.wonderlandkid.biliaudio.ui.components.BiliSectionContainer
 import com.wonderlandkid.biliaudio.ui.components.AlbumCard
@@ -58,7 +58,6 @@ import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.ui.theme.entrance
 import com.wonderlandkid.biliaudio.util.TimeUtils
-import com.wonderlandkid.biliaudio.ui.theme.Dimens
 
 /**
  * 发现页。
@@ -439,34 +438,16 @@ private fun SectionEmptyRow(
 @Composable
 private fun LoginBanner(onOpenLogin: () -> Unit) {
     Surface(
-        onClick = onOpenLogin,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.lg),
-        shape = RoundedCornerShape(Dimens.cardCorner),
+        modifier = Modifier.padding(horizontal = BiliLayout.pageHorizontal),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Login,
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-            )
-            Spacer(Modifier.width(Spacing.md))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = "未登录 B 站账号", style = MaterialTheme.typography.titleSmall)
-                Text(text = "登录后可解锁更高音质与画质", style = MaterialTheme.typography.bodySmall)
-            }
-            Text(text = "去登录", style = MaterialTheme.typography.labelLarge)
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        BiliNavigationRow(
+            title = "去登录",
+            subtitle = "登录 B 站账号可使用更高音质",
+            icon = Icons.AutoMirrored.Rounded.Login,
+            onClick = onOpenLogin,
+        )
     }
 }
