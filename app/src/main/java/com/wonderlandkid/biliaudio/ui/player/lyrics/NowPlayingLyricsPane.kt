@@ -262,6 +262,14 @@ internal fun NowPlayingLyricsPane(
                 viewModel.suppress()
                 showSourceSheet = false
             },
+            onUseLocal = {
+                viewModel.useLocal()
+                showSourceSheet = false
+            },
+            onUseOnline = {
+                viewModel.useOnline()
+                showSourceSheet = false
+            },
             onRestoreAuto = {
                 viewModel.restoreAuto()
                 showSourceSheet = false

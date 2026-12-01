@@ -37,6 +37,9 @@ interface LyricsDao {
     )
     suspend fun markSuppressed(trackUid: String, updatedAtMs: Long): Int
 
+    @Query("UPDATE lyrics SET suppressed = 0 WHERE trackUid = :trackUid AND sourceType = 'LOCAL_FILE'")
+    suspend fun resumeLocal(trackUid: String): Int
+
     @Query("DELETE FROM lyrics WHERE trackUid = :trackUid")
     suspend fun delete(trackUid: String)
 }

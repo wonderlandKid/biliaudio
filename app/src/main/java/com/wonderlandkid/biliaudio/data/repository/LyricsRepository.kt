@@ -16,9 +16,14 @@ import kotlinx.coroutines.flow.SharedFlow
  */
 data class LocalLyricsEntry(val trackUid: String, val sourceName: String)
 
+data class LocalLyricsImport(val trackUid: String, val rawLyrics: String, val sourceName: String)
+
 interface LyricsRepository {
     val localLyrics: Flow<List<LocalLyricsEntry>>
     val localLyricsUpdates: SharedFlow<String>
+
+    /** 整批保存本地歌词，保留每首已有的偏移。 */
+    suspend fun importLocal(entries: List<LocalLyricsImport>)
 
     /** 仅移除当前仍为本地文件的快照。 */
     suspend fun removeLocal(trackUid: String)
@@ -38,7 +43,7 @@ interface LyricsRepository {
      * 保存歌词快照。
      *
      * 自动匹配结果（[isManual] = false）不会覆盖用户手动选择/关闭的歌词状态；
-     * 手动选择会覆盖已有快照并清掉 [StoredLyrics.suppressed]。
+     * 手动选择会清掉 [StoredLyrics.suppressed]，在线候选遇到本地原文时保留并返回本地快照。
      */
     suspend fun save(
         trackUid: String,
@@ -55,6 +60,6 @@ interface LyricsRepository {
     /** 关闭该曲目歌词（保留快照与偏移，UI 显示「已关闭歌词」）。 */
     suspend fun suppress(trackUid: String)
 
-    /** 清除该曲目歌词快照（恢复自动匹配）。 */
-    suspend fun clear(trackUid: String)
+    /** 恢复歌词。保留本地原文，其他曲目清除快照后重新自动匹配。 */
+    suspend fun restore(trackUid: String)
 }

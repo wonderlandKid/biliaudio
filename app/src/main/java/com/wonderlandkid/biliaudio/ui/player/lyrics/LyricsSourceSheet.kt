@@ -63,6 +63,8 @@ internal fun LyricsSourceSheet(
     onSelectCandidate: (OnlineLyricCandidate) -> Unit,
     onSearchOnline: () -> Unit,
     onImportLocal: () -> Unit,
+    onUseLocal: () -> Unit,
+    onUseOnline: () -> Unit,
     onSuppress: () -> Unit,
     onRestoreAuto: () -> Unit,
     onDismiss: () -> Unit,
@@ -85,6 +87,27 @@ internal fun LyricsSourceSheet(
                     .heightIn(max = 460.dp),
                 contentPadding = PaddingValues(bottom = Spacing.xxl),
             ) {
+                state.localSourceName?.let { name ->
+                    item { SourceSectionTitle("播放来源") }
+                    item {
+                        SourceRow(
+                            icon = Icons.Rounded.FolderOpen,
+                            title = "使用本地歌词",
+                            subtitle = name,
+                            selected = !state.suppressed && !state.prefersOnline,
+                            onClick = onUseLocal,
+                        )
+                    }
+                    item {
+                        SourceRow(
+                            icon = Icons.Rounded.Language,
+                            title = "使用在线歌词",
+                            subtitle = "使用自动匹配或手动选择的在线歌词",
+                            selected = !state.suppressed && state.prefersOnline,
+                            onClick = onUseOnline,
+                        )
+                    }
+                }
                 item { SourceSectionTitle("在线歌词") }
                 item {
                     SourceRow(
@@ -132,7 +155,7 @@ internal fun LyricsSourceSheet(
                         SourceRow(
                             icon = Icons.Rounded.Replay,
                             title = "恢复歌词匹配",
-                            subtitle = "清除本机歌词缓存后重新自动匹配",
+                            subtitle = "重新显示本曲歌词",
                             onClick = onRestoreAuto,
                         )
                     }

@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.ui.player.lyrics
 
 import android.content.Context
 import android.net.Uri
+import android.util.LruCache
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -49,6 +50,8 @@ data class LyricsUiState(
     val rawText: String = "",
     val sourceType: LyricSourceType = LyricSourceType.NONE,
     val sourceName: String = "",
+    val localSourceName: String? = null,
+    val prefersOnline: Boolean = false,
     val isManual: Boolean = false,
     val delayMs: Long = 0L,
     val suppressed: Boolean = false,
@@ -94,6 +97,9 @@ class LyricsViewModel(
             started = SharingStarted.WhileSubscribed(5_000L),
             initialValue = playbackController.state.value.toLyricsPlaybackState(),
         )
+
+    private val onlinePreferences = appContext.getSharedPreferences("lyrics_source", Context.MODE_PRIVATE)
+    private val sessionCandidates = LruCache<String, OnlineLyricCandidate>(8)
 
     private var loadJob: Job? = null
     private var searchJob: Job? = null
@@ -178,6 +184,12 @@ class LyricsViewModel(
         }
         if (!isCurrent(version)) return
 
+        val local = stored?.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE }
+        val prefersOnline = local != null && onlinePreferences.getBoolean(key.uid, false)
+        updateIfCurrent(version) {
+            it.copy(localSourceName = local?.sourceName, prefersOnline = prefersOnline, delayMs = stored?.delayMs ?: 0L)
+        }
+
         if (stored != null && stored.suppressed) {
             updateIfCurrent(version) {
                 it.copy(
@@ -195,7 +207,7 @@ class LyricsViewModel(
             return
         }
 
-        if (stored != null && stored.rawLyrics.isNotBlank()) {
+        if (!prefersOnline && stored != null && stored.rawLyrics.isNotBlank()) {
             val parsed = parseOnDefault(stored.rawLyrics)
             if (!isCurrent(version)) return
             if (parsed.lines.isNotEmpty()) {
@@ -215,6 +227,25 @@ class LyricsViewModel(
                 return
             }
             Diag.log(TAG, "stored lyrics parse empty uid=${key.uid}, will search online")
+        }
+
+        if (prefersOnline) {
+            val candidate = sessionCandidates.get(key.uid)
+            if (candidate != null) {
+                val parsed = parseOnDefault(candidate.rawLyrics)
+                updateIfCurrent(version) {
+                    it.copy(
+                        isLoading = false,
+                        parsed = parsed,
+                        rawText = candidate.rawLyrics,
+                        sourceType = LyricSourceType.ONLINE,
+                        sourceName = candidate.sourceLabel(),
+                        isManual = true,
+                        candidates = listOf(candidate),
+                    )
+                }
+                return
+            }
         }
 
         // 无快照（或快照解析失败）→ 自动在线匹配
@@ -269,7 +300,7 @@ class LyricsViewModel(
                         parsed = parsed,
                         rawText = matched.rawLyrics,
                         sourceType = LyricSourceType.ONLINE,
-                        sourceName = saved?.sourceName ?: matched.sourceLabel(),
+                        sourceName = matched.sourceLabel(),
                         isManual = false,
                         delayMs = saved?.delayMs ?: it.delayMs,
                         suppressed = false,
@@ -385,37 +416,49 @@ class LyricsViewModel(
         val key = currentKey ?: return
         if (key.uid.isBlank()) return
         val uid = key.uid
-        val version = generation
-        viewModelScope.launch {
+        val delayMs = _uiState.value.delayMs
+        val version = ++generation
+        loadJob?.cancel()
+        searchJob?.cancel()
+        loadJob = viewModelScope.launch {
             try {
                 val parsed = parseOnDefault(candidate.rawLyrics)
                 if (parsed.lines.isEmpty()) {
-                    _uiState.update { it.copy(message = "歌词为空或无法解析") }
+                    updateIfCurrent(version) {
+                        it.copy(isLoading = false, isSearching = false, message = "歌词为空或无法解析")
+                    }
                     return@launch
                 }
+                if (!isCurrent(version)) return@launch
                 val saved = withContext(Dispatchers.IO) {
-                    runCatching {
-                        lyricsRepository.save(
-                            trackUid = uid,
-                            rawLyrics = candidate.rawLyrics,
-                            sourceType = LyricSourceType.ONLINE,
-                            sourceName = candidate.sourceLabel(),
-                            delayMs = _uiState.value.delayMs,
-                            isManual = true,
-                        )
-                    }.getOrNull()
+                    lyricsRepository.save(
+                        trackUid = uid,
+                        rawLyrics = candidate.rawLyrics,
+                        sourceType = LyricSourceType.ONLINE,
+                        sourceName = candidate.sourceLabel(),
+                        delayMs = delayMs,
+                        isManual = true,
+                    )
                 }
                 if (!isCurrent(version) || currentKey?.uid != uid) return@launch
+                val local = saved.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE }
+                if (local != null) {
+                    sessionCandidates.put(uid, candidate)
+                    onlinePreferences.edit().putBoolean(uid, true).apply()
+                }
                 Diag.log(TAG, "manual select uid=$uid source=${candidate.sourceLabel()}")
                 updateIfCurrent(version) {
                     it.copy(
                         isLoading = false,
+                        isSearching = false,
                         parsed = parsed,
                         rawText = candidate.rawLyrics,
                         sourceType = LyricSourceType.ONLINE,
-                        sourceName = saved?.sourceName ?: candidate.sourceLabel(),
+                        sourceName = candidate.sourceLabel(),
+                        localSourceName = local?.sourceName,
+                        prefersOnline = local != null,
                         isManual = true,
-                        delayMs = saved?.delayMs ?: it.delayMs,
+                        delayMs = saved.delayMs,
                         suppressed = false,
                         errorMessage = null,
                         message = "已切换歌词来源",
@@ -425,7 +468,9 @@ class LyricsViewModel(
                 throw e
             } catch (e: Exception) {
                 Diag.log(TAG, "select candidate failed", e)
-                _uiState.update { it.copy(message = "歌词保存失败，请重试") }
+                updateIfCurrent(version) {
+                    it.copy(isLoading = false, isSearching = false, message = "歌词保存失败，请重试")
+                }
             }
         }
     }
@@ -484,6 +529,8 @@ class LyricsViewModel(
         viewModelScope.launch {
             try {
                 val lyrics = readLocalLyricsFile(appContext.contentResolver, uri)
+                onlinePreferences.edit().remove(uid).apply()
+                sessionCandidates.remove(uid)
                 lyricsRepository.save(uid, lyrics.raw, LyricSourceType.LOCAL_FILE, lyrics.name, delayMs, isManual = true)
                 if (currentKey?.uid == uid) _uiState.update { it.copy(message = "已导入本地歌词") }
             } catch (error: CancellationException) {
@@ -497,9 +544,13 @@ class LyricsViewModel(
     fun suppress() {
         val uid = _uiState.value.trackUid
         if (uid.isBlank()) return
+        generation++
+        loadJob?.cancel()
+        searchJob?.cancel()
         _uiState.update {
             it.copy(
                 isLoading = false,
+                isSearching = false,
                 parsed = null,
                 rawText = "",
                 suppressed = true,
@@ -514,16 +565,33 @@ class LyricsViewModel(
         }
     }
 
-    /** 恢复自动匹配：清除本机快照后重新走「在线搜索 → 匹配」流程。 */
+    fun useLocal() = switchLocalSource(preferOnline = false)
+
+    fun useOnline() = switchLocalSource(preferOnline = true)
+
+    private fun switchLocalSource(preferOnline: Boolean) {
+        val key = currentKey ?: return
+        val state = _uiState.value
+        if (state.localSourceName == null) return
+        onlinePreferences.edit().putBoolean(key.uid, preferOnline).apply()
+        Diag.log(TAG, "change lyric preference uid=${key.uid} online=$preferOnline")
+        if (state.suppressed) restoreAuto() else loadTrack(key)
+    }
+
+    /** 恢复歌词时保留已导入的原文。 */
     fun restoreAuto() {
         val key = currentKey ?: return
         if (key.uid.isBlank()) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                runCatching { lyricsRepository.clear(key.uid) }
+            try {
+                lyricsRepository.restore(key.uid)
+                currentKey?.takeIf { it.uid == key.uid }?.let { loadTrack(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Diag.log(TAG, "restore lyrics failed", e)
+                if (currentKey?.uid == key.uid) _uiState.update { it.copy(message = "恢复歌词失败，请重试") }
             }
-            if (currentKey?.uid != key.uid) return@launch
-            loadTrack(key)
         }
     }
 

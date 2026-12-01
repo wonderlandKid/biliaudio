@@ -8,6 +8,7 @@ import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.data.model.StoredLyrics
 import com.wonderlandkid.biliaudio.data.net.LyricsApiClient
+import com.wonderlandkid.biliaudio.data.repository.LocalLyricsImport
 import com.wonderlandkid.biliaudio.data.repository.LyricsRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -30,6 +31,27 @@ class LyricsRepositoryImpl(
     private val localUpdates = MutableSharedFlow<String>(extraBufferCapacity = 16)
     override val localLyricsUpdates = localUpdates.asSharedFlow()
     override val localLyrics = lyricsDao.observeLocal()
+
+    override suspend fun importLocal(entries: List<LocalLyricsImport>) {
+        database.withTransaction {
+            entries.forEach { entry ->
+                val existing = lyricsDao.getByTrackUid(entry.trackUid)
+                lyricsDao.upsert(
+                    LyricEntity(
+                        trackUid = entry.trackUid,
+                        rawLyrics = entry.rawLyrics,
+                        sourceType = LyricSourceType.LOCAL_FILE.name,
+                        sourceName = entry.sourceName,
+                        delayMs = existing?.delayMs ?: 0L,
+                        isManual = true,
+                        suppressed = false,
+                        updatedAtMs = System.currentTimeMillis(),
+                    ),
+                )
+            }
+        }
+        entries.forEach { localUpdates.emit(it.trackUid) }
+    }
 
     override suspend fun removeLocal(trackUid: String) {
         if (lyricsDao.deleteLocal(trackUid) > 0) localUpdates.emit(trackUid)
@@ -66,6 +88,13 @@ class LyricsRepositoryImpl(
 
         val saved = database.withTransaction {
             val existing = lyricsDao.getByTrackUid(trackUid)
+            if (sourceType == LyricSourceType.ONLINE && existing?.sourceType == LyricSourceType.LOCAL_FILE.name) {
+                if (isManual && existing.suppressed) {
+                    lyricsDao.resumeLocal(trackUid)
+                    return@withTransaction existing.toModel().copy(suppressed = false)
+                }
+                return@withTransaction existing.toModel()
+            }
             // 自动匹配不能覆盖用户手动选择 / 已关闭歌词
             if (!isManual && existing != null && (existing.isManual || existing.suppressed)) {
                 return@withTransaction existing.toModel()
@@ -119,8 +148,10 @@ class LyricsRepositoryImpl(
         )
     }
 
-    override suspend fun clear(trackUid: String) {
+    override suspend fun restore(trackUid: String) {
         if (trackUid.isBlank()) return
-        lyricsDao.delete(trackUid)
+        database.withTransaction {
+            if (lyricsDao.resumeLocal(trackUid) == 0) lyricsDao.delete(trackUid)
+        }
     }
 }

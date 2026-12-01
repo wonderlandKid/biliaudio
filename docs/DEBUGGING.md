@@ -28,7 +28,7 @@
 | `Theme` | 全局主题种子色（封面取色/取色失败） |
 | `Settings` | 设置持久化失败、归档/用户数据导入导出失败 |
 | `Stats` | 听歌统计落库失败 |
-| `Lyrics` | 歌词：自动匹配（`auto matched`）、在线搜索失败、解析失败、手动选源/本地导入、关闭/恢复 |
+| `Lyrics` | 歌词：自动匹配（`auto matched`）、在线搜索失败、解析失败、手动选源/本地导入、关闭/恢复。专辑导入用 `album folder ready` 查看授权后的曲序，用 `album import confirmed` 确认保存 |
 | `LyricsApi` | 在线歌词接口请求（HTTP 失败/解析异常，失败静默返回空列表） |
 | `Cover` | 自定义封面：网易云搜索、图片下载/保存、DB 更新（albumId/path） |
 | `Import` | 专辑导入（BV/批量/文本）输入、条目数、耗时、失败原因；分割点文本解析统计 |

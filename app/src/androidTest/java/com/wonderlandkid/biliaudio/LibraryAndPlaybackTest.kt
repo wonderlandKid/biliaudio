@@ -19,6 +19,7 @@ import com.wonderlandkid.biliaudio.data.impl.LyricsRepositoryImpl
 import com.wonderlandkid.biliaudio.data.lyrics.readLocalLyricsFile
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.net.LyricsApiClient
+import com.wonderlandkid.biliaudio.data.repository.LocalLyricsImport
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
@@ -196,6 +197,12 @@ class LibraryAndPlaybackTest {
                 repo.save("track", imported.raw, LyricSourceType.LOCAL_FILE, imported.name, 120L, isManual = true)
                 assertTrue(file.delete())
                 repo.save("track", "online", LyricSourceType.ONLINE, "候选", isManual = false)
+                repo.suppress("track")
+                val stored = repo.save("track", "online", LyricSourceType.ONLINE, "候选", isManual = true)
+                assertEquals(false, stored.suppressed)
+                repo.suppress("track")
+                repo.restore("track")
+                assertEquals(false, repo.getStored("track")?.suppressed)
                 assertEquals(raw, repo.getStored("track")?.rawLyrics)
                 assertEquals(120L, repo.getStored("track")?.delayMs)
                 assertEquals("01.lrc", repo.localLyrics.first().single().sourceName)
@@ -206,6 +213,24 @@ class LibraryAndPlaybackTest {
             }
         } finally {
             file.delete()
+        }
+    }
+
+    @Test
+    fun albumLyricsImportPreservesOffsetsAndLeavesSkippedTracksUntouched() = runBlocking {
+        withDatabase { db ->
+            val repo = LyricsRepositoryImpl(db, LyricsApiClient())
+            repo.save("first", "original", LyricSourceType.ONLINE, "旧歌词", 120L, isManual = true)
+            repo.save("skipped", "keep", LyricSourceType.LOCAL_FILE, "保留.lrc", isManual = true)
+            repo.importLocal(listOf(
+                LocalLyricsImport("first", "[00:01.00]第一首", "01.lrc"),
+                LocalLyricsImport("last", "[00:01.00]最后一首", "03.lrc"),
+            ))
+
+            assertEquals(120L, repo.getStored("first")?.delayMs)
+            assertEquals("01.lrc", repo.getStored("first")?.sourceName)
+            assertEquals("keep", repo.getStored("skipped")?.rawLyrics)
+            assertEquals(LyricSourceType.LOCAL_FILE, repo.getStored("last")?.sourceType)
         }
     }
 
