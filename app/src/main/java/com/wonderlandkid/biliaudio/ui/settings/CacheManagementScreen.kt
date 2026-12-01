@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
@@ -133,48 +133,29 @@ fun CacheManagementScreen(
     }
 
     pendingDelete?.let { item ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("删除这张专辑的缓存？") },
-            text = {
-                Text(
-                    buildString {
-                        append(item.album?.title ?: item.summary.bvid)
-                        append("\n")
-                        append("已缓存 ${item.summary.cachedPageCount} 个分P 音频（${formatBytes(context, item.summary.bytes)}）")
-                        append(" 将一起删除，无法恢复。")
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingDelete = null
-                        viewModel.delete(item)
-                    },
-                ) { Text("删除") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+        val album = item.album?.title ?: item.summary.bvid
+        val size = formatBytes(context, item.summary.bytes)
+        BiliDestructiveConfirmation(
+            title = "删除这张专辑的缓存？",
+            description = "《$album》已缓存的 ${item.summary.cachedPageCount} 个分 P（$size）会一起删除。",
+            confirmLabel = "删除",
+            onDismiss = { pendingDelete = null },
+            onConfirm = {
+                pendingDelete = null
+                viewModel.delete(item)
             },
         )
     }
 
     if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text("清空全部缓存？") },
-            text = { Text("会删除所有已缓存的专辑音频（含多 P 全部分 P），无法恢复。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearConfirm = false
-                        viewModel.clearAll()
-                    },
-                ) { Text("清空", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) { Text("取消") }
+        BiliDestructiveConfirmation(
+            title = "清空全部缓存？",
+            description = "会删除所有已缓存的专辑音频，包括多 P 专辑的各个分 P。",
+            confirmLabel = "清空",
+            onDismiss = { showClearConfirm = false },
+            onConfirm = {
+                showClearConfirm = false
+                viewModel.clearAll()
             },
         )
     }

@@ -20,9 +20,6 @@ import com.materialkolor.rememberDynamicColorScheme
 /** B 站品牌粉，默认主题种子色。 */
 val BiliPink = Color(0xFFFB7299)
 
-/** 切歌时整套色板的过渡时长。 */
-private const val PaletteTransitionMs = 3000
-
 /**
  * 应用主题：Material 3 Expressive（v0.63.0 起）。
  *
@@ -48,10 +45,10 @@ fun BiliAudioTheme(
 
     LaunchedEffect(target) {
         if (target == toScheme) return@LaunchedEffect
-        fromScheme = toScheme
+        fromScheme = lerpColorScheme(fromScheme, toScheme, transition.value)
         toScheme = target
         transition.snapTo(0f)
-        transition.animateTo(1f, tween(PaletteTransitionMs, easing = BiliMotion.Emphasized))
+        transition.animateTo(1f, tween(BiliMotion.PaletteTransitionMs, easing = BiliMotion.EmphasizedDecelerate))
     }
 
     val scheme =

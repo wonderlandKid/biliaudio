@@ -4,10 +4,18 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.wonderlandkid.biliaudio.data.repository.LocalLyricsEntry
+import kotlinx.coroutines.flow.Flow
 
 /** 歌词本机缓存 DAO（表 `lyrics`，见 [LyricEntity]）。 */
 @Dao
 interface LyricsDao {
+    @Query("SELECT trackUid, sourceName FROM lyrics WHERE sourceType = 'LOCAL_FILE' ORDER BY updatedAtMs DESC")
+    fun observeLocal(): Flow<List<LocalLyricsEntry>>
+
+    @Query("DELETE FROM lyrics WHERE trackUid = :trackUid AND sourceType = 'LOCAL_FILE'")
+    suspend fun deleteLocal(trackUid: String): Int
+
 
     @Query("SELECT * FROM lyrics WHERE trackUid = :trackUid")
     suspend fun getByTrackUid(trackUid: String): LyricEntity?

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 
 /** 艺术家名为空时的统一展示名（也用于分组）。 */
 internal const val UNKNOWN_ARTIST = "未知艺术家"
@@ -95,6 +96,7 @@ class LibraryViewModel(
 
     private val queryFlow = MutableStateFlow("")
     private val tabFlow = MutableStateFlow(LibraryTab.SONGS)
+    private val retryCount = MutableStateFlow(0)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val searchResults: Flow<SearchResult?> = queryFlow
@@ -105,13 +107,16 @@ class LibraryViewModel(
                 emit(query)
             }
         }
-        .flatMapLatest { query ->
+        .combine(retryCount, ::Pair)
+        .flatMapLatest { (query, attempt) ->
             combine(
                 albumRepository.searchSongs(query),
                 albumRepository.searchAlbums(query),
             ) { songs, albums ->
                 SearchResult(query = query, songs = songs, albums = albums)
-            }.catch { throwable ->
+            }.map<SearchResult, SearchResult?> { it }
+                .onStart { if (attempt > 0) emit(null) }
+                .catch { throwable ->
                 emit(
                     SearchResult(
                         query = query,
@@ -123,7 +128,6 @@ class LibraryViewModel(
             }
         }
         // 映射成可空类型：null = 首次结果还没到，用于展示加载态
-        .map<SearchResult, SearchResult?> { result -> result }
         .onStart { emit(null) }
 
     /**
@@ -182,6 +186,10 @@ class LibraryViewModel(
     /** 搜索框输入。 */
     fun onQueryChange(value: String) {
         queryFlow.value = value
+    }
+
+    fun retry() {
+        retryCount.update { it + 1 }
     }
 
     fun clearQuery() {

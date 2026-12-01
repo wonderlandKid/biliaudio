@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
@@ -46,7 +47,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -75,6 +75,7 @@ import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupSectionTitle
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
+import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.ui.theme.entrance
@@ -103,6 +104,7 @@ fun SettingsScreen(
     onOpenBackupImport: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenCacheManagement: () -> Unit = {},
+    onOpenLyricsManagement: () -> Unit,
     modifier: Modifier = Modifier,
     /** 由 AppNavHost 持有的滚动位置：跨「设置 → 诊断/缓存」返回时保持原位。 */
     listState: LazyListState = rememberLazyListState(),
@@ -242,6 +244,17 @@ fun SettingsScreen(
                     CacheManagementEntryCard(onClick = onOpenCacheManagement)
                 }
             }
+            item(key = "lyrics_management") {
+                    SettingsPadded {
+                        BiliGroup(onClick = onOpenLyricsManagement) {
+                            BiliGroupHeader(
+                                icon = Icons.Rounded.LibraryMusic,
+                                title = "歌词管理",
+                                subtitle = "按艺术家、专辑查看并导出本地歌词",
+                            )
+                        }
+                    }
+                }
             item { SettingsPadded { SectionTitle("诊断与维护") } }
             item {
                 SettingsPadded {
@@ -260,11 +273,10 @@ fun SettingsScreen(
                 }
             }
         }
-        SnackbarHost(
+        BiliSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(Spacing.lg),
+            modifier = Modifier.align(Alignment.BottomCenter),
+            bottomInset = Spacing.lg + LocalMiniPlayerContentInset.current,
         )
     }
 
@@ -310,12 +322,16 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
+                val replacing = treeImportMode == ArchiveImportMode.REPLACE
                 TextButton(
+                    colors = if (replacing) {
+                        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    } else ButtonDefaults.textButtonColors(),
                     onClick = {
                         pendingTreeImportUri = null
                         viewModel.importTreeFromFolder(treeImportUri, treeImportMode)
                     },
-                ) { Text("开始导入") }
+                ) { Text(if (replacing) "覆盖全库" else "开始导入") }
             },
             dismissButton = {
                 TextButton(onClick = { pendingTreeImportUri = null }) { Text("取消") }
@@ -546,7 +562,7 @@ private fun AudioQualityCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(MaterialTheme.shapes.large)
                     .clickable { onSelect(preference) }
                     .padding(horizontal = Spacing.xs, vertical = Spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
@@ -609,7 +625,7 @@ private fun DarkThemeCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(MaterialTheme.shapes.large)
                     .clickable { onSelect(value) }
                     .padding(horizontal = Spacing.xs, vertical = Spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
@@ -656,9 +672,10 @@ private fun BackupRestoreCard(
     onExportTreeClick: () -> Unit,
     onImportTreeClick: () -> Unit,
 ) {
-    SettingsCard {
+    BiliGroup(contentPadding = PaddingValues(vertical = Spacing.sm)) {
         BiliGroupHeader(
             icon = Icons.Rounded.Backup,
+            modifier = Modifier.padding(horizontal = BiliLayout.groupItemHorizontal),
             title = "整库备份（bundle）",
             subtitle = "manifest + library + settings + covers 分域目录；zip 只是传输层",
         )
@@ -732,7 +749,7 @@ private fun BackupRestoreCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = Spacing.md),
+                .padding(horizontal = BiliLayout.groupItemHorizontal, vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
@@ -758,7 +775,7 @@ private fun BackupRestoreCard(
             text = "「覆盖全库」前会自动备份为 bundle 目录，保留最近 10 份；设置默认不覆盖本地。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.padding(bottom = Spacing.sm),
+            modifier = Modifier.padding(start = BiliLayout.groupItemHorizontal, end = BiliLayout.groupItemHorizontal, bottom = Spacing.sm),
         )
     }
 }
@@ -785,31 +802,19 @@ private fun SettingsActionRow(
     description: String,
     action: @Composable () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+    BiliGroupItem(
+        title = title,
+        subtitle = description,
+        leading = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(BiliLayout.leadingIconSize),
             )
-        }
-        action()
-    }
+        },
+        trailing = { action() },
+    )
 }
 
 /** 目录导入模式单选项（AlertDialog 内）。 */
@@ -824,7 +829,7 @@ private fun TreeImportModeOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onSelect)
             .padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,

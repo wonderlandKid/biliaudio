@@ -99,7 +99,6 @@ object BiliLayout {
     val listCoverSize = 48.dp
     /** 列表封面圆角（v0.64.0：12 → 14，和 M3E 形状尺度对齐）。 */
     val listCoverCorner = 14.dp
-    val contentBottomWithMiniPlayer = 96.dp
     /** 迷你条实际占用的内容高度（悬浮层，不含底部导航/系统栏）。 */
     val miniPlayerContentInset = 72.dp
 }

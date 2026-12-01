@@ -13,7 +13,7 @@ import java.io.File
  * - 禁止空点击；
  * - 发现页区块必须走 BiliSection/BiliAlbumRow；
  * - 设置卡片首行必须走 BiliGroupHeader；
- * - 新页面底部迷你条留白必须走 BiliLayout token。
+ * - 详情页由导航容器负责迷你条避让，列表使用常规底部间距。
  */
 class UiArchitectureConsistencyTest {
 
@@ -49,6 +49,8 @@ class UiArchitectureConsistencyTest {
             "login/LoginScreen.kt",
             "settings/DiagnosticsScreen.kt",
             "settings/CacheManagementScreen.kt",
+            "lyrics/AlbumLyricsImportScreen.kt",
+            "lyrics/LyricsManagementScreen.kt",
             "playlist/PlaylistsScreen.kt",
             "playlist/PlaylistDetailScreen.kt",
             "stats/StatsScreen.kt",
@@ -102,16 +104,19 @@ class UiArchitectureConsistencyTest {
     }
 
     @Test
-    fun `new pages use mini player bottom token`() {
+    fun `detail lists leave mini player inset to the navigation shell`() {
         val pages = listOf(
             "home/RecentAlbumsScreen.kt",
             "playlist/PlaylistDetailScreen.kt",
             "stats/StatsScreen.kt",
         )
+        val navigation = source("navigation/AppNavHost.kt")
+        assertTrue("迷你条留白应由导航容器提供", navigation.contains("padding(bottom = LocalPageMiniInset.current)"))
         pages.forEach { page ->
             val text = source(page)
             assertFalse("$page 不应硬编码 96.dp 底部留白", text.contains("bottom = 96.dp"))
-            assertTrue("$page 应使用 BiliLayout.contentBottomWithMiniPlayer", text.contains("contentBottomWithMiniPlayer"))
+            assertFalse("$page 不应另加固定迷你条高度", text.contains("contentBottomWithMiniPlayer"))
+            assertTrue("$page 只使用常规底部间距", text.contains("BiliLayout.pageBottom"))
         }
     }
 }

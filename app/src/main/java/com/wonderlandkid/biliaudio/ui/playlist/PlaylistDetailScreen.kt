@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -53,10 +54,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
+import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.SearchField
-import com.wonderlandkid.biliaudio.ui.components.TrackRow
+import com.wonderlandkid.biliaudio.ui.components.SongRow
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
@@ -136,18 +138,27 @@ fun PlaylistDetailScreen(
         },
     ) { innerPadding ->
         val playlist = state.playlist
+        val bodyModifier = Modifier.fillMaxSize().padding(innerPadding)
         when {
-            playlist == null -> LoadingBox(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+            state.isLoading -> LoadingBox(modifier = bodyModifier)
+            state.loadError != null -> EmptyState(
+                title = "加载失败",
+                description = state.loadError,
+                modifier = bodyModifier,
+                actionLabel = "重试",
+                onAction = viewModel::retry,
+            )
+            playlist == null -> EmptyState(
+                title = "找不到歌单",
+                description = "这份歌单可能已被删除。",
+                modifier = bodyModifier,
+                actionLabel = "返回",
+                onAction = onBack,
             )
 
             else -> LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(bottom = BiliLayout.contentBottomWithMiniPlayer),
+                modifier = bodyModifier,
+                contentPadding = PaddingValues(bottom = BiliLayout.pageBottom),
             ) {
                 item(key = "header") {
                     Column(
@@ -197,16 +208,13 @@ fun PlaylistDetailScreen(
                         )
                     }
                 } else {
-                    items(
+                    itemsIndexed(
                         items = playlist.tracks,
-                        key = { song -> song.track.uid },
-                    ) { song ->
+                        key = { _, song -> song.track.uid },
+                    ) { index, song ->
                         PlaylistTrackRow(
                             song = song,
-                            onClick = {
-                                val index = playlist.tracks.indexOfFirst { it.track.uid == song.track.uid }
-                                if (index >= 0) viewModel.playAt(index)
-                            },
+                            onClick = { viewModel.playAt(index) },
                             onRemove = { viewModel.removeSong(song.track.uid) },
                             isCurrent = song.track.id == state.currentTrackId,
                             isPlaying = state.isPlaying,
@@ -257,21 +265,18 @@ fun PlaylistDetailScreen(
         )
     }
 
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("删除歌单？") },
-            text = { Text("只会删除歌单本身，不会删除音乐库里的歌曲。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteDialog = false
-                        viewModel.deletePlaylist()
-                    },
-                ) { Text("删除", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text("取消") }
+    if (showDeleteDialog && !state.deleted) {
+        BiliDestructiveConfirmation(
+            title = "删除歌单？",
+            description = "音乐库里的歌曲会保留。",
+            confirmLabel = "删除",
+            busyLabel = "正在删除…",
+            busy = state.isDeleting,
+            error = state.deleteError,
+            onConfirm = viewModel::deletePlaylist,
+            onDismiss = {
+                showDeleteDialog = false
+                viewModel.dismissDeleteError()
             },
         )
     }
@@ -285,18 +290,9 @@ private fun PlaylistTrackRow(
     isCurrent: Boolean,
     isPlaying: Boolean,
 ) {
-    TrackRow(
-        title = song.track.title,
-        subtitle = "${song.album.artist} · ${song.album.title}",
-        durationMs = song.track.durationMs,
+    SongRow(
+        song = song,
         onClick = onClick,
-        leading = {
-            CoverImage(
-                url = song.coverModel(),
-                modifier = Modifier.size(48.dp),
-                cornerRadius = 12.dp,
-            )
-        },
         trailing = {
             IconButton(onClick = onRemove) {
                 Icon(

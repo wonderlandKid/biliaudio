@@ -19,6 +19,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 /**
  * 页面模板（docs/UI_ARCHITECTURE.md）：
@@ -91,7 +94,7 @@ fun BiliDetailScaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
-            snackbarHostState?.let { SnackbarHost(it) }
+            snackbarHostState?.let { BiliSnackbarHost(it) }
         },
         topBar = {
             BiliTopBar(
@@ -105,3 +108,16 @@ fun BiliDetailScaffold(
     }
 }
 
+
+/** 各页面传入内容底部的遮挡高度，横向边距由反馈条统一处理。 */
+@Composable
+internal fun BiliSnackbarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+    bottomInset: Dp = 0.dp,
+) {
+    SnackbarHost(
+        hostState = hostState,
+        modifier = modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = bottomInset),
+    )
+}

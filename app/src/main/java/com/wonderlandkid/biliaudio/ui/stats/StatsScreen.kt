@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
@@ -72,23 +71,11 @@ fun StatsScreen(
                 totalListenedMs = state.totalListenedMs,
                 totalPlayCount = state.totalPlayCount,
             )
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.primary,
-                divider = {},
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("专辑时长") },
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("歌曲次数") },
-                )
-            }
+            BiliContentTabs(
+                labels = listOf("专辑时长", "歌曲次数"),
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it },
+            )
             when {
                 state.isLoading -> LoadingBox(modifier = Modifier.fillMaxSize())
                 selectedTab == 0 -> AlbumStatsList(state.albumStats, onOpenAlbum)
@@ -156,7 +143,7 @@ private fun AlbumStatsList(stats: List<AlbumListeningUi>, onOpenAlbum: (Long) ->
             start = BiliLayout.pageHorizontal,
             end = BiliLayout.pageHorizontal,
             top = Spacing.sm,
-            bottom = BiliLayout.contentBottomWithMiniPlayer,
+            bottom = BiliLayout.pageBottom,
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
@@ -235,7 +222,7 @@ private fun TrackStatsList(
             start = BiliLayout.pageHorizontal,
             end = BiliLayout.pageHorizontal,
             top = Spacing.sm,
-            bottom = BiliLayout.contentBottomWithMiniPlayer,
+            bottom = BiliLayout.pageBottom,
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {

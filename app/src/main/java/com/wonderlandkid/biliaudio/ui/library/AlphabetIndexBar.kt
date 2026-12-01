@@ -17,9 +17,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -55,6 +59,7 @@ fun AlphabetIndexBar(
     if (labels.isEmpty()) return
     var bubbleLabel by remember(labels) { mutableStateOf<String?>(null) }
     val activeLabel = activeLabelProvider()
+    val selectLetter by rememberUpdatedState(onSelect)
     val hapticFeedback = LocalHapticFeedback.current
 
     Box(modifier = modifier.width(BAR_WIDTH)) {
@@ -67,13 +72,20 @@ fun AlphabetIndexBar(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             labels.forEach { label ->
-                val selected = label == activeLabel
+                val isActive = label == activeLabel
                 Text(
                     text = label,
+                    modifier = Modifier.semantics {
+                        selected = isActive
+                        onClick(label = "跳转到 $label") {
+                            selectLetter(label)
+                            true
+                        }
+                    },
                     fontSize = 9.sp,
                     lineHeight = 10.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (selected) {
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isActive) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -95,7 +107,7 @@ fun AlphabetIndexBar(
                             val down = awaitFirstDown(requireUnconsumed = false)
                             var currentIndex = indexAt(down.position.y)
                             bubbleLabel = labels[currentIndex]
-                            onSelect(labels[currentIndex])
+                            selectLetter(labels[currentIndex])
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             down.consume()
                             while (true) {
@@ -107,7 +119,7 @@ fun AlphabetIndexBar(
                                 if (index != currentIndex) {
                                     currentIndex = index
                                     bubbleLabel = labels[index]
-                                    onSelect(labels[index])
+                                    selectLetter(labels[index])
                                     hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             }

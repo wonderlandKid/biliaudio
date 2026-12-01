@@ -40,6 +40,7 @@ data class AlbumDetailUiState(
     val isThisAlbumPlaying: Boolean = false,
     val isRefreshing: Boolean = false,
     val isDeleting: Boolean = false,
+    val deleteError: String? = null,
     /** 正在导出专辑文件（菜单项置灰 + 顶栏进度） */
     val isExporting: Boolean = false,
     /** 正在保存/应用新的自定义封面 */
@@ -272,8 +273,8 @@ class AlbumDetailViewModel(
     /** 更多菜单 → 删除专辑（确认弹窗由页面负责）。 */
     fun deleteAlbum() {
         if (_uiState.value.isDeleting) return
+        _uiState.update { it.copy(isDeleting = true, deleteError = null) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isDeleting = true) }
             try {
                 _uiState.value.album?.let { album ->
                     // remove(album) 会按元数据 albumId 删掉该专辑所有分 P 的缓存
@@ -281,15 +282,22 @@ class AlbumDetailViewModel(
                 }
                 albumRepository.deleteAlbum(albumId)
                 _uiState.update { it.copy(isDeleting = false, deleted = true) }
+            } catch (cancellation: CancellationException) {
+                _uiState.update { it.copy(isDeleting = false) }
+                throw cancellation
             } catch (throwable: Exception) {
                 _uiState.update {
                     it.copy(
                         isDeleting = false,
-                        message = "删除失败：${throwable.message ?: "未知错误"}",
+                        deleteError = "删除失败：${throwable.message ?: "未知错误"}",
                     )
                 }
             }
         }
+    }
+
+    fun dismissDeleteError() {
+        _uiState.update { it.copy(deleteError = null) }
     }
 
     // ------------------------------------------------------------------

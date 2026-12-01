@@ -11,7 +11,7 @@
 - **导航目的地 17 个**：3 个一级 Tab + 14 个层级详情路由（12 个 Screen 文件，导入页一个 Screen 承载 3 条路由）。
 - **沉浸覆盖层 1 个**：正在播放（不在 NavHost 里；页内左右分页：封面页 / 歌词页）。
 - **T4 弹层**：6 个 ModalBottomSheet 使用点（播放队列、封面选择、歌词来源、歌词偏移等）+ 8 个页面的对话框（新建/重命名歌单、删除专辑、封面大图、文本导入、编辑分割点等）。
-- **Screen 文件总数 16**：3 个 T1 + 12 个 T2 + 1 个 T3。
+- **Screen 文件总数 18**：3 个 T1 + 14 个 T2 + 1 个 T3。
 - 另有 2 个「 chrome 组件」不是页面：`PlayerSurfaceLayer` 的紧凑态（Haze 毛玻璃悬浮条）、`BiliBottomBar`（底部导航）。
 
 ## 2. 页面清单
@@ -24,7 +24,7 @@
 | 音乐库 | `library` | `BiliPageHeader`（v0.33.0 起无数量副标题） | 搜索 + 歌曲/专辑/艺术家三分栏 + 右侧字母索引；**v0.33.0 起不渲染字母分隔头**（排序不变） | 默认模板 |
 | 设置 | `settings` | `BiliPageHeader`（v0.33.0 起无副标题） | 分组卡片（`BiliGroup`/`BiliGroupHeader`）；v0.33.0 起移除「关于」分区 | 默认模板 |
 
-### T2 层级详情页（12 个 Screen / 14 条路由）
+### T2 层级详情页（14 个 Screen / 16 条路由）
 
 | 子类 | 页面 | 路由 | 入口 | 内容结构 |
 | --- | --- | --- | --- | --- |
@@ -40,6 +40,8 @@
 | **系统/账号** | 登录 | `login` | 发现/设置/导入 | 扫码登录 + 登录态 |
 | | 诊断日志 | `diagnostics` | 设置 | 日志开关 + 日志列表 |
 | | 缓存管理 | `cache_management` | 设置 | 缓存统计 + 列表 + 清理 |
+| **歌词** | 专辑导入歌词 | `album_lyrics/{albumId}` | 专辑详情 → 更多 | 选文件夹后按曲序匹配 |
+| | 歌词管理 | `lyrics_management` | 设置 → 歌词管理 | 艺术家 → 专辑 → 本地歌词 |
 
 ### T3 沉浸页（1 个）
 
@@ -62,7 +64,7 @@
 1. 导航层级/路由、返回行为、页面转场只在 [AppNavHost](../app/src/main/java/com/wonderlandkid/biliaudio/ui/navigation/AppNavHost.kt) 定义
    （Tab 瞬时、详情 push/pop 500ms、播放页跟手、歌词分页）；
 2. 系统栏 insets 由 AppNavHost 外层 Scaffold 统一处理；页面不重复加 statusBar padding；
-3. 迷你条可见时列表底部用 `BiliLayout.contentBottomWithMiniPlayer`（或全局 inset），不硬编码避让；
+3. 详情列表使用 `BiliLayout.pageBottom`，迷你条避让由导航容器负责。
 4. 每个页面必须处理 loading / empty / error；音乐内容行点击必须真正播放并高亮；禁止空 `onClick={}`；
 5. 颜色只用 `MaterialTheme` 语义色（禁止硬编码 0xAARRGGBB）；动效只用 `BiliMotion` token；
 6. 触控目标 ≥48dp、文字对比度按 Material 基线（Light/Dark 都必须可读）。
@@ -121,17 +123,17 @@ v0.31.0 曾尝试放宽以下规则来实现发现页杂志式版式；**v0.31.1
 1. **页面登记制**：新页面必须先在本文件登记类型/壳/入口/数据/空态/例外；
 2. **转场唯一来源**：新增守卫，页面文件出现 `enterTransition`/`popEnterTransition` 直接测试失败；
 3. **颜色无硬编码**：新增守卫，`ui/` 下（theme 除外）出现 `Color(0x...)` 直接测试失败；
-4. **T1/T2 默认壳强约束**：T1 必须 `BiliPageHeader`；12 个 T2 详情页必须 `BiliDetailScaffold`；
+4. **T1/T2 默认壳强约束**：T1 必须 `BiliPageHeader`；14 个 T2 详情页必须 `BiliDetailScaffold`；
 5. **发现页恢复标准模板**：必须 `BiliSection` + `BiliAlbumRow` + `BiliPageHeader`（守卫）；
 6. **设置卡片首行/迷你条留白**：原守卫保留。
 
 ### 4.3 守卫清单（`UiArchitectureConsistencyTest`，v0.31.1 共 7 条）
 
 1. 禁止空 `onClick={}`；
-2. 12 个 T2 页面必须使用 `BiliDetailScaffold`；
+2. 14 个 T2 页面必须使用 `BiliDetailScaffold`；
 3. 发现页必须使用 `BiliPageHeader` + `BiliSection` + `BiliAlbumRow`（严格 M3 模板）；
 4. 设置卡片首行必须 `BiliGroupHeader`；
-5. 列表底部必须用 `BiliLayout.contentBottomWithMiniPlayer`；
+5. 详情列表使用 `BiliLayout.pageBottom`，迷你条避让由导航容器负责。
 6. 页面级转场只能在导航层定义；
 7. 页面/组件不得硬编码颜色。
 

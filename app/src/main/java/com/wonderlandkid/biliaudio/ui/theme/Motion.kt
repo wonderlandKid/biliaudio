@@ -15,6 +15,8 @@ object BiliMotion {
     /** 层级页面 push/pop 固定时长（ms）。 */
     const val PageTransitionMs = 500
 
+    const val PaletteTransitionMs = 420
+
     /** 迷你播放条显示/隐藏（ms）。 */
     const val MiniPlayerEnterMs = 280
     const val MiniPlayerExitMs = 220

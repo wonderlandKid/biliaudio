@@ -32,7 +32,6 @@ import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.AlbumCard
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
-import com.wonderlandkid.biliaudio.ui.components.ListBottomSpacer
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.SectionHeader
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
@@ -167,7 +166,7 @@ private fun ArtistDetailContent(
                 )
             }
         }
-        item(key = "bottomSpace") { ListBottomSpacer(extra = 24) }
+        item(key = "bottomSpace") { Spacer(Modifier.height(Spacing.xl)) }
     }
 }
 

@@ -181,4 +181,5 @@ fun BiliDetailScaffold(
 
 - 迷你条可见且未展开时：内容区整体上移 `BiliLayout.miniPlayerContentInset`，页面最后一项不会被 Haze 迷你条盖住；
 - 键盘弹出时：改用 `imePadding()`，并且迷你条 inset 归零，避免“迷你条 + IME”重复叠加；
-- 页面内部仍可保留自己的 contentPadding；不要再单独为 Snackbar 写迷你条避让（已由全局内容区处理）。
+- 详情页的迷你条避让由导航容器负责。列表只添加常规末尾间距。根 Tab 将迷你条高度计入列表的 contentPadding。
+- 详情页的反馈条随 `BiliDetailScaffold` 布局。设置页和播放页共用 `BiliSnackbarHost`，由各自页面传入底部安全区。

@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.theme
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.runtime.Composable
@@ -9,9 +10,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import coil3.SingletonImageLoader
@@ -20,39 +23,35 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import com.wonderlandkid.biliaudio.util.Diag
+import android.util.LruCache
 
-/**
- * 从当前歌曲封面取一个主题种子色（播放页局部主题用，不改变全局品牌色）。
- *
- * - 用 Coil 加载一张 96×96 缩略图，取像素做加权平均：高饱和、中间明度的像素权重更高；
- * - 灰度封面会得到中性灰种子（Material 3 TonalSpot 会生成灰阶主题）；
- * - 加载失败/无封面时回退到当前主题的 primary；
- * - 只在 [cover] 变化时重新计算，结果缓存在 Coil 的 bitmap 缓存里。
- */
+private val seedsByCover = LruCache<Any, Color>(24)
+
+/** 首帧使用上一次成功的种子色，待当前封面取色完成后更新。 */
 @Composable
-internal fun rememberCoverAccentColor(cover: Any?, fallback: Color): Color {
-    val context = LocalContext.current
-    // 保留上一首的封面色，直到新封面色算出来——避免切歌瞬间闪回品牌粉。
-    var accent by remember { mutableStateOf(fallback) }
-    LaunchedEffect(cover) {
-        if (cover == null) {
-            accent = fallback
-            return@LaunchedEffect
+internal fun rememberCoverAccentColor(cover: Any?, hasTrack: Boolean, fallback: Color): Color {
+    val context = LocalContext.current.applicationContext
+    val prefs = remember(context) { context.getSharedPreferences("cover_palette", Context.MODE_PRIVATE) }
+    var accent by remember(prefs) { mutableStateOf(Color(prefs.getInt("last_seed", fallback.toArgb()))) }
+    LaunchedEffect(cover, hasTrack) {
+        if (!hasTrack) return@LaunchedEffect
+        val seed = if (cover == null) fallback else seedsByCover.get(cover) ?: try {
+            withContext(Dispatchers.IO) { extractAccent(context, cover) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Diag.log("Theme", "cover accent unavailable type=${cover.javaClass.simpleName}")
+            null
         }
-        val extracted = withContext(Dispatchers.IO) {
-            runCatching { extractAccent(context, cover) }
-                .onFailure {
-                    // 只记封面类型，不记完整 URL（可能带签名）。
-                    Diag.log(
-                        "Theme",
-                        "cover accent extract FAILED cover=${cover.javaClass.simpleName}, " +
-                            "keep previous seed",
-                        it,
-                    )
-                }
-                .getOrNull()
+        if (seed != null) {
+            if (cover != null) seedsByCover.put(cover, seed)
+            accent = seed
+            val argb = seed.toArgb()
+            if (prefs.getInt("last_seed", fallback.toArgb()) != argb) {
+                prefs.edit().putInt("last_seed", argb).apply()
+                Diag.log("Theme", "cover palette updated")
+            }
         }
-        accent = extracted ?: accent
     }
     return accent
 }

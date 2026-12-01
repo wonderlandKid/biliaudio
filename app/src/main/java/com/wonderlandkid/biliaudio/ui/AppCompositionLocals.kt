@@ -77,15 +77,15 @@ fun AppTheme(content: @Composable () -> Unit) {
     val settings by container.settingsRepository.settings.collectAsState()
     val dark = settings.darkTheme ?: isSystemInDarkTheme()
     // 全局主题种子跟随当前播放封面：只订阅「封面变化」，不会随 250ms 进度 tick 重组整个 App。
-    val currentCover by produceState<Any?>(initialValue = null) {
+    val coverState by produceState<Pair<Boolean, Any?>>(initialValue = false to null) {
         container.playbackController.state
-            .map { state -> state.queue.getOrNull(state.currentIndex)?.coverModel() }
+            .map { state -> (state.currentTrack != null) to state.queue.getOrNull(state.currentIndex)?.coverModel() }
             .distinctUntilChanged()
             .collect { cover -> value = cover }
     }
     // v0.71.0：色板过渡交给 BiliAudioTheme（两个色板逐 role 插值）。
     // 直接动画种子色会让 materialkolor 每帧重算整套色板，中途经过刺眼颜色并闪烁。
-    val coverSeed = rememberCoverAccentColor(currentCover, BiliPink)
+    val coverSeed = rememberCoverAccentColor(coverState.second, coverState.first, BiliPink)
 
     com.wonderlandkid.biliaudio.ui.theme.BiliAudioTheme(darkTheme = dark, seedColor = coverSeed) {
         ProvidePressIndication(content = content)

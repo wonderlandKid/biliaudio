@@ -62,3 +62,8 @@
   恢复 Material 3 原动效（页面转场固定 500ms Emphasized，按钮用 M3 默认 ripple）。
 - 结论：不要重复引入同类改动（按压缩放/包装层/手写弹簧转场），除非用户明确要求重新设计。
 - v0.61.1 起的独立约定仍然有效：ModalBottomSheet 一律 `dragHandle = null`（不要顶部提示条）。
+
+
+### 全局封面主题色
+
+`BiliMotion.PaletteTransitionMs` 为 420ms，使用 `EmphasizedDecelerate`。先计算目标色板，再从当前显示的色板逐角色插值，连续切歌时接续当前画面。

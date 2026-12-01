@@ -40,7 +40,7 @@
 | 页面 | 类型 | 入口 | 页面壳 |
 | --- | --- | --- | --- |
 | 发现 | T1 | 底部 Tab | `BiliPageHeader` + `BiliSection` ×4 |
-| 音乐库 | T1 | 底部 Tab | `BiliPageHeader` + `SearchField` + `PrimaryTabRow` |
+| 音乐库 | T1 | 底部 Tab | `BiliPageHeader` + `SearchField` + `BiliContentTabs` |
 | 设置 | T1 | 底部 Tab | `BiliPageHeader` + `BiliGroup` 卡片 |
 | 专辑详情 / 分曲编辑 / 分 P 曲名编辑 / 艺术家 / 导入 / 登录 / 诊断 / 缓存管理 | T2 | 各自上游 | `BiliDetailScaffold` |
 | 我的歌单 / 歌单详情 / 听歌统计 / 最近播放 | T2 | 发现页四个区块 | `BiliDetailScaffold` |
@@ -72,7 +72,7 @@
 | --- | --- | --- |
 | `BiliGroupItem` | 分组内标准条目（leading/title/subtitle/trailing） | `onClick=null` = 纯展示；有回调 = 整行可点击 |
 | `BiliAlbumRow` | 专辑行（封面 48dp + 标题/艺术家 + trailing） | 打开专辑详情 |
-| `TrackRow` / `SongRow` | 歌曲行 | 必须真正播放；当前曲高亮 |
+| `TrackRow` / `SongRow` | 歌曲行 | 当前曲显示播放或暂停，带封面的行在封面上叠加指示 |
 
 ### 2.4 状态 / 搜索 / 媒体
 
@@ -83,6 +83,15 @@
 | `CoverImage` | 统一封面加载 + 圆角 |
 | `PlayerSurfaceLayer` 的紧凑态 | 唯一允许毛玻璃的播放器表面 |
 | `LyricLineRow` / 歌词面板等 | T3 歌词页专用，不参与页面模板 |
+
+### 2.5 选择与反馈（v0.82.0）
+
+| 组件 | 用途 |
+| --- | --- |
+| `BiliContentTabs` | 在同一页面切换内容区域 |
+| `SingleChoiceSegmentedButtonRow` | 切换表单中的单选模式 |
+| `BiliDestructiveConfirmation` | 显示危险操作的影响、执行中状态和可重试错误 |
+| `BiliSnackbarHost` | 统一反馈条横向边距，由页面壳提供底部安全区 |
 
 ## 3. 设计 token
 

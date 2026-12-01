@@ -2,7 +2,6 @@ package com.wonderlandkid.biliaudio.ui.imports
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,18 +23,21 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,7 +66,6 @@ import com.wonderlandkid.biliaudio.data.model.ArchivePreviewItem
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
 import com.wonderlandkid.biliaudio.data.model.ImportMode
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
-import com.wonderlandkid.biliaudio.ui.theme.Dimens
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
 import java.util.Locale
@@ -103,7 +104,7 @@ fun ImportLoadingCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.cardCorner),
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
@@ -137,7 +138,7 @@ fun ImportErrorCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.errorContainer,
     ) {
         Column(modifier = Modifier.padding(Spacing.lg)) {
@@ -185,7 +186,7 @@ fun CodeBlock(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
     ) {
         Box(
@@ -239,7 +240,7 @@ fun VideoPreviewCard(
     val context = LocalContext.current
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.cardCorner),
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
@@ -254,7 +255,7 @@ fun VideoPreviewCard(
                 Box(
                     modifier = Modifier
                         .size(92.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(MaterialTheme.shapes.large)
                         .clickable(onClick = onChangeCover),
                 ) {
                     CoverImage(
@@ -336,7 +337,7 @@ fun VideoPreviewCard(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("专辑名") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
@@ -348,7 +349,7 @@ fun VideoPreviewCard(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("艺术家") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
@@ -413,7 +414,7 @@ fun VideoPreviewCard(
                 },
                 minLines = 6,
                 maxLines = 12,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.large,
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
@@ -509,7 +510,7 @@ fun VideoPreviewCard(
                         .fillMaxWidth()
                         .height(50.dp),
                     enabled = state.canImport,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                 ) {
                     if (state.isImporting) {
                         CircularProgressIndicator(
@@ -553,7 +554,7 @@ private fun ImportSuccessPanel(
     val albumId = state.importedAlbumId ?: return
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Column(modifier = Modifier.padding(Spacing.lg)) {
@@ -589,7 +590,7 @@ private fun ImportSuccessPanel(
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Button(
                     onClick = { onOpenAlbum(albumId) },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.large,
                 ) {
                     Text("查看专辑")
                 }
@@ -629,6 +630,7 @@ private fun archiveModeDescription(mode: ArchiveImportMode): String = when (mode
 }
 
 /** 导入模式单选（胶囊分段按钮）。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArchiveModeSelector(
     mode: ArchiveImportMode,
@@ -637,7 +639,7 @@ fun ArchiveModeSelector(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.cardCorner),
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
@@ -647,38 +649,15 @@ fun ArchiveModeSelector(
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             Text(text = "导入模式", style = MaterialTheme.typography.titleMedium)
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(Spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                ) {
-                    listOf(ArchiveImportMode.MERGE, ArchiveImportMode.SEGMENTS_ONLY).forEach { candidate ->
-                        val selected = candidate == mode
-                        val container = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
-                        val content = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .background(container)
-                                .clickable { onSelect(candidate) }
-                                .padding(horizontal = Spacing.xs, vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = archiveModeLabel(candidate),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = content,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+            val modes = listOf(ArchiveImportMode.MERGE, ArchiveImportMode.SEGMENTS_ONLY)
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                modes.forEachIndexed { index, candidate ->
+                    SegmentedButton(
+                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                        selected = candidate == mode,
+                        onClick = { onSelect(candidate) },
+                        label = { Text(archiveModeLabel(candidate)) },
+                    )
                 }
             }
             Text(
@@ -705,7 +684,7 @@ fun ArchiveFormatGuide(
     var showLegacy by remember { mutableStateOf(false) }
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.cardCorner),
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
@@ -765,7 +744,7 @@ fun ArchivePreviewCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.cardCorner),
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
@@ -817,7 +796,7 @@ fun ArchivePreviewItemRow(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
@@ -865,7 +844,7 @@ fun ArchiveImportReportCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.cardCorner),
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
@@ -927,7 +906,7 @@ fun ArchiveItemResultRow(
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         color = container,
     ) {
         Row(
@@ -995,7 +974,7 @@ fun ArchiveParseErrorRow(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
     ) {
         Row(

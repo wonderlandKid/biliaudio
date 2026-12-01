@@ -37,6 +37,10 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -77,6 +81,8 @@ internal fun ControlsRow(
     val skipIconSize = lerp(24.dp, 36.dp, reflow)
     val playSize = lerp(40.dp, ExpandedPlayControlSize, reflow)
     val playTouchSize = maxOf(CompactControlSize, playSize)
+    val playShape = if (reflow == 0f) CircleShape else playButtonShape(morphProgress * reflow)
+    val playLabel = if (state.isPlaying) "暂停" else "播放"
     val skipTint = colors.onSurface.copy(alpha = lerp(0.86f, 1f, reflow))
 
     Layout(
@@ -101,15 +107,20 @@ internal fun ControlsRow(
                 )
             }
             Box(
-                modifier = Modifier.size(playTouchSize),
+                modifier = Modifier
+                    .size(playTouchSize)
+                    .clip(playShape)
+                    .clickable(enabled = interactive, role = Role.Button, onClick = onTogglePlay)
+                    .semantics {
+                        contentDescription = playLabel
+                        if (state.isLoading) stateDescription = "正在加载"
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
                         .size(playSize)
-                        .clip(if (reflow == 0f) CircleShape else playButtonShape(morphProgress * reflow))
-                        .background(colors.primary)
-                        .clickable(enabled = interactive, onClick = onTogglePlay),
+                        .background(colors.primary, playShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.isLoading && reflow == 1f) {
@@ -121,7 +132,7 @@ internal fun ControlsRow(
                     } else {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (state.isPlaying) "暂停" else "播放",
+                            contentDescription = null,
                             tint = colors.onPrimary,
                             modifier = Modifier.size(lerp(24.dp, 40.dp, reflow)),
                         )

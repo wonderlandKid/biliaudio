@@ -22,7 +22,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -61,6 +60,7 @@ import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.diagProgress
 import com.wonderlandkid.biliaudio.ui.layers.smoothStep
 import com.wonderlandkid.biliaudio.ui.player.lyrics.NowPlayingLyricsPane
+import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Dimens
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
@@ -170,9 +170,10 @@ internal fun NowPlayingScreen(
                     trackColor = Color.Transparent,
                 )
             }
-            SnackbarHost(
+            BiliSnackbarHost(
                 snackbarHostState,
-                Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset),
+                modifier = Modifier.align(Alignment.BottomCenter),
+                bottomInset = bottomInset,
             )
         }
     }

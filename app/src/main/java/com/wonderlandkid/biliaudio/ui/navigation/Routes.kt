@@ -9,6 +9,10 @@ object Routes {
     const val IMPORT_ARCHIVE = "import_archive"
     const val LOGIN = "login"
     const val DIAGNOSTICS = "diagnostics"
+    const val LYRICS_MANAGEMENT = "lyrics_management"
+    const val ALBUM_LYRICS = "album_lyrics/{albumId}"
+    fun albumLyrics(albumId: Long) = "album_lyrics/$albumId"
+
     const val CACHE_MANAGEMENT = "cache_management"
     const val PLAYLISTS = "playlists"
     const val STATS = "stats"

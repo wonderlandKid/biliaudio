@@ -1,14 +1,13 @@
 package com.wonderlandkid.biliaudio.ui.player.lyrics
 
-import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsMatcher
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsParser
+import com.wonderlandkid.biliaudio.data.lyrics.readLocalLyricsFile
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsText
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
@@ -30,7 +29,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 
 /**
  * 歌词页 UI 状态（不随播放进度 tick 变化，只有歌词/来源/偏移变化时才更新）。
@@ -110,12 +108,12 @@ class LyricsViewModel(
         val durationMs: Long,
     )
 
-    private sealed interface LocalImportResult {
-        data class Success(val raw: String, val fileName: String) : LocalImportResult
-        data class Failure(val message: String) : LocalImportResult
-    }
-
     init {
+        viewModelScope.launch {
+            lyricsRepository.localLyricsUpdates.collect { uid ->
+                currentKey?.takeIf { it.uid == uid }?.let { loadTrack(it, keepMessage = true) }
+            }
+        }
         viewModelScope.launch {
             playbackController.state
                 .map { state ->
@@ -139,7 +137,7 @@ class LyricsViewModel(
     // 切歌 / 加载
     // ------------------------------------------------------------------
 
-    private fun loadTrack(key: TrackKey) {
+    private fun loadTrack(key: TrackKey, keepMessage: Boolean = false) {
         generation++
         val version = generation
         loadJob?.cancel()
@@ -154,6 +152,7 @@ class LyricsViewModel(
             title = key.title,
             artist = key.artist,
             isLoading = true,
+            message = _uiState.value.message.takeIf { keepMessage },
         )
         loadJob = viewModelScope.launch {
             try {
@@ -480,56 +479,21 @@ class LyricsViewModel(
 
     /** 导入用户选择的本地歌词文件（content:// URI）。 */
     fun importLocal(uri: Uri) {
-        val key = currentKey ?: return
-        if (key.uid.isBlank()) return
-        val uid = key.uid
-        val version = generation
+        val uid = currentKey?.uid?.takeIf { it.isNotBlank() } ?: return
+        val delayMs = _uiState.value.delayMs
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { readLocalLyrics(uri) }
-            when (result) {
-                is LocalImportResult.Failure -> {
-                    _uiState.update { it.copy(message = result.message) }
-                }
-
-                is LocalImportResult.Success -> {
-                    val parsed = parseOnDefault(result.raw)
-                    if (parsed.lines.isEmpty()) {
-                        _uiState.update { it.copy(message = "歌词文件无法解析") }
-                        return@launch
-                    }
-                    val saved = withContext(Dispatchers.IO) {
-                        runCatching {
-                            lyricsRepository.save(
-                                trackUid = uid,
-                                rawLyrics = result.raw,
-                                sourceType = LyricSourceType.LOCAL_FILE,
-                                sourceName = result.fileName,
-                                delayMs = _uiState.value.delayMs,
-                                isManual = true,
-                            )
-                        }.getOrNull()
-                    }
-                    if (!isCurrent(version) || currentKey?.uid != uid) return@launch
-                    Diag.log(TAG, "import local lyrics uid=$uid file=${result.fileName}")
-                    updateIfCurrent(version) {
-                        it.copy(
-                            isLoading = false,
-                            parsed = parsed,
-                            rawText = result.raw,
-                            sourceType = LyricSourceType.LOCAL_FILE,
-                            sourceName = saved?.sourceName ?: result.fileName,
-                            isManual = true,
-                            suppressed = false,
-                            errorMessage = null,
-                            message = "已导入本地歌词",
-                        )
-                    }
-                }
+            try {
+                val lyrics = readLocalLyricsFile(appContext.contentResolver, uri)
+                lyricsRepository.save(uid, lyrics.raw, LyricSourceType.LOCAL_FILE, lyrics.name, delayMs, isManual = true)
+                if (currentKey?.uid == uid) _uiState.update { it.copy(message = "已导入本地歌词") }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (currentKey?.uid == uid) _uiState.update { it.copy(message = error.message ?: "歌词导入失败") }
             }
         }
     }
 
-    /** 关闭该曲歌词（保留快照与偏移，可在来源面板恢复）。 */
     fun suppress() {
         val uid = _uiState.value.trackUid
         if (uid.isBlank()) return
@@ -587,50 +551,6 @@ class LyricsViewModel(
     private suspend fun parseOnDefault(raw: String): ParsedLyrics =
         withContext(Dispatchers.Default) { LyricsParser.parse(raw) }
 
-    private fun readLocalLyrics(uri: Uri): LocalImportResult {
-        val resolver = appContext.contentResolver
-        val fileName = queryDisplayName(resolver, uri)
-        val bytes = try {
-            resolver.openInputStream(uri)?.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8 * 1024)
-                var total = 0L
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read <= 0) break
-                    total += read
-                    if (total > MAX_LOCAL_LYRICS_BYTES) {
-                        return LocalImportResult.Failure("歌词文件过大（最大 1MB）")
-                    }
-                    output.write(buffer, 0, read)
-                }
-                output.toByteArray()
-            }
-        } catch (e: Exception) {
-            Diag.log(TAG, "read local lyrics failed: ${e.javaClass.simpleName}: ${e.message}", e)
-            null
-        }
-        if (bytes == null) return LocalImportResult.Failure("无法读取该歌词文件")
-        val raw = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
-        if (raw.isBlank()) return LocalImportResult.Failure("歌词文件为空")
-        if (!LyricsParser.isValid(raw, fileName)) {
-            return LocalImportResult.Failure("无法识别该歌词文件（支持 LRC/YRC/TTML/纯文本）")
-        }
-        return LocalImportResult.Success(raw = raw, fileName = fileName.ifBlank { "本地歌词" })
-    }
-
-    private fun queryDisplayName(resolver: ContentResolver, uri: Uri): String =
-        runCatching {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (index >= 0) cursor.getString(index) else null
-                } else {
-                    null
-                }
-            }
-        }.getOrNull().orEmpty()
-
     private fun PlaybackState.toLyricsPlaybackState(): LyricsPlaybackState =
         LyricsPlaybackState(
             trackUid = currentTrack?.lyricsStorageKey().orEmpty(),
@@ -642,9 +562,6 @@ class LyricsViewModel(
 
     companion object {
         private const val TAG = "Lyrics"
-
-        /** 本地歌词文件大小上限（与需求一致：<= 1MB）。 */
-        private const val MAX_LOCAL_LYRICS_BYTES = 1024L * 1024L
 
         /** 偏移允许范围：±30s，避免误操作导致歌词完全错位。 */
         private const val MIN_OFFSET_MS = -30_000L

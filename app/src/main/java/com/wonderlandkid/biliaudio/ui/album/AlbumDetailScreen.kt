@@ -27,17 +27,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -46,12 +43,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
 import com.wonderlandkid.biliaudio.ui.components.CoverPickerSheet
@@ -103,6 +99,7 @@ fun AlbumDetailScreen(
     onOpenSplitEditor: (Long) -> Unit,
     /** 编辑分 P 标题（多 P 来源） */
     onOpenTrackNameEditor: (Long) -> Unit,
+    onImportAlbumLyrics: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AlbumDetailViewModel = appViewModel { container ->
         AlbumDetailViewModel(
@@ -173,6 +170,10 @@ fun AlbumDetailScreen(
                     menuExpanded = false
                     state.album?.let { album -> exportLauncher.launch(buildExportFileName(album.title)) }
                 },
+                onImportLyrics = {
+                    menuExpanded = false
+                    onImportAlbumLyrics(albumId)
+                },
                 onToggleCache = {
                     menuExpanded = false
                     viewModel.toggleAudioCache()
@@ -216,13 +217,17 @@ fun AlbumDetailScreen(
 
     val albumForDialog = state.album
     if (showDeleteDialog && albumForDialog != null) {
-        DeleteAlbumDialog(
-            albumTitle = albumForDialog.title,
-            deleting = state.isDeleting,
-            onDismiss = { showDeleteDialog = false },
-            onConfirm = {
+        BiliDestructiveConfirmation(
+            title = "删除专辑？",
+            description = "《${albumForDialog.title}》及其分曲信息会一起删除，此操作不可撤销。",
+            confirmLabel = "删除",
+            busyLabel = "正在删除…",
+            busy = state.isDeleting,
+            error = state.deleteError,
+            onConfirm = viewModel::deleteAlbum,
+            onDismiss = {
                 showDeleteDialog = false
-                viewModel.deleteAlbum()
+                viewModel.dismissDeleteError()
             },
         )
     }
@@ -277,6 +282,7 @@ private fun RowScope.AlbumDetailActions(
     onRefresh: () -> Unit,
     onExport: () -> Unit,
     onToggleCache: () -> Unit,
+    onImportLyrics: () -> Unit,
     onDelete: () -> Unit,
 ) {
     if (isRefreshing || isExporting || isCaching) {
@@ -312,6 +318,12 @@ private fun RowScope.AlbumDetailActions(
             leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
             enabled = menuEnabled && !isCaching,
             onClick = onToggleCache,
+        )
+        DropdownMenuItem(
+            text = { Text("导入专辑歌词") },
+            leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+            enabled = menuEnabled,
+            onClick = onImportLyrics,
         )
         DropdownMenuItem(
             text = { Text("导出专辑文件") },
@@ -609,28 +621,6 @@ private fun AlbumActionRow(
 }
 
 /** 删除确认弹窗。 */
-@Composable
-private fun DeleteAlbumDialog(
-    albumTitle: String,
-    deleting: Boolean,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = { if (!deleting) onDismiss() },
-        title = { Text("删除专辑") },
-        text = { Text("确定要删除《$albumTitle》吗？\n分曲信息会一并删除，此操作不可撤销。") },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = !deleting) {
-                Text("删除", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !deleting) { Text("取消") }
-        },
-    )
-}
-
 // ---------------------------------------------------------------------------
 // 导出文件工具
 // ---------------------------------------------------------------------------

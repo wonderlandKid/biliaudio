@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.data.impl
 
+import androidx.room.withTransaction
 import com.wonderlandkid.biliaudio.data.db.AppDatabase
 import com.wonderlandkid.biliaudio.data.db.LyricEntity
 import com.wonderlandkid.biliaudio.data.db.toModel
@@ -8,6 +9,8 @@ import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.data.model.StoredLyrics
 import com.wonderlandkid.biliaudio.data.net.LyricsApiClient
 import com.wonderlandkid.biliaudio.data.repository.LyricsRepository
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /**
  * 歌词仓库实现：在线搜索委托 [LyricsApiClient]，本机快照存 Room 表 `lyrics`。
@@ -24,6 +27,13 @@ class LyricsRepositoryImpl(
 ) : LyricsRepository {
 
     private val lyricsDao = database.lyricsDao()
+    private val localUpdates = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    override val localLyricsUpdates = localUpdates.asSharedFlow()
+    override val localLyrics = lyricsDao.observeLocal()
+
+    override suspend fun removeLocal(trackUid: String) {
+        if (lyricsDao.deleteLocal(trackUid) > 0) localUpdates.emit(trackUid)
+    }
 
     override suspend fun searchOnline(title: String, artist: String): List<OnlineLyricCandidate> =
         api.search(title = title, artist = artist)
@@ -54,25 +64,29 @@ class LyricsRepositoryImpl(
             )
         }
 
-        val existing = lyricsDao.getByTrackUid(trackUid)
-        // 自动匹配不能覆盖用户手动选择 / 已关闭歌词
-        if (!isManual && existing != null && (existing.isManual || existing.suppressed)) {
-            return existing.toModel()
-        }
+        val saved = database.withTransaction {
+            val existing = lyricsDao.getByTrackUid(trackUid)
+            // 自动匹配不能覆盖用户手动选择 / 已关闭歌词
+            if (!isManual && existing != null && (existing.isManual || existing.suppressed)) {
+                return@withTransaction existing.toModel()
+            }
 
-        val entity = LyricEntity(
-            trackUid = trackUid,
-            rawLyrics = rawLyrics,
-            sourceType = sourceType.name,
-            sourceName = sourceName,
-            delayMs = delayMs,
-            isManual = isManual,
-            // 手动保存会清掉「已关闭」；自动保存路径不会遇到 suppressed 行（上面已回退）
-            suppressed = false,
-            updatedAtMs = System.currentTimeMillis(),
-        )
-        lyricsDao.upsert(entity)
-        return entity.toModel()
+            val entity = LyricEntity(
+                trackUid = trackUid,
+                rawLyrics = rawLyrics,
+                sourceType = sourceType.name,
+                sourceName = sourceName,
+                delayMs = delayMs,
+                isManual = isManual,
+                // 手动保存会清掉「已关闭」；自动保存路径不会遇到 suppressed 行（上面已回退）
+                suppressed = false,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+            lyricsDao.upsert(entity)
+            entity.toModel()
+        }
+        if (sourceType == LyricSourceType.LOCAL_FILE) localUpdates.emit(trackUid)
+        return saved
     }
 
     override suspend fun updateDelay(trackUid: String, delayMs: Long) {

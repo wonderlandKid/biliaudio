@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,6 +65,7 @@ import com.wonderlandkid.biliaudio.data.model.findPlayingIndex
 import com.wonderlandkid.biliaudio.data.model.getSentenceContent
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
+import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import kotlin.math.abs
@@ -195,11 +195,10 @@ internal fun NowPlayingLyricsPane(
                         )
                     }
                 }
-                SnackbarHost(
+                BiliSnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = Spacing.sm),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    bottomInset = Spacing.sm,
                 )
             }
         }

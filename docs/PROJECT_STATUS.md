@@ -1,6 +1,6 @@
-# 项目现状与交接（v0.81.0）
+# 项目现状与交接（v0.83.0）
 
-> 最后更新：2026-12-01 · 版本 v0.81.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-01 · 版本 v0.83.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话

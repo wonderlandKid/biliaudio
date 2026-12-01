@@ -30,8 +30,6 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,13 +38,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
 import com.wonderlandkid.biliaudio.ui.components.AlbumCard
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
@@ -90,6 +88,7 @@ fun LibraryScreen(
         state = state,
         onQueryChange = viewModel::onQueryChange,
         onClearQuery = viewModel::clearQuery,
+        onRetry = viewModel::retry,
         onSelectTab = viewModel::selectTab,
         onPlaySong = viewModel::playSong,
         onPlayAll = viewModel::playAllSongs,
@@ -107,6 +106,7 @@ private fun LibraryContent(
     state: LibraryUiState,
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
+    onRetry: () -> Unit,
     onSelectTab: (LibraryTab) -> Unit,
     onPlaySong: (Int) -> Unit,
     onPlayAll: () -> Unit,
@@ -133,29 +133,11 @@ private fun LibraryContent(
             )
             Spacer(Modifier.height(Spacing.sm))
         }
-        PrimaryTabRow(
-            selectedTabIndex = state.tab.ordinal,
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.primary,
-            divider = {},
-        ) {
-            Tab(
-                selected = state.tab == LibraryTab.SONGS,
-                onClick = { onSelectTab(LibraryTab.SONGS) },
-                text = { Text("歌曲 ${state.songs.size}") },
-            )
-            Tab(
-                selected = state.tab == LibraryTab.ALBUMS,
-                onClick = { onSelectTab(LibraryTab.ALBUMS) },
-                text = { Text("专辑 ${state.albums.size}") },
-            )
-            Tab(
-                selected = state.tab == LibraryTab.ARTISTS,
-                onClick = { onSelectTab(LibraryTab.ARTISTS) },
-                text = { Text("艺术家 ${state.artists.size}") },
-            )
-        }
+        BiliContentTabs(
+            labels = listOf("歌曲 ${state.songs.size}", "专辑 ${state.albums.size}", "艺术家 ${state.artists.size}"),
+            selectedIndex = state.tab.ordinal,
+            onSelect = { onSelectTab(LibraryTab.entries[it]) },
+        )
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -166,11 +148,13 @@ private fun LibraryContent(
                 ),
         ) {
             when {
-                    state.isLoading -> LoadingBox(modifier = Modifier.padding(top = Spacing.xxl))
+                state.isLoading -> LoadingBox(modifier = Modifier.padding(top = Spacing.xxl))
                 state.errorMessage != null -> EmptyState(
                     title = "加载失败",
                     description = state.errorMessage,
                     modifier = Modifier.padding(top = Spacing.xl),
+                    actionLabel = "重试",
+                    onAction = onRetry,
                 )
 
                 state.tab == LibraryTab.SONGS -> SongsTab(

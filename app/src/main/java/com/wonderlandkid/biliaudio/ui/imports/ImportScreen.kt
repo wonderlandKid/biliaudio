@@ -2,8 +2,6 @@ package com.wonderlandkid.biliaudio.ui.imports
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +28,6 @@ import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -38,13 +35,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SheetValue
@@ -57,7 +52,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
@@ -68,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
 import com.wonderlandkid.biliaudio.ui.components.CoverPickerSheet
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.SearchField
@@ -138,9 +133,11 @@ fun ImportScreen(
                 .padding(innerPadding)
                 .imePadding(),
         ) {
-            ImportTabRow(
-                selected = state.selectedTab,
-                onSelect = { tab ->
+            BiliContentTabs(
+                labels = ImportTab.entries.map { it.label },
+                selectedIndex = state.selectedTab.ordinal,
+                onSelect = { index ->
+                    val tab = ImportTab.entries[index]
                     focusManager.clearFocus()
                     viewModel.selectTab(tab)
                 },
@@ -289,28 +286,6 @@ fun ImportScreen(
 // 顶部栏 / Tab
 // ---------------------------------------------------------------------------
 
-
-/** M3E ButtonGroup 分段选择（v0.76.0：替代自绘胶囊）。 */
-@Composable
-private fun ImportTabRow(
-    selected: ImportTab,
-    onSelect: (ImportTab) -> Unit,
-) {
-    ButtonGroup(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.lg),
-        overflowIndicator = {},
-    ) {
-        ImportTab.entries.forEach { tab ->
-            toggleableItem(
-                checked = tab == selected,
-                label = tab.label,
-                onCheckedChange = { onSelect(tab) },
-            )
-        }
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Tab 内容：BV 号导入

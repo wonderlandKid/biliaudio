@@ -104,6 +104,8 @@ import com.wonderlandkid.biliaudio.ui.login.LoginScreen
 import com.wonderlandkid.biliaudio.ui.playlist.PlaylistDetailScreen
 import com.wonderlandkid.biliaudio.ui.playlist.PlaylistsScreen
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
+import com.wonderlandkid.biliaudio.ui.lyrics.AlbumLyricsImportScreen
+import com.wonderlandkid.biliaudio.ui.lyrics.LyricsManagementScreen
 import com.wonderlandkid.biliaudio.ui.settings.CacheManagementScreen
 import com.wonderlandkid.biliaudio.ui.settings.DiagnosticsScreen
 import com.wonderlandkid.biliaudio.ui.settings.SettingsScreen
@@ -590,6 +592,7 @@ fun AppNavHost() {
                             onOpenLogin = { navController.navigate(Routes.LOGIN) },
                             onOpenBackupImport = { navController.navigate(Routes.IMPORT_ARCHIVE) },
                             onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
+                            onOpenLyricsManagement = { navController.navigate(Routes.LYRICS_MANAGEMENT) },
                             onOpenCacheManagement = { navController.navigate(Routes.CACHE_MANAGEMENT) },
                             listState = settingsListState,
                         )
@@ -620,6 +623,7 @@ fun AppNavHost() {
                         AlbumDetailScreen(
                             albumId = albumId,
                             onBack = { navController.popBackStack() },
+                            onImportAlbumLyrics = { id -> navController.navigate(Routes.albumLyrics(id)) },
                             onOpenSplitEditor = { id -> navController.navigate(Routes.splitEditor(id)) },
                             onOpenTrackNameEditor = { id ->
                                 navController.navigate(Routes.multiPageTrackEditor(id))
@@ -686,6 +690,16 @@ fun AppNavHost() {
                     Page {
                         DiagnosticsScreen(onBack = { navController.popBackStack() })
                     }
+                }
+                composable(Routes.LYRICS_MANAGEMENT) {
+                    Page { LyricsManagementScreen(onBack = { navController.popBackStack() }) }
+                }
+                composable(
+                    route = Routes.ALBUM_LYRICS,
+                    arguments = listOf(navArgument(Routes.ARG_ALBUM_ID) { type = NavType.LongType }),
+                ) { entry ->
+                    val albumId = entry.arguments?.getLong(Routes.ARG_ALBUM_ID) ?: 0L
+                    Page { AlbumLyricsImportScreen(albumId, onBack = { navController.popBackStack() }) }
                 }
                 composable(Routes.CACHE_MANAGEMENT) {
                     Page {

@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
@@ -29,11 +29,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
+import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
 
@@ -58,14 +60,32 @@ fun TrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.lg, vertical = Spacing.sm + 2.dp),
+            .clickable(role = Role.Button, onClickLabel = "播放曲目", onClick = onClick)
+            .then(
+                if (isCurrent) Modifier.semantics {
+                    stateDescription = if (isPlaying) "当前曲目，正在播放" else "当前曲目，已暂停"
+                } else Modifier,
+            )
+            .padding(horizontal = BiliLayout.groupItemHorizontal, vertical = BiliLayout.groupItemVertical),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         when {
-            leading != null -> leading()
-            isCurrent -> PlayingIndicator(isPlaying = isPlaying)
+            leading != null -> Box {
+                leading()
+                if (isCurrent) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(26.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PlayingIndicator(isPlaying, MaterialTheme.colorScheme.onPrimary)
+                    }
+                }
+            }
+            isCurrent -> PlayingIndicator(isPlaying, MaterialTheme.colorScheme.primary)
             index != null -> Text(
                 text = (index + 1).toString(),
                 style = MaterialTheme.typography.bodyMedium,
@@ -115,13 +135,11 @@ fun TrackRow(
  * - 暂停：保留静态柱，避免暂停后当前曲目突然消失成序号（列表里“看不出在播哪首”）。
  */
 @Composable
-private fun PlayingIndicator(isPlaying: Boolean, modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.primary
+private fun PlayingIndicator(isPlaying: Boolean, color: Color) {
     if (!isPlaying) {
         EqualizerBars(
             color = color.copy(alpha = 0.7f),
             heights = listOf(0.42f, 0.65f, 0.5f),
-            modifier = modifier,
         )
         return
     }
@@ -153,19 +171,16 @@ private fun PlayingIndicator(isPlaying: Boolean, modifier: Modifier = Modifier) 
         ),
         label = "bar3",
     )
-    EqualizerBars(color = color, heights = listOf(h1, h2, h3), modifier = modifier)
+    EqualizerBars(color = color, heights = listOf(h1, h2, h3))
 }
 
 @Composable
 private fun EqualizerBars(
     color: Color,
     heights: List<Float>,
-    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier
-            .size(20.dp)
-            .semantics { contentDescription = "正在播放" },
+        modifier = Modifier.size(20.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -189,6 +204,7 @@ fun SongRow(
     modifier: Modifier = Modifier,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     TrackRow(
         title = song.track.title,
@@ -198,17 +214,13 @@ fun SongRow(
         modifier = modifier,
         isCurrent = isCurrent,
         isPlaying = isPlaying,
+        trailing = trailing,
         leading = {
             CoverImage(
                 url = song.coverModel(),
-                modifier = Modifier.size(48.dp),
-                cornerRadius = 12.dp,
+                modifier = Modifier.size(BiliLayout.listCoverSize),
+                cornerRadius = BiliLayout.listCoverCorner,
             )
         },
     )
-}
-/** 列表顶部/底部的留白，避免被 mini player / 导航栏遮挡。 */
-@Composable
-fun ListBottomSpacer(extra: Int = 96, color: Color = Color.Transparent) {
-    Box(modifier = Modifier.height(extra.dp).fillMaxWidth())
 }

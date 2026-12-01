@@ -3,6 +3,8 @@ package com.wonderlandkid.biliaudio.data.repository
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.data.model.StoredLyrics
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
 
 /**
  * 歌词数据（在线搜索 + 本机缓存），移植自 SPICaMusic_Android 的歌词方案。
@@ -12,7 +14,15 @@ import com.wonderlandkid.biliaudio.data.model.StoredLyrics
  *   离线可用；歌词属于设备缓存，不进入音乐库归档/用户数据备份；
  * - 原始文本解析（LRC/YRC/AMLL-TTML/纯文本）由 `data/lyrics/LyricsParser` 负责，本接口只存取原文。
  */
+data class LocalLyricsEntry(val trackUid: String, val sourceName: String)
+
 interface LyricsRepository {
+    val localLyrics: Flow<List<LocalLyricsEntry>>
+    val localLyricsUpdates: SharedFlow<String>
+
+    /** 仅移除当前仍为本地文件的快照。 */
+    suspend fun removeLocal(trackUid: String)
+
 
     /**
      * 在线搜索歌词候选。

@@ -7,32 +7,51 @@ import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.PlaylistRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class PlaylistDetailExtra(
+private data class PlaylistDetailExtra(
     val message: String? = null,
     val deleted: Boolean = false,
+    val isDeleting: Boolean = false,
+    val deleteError: String? = null,
 )
 
 data class PlaylistDetailUiState(
     val playlist: PlaylistWithTracks? = null,
+    val isLoading: Boolean = true,
+    val loadError: String? = null,
     val allSongs: List<TrackWithAlbum> = emptyList(),
     val currentTrackId: Long? = null,
     val isPlaying: Boolean = false,
     val message: String? = null,
     val deleted: Boolean = false,
+    val isDeleting: Boolean = false,
+    val deleteError: String? = null,
 )
 
 private data class PlaylistHighlight(val trackId: Long?, val isPlaying: Boolean)
 
+private data class PlaylistContent(
+    val playlist: PlaylistWithTracks? = null,
+    val songs: List<TrackWithAlbum> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class PlaylistDetailViewModel(
     private val playlistId: Long,
     private val playlistRepository: PlaylistRepository,
@@ -41,30 +60,45 @@ class PlaylistDetailViewModel(
 ) : ViewModel() {
 
     private val extra = MutableStateFlow(PlaylistDetailExtra())
+    private val loadAttempt = MutableStateFlow(0)
+
+    private val content = loadAttempt.flatMapLatest {
+        combine(playlistRepository.playlistWithTracks(playlistId), albumRepository.songs) { playlist, songs ->
+            PlaylistContent(playlist = playlist, songs = songs)
+        }.onStart { emit(PlaylistContent(isLoading = true)) }
+            .catch { emit(PlaylistContent(error = "暂时无法读取歌单，请重试。")) }
+    }
 
     private val playbackHighlight = playbackController.state
         .map { PlaylistHighlight(trackId = it.currentTrack?.id, isPlaying = it.isPlaying) }
         .distinctUntilChanged()
 
     val uiState: StateFlow<PlaylistDetailUiState> = combine(
-        playlistRepository.playlistWithTracks(playlistId),
-        albumRepository.songs,
+        content,
         playbackHighlight,
         extra,
-    ) { playlist, songs, highlight, extraState ->
+    ) { loaded, highlight, extraState ->
         PlaylistDetailUiState(
-            playlist = playlist,
-            allSongs = songs,
+            playlist = loaded.playlist,
+            isLoading = loaded.isLoading,
+            loadError = loaded.error,
+            allSongs = loaded.songs,
             currentTrackId = highlight.trackId,
             isPlaying = highlight.isPlaying,
             message = extraState.message,
             deleted = extraState.deleted,
+            isDeleting = extraState.isDeleting,
+            deleteError = extraState.deleteError,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = PlaylistDetailUiState(),
     )
+
+    fun retry() {
+        loadAttempt.update { it + 1 }
+    }
 
     fun playAll() {
         val tracks = uiState.value.playlist?.tracks.orEmpty()
@@ -91,7 +125,13 @@ class PlaylistDetailViewModel(
 
     fun removeSong(trackUid: String) {
         viewModelScope.launch {
-            playlistRepository.removeSong(playlistId, trackUid)
+            try {
+                playlistRepository.removeSong(playlistId, trackUid)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                extra.update { it.copy(message = error.message ?: "移出歌曲失败，请重试。") }
+            }
         }
     }
 
@@ -106,11 +146,24 @@ class PlaylistDetailViewModel(
     }
 
     fun deletePlaylist() {
+        if (extra.value.isDeleting) return
+        extra.update { it.copy(isDeleting = true, deleteError = null) }
         viewModelScope.launch {
-            runCatching { playlistRepository.deletePlaylist(playlistId) }
-                .onSuccess { extra.update { it.copy(deleted = true) } }
-                .onFailure { error -> extra.update { it.copy(message = error.message ?: "删除失败") } }
+            try {
+                playlistRepository.deletePlaylist(playlistId)
+                extra.update { it.copy(deleted = true) }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                extra.update { it.copy(deleteError = error.message ?: "删除失败，请重试。") }
+            } finally {
+                extra.update { it.copy(isDeleting = false) }
+            }
         }
+    }
+
+    fun dismissDeleteError() {
+        extra.update { it.copy(deleteError = null) }
     }
 
     fun consumeMessage() {

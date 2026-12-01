@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.util.UnstableApi
 import androidx.room.Room
@@ -14,6 +15,10 @@ import com.wonderlandkid.biliaudio.data.impl.AlbumRepositoryImpl
 import com.wonderlandkid.biliaudio.data.impl.ArchiveAlbumWrite
 import com.wonderlandkid.biliaudio.data.impl.AudioCacheRepositoryImpl
 import com.wonderlandkid.biliaudio.data.impl.PlaybackStatsRepositoryImpl
+import com.wonderlandkid.biliaudio.data.impl.LyricsRepositoryImpl
+import com.wonderlandkid.biliaudio.data.lyrics.readLocalLyricsFile
+import com.wonderlandkid.biliaudio.data.model.LyricSourceType
+import com.wonderlandkid.biliaudio.data.net.LyricsApiClient
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
@@ -177,6 +182,31 @@ class LibraryAndPlaybackTest {
 
     private fun cacheContext(directory: File): Context = object : ContextWrapper(context) {
         override fun getFilesDir(): File = directory
+    }
+
+    @Test
+    fun localLyricsRemainAvailableAfterTheOriginalFileIsRemoved() = runBlocking {
+        val file = File.createTempFile("imported-lyric-", ".lrc", context.cacheDir)
+        try {
+            val raw = "[00:01.00]第一句"
+            file.writeText(raw)
+            val imported = readLocalLyricsFile(context.contentResolver, Uri.fromFile(file), "01.lrc")
+            withDatabase { db ->
+                val repo = LyricsRepositoryImpl(db, LyricsApiClient())
+                repo.save("track", imported.raw, LyricSourceType.LOCAL_FILE, imported.name, 120L, isManual = true)
+                assertTrue(file.delete())
+                repo.save("track", "online", LyricSourceType.ONLINE, "候选", isManual = false)
+                assertEquals(raw, repo.getStored("track")?.rawLyrics)
+                assertEquals(120L, repo.getStored("track")?.delayMs)
+                assertEquals("01.lrc", repo.localLyrics.first().single().sourceName)
+
+                repo.removeLocal("track")
+                assertTrue(repo.localLyrics.first().isEmpty())
+                assertEquals(null, repo.getStored("track"))
+            }
+        } finally {
+            file.delete()
+        }
     }
 
     private suspend fun withDatabase(test: suspend (AppDatabase) -> Unit) {

@@ -53,7 +53,7 @@ fun RecentAlbumsScreen(
                     start = BiliLayout.pageHorizontal,
                     end = BiliLayout.pageHorizontal,
                     top = Spacing.sm,
-                    bottom = BiliLayout.contentBottomWithMiniPlayer,
+                    bottom = BiliLayout.pageBottom,
                 ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
