@@ -229,7 +229,18 @@ class PlaybackEngine private constructor(
     /** 前台播放服务是否已拉起过（避免重复日志）。 */
     private var serviceStartLogged = false
 
+    private val trimPreferences = TrackTrim.preferences(appContext)
+    private val trimListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        applyCurrentTrim()
+    }
+
+    private fun applyCurrentTrim() {
+        val entry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
+        player.volume = TrackTrim.gain(appContext, trimPreferences.getInt(statsUidOf(entry), 0))
+    }
+
     init {
+        trimPreferences.registerOnSharedPreferenceChangeListener(trimListener)
         player.addListener(PlayerEvents())
         player.volume = 1f
         _state.update { it.copy(volume = 1f) }
@@ -991,6 +1002,7 @@ class PlaybackEngine private constructor(
             itemStartedAtMs = System.currentTimeMillis()
             itemReadyLogged = false
             itemBufferingLogged = false
+            applyCurrentTrim()
             publishCurrentItem()
             persistSession()
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {

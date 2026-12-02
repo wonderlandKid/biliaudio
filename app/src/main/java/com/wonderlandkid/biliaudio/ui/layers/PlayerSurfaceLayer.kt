@@ -197,7 +197,7 @@ internal fun PlayerSurfaceLayer(
         Box(
             Modifier
                 .absoluteOffset(inset, if (compact) maxHeight else top + hotZoneInset)
-                .size(availableWidth - inset * 2, minOf(112.dp, (height - hotZoneInset).coerceAtLeast(0.dp)))
+                .size((availableWidth - inset * 2 - 48.dp).coerceAtLeast(0.dp), minOf(112.dp, (height - hotZoneInset).coerceAtLeast(0.dp)))
                 .then(dragModifier),
         )
     }

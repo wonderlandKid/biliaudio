@@ -1,5 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.player
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.contentDescription
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +55,11 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.ui.platform.LocalContext
+import com.wonderlandkid.biliaudio.player.TrackTrim
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.ui.DiagTag
@@ -156,7 +162,6 @@ internal fun NowPlayingScreen(
                 bottomInset = bottomInset,
                 coverRequestPx = coverRequestPx,
                 onSeek = viewModel::seekToTrackPosition,
-                onSwitchAudioSource = viewModel::switchAudioSource,
                 onTogglePlay = viewModel::togglePlayPause,
                 onNext = viewModel::next,
                 onPrevious = viewModel::previous,
@@ -165,6 +170,22 @@ internal fun NowPlayingScreen(
             )
         }
         if (expanded) {
+            if (state.currentTrack != null) {
+                var open by remember { mutableStateOf(false) }
+                Box(Modifier.align(Alignment.TopEnd).padding(top = statusBarInset + Spacing.sm)) {
+                    IconButton(onClick = { open = true }) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "更多播放选项")
+                    }
+                    DropdownMenu(open, { open = false }) {
+                        PlaybackAudioSource.entries.forEach { source ->
+                            DropdownMenuItem(
+                                text = { Text(source.label + if (source == state.audioSource) " · 当前" else "") },
+                                onClick = { open = false; viewModel.switchAudioSource(source) },
+                            )
+                        }
+                    }
+                }
+            }
             if (state.isLoading) {
                 LinearProgressIndicator(
                     modifier = Modifier
@@ -216,7 +237,6 @@ private fun NowPlayingBody(
     bottomInset: Dp,
     coverRequestPx: Int,
     onSeek: (Long) -> Unit,
-    onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -279,7 +299,7 @@ private fun NowPlayingBody(
             NowPlayingHeading(title, artist, album, expanded = true)
         }.single().measure(
             Constraints(
-                maxWidth = (targetSize.width - 2 * fullPadding).coerceAtLeast(0),
+                maxWidth = (targetSize.width - 2 * fullPadding - 48.dp.roundToPx()).coerceAtLeast(0),
                 maxHeight = (targetSize.height - fullHeadingY).coerceAtLeast(0),
             ),
         )
@@ -332,7 +352,6 @@ private fun NowPlayingBody(
                             bottomInset = bottomInset,
                             coverRequestPx = coverRequestPx,
                             onSeek = onSeek,
-                            onSwitchAudioSource = onSwitchAudioSource,
                             onTogglePlay = onTogglePlay,
                             onNext = onNext,
                             onPrevious = onPrevious,
@@ -410,7 +429,6 @@ private fun NowPlayingMedia(
     bottomInset: Dp,
     coverRequestPx: Int,
     onSeek: (Long) -> Unit,
-    onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -435,7 +453,7 @@ private fun NowPlayingMedia(
                     .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() }),
             ) {
                 if (progress > 0f) {
-                    NowPlayingSeekArea(state, expanded, footerReveal > 0f, onSeek, onSwitchAudioSource)
+                    NowPlayingSeekArea(state, expanded, footerReveal > 0f, onSeek)
                 }
             }
             ControlsRow(
@@ -449,8 +467,13 @@ private fun NowPlayingMedia(
                 onCyclePlaybackMode = onCyclePlaybackMode,
                 onOpenPlaylist = onOpenPlaylist,
             )
+            Box {
+                if (expanded) state.currentTrack?.let { track ->
+                    TrackTrimControl(track.uid.ifBlank { "album:${track.albumId}" })
+                }
+            }
         },
-    ) { (art, seek, transport), constraints ->
+    ) { (art, seek, transport, trim), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val compactPadding = Spacing.sm.roundToPx()
@@ -491,8 +514,10 @@ private fun NowPlayingMedia(
         val coverSize = coverBounds.width.coerceAtMost(minOf(width, height))
         val cover = art.measure(Constraints.fixed(coverSize, coverSize))
 
+        val trimButton = trim.measure(Constraints(maxWidth = width, maxHeight = height))
         layout(width, height) {
             cover.placeRelative(coverBounds.left, coverBounds.top)
+            trimButton.placeRelative((coverBounds.right - trimButton.width / 2).coerceIn(0, width - trimButton.width), coverBounds.top + (coverSize - trimButton.height) / 2)
             if (footerReveal > 0f) slider.placeRelative((width - slider.width) / 2, controlsY - slider.height)
             controls.placeRelative(0, controlsY)
         }
@@ -505,28 +530,8 @@ private fun NowPlayingSeekArea(
     enabled: Boolean,
     visible: Boolean,
     onSeek: (Long) -> Unit,
-    onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
 ) {
-    var showSources by remember { mutableStateOf(false) }
     Column {
-        if (enabled) {
-            Box(Modifier.align(Alignment.CenterHorizontally)) {
-                TextButton(onClick = { showSources = true }) {
-                    Text(state.audioSource?.label ?: if (state.isLoading) "正在连接音轨…" else "播放来源")
-                }
-                DropdownMenu(expanded = showSources, onDismissRequest = { showSources = false }) {
-                    PlaybackAudioSource.entries.forEach { source ->
-                        DropdownMenuItem(
-                            text = { Text(source.label) },
-                            onClick = {
-                                showSources = false
-                                onSwitchAudioSource(source)
-                            },
-                        )
-                    }
-                }
-            }
-        }
         PlaybackSeekBar(
             positionMs = state.positionMs,
             durationMs = state.trackDurationMs,
@@ -551,5 +556,32 @@ private fun NowPlayingSeekArea(
             )
         }
         Spacer(Modifier.height(Spacing.sm))
+    }
+}
+
+@Composable
+private fun TrackTrimControl(uid: String) {
+    val prefs = TrackTrim.preferences(LocalContext.current)
+    var open by remember(uid) { mutableStateOf(false) }
+    var level by remember(uid) { mutableStateOf(prefs.getInt(uid, 0)) }
+    Box {
+        Box(Modifier.size(48.dp).clickable(onClickLabel = "微调本曲音量") { open = true }
+            .semantics { contentDescription = "本曲音量微调" })
+        DropdownMenu(open, { open = false }) {
+            Column(Modifier.size(width = 240.dp, height = 88.dp).padding(horizontal = Spacing.lg)) {
+                Text("本曲音量  " + when {
+                    level > 0 -> "+$level/4 格"
+                    level < 0 -> "$level/4 格"
+                    else -> "原音量"
+                })
+                Slider(value = level.toFloat(), onValueChange = {
+                    val next = it.roundToInt()
+                    if (next != level) {
+                        level = next
+                        prefs.edit().putInt(uid, next).apply()
+                    }
+                }, valueRange = -3f..3f, steps = 5)
+            }
+        }
     }
 }
