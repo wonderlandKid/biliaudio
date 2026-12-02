@@ -112,7 +112,10 @@ class LyricsViewModel(
         val title: String,
         val artist: String,
         val durationMs: Long,
-    )
+        val albumTitle: String,
+    ) {
+        val isLive get() = LyricsMatcher.isLive(title) || LyricsMatcher.isLive(albumTitle)
+    }
 
     init {
         viewModelScope.launch {
@@ -131,6 +134,7 @@ class LyricsViewModel(
                         // B 站专辑艺术家是 UP 主，展示用 QueueEntry.artist，缺失时退回专辑名
                         artist = entry?.artist?.takeIf { it.isNotBlank() }
                             ?: entry?.albumTitle.orEmpty(),
+                        albumTitle = entry?.albumTitle.orEmpty(),
                         durationMs = track?.durationMs?.takeIf { it > 0L } ?: state.trackDurationMs,
                     )
                 }
@@ -207,7 +211,9 @@ class LyricsViewModel(
             return
         }
 
-        if (!prefersOnline && stored != null && stored.rawLyrics.isNotBlank()) {
+        val wrongLiveVersion = key.isLive && stored?.sourceType == LyricSourceType.ONLINE &&
+            !stored.isManual && !LyricsMatcher.isLive(stored.sourceName)
+        if (!prefersOnline && !wrongLiveVersion && stored != null && stored.rawLyrics.isNotBlank()) {
             val parsed = parseOnDefault(stored.rawLyrics)
             if (!isCurrent(version)) return
             if (parsed.lines.isNotEmpty()) {
@@ -275,7 +281,7 @@ class LyricsViewModel(
         }
 
         val candidates = pool.candidates
-        val matched = LyricsMatcher.bestMatch(candidates, pool.searchTitle, key.durationMs)
+        val matched = LyricsMatcher.bestMatch(candidates, pool.searchTitle, key.durationMs, key.isLive, key.albumTitle)
         if (matched != null) {
             val parsed = parseOnDefault(matched.rawLyrics)
             if (!isCurrent(version)) return
@@ -336,7 +342,9 @@ class LyricsViewModel(
     private suspend fun searchCandidatePool(key: TrackKey): CandidatePoolResult {
         val cleanedTitle = LyricsText.cleanTitle(key.title).ifBlank { key.title.trim() }
         val rawTitle = key.title.trim()
+        val live = key.isLive
         val queries = LinkedHashSet<String>().apply {
+            if (live && !LyricsMatcher.isLive(cleanedTitle)) add("$cleanedTitle Live")
             add(cleanedTitle)
             if (rawTitle.isNotEmpty() && rawTitle != cleanedTitle) add(rawTitle)
         }
@@ -357,11 +365,15 @@ class LyricsViewModel(
                 }
             }
             results.forEach { candidate -> merged.putIfAbsent(candidate.id, candidate) }
-            val matched = LyricsMatcher.bestMatch(merged.values.toList(), cleanedTitle, key.durationMs)
+            val matched = LyricsMatcher.bestMatch(merged.values.toList(), cleanedTitle, key.durationMs, live, key.albumTitle)
             if (matched != null) break
             if (index == 1 && queries.size > 1) {
                 Diag.log(TAG, "no confident match for cleaned title, retry raw title uid=${key.uid}")
             }
+        }
+        if (live && LyricsMatcher.bestMatch(merged.values.toList(), cleanedTitle, key.durationMs, live, key.albumTitle) == null) {
+            val title = LyricsMatcher.liveBaseTitle(cleanedTitle)
+            lyricsRepository.searchLiveFallback(title).forEach { merged.putIfAbsent(it.id, it) }
         }
         return CandidatePoolResult(candidates = merged.values.toList(), searchTitle = cleanedTitle, failed = failed)
     }
@@ -643,4 +655,8 @@ private fun com.wonderlandkid.biliaudio.data.model.Track.lyricsStorageKey(): Str
 
 /** 来源面板/顶栏展示用的候选名称。 */
 private fun OnlineLyricCandidate.sourceLabel(): String =
-    if (artist.isBlank()) name else "$artist - $name"
+    buildString {
+        if (artist.isNotBlank()) append("$artist - ")
+        append(name)
+        if (!LyricsMatcher.isLive(name) && LyricsMatcher.isLive(album)) append(" · $album")
+    }

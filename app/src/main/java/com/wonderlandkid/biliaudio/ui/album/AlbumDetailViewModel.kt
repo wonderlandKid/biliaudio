@@ -2,31 +2,32 @@ package com.wonderlandkid.biliaudio.ui.album
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.net.StreamSelector
-import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.AudioCacheRepository
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
+import com.wonderlandkid.biliaudio.data.repository.CacheDownloadProgress
 import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
 import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
+import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,8 +57,11 @@ data class AlbumDetailUiState(
     val cacheTotalPages: Int = 0,
     /** 正在下载缓存 */
     val isCaching: Boolean = false,
-    /** 缓存进度 0..1（当前分 P 总大小未知时 null） */
-    val cacheProgress: Float? = null,
+    val isCancellingCache: Boolean = false,
+    val isRemovingCache: Boolean = false,
+    val cacheIsUpgrade: Boolean = false,
+    val cacheProgress: CacheDownloadProgress? = null,
+    val cacheRemainingSeconds: Long? = null,
     /** 删除成功后由页面收口返回上一页 */
     val deleted: Boolean = false,
     /** 一次性提示（Snackbar） */
@@ -77,15 +81,11 @@ class AlbumDetailViewModel(
     private val appContext: Context,
     private val albumCoverRepository: AlbumCoverRepository,
     private val audioCacheRepository: AudioCacheRepository,
-    settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AlbumDetailUiState())
     val uiState: StateFlow<AlbumDetailUiState> = _uiState.asStateFlow()
-    val hiResEnabled = settingsRepository.settings
-        .map { it.audioQuality == AudioQualityPreference.HI_RES }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), settingsRepository.settings.value.audioQuality == AudioQualityPreference.HI_RES)
+    private var cacheJob: Job? = null
 
     init {
         observeAlbum()
@@ -173,81 +173,100 @@ class AlbumDetailViewModel(
         playbackController.playTrack(albumId, trackId)
     }
 
-    /**
-     * 更多菜单 → 缓存/删除整张专辑音频。
-     *
-     * 手动触发，避免用户没决定就消耗流量；按分 P 缓存/补齐，已缓存的分 P 自动跳过。
-     * 已缓存全部分 P 时为「删除缓存」语义。
-     */
-    fun toggleAudioCache(upgradeToHiRes: Boolean = false) {
+    fun cacheAudio(upgradeToHiRes: Boolean = false) {
         val state = _uiState.value
         val album = state.album ?: return
-        if (state.isCaching) return
-        val tracks = state.tracks
-        viewModelScope.launch {
-            // 全部分 P 已缓存 → 删除该专辑全部音频缓存
-            if (!upgradeToHiRes && state.cacheTotalPages > 0 && state.cachedAudio.cachedPageCount >= state.cacheTotalPages) {
-                try {
-                    audioCacheRepository.remove(album)
+        if (state.isCaching || state.isRemovingCache || state.isDeleting) return
+
+        _uiState.update { it.copy(isCaching = true, cacheIsUpgrade = upgradeToHiRes) }
+        cacheJob = viewModelScope.launch {
+            var message = "已取消缓存，已完成的分 P 已保留"
+            var currentPage = 0
+            var startedAt = 0L
+            var lastUpdate = 0L
+            try {
+                val cached = audioCacheRepository.cache(album, state.tracks, upgradeToHiRes) { progress ->
+                    val now = SystemClock.elapsedRealtime()
+                    if (progress.pageIndex != currentPage || progress.downloadedBytes == 0L) {
+                        currentPage = progress.pageIndex
+                        startedAt = now
+                    } else if (now - lastUpdate < 350L && progress.downloadedBytes != progress.totalBytes) {
+                        return@cache
+                    }
+                    lastUpdate = now
+                    val seconds = estimateRemainingSeconds(progress, now - startedAt)
+                    _uiState.update { it.copy(cacheProgress = progress, cacheRemainingSeconds = seconds) }
+                }
+                val hiResPages = cached.count { it.audioQualityId == StreamSelector.HI_RES_ID }
+                message = when {
+                    upgradeToHiRes && hiResPages == 0 -> "此 BV 未返回 Hi-Res 音轨，可能是视频或账号权限不支持。原缓存已保留"
+                    hiResPages > 0 -> "已缓存 ${cached.size}/${state.cacheTotalPages} 个分 P，其中 $hiResPages 个为 Hi-Res"
+                    cached.size >= state.cacheTotalPages -> "已缓存整张专辑音频"
+                    else -> "已缓存 ${cached.size}/${state.cacheTotalPages} 个分 P"
+                }
+            } catch (cancellation: CancellationException) {
+                Diag.log("AudioCache", "cancelled album=$albumId")
+                throw cancellation
+            } catch (error: Exception) {
+                message = "缓存失败：${error.message ?: "未知错误"}"
+            } finally {
+                withContext(NonCancellable) {
+                    val summary = readCacheSummary(album, state.tracks)
                     _uiState.update {
                         it.copy(
-                            cachedAudio = CachedAlbumAudio(albumId = album.id, bvid = album.bvid),
-                            message = "已删除专辑音频缓存",
+                            isCaching = false,
+                            isCancellingCache = false,
+                            cacheProgress = null,
+                            cacheRemainingSeconds = null,
+                            cachedAudio = summary ?: it.cachedAudio,
+                            message = message,
                         )
                     }
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (t: Throwable) {
-                    _uiState.update { it.copy(message = "删除缓存失败：${t.message ?: "未知错误"}") }
-                }
-                return@launch
-            }
-            _uiState.update { it.copy(isCaching = true, cacheProgress = 0f) }
-            try {
-                val cached = audioCacheRepository.cache(album, tracks, upgradeToHiRes) { downloaded, total ->
-                    val progress = if (total != null && total > 0L) {
-                        downloaded.toFloat() / total.toFloat()
-                    } else {
-                        null
-                    }
-                    _uiState.update { it.copy(cacheProgress = progress) }
-                }
-                val summary = withContext(Dispatchers.IO) {
-                    audioCacheRepository.getCachedSummary(album, tracks)
-                }
-                val size = android.text.format.Formatter.formatShortFileSize(appContext, summary.bytes)
-                val hiResPages = cached.count { it.audioQualityId == StreamSelector.HI_RES_ID }
-                val message = when {
-                    upgradeToHiRes && hiResPages == 0 -> "未取得 Hi-Res 音轨，原缓存已保留"
-                    hiResPages > 0 -> "已缓存 ${summary.cachedPageCount}/${state.cacheTotalPages} 个分 P，其中 $hiResPages 个为 Hi-Res（$size）"
-                    summary.cachedPageCount >= state.cacheTotalPages -> "已缓存整张专辑音频（$size）"
-                    else -> "已缓存 ${summary.cachedPageCount}/${state.cacheTotalPages} 个分 P（$size）"
-                }
-                _uiState.update {
-                    it.copy(
-                        isCaching = false,
-                        cacheProgress = null,
-                        cachedAudio = summary,
-                        message = message,
-                    )
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                // 失败时刷新已成功落盘的分 P，避免详情页状态滞后于磁盘
-                val summary = runCatching {
-                    withContext(Dispatchers.IO) { audioCacheRepository.getCachedSummary(album, tracks) }
-                }.getOrNull()
-                _uiState.update {
-                    it.copy(
-                        isCaching = false,
-                        cacheProgress = null,
-                        cachedAudio = summary ?: it.cachedAudio,
-                        message = "缓存失败：${t.message ?: "未知错误"}",
-                    )
                 }
             }
         }
+    }
+
+    fun cancelAudioCache() {
+        val job = cacheJob?.takeIf { it.isActive } ?: return
+        _uiState.update { it.copy(isCancellingCache = true) }
+        job.cancel()
+    }
+
+    fun removeAudioCache() {
+        val state = _uiState.value
+        val album = state.album ?: return
+        if (state.isCaching || state.isRemovingCache || state.isDeleting) return
+        _uiState.update { it.copy(isRemovingCache = true) }
+        viewModelScope.launch {
+            var message = "已删除专辑音频缓存"
+            try {
+                audioCacheRepository.remove(album)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                message = "删除缓存失败：${error.message ?: "未知错误"}"
+            } finally {
+                withContext(NonCancellable) {
+                    val summary = readCacheSummary(album, state.tracks)
+                    _uiState.update {
+                        it.copy(isRemovingCache = false, cachedAudio = summary ?: it.cachedAudio, message = message)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun readCacheSummary(album: Album, tracks: List<Track>): CachedAlbumAudio? =
+        withContext(Dispatchers.IO) {
+            runCatching { audioCacheRepository.getCachedSummary(album, tracks) }.getOrNull()
+        }
+
+    private fun estimateRemainingSeconds(progress: CacheDownloadProgress, elapsedMs: Long): Long? {
+        val total = progress.totalBytes ?: return null
+        val downloaded = progress.downloadedBytes
+        if (elapsedMs < 1_000L || downloaded <= 0L || downloaded >= total) return null
+        return ((total - downloaded).toDouble() / downloaded * elapsedMs / 1_000).toLong().coerceAtLeast(1L)
     }
 
     /** 更多菜单 → 刷新视频信息（标题/艺术家/封面/时长/分 P 信息）。 */
@@ -284,7 +303,7 @@ class AlbumDetailViewModel(
 
     /** 更多菜单 → 删除专辑（确认弹窗由页面负责）。 */
     fun deleteAlbum() {
-        if (_uiState.value.isDeleting) return
+        if (_uiState.value.run { isDeleting || isCaching || isRemovingCache }) return
         _uiState.update { it.copy(isDeleting = true, deleteError = null) }
         viewModelScope.launch {
             try {

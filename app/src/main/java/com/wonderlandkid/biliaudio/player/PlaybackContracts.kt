@@ -48,6 +48,11 @@ data class QueueEntry(
     val durationMs: Long get() = track.durationMs
 }
 
+enum class PlaybackAudioSource(val label: String) {
+    LOCAL("本地缓存"),
+    ONLINE("在线播放"),
+}
+
 @Immutable
 data class PlaybackState(
     val currentTrack: Track? = null,
@@ -69,6 +74,7 @@ data class PlaybackState(
     /** ExoPlayer 的 audioSessionId；用于 Visualizer 取真实频谱（0 表示尚未分配）。 */
     val audioSessionId: Int = 0,
     val error: String? = null,
+    val audioSource: PlaybackAudioSource? = null,
 ) {
     /** 由 shuffle/repeat 组合推导的统一播放模式（UI 用）。 */
     val playbackMode: PlaybackMode
@@ -95,6 +101,7 @@ interface PlaybackController {
     /** 播放任意歌曲列表（如搜索结果），跨专辑时会逐张解析。 */
     fun playSongs(songs: List<TrackWithAlbum>, startIndex: Int)
 
+    fun switchAudioSource(source: PlaybackAudioSource) {}
     fun togglePlayPause()
     fun play()
     fun pause()

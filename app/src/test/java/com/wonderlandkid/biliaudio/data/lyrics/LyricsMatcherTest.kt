@@ -89,12 +89,13 @@ class LyricsMatcherTest {
     }
 
     @Test
-    fun bestMatch_normalizesLiveSuffixInTrackTitle() {
-        val exact = candidate(1, "晴天", 269)
-
-        val matched = LyricsMatcher.bestMatch(listOf(exact), "晴天（Live）", 269_000)
-
-        assertSame(exact, matched)
+    fun bestMatch_usesLiveMetadataAndRejectsStudioTiming() {
+        val studio = candidate(1, "晴天", 269)
+        val distant = candidate(2, "晴天（现场版）", 315)
+        val live = candidate(3, "晴天", 270).copy(album = "台北演唱会")
+        assertNull(LyricsMatcher.bestMatch(listOf(studio, distant), "晴天（Live）", 269_000))
+        assertSame(live, LyricsMatcher.bestMatch(listOf(studio, distant, live), "晴天（Live）", 269_000))
+        assertSame(studio, LyricsMatcher.bestMatch(listOf(live, studio), "晴天", 269_000))
     }
 
     @Test

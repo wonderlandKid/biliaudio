@@ -134,6 +134,7 @@ class AppContainer(context: Context) {
             streamResolver = streamResolver,
             audioCacheRepository = audioCacheRepository,
             statsRepository = playbackStatsRepository,
+            preferOnlinePlayback = { com.wonderlandkid.biliaudio.player.PlaybackSourcePreference.isOnlineFirst(appContext) },
         )
     }
 

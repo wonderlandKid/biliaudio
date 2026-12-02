@@ -55,6 +55,7 @@ class PlaybackEngine private constructor(
     private val streamResolver: MediaStreamResolver,
     private val audioCacheRepository: AudioCacheRepository,
     private val statsRepository: PlaybackStatsRepository,
+    private val preferOnlinePlayback: () -> Boolean,
 ) : PlaybackController {
 
     companion object {
@@ -93,6 +94,7 @@ class PlaybackEngine private constructor(
             streamResolver: MediaStreamResolver,
             audioCacheRepository: AudioCacheRepository,
             statsRepository: PlaybackStatsRepository,
+            preferOnlinePlayback: () -> Boolean = { false },
         ): PlaybackEngine = instance ?: synchronized(this) {
             instance ?: PlaybackEngine(
                 context = context.applicationContext,
@@ -101,6 +103,7 @@ class PlaybackEngine private constructor(
                 streamResolver = streamResolver,
                 audioCacheRepository = audioCacheRepository,
                 statsRepository = statsRepository,
+                preferOnlinePlayback = preferOnlinePlayback,
             ).also { instance = it }
         }
 
@@ -124,8 +127,9 @@ class PlaybackEngine private constructor(
 
     private class AudioSource(val album: Album) {
         val refresh = AtomicBoolean()
-        @Volatile var bypassCache = false
-        @Volatile var openedCache = false
+        @Volatile var requested: PlaybackAudioSource? = null
+        @Volatile var retrySource: PlaybackAudioSource? = null
+        @Volatile var opened: PlaybackAudioSource? = null
     }
 
     // Media3 加载线程只读已提交的队列来源；实际流地址在打开媒体时解析。
@@ -138,9 +142,12 @@ class PlaybackEngine private constructor(
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
                 val source = queueSources[dataSpec.uri] ?: throw IOException("播放队列已变化")
                 try {
-                    if (!source.bypassCache) {
+                    val preferred = source.retrySource ?: source.requested
+                        ?: if (preferOnlinePlayback()) PlaybackAudioSource.ONLINE else PlaybackAudioSource.LOCAL
+                    source.opened = null
+                    if (preferred == PlaybackAudioSource.LOCAL) {
                         audioCacheRepository.getCached(source.album)?.let {
-                            source.openedCache = true
+                            source.opened = PlaybackAudioSource.LOCAL
                             return dataSpec.withUri(Uri.fromFile(File(it.filePath)))
                         }
                     }
@@ -148,6 +155,7 @@ class PlaybackEngine private constructor(
                         streamResolver.resolve(source.album, forceRefresh = source.refresh.getAndSet(false))
                     }
                     if (stream.audioUrl.isBlank()) throw IOException(PlayerErrorMessages.AUDIO_STREAM_UNAVAILABLE)
+                    source.opened = PlaybackAudioSource.ONLINE
                     return dataSpec.withUri(Uri.parse(stream.audioUrl))
                         .withAdditionalHeaders(MediaHttp.mergeHeaders(stream.headers))
                 } catch (error: InterruptedException) {
@@ -517,6 +525,34 @@ class PlaybackEngine private constructor(
         }
     }
 
+    override fun switchAudioSource(source: PlaybackAudioSource) {
+        if (pendingRestore != null) {
+            resumeRestoredSession(autoPlay = false) { switchAudioSource(source) }
+            return
+        }
+        val index = player.currentMediaItemIndex
+        val audio = player.currentMediaItem?.localConfiguration?.uri?.let(queueSources::get) ?: return
+        if (source == PlaybackAudioSource.LOCAL && audioCacheRepository.getCached(audio.album) == null) {
+            _state.update { it.copy(error = "当前分 P 还没有本地缓存") }
+            return
+        }
+        if (audio.opened == source && player.playbackState == Player.STATE_READY) return
+
+        val items = List(player.mediaItemCount) { player.getMediaItemAt(it) }
+        val position = player.currentPosition
+        val wasPlaying = player.playWhenReady
+        audio.requested = source
+        audio.retrySource = null
+        audio.opened = null
+        retriedForCurrentItem = false
+        Diag.log(TAG, "audio source requested index=$index source=$source")
+        player.stop()
+        player.setMediaItems(items, index, position)
+        player.playWhenReady = wasPlaying
+        _state.update { it.copy(audioSource = null, isLoading = true, error = null) }
+        player.prepare()
+    }
+
     override fun dismissError() {
         _state.update { it.copy(error = null) }
     }
@@ -533,7 +569,7 @@ class PlaybackEngine private constructor(
         restoreJob?.cancel()
         operationJob?.cancel()
         operationJob = scope.launch {
-            _state.update { it.copy(isLoading = true, error = null) }
+            _state.update { it.copy(isLoading = true, error = null, audioSource = null) }
             try {
                 block()
             } catch (cancellation: CancellationException) {
@@ -830,6 +866,9 @@ class PlaybackEngine private constructor(
         }
     }
 
+    private fun currentAudioSource() =
+        player.currentMediaItem?.localConfiguration?.uri?.let { queueSources[it]?.opened }
+
     private fun publishProgress() {
         val entry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
         val position = player.currentPosition.coerceIn(0L, entry.durationMs.coerceAtLeast(0L))
@@ -840,6 +879,7 @@ class PlaybackEngine private constructor(
                 albumPositionMs = PlaybackMapping.trackPositionToAlbumPosition(entry.track, position),
                 albumDurationMs = entry.albumDurationMs,
                 audioSessionId = player.audioSessionId,
+                audioSource = currentAudioSource(),
             )
         }
     }
@@ -854,6 +894,7 @@ class PlaybackEngine private constructor(
                 currentAlbumId = entry.albumId,
                 currentIndex = index,
                 queue = queueEntries,
+                audioSource = currentAudioSource(),
                 positionMs = position,
                 trackDurationMs = entry.durationMs,
                 albumPositionMs = PlaybackMapping.trackPositionToAlbumPosition(entry.track, position),
@@ -910,7 +951,10 @@ class PlaybackEngine private constructor(
         val source = player.currentMediaItem?.localConfiguration?.uri?.let { queueSources[it] }
         if (!retriedForCurrentItem && source != null) {
             retriedForCurrentItem = true
-            source.bypassCache = source.openedCache
+            source.retrySource = if (source.opened != PlaybackAudioSource.LOCAL &&
+                audioCacheRepository.getCached(source.album) != null
+            ) PlaybackAudioSource.LOCAL else PlaybackAudioSource.ONLINE
+            source.opened = null
             source.refresh.set(true)
             _state.update { it.copy(isLoading = true, error = null) }
             val mediaId = player.currentMediaItem?.mediaId

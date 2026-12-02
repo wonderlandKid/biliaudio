@@ -17,7 +17,11 @@ import com.wonderlandkid.biliaudio.data.model.ResolvedStreams
 import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -27,9 +31,13 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import okio.Source
+import okio.Timeout
 import okio.buffer
 import okio.source
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -38,6 +46,71 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class HiResCacheTest {
+    @Test
+    fun cancellingBlockedDownloadRemovesPartialFiles() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = kotlin.io.path.createTempDirectory(context.cacheDir.toPath(), "cancel-cache-").toFile()
+        val isolated = object : ContextWrapper(context) {
+            override fun getFilesDir() = directory
+        }
+        val stalled = CompletableDeferred<Unit>()
+        val resolver = object : MediaStreamResolver {
+            override suspend fun resolve(album: Album, forceRefresh: Boolean) = ResolvedStreams(
+                audioUrl = "https://example.invalid/stalled",
+                audioQualityId = 30280,
+                audioQualityLabel = "192K",
+                expiresAtEpochMs = Long.MAX_VALUE,
+                headers = emptyMap(),
+            )
+
+            override fun invalidate(albumId: Long) = Unit
+        }
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val call = chain.call()
+            val source = object : Source {
+                private var sent = false
+
+                override fun read(sink: Buffer, byteCount: Long): Long {
+                    if (!sent) {
+                        sent = true
+                        val bytes = ByteArray(minOf(8192L, byteCount).toInt())
+                        sink.write(bytes)
+                        return bytes.size.toLong()
+                    }
+                    stalled.complete(Unit)
+                    val deadline = System.nanoTime() + 10_000_000_000L
+                    while (!call.isCanceled() && System.nanoTime() < deadline) Thread.sleep(20L)
+                    throw IOException("fixture cancelled")
+                }
+
+                override fun timeout(): Timeout = Timeout.NONE
+                override fun close() = Unit
+            }
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("fixture")
+                .body(source.buffer().asResponseBody(contentLength = 32_768L))
+                .build()
+        }.build()
+        val album = Album(id = 2, bvid = "BV1ye4y1W7mm", cid = 2255L, title = "Cancellation fixture", artist = "", coverUrl = "", durationMs = 1_000L)
+        val cache = AudioCacheRepositoryImpl(isolated, resolver, client)
+        val job = launch { cache.cache(album, emptyList()) }
+        try {
+            withTimeout(8_000L) {
+                stalled.await()
+                assertTrue(File(directory, "audio_cache").listFiles().orEmpty().any { it.name.endsWith(".part") && it.length() > 0L })
+                job.cancelAndJoin()
+                assertNull(cache.getCached(album))
+                assertTrue(File(directory, "audio_cache").listFiles().orEmpty().isEmpty())
+            }
+        } finally {
+            job.cancelAndJoin()
+            directory.deleteRecursively()
+        }
+    }
+
     @Test
     fun upgradeKeepsOldCacheOnFailureAndPlaysTheExactFlacBytes() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

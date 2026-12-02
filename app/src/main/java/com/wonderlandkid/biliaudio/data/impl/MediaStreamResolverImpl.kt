@@ -40,8 +40,20 @@ class MediaStreamResolverImpl(
     private var lastCookieSnapshot: String = biliApi.cookieSnapshot()
 
     override suspend fun resolve(album: Album, forceRefresh: Boolean): ResolvedStreams {
+        return resolveWithPreference(album, forceRefresh, settingsRepository.settings.value.audioQuality)
+    }
+
+    override suspend fun resolveForHiResUpgrade(album: Album): ResolvedStreams {
+        if (!supportsFlac) throw BiliApiException("此设备无法解码 Hi-Res FLAC 音轨")
+        return resolveWithPreference(album, forceRefresh = true, configured = AudioQualityPreference.HI_RES)
+    }
+
+    private suspend fun resolveWithPreference(
+        album: Album,
+        forceRefresh: Boolean,
+        configured: AudioQualityPreference,
+    ): ResolvedStreams {
         dropCacheIfSessionChanged()
-        val configured = settingsRepository.settings.value.audioQuality
         val preference = if (configured == AudioQualityPreference.HI_RES && !supportsFlac) {
             AudioQualityPreference.AUTO
         } else {

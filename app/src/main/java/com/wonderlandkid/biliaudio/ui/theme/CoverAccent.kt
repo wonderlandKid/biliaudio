@@ -82,14 +82,18 @@ private fun bitmapAccent(bitmap: Bitmap): Color? {
     var sumG = 0.0
     var sumB = 0.0
     var weightSum = 0.0
+    var darkPixels = 0
+    var opaquePixels = 0
     val hsv = FloatArray(3)
     for (pixel in pixels) {
         val alpha = AndroidColor.alpha(pixel)
         if (alpha < 200) continue
         AndroidColor.colorToHSV(pixel, hsv)
-        val (h, s, v) = hsv
+        val (_, s, v) = hsv
+        opaquePixels++
+        if (v < 0.06f) darkPixels++
         // 忽略纯白、纯黑和过曝区域；高饱和、中间明度权重更高。
-        if (v < 0.06f || v > 0.97f) continue
+        if (v > 0.97f) continue
         if (s < 0.04f) {
             // 灰度封面：保留灰度信息，低权重参与平均。
             val w = 0.25
@@ -105,6 +109,7 @@ private fun bitmapAccent(bitmap: Bitmap): Color? {
         sumB += AndroidColor.blue(pixel) * weight
         weightSum += weight
     }
+    if (opaquePixels > 0 && darkPixels.toDouble() / opaquePixels >= 0.9) return Color(0xFF171717)
     if (weightSum <= 0.0) return null
     val avg = AndroidColor.rgb(
         (sumR / weightSum).toInt().coerceIn(0, 255),

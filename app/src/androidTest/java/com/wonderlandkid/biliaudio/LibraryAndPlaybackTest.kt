@@ -28,6 +28,7 @@ import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
+import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackEngine
 import java.io.File
 import java.io.IOException
@@ -97,15 +98,17 @@ class LibraryAndPlaybackTest {
     fun cachedFirstTrackPlaysWithAnUnresolvableLaterSource() = runBlocking {
         withDatabase { db ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-            val resolver = object : MediaStreamResolver {
-                override suspend fun resolve(album: Album, forceRefresh: Boolean): ResolvedStreams {
-                    throw IOException("fixture: later source is offline")
-                }
-                override fun invalidate(albumId: Long) = Unit
-            }
             val first = album("BV1GJ411x7h7", 8877).copy(id = 111)
             val later = album("BV17x411w7KC", 8878).copy(id = 222)
             val directory = isolatedDirectory()
+            val onlineFixture = File(directory, "online.wav").apply { writeBytes(silentWave()) }
+            val resolver = object : MediaStreamResolver {
+                override suspend fun resolve(album: Album, forceRefresh: Boolean): ResolvedStreams {
+                    if (album.cid != first.cid) throw IOException("fixture: later source is offline")
+                    return ResolvedStreams(Uri.fromFile(onlineFixture).toString(), 30280, "192K", Long.MAX_VALUE, emptyMap())
+                }
+                override fun invalidate(albumId: Long) = Unit
+            }
             val dir = File(directory, "audio_cache").apply { mkdirs() }
             val file = File(dir, "${first.bvid}_${first.cid}.m4a")
             val metadata = File(dir, "${first.bvid}_${first.cid}.properties")
@@ -131,6 +134,20 @@ class LibraryAndPlaybackTest {
                     }
                     assertEquals(2, engine.exoPlayer.mediaItemCount)
                     assertEquals(0, engine.exoPlayer.currentMediaItemIndex)
+                    assertEquals(PlaybackAudioSource.LOCAL, engine.state.value.audioSource)
+                    engine.pause()
+                    val position = engine.exoPlayer.currentPosition
+                    engine.switchAudioSource(PlaybackAudioSource.ONLINE)
+                    withTimeout(15_000) {
+                        while (engine.state.value.audioSource != PlaybackAudioSource.ONLINE) delay(50)
+                    }
+                    assertEquals(0, engine.exoPlayer.currentMediaItemIndex)
+                    assertTrue(kotlin.math.abs(engine.exoPlayer.currentPosition - position) < 400)
+                    assertTrue(!engine.exoPlayer.playWhenReady)
+                    engine.switchAudioSource(PlaybackAudioSource.LOCAL)
+                    withTimeout(15_000) {
+                        while (engine.state.value.audioSource != PlaybackAudioSource.LOCAL) delay(50)
+                    }
                 }
             } finally {
                 withContext(Dispatchers.Main) {

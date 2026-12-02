@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.player
 
 import androidx.lifecycle.ViewModel
+import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +41,8 @@ class NowPlayingViewModel(
     fun cycleRepeatMode() = controller.cycleRepeatMode()
 
     fun toggleShuffle() = controller.toggleShuffle()
+
+    fun switchAudioSource(source: PlaybackAudioSource) = controller.switchAudioSource(source)
 
     fun dismissError() = controller.dismissError()
 }

@@ -24,6 +24,13 @@ object LyricsMatcher {
     /** 包住整个歌名的引号/书名号：只去壳、保留内容（`《晴天》` → `晴天`）。 */
     private val TITLE_QUOTES = Regex("""[《》「」『』“”‘’]""")
 
+    private val LIVE_MARKER = Regex("""\blive\b(?=\s*(?:$|[)\]】,，:：-])|\s+(?:at|on|in|from|version|acoustic|\d{4})\b)|现场|現場|演唱会|演唱會|演奏会|演奏會""", RegexOption.IGNORE_CASE)
+
+    fun isLive(raw: String): Boolean = LIVE_MARKER.containsMatchIn(toHalfWidth(raw))
+
+    fun liveBaseTitle(raw: String): String =
+        LIVE_MARKER.replace(BRACKET_SEGMENT.replace(raw, " "), " ").trim().ifBlank { raw }
+
     /** 标注类括号片段（全角/半角）：整段去掉，如 `(Live)`、`（伴奏）`、`[Remix]`、`【】`。 */
     private val BRACKET_SEGMENT = Regex("""[\(（\[【<][^\(）\)\[\]【】<>]*[\)）\]】>]""")
 
@@ -55,18 +62,33 @@ object LyricsMatcher {
         candidates: List<OnlineLyricCandidate>,
         title: String,
         durationMs: Long,
+        live: Boolean = isLive(title),
+        albumTitle: String = "",
     ): OnlineLyricCandidate? {
         if (candidates.isEmpty()) return null
         val normalizedTitle = normalizeTitle(title)
         if (normalizedTitle.isEmpty()) return null
 
+        val normalizedAlbum = normalizeTitle(albumTitle)
         var best: OnlineLyricCandidate? = null
         var bestScore = Double.NEGATIVE_INFINITY
         for (candidate in candidates) {
             val normalizedName = normalizeTitle(candidate.name)
             if (normalizedName.isEmpty()) continue
             val titlePart = titleScore(normalizedTitle, normalizedName)
+            val candidateLive = isLive(candidate.name) || isLive(candidate.album)
+            if (candidateLive != live) continue
+            if (live && durationMs > 0 && candidate.durationSec > 0 &&
+                kotlin.math.abs(candidate.durationSec * 1000L - durationMs) > DURATION_MAX_MS
+            ) continue
             var score = titlePart + durationScore(candidate.durationSec, durationMs)
+            if (live && titlePart == SCORE_TITLE_EXACT) {
+                val candidateAlbum = normalizeTitle(candidate.album)
+                if (normalizedAlbum.length >= 4 && candidateAlbum == normalizedAlbum) score += 25
+                if (durationMs > 0 && candidate.durationSec > 0) {
+                    score -= kotlin.math.abs(candidate.durationSec * 1000L - durationMs) / 10_000.0
+                }
+            }
             // 标题完全相等时几乎可以确定是同一首歌：封底到 EXACT_TITLE_MIN_SCORE，
             // 避免因翻唱/现场版时长差异被时长惩罚误杀（时长仍参与排序，挑最接近的版本）。
             if (titlePart >= SCORE_TITLE_EXACT) {

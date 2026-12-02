@@ -57,6 +57,15 @@ class LyricsRepositoryImpl(
         if (lyricsDao.deleteLocal(trackUid) > 0) localUpdates.emit(trackUid)
     }
 
+    override suspend fun removeLocalBatch(trackUids: Set<String>) {
+        val removed = database.withTransaction {
+            trackUids.filter { lyricsDao.deleteLocal(it) > 0 }
+        }
+        removed.forEach { localUpdates.emit(it) }
+    }
+
+    override suspend fun searchLiveFallback(title: String) = api.searchLiveFallback(title)
+
     override suspend fun searchOnline(title: String, artist: String): List<OnlineLyricCandidate> =
         api.search(title = title, artist = artist)
 

@@ -17,6 +17,8 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -116,6 +118,10 @@ private class LyricsManagementViewModel(
 
     fun remove(uid: String) = action("已移除本地歌词") { lyrics.removeLocal(uid) }
 
+    fun removeBatch(uids: Set<String>) = action("已批量移除本地歌词") {
+        lyrics.removeLocalBatch(uids)
+    }
+
     fun export(uid: String, uri: Uri) = action("已导出歌词文件") {
         val stored = lyrics.getStored(uid)?.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE }
             ?: throw IOException("该本地歌词已被替换或移除")
@@ -151,6 +157,9 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var batchPending by remember { mutableStateOf<Set<String>?>(null) }
     var deleting by remember { mutableStateOf<ManagedLyric?>(null) }
     var exportUid by rememberSaveable { mutableStateOf<String?>(null) }
     var expandedArtists by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -162,7 +171,29 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
     }
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
-    BiliDetailScaffold(title = "歌词管理", onBack = onBack, snackbarHostState = snackbar) { padding ->
+    BiliDetailScaffold(
+        title = if (selecting) "已选 ${selected.size} 首" else "歌词管理",
+        onBack = {
+            if (selecting) {
+                selecting = false
+                selected = arrayListOf()
+            } else onBack()
+        },
+        snackbarHostState = snackbar,
+        actions = {
+            if (state.entries.isNotEmpty() && !busy) {
+                if (selecting) {
+                    TextButton(onClick = { selected = ArrayList(state.entries.map { it.uid }) }) { Text("全选") }
+                    TextButton(
+                        onClick = { batchPending = selected.toSet() },
+                        enabled = selected.isNotEmpty(),
+                    ) { Text("移除") }
+                } else {
+                    TextButton(onClick = { selecting = true }) { Text("批量管理") }
+                }
+            }
+        },
+    ) { padding ->
         val body = Modifier.fillMaxSize().padding(padding)
         val artists = remember(state.entries) {
             state.entries.groupBy { it.artist }.mapValues { (_, entries) -> entries.groupBy { it.albumId } }
@@ -222,6 +253,8 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
                                             export.launch(if ('.' in fileName) fileName else "${fileName.ifBlank { song.title }}.txt")
                                         },
                                         onRemove = { deleting = song },
+                                        isSelected = if (selecting) song.uid in selected else null,
+                                        onToggle = { selected = selected.toggled(song.uid) },
                                     )
                                 }
                             }
@@ -230,6 +263,21 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    batchPending?.let { tracks ->
+        BiliDestructiveConfirmation(
+            title = "移除 ${tracks.size} 首本地歌词？",
+            description = "将移除应用内的歌词副本，对应曲目可重新匹配在线歌词。",
+            confirmLabel = "批量移除",
+            onConfirm = {
+                batchPending = null
+                selecting = false
+                selected = arrayListOf()
+                vm.removeBatch(tracks)
+            },
+            onDismiss = { batchPending = null },
+        )
     }
 
     deleting?.let { song ->
@@ -285,14 +333,19 @@ private fun ManagedLyricRow(
     busy: Boolean,
     onExport: () -> Unit,
     onRemove: () -> Unit,
+    isSelected: Boolean?,
+    onToggle: () -> Unit,
 ) {
     var showActions by remember { mutableStateOf(false) }
     BiliGroupItem(
         title = song.title,
         subtitle = song.fileName,
         modifier = Modifier.padding(start = Spacing.xxl),
+        onClick = if (isSelected != null) onToggle else null,
         trailing = {
-            Box {
+            if (isSelected != null) {
+                Checkbox(checked = isSelected, onCheckedChange = null)
+            } else Box {
                 IconButton(onClick = { showActions = true }, enabled = !busy) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "管理${song.title}的歌词")
                 }

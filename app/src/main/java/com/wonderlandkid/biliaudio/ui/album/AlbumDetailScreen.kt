@@ -42,6 +42,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -70,6 +72,7 @@ import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
+import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
 import com.wonderlandkid.biliaudio.ui.components.CoverPickerSheet
@@ -79,6 +82,7 @@ import com.wonderlandkid.biliaudio.ui.components.SectionHeader
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
+import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
 import com.wonderlandkid.biliaudio.ui.theme.Dimens
@@ -112,14 +116,13 @@ fun AlbumDetailScreen(
             appContext = container.appContext,
             albumCoverRepository = container.albumCoverRepository,
             audioCacheRepository = container.audioCacheRepository,
-            settingsRepository = container.settingsRepository,
         )
     },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val hiResEnabled by viewModel.hiResEnabled.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var menuExpanded by remember { mutableStateOf(false) }
+    var showRemoveCacheDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     // 「换封面」共享组件（相册 / 网易云 / 恢复 B 站）
     var showCoverPicker by remember { mutableStateOf(false) }
@@ -157,13 +160,13 @@ fun AlbumDetailScreen(
                 isRefreshing = state.isRefreshing,
                 isExporting = state.isExporting,
                 isCaching = state.isCaching,
-                cacheProgress = state.cacheProgress,
+                isRemovingCache = state.isRemovingCache,
                 cachedPages = state.cachedAudio.cachedPageCount,
                 totalPages = state.cacheTotalPages,
                 cachedQuality = state.cachedAudio.audioQualityLabel,
-                showHiResUpgrade = hiResEnabled && state.cachedAudio.hasAny &&
+                showHiResUpgrade = state.cachedAudio.hasAny &&
                     state.cachedAudio.audioQualityLabel != StreamSelector.qualityLabel(StreamSelector.HI_RES_ID),
-                menuEnabled = state.album != null,
+                menuEnabled = state.album != null && !state.isDeleting,
                 onMenuClick = { menuExpanded = true },
                 menuExpanded = menuExpanded,
                 onMenuDismiss = { menuExpanded = false },
@@ -181,11 +184,15 @@ fun AlbumDetailScreen(
                 },
                 onToggleCache = {
                     menuExpanded = false
-                    viewModel.toggleAudioCache()
+                    if (state.cacheTotalPages > 0 && state.cachedAudio.cachedPageCount >= state.cacheTotalPages) {
+                        showRemoveCacheDialog = true
+                    } else {
+                        viewModel.cacheAudio()
+                    }
                 },
                 onUpgradeCache = {
                     menuExpanded = false
-                    viewModel.toggleAudioCache(upgradeToHiRes = true)
+                    viewModel.cacheAudio(upgradeToHiRes = true)
                 },
                 onDelete = {
                     menuExpanded = false
@@ -205,23 +212,41 @@ fun AlbumDetailScreen(
                 onAction = onBack,
             )
 
-            else -> AlbumDetailContent(
-                album = album,
-                tracks = state.tracks,
-                isMultiPage = state.tracks.any { it.hasOwnSource },
-                currentTrackId = state.currentTrackId,
-                isPlaying = state.isPlaying,
-                isThisAlbumPlaying = state.isThisAlbumPlaying,
-                isApplyingCover = state.isApplyingCover,
-                onPlayAll = viewModel::playAll,
-                onPlayTrack = viewModel::playTrack,
-                onOpenSplitEditor = { onOpenSplitEditor(album.id) },
-                onOpenTrackNameEditor = { onOpenTrackNameEditor(album.id) },
-                onChangeCover = { showCoverPicker = true },
-                onOpenCover = { showCoverViewer = true },
-                modifier = Modifier.padding(innerPadding),
-            )
+            else -> Column(Modifier.fillMaxSize().padding(innerPadding)) {
+                if (state.isCaching) {
+                    AlbumCacheProgress(state, onCancel = viewModel::cancelAudioCache)
+                }
+                AlbumDetailContent(
+                    album = album,
+                    tracks = state.tracks,
+                    isMultiPage = state.tracks.any { it.hasOwnSource },
+                    currentTrackId = state.currentTrackId,
+                    isPlaying = state.isPlaying,
+                    isThisAlbumPlaying = state.isThisAlbumPlaying,
+                    isApplyingCover = state.isApplyingCover,
+                    onPlayAll = viewModel::playAll,
+                    onPlayTrack = viewModel::playTrack,
+                    onOpenSplitEditor = { onOpenSplitEditor(album.id) },
+                    onOpenTrackNameEditor = { onOpenTrackNameEditor(album.id) },
+                    onChangeCover = { showCoverPicker = true },
+                    onOpenCover = { showCoverViewer = true },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
+    }
+
+    if (showRemoveCacheDialog) {
+        BiliDestructiveConfirmation(
+            title = "删除专辑音频缓存？",
+            description = "会删除此专辑已缓存的所有分 P。需要换成 Hi-Res 时可使用「升级音频缓存至 Hi-Res」。",
+            confirmLabel = "删除缓存",
+            onDismiss = { showRemoveCacheDialog = false },
+            onConfirm = {
+                showRemoveCacheDialog = false
+                viewModel.removeAudioCache()
+            },
+        )
     }
 
     val albumForDialog = state.album
@@ -280,7 +305,7 @@ private fun RowScope.AlbumDetailActions(
     isRefreshing: Boolean,
     isExporting: Boolean,
     isCaching: Boolean,
-    cacheProgress: Float?,
+    isRemovingCache: Boolean,
     cachedPages: Int,
     totalPages: Int,
     cachedQuality: String?,
@@ -296,7 +321,7 @@ private fun RowScope.AlbumDetailActions(
     onImportLyrics: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    if (isRefreshing || isExporting || isCaching) {
+    if (isRefreshing || isExporting || isRemovingCache) {
         CircularProgressIndicator(
             modifier = Modifier
                 .padding(end = Spacing.sm)
@@ -311,7 +336,7 @@ private fun RowScope.AlbumDetailActions(
         DropdownMenuItem(
             text = { Text("刷新视频信息") },
             leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
-            enabled = menuEnabled && !isRefreshing,
+            enabled = menuEnabled && !isRefreshing && !isCaching,
             onClick = onRefresh,
         )
         DropdownMenuItem(
@@ -319,7 +344,7 @@ private fun RowScope.AlbumDetailActions(
                 Text(
                     cacheActionLabel(
                         isCaching = isCaching,
-                        cacheProgress = cacheProgress,
+                        isRemovingCache = isRemovingCache,
                         cachedPages = cachedPages,
                         totalPages = totalPages,
                         cachedQuality = cachedQuality,
@@ -327,14 +352,14 @@ private fun RowScope.AlbumDetailActions(
                 )
             },
             leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
-            enabled = menuEnabled && !isCaching,
+            enabled = menuEnabled && !isCaching && !isRemovingCache,
             onClick = onToggleCache,
         )
         if (showHiResUpgrade) {
             DropdownMenuItem(
                 text = { Text("升级音频缓存至 Hi-Res") },
                 leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
-                enabled = menuEnabled && !isCaching,
+                enabled = menuEnabled && !isCaching && !isRemovingCache,
                 onClick = onUpgradeCache,
             )
         }
@@ -359,7 +384,7 @@ private fun RowScope.AlbumDetailActions(
                     tint = MaterialTheme.colorScheme.error,
                 )
             },
-            enabled = menuEnabled,
+            enabled = menuEnabled && !isCaching && !isRemovingCache,
             onClick = onDelete,
         )
     }
@@ -370,18 +395,17 @@ private fun RowScope.AlbumDetailActions(
  * - 未缓存：「缓存整张专辑音频（N 个分P）」
  * - 部分缓存：「补缓存音频（已缓存 x/y 分P）」
  * - 全部缓存：「删除专辑音频缓存（192K · x 个分P）」
- * - 下载中：「缓存中 42%…」（总量未知时只显示「缓存中…」）
+ * 下载进度显示在专辑内容上方。
  */
 private fun cacheActionLabel(
     isCaching: Boolean,
-    cacheProgress: Float?,
+    isRemovingCache: Boolean,
     cachedPages: Int,
     totalPages: Int,
     cachedQuality: String?,
 ): String = when {
-    isCaching -> cacheProgress
-        ?.let { progress -> "缓存中 ${(progress * 100).toInt()}%…" }
-        ?: "缓存中…"
+    isCaching -> "正在缓存…"
+    isRemovingCache -> "正在删除缓存…"
     totalPages > 0 && cachedPages >= totalPages -> {
         val detail = listOfNotNull(
             cachedQuality?.takeIf { it.isNotBlank() },
@@ -392,6 +416,49 @@ private fun cacheActionLabel(
     cachedPages > 0 -> "补缓存音频（已缓存 $cachedPages/$totalPages 分P）"
     totalPages > 0 -> "缓存整张专辑音频（$totalPages 个分P）"
     else -> "缓存整张专辑音频"
+}
+
+@Composable
+private fun AlbumCacheProgress(state: AlbumDetailUiState, onCancel: () -> Unit) {
+    val progress = state.cacheProgress
+    val fraction = progress?.totalBytes?.takeIf { it > 0L }?.let { total ->
+        (progress.downloadedBytes.toFloat() / total).coerceIn(0f, 1f)
+    }
+    val caption = when {
+        state.isCancellingCache -> "正在清理未完成的文件"
+        progress == null -> "准备下载…"
+        else -> buildString {
+            append("第 ${progress.pageIndex} / ${progress.pageCount} 个分 P")
+            fraction?.let { append(" · ${(it * 100).toInt()}%") }
+            state.cacheRemainingSeconds?.let {
+                val remaining = if (it < 60) "$it 秒" else "${(it + 59) / 60} 分钟"
+                append(" · 本分 P 约剩 $remaining")
+            }
+        }
+    }
+    BiliGroup(
+        modifier = Modifier.padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    when {
+                        state.isCancellingCache -> "正在取消…"
+                        state.cacheIsUpgrade -> "正在升级 Hi-Res 缓存"
+                        else -> "正在缓存音频"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = onCancel, enabled = !state.isCancellingCache) { Text("取消") }
+        }
+        if (fraction == null || state.isCancellingCache) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else {
+            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+        }
+    }
 }
 
 @Composable

@@ -67,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.repository.AuthState
+import com.wonderlandkid.biliaudio.player.PlaybackSourcePreference
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupHeader
@@ -199,6 +200,29 @@ fun SettingsScreen(
                         selected = settings.audioQuality,
                         onSelect = viewModel::setAudioQuality,
                     )
+                }
+            }
+            item(key = "playback_source") {
+                SettingsPadded {
+                    BiliGroup {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        var preferOnline by remember(context) { mutableStateOf(PlaybackSourcePreference.isOnlineFirst(context)) }
+                        BiliGroupHeader(
+                            icon = Icons.Rounded.Storage,
+                            title = "在线播放优先",
+                            subtitle = if (preferOnline) "优先联网，失败时尝试本地缓存"
+                                else "有本地缓存时优先使用",
+                            trailing = {
+                                Switch(
+                                    checked = preferOnline,
+                                    onCheckedChange = {
+                                        PlaybackSourcePreference.setOnlineFirst(context, it)
+                                        preferOnline = it
+                                    },
+                                )
+                            },
+                        )
+                    }
                 }
             }
             item { SettingsPadded { SectionTitle("外观") } }

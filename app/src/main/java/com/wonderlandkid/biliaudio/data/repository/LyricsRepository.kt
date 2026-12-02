@@ -28,6 +28,10 @@ interface LyricsRepository {
     /** 仅移除当前仍为本地文件的快照。 */
     suspend fun removeLocal(trackUid: String)
 
+    suspend fun removeLocalBatch(trackUids: Set<String>) {
+        trackUids.forEach { removeLocal(it) }
+    }
+
 
     /**
      * 在线搜索歌词候选。
@@ -35,6 +39,8 @@ interface LyricsRepository {
      * 网络失败、接口异常或无结果时返回空列表（不抛异常，UI 显示「暂无歌词/重试」）。
      */
     suspend fun searchOnline(title: String, artist: String = ""): List<OnlineLyricCandidate>
+
+    suspend fun searchLiveFallback(title: String): List<OnlineLyricCandidate> = emptyList()
 
     /** 读取该曲目的歌词快照；null = 尚未缓存/从未选择。 */
     suspend fun getStored(trackUid: String): StoredLyrics?

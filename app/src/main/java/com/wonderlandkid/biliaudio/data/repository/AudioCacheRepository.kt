@@ -40,6 +40,14 @@ data class CachedAlbumAudio(
     val hasAny: Boolean get() = cids.isNotEmpty()
 }
 
+/** 当前处理的分 P 与该分 P 已下载的字节，不含其他分 P。 */
+data class CacheDownloadProgress(
+    val pageIndex: Int,
+    val pageCount: Int,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long? = null,
+)
+
 interface AudioCacheRepository {
     /**
      * 同步查某个分 P 的缓存（只读文件元数据，UI 可安全调用）。
@@ -59,16 +67,16 @@ interface AudioCacheRepository {
      * 缓存整张专辑的音频：对 {track.sourceCid>0 ? sourceCid : album.cid} 去重后逐 P 解析并下载，
      * 默认跳过已缓存分 P。升级模式仅保存得到 Hi-Res 的分 P，下载失败保留原文件。
      *
-     * 下载使用解析流时携带的 UA/Referer/Cookie 请求头；进度按所有分 P 已下载字节汇总。
+     * 下载使用解析流携带的请求头。取消后清除当前分 P 临时文件，并保留已完成的文件。
      *
-     * @param onProgress downloadedBytes / totalBytes（当前分 P 总长未知时为 null）
+     * @param onProgress 当前分 P 的进度，响应未给长度时 totalBytes 为 null。
      * @return 该专辑全部分 P 的缓存条目（含原本已存在的）
      */
     suspend fun cache(
         album: Album,
         tracks: List<Track>,
         upgradeToHiRes: Boolean = false,
-        onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> },
+        onProgress: (CacheDownloadProgress) -> Unit = {},
     ): List<CachedAudio>
 
     /** 读取该组实际存在的分 P 文件，供按需读取音轨信息。 */

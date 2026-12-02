@@ -51,6 +51,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.appViewModel
@@ -152,6 +156,7 @@ internal fun NowPlayingScreen(
                 bottomInset = bottomInset,
                 coverRequestPx = coverRequestPx,
                 onSeek = viewModel::seekToTrackPosition,
+                onSwitchAudioSource = viewModel::switchAudioSource,
                 onTogglePlay = viewModel::togglePlayPause,
                 onNext = viewModel::next,
                 onPrevious = viewModel::previous,
@@ -211,6 +216,7 @@ private fun NowPlayingBody(
     bottomInset: Dp,
     coverRequestPx: Int,
     onSeek: (Long) -> Unit,
+    onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -326,6 +332,7 @@ private fun NowPlayingBody(
                             bottomInset = bottomInset,
                             coverRequestPx = coverRequestPx,
                             onSeek = onSeek,
+                            onSwitchAudioSource = onSwitchAudioSource,
                             onTogglePlay = onTogglePlay,
                             onNext = onNext,
                             onPrevious = onPrevious,
@@ -403,6 +410,7 @@ private fun NowPlayingMedia(
     bottomInset: Dp,
     coverRequestPx: Int,
     onSeek: (Long) -> Unit,
+    onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -427,7 +435,7 @@ private fun NowPlayingMedia(
                     .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() }),
             ) {
                 if (progress > 0f) {
-                    NowPlayingSeekArea(state, expanded, footerReveal > 0f, onSeek)
+                    NowPlayingSeekArea(state, expanded, footerReveal > 0f, onSeek, onSwitchAudioSource)
                 }
             }
             ControlsRow(
@@ -497,8 +505,28 @@ private fun NowPlayingSeekArea(
     enabled: Boolean,
     visible: Boolean,
     onSeek: (Long) -> Unit,
+    onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
 ) {
+    var showSources by remember { mutableStateOf(false) }
     Column {
+        if (enabled) {
+            Box(Modifier.align(Alignment.CenterHorizontally)) {
+                TextButton(onClick = { showSources = true }) {
+                    Text(state.audioSource?.label ?: if (state.isLoading) "正在连接音轨…" else "播放来源")
+                }
+                DropdownMenu(expanded = showSources, onDismissRequest = { showSources = false }) {
+                    PlaybackAudioSource.entries.forEach { source ->
+                        DropdownMenuItem(
+                            text = { Text(source.label) },
+                            onClick = {
+                                showSources = false
+                                onSwitchAudioSource(source)
+                            },
+                        )
+                    }
+                }
+            }
+        }
         PlaybackSeekBar(
             positionMs = state.positionMs,
             durationMs = state.trackDurationMs,

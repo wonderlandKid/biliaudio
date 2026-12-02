@@ -145,5 +145,7 @@ interface SettingsRepository {
 /** 解析 B 站播放流（带缓存、按需刷新过期地址）。 */
 interface MediaStreamResolver {
     suspend fun resolve(album: Album, forceRefresh: Boolean = false): ResolvedStreams
+
+    suspend fun resolveForHiResUpgrade(album: Album): ResolvedStreams = resolve(album, forceRefresh = true)
     fun invalidate(albumId: Long)
 }

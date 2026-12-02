@@ -1,8 +1,5 @@
 package com.wonderlandkid.biliaudio.ui.player.lyrics
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -13,12 +10,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -29,25 +23,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.getSentenceContent
-import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 /** 空歌词行（纯音乐分行）的占位文案。 */
 internal const val EMPTY_LINE_PLACEHOLDER = "· · ·"
 
-/** 未演唱行透明度；已唱行略高，形成「已唱 / 未唱」层次（当前行恒为 1）。 */
-private const val PAST_ALPHA = 0.50f
-private const val FUTURE_ALPHA = 0.28f
+internal val EMPHASIZED_LYRIC_WEIGHT = FontWeight.Bold
 
-/**
- * 三档字重：非本句 / 本句 / 正在唱的逐字。
- * 400 / 600 / 900 拉开差距；v0.72 的 600 vs 700 在中文字体上几乎看不出。
- */
-private val NON_ACTIVE_WEIGHT = FontWeight.Normal
-private val ACTIVE_LINE_WEIGHT = FontWeight.SemiBold
-private val PLAYING_WORD_WEIGHT = FontWeight.Black
-
-/** 单行歌词：当前行加粗着色、当前逐字行做卡拉 OK 上色、翻译作副行；只有当前逐字行订阅帧级时间。 */
 @Composable
 internal fun LyricLineRow(
     line: LyricItem,
@@ -59,37 +41,18 @@ internal fun LyricLineRow(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    // 歌词统一用 titleLarge（22sp）；切行时不改字号，只用缩放/权重/颜色做强调，避免列表高度抖动。
+    val emphasized = !isSynced || when (line) {
+        is LyricItem.NormalLyric -> isActive
+        is LyricItem.WordsLyric -> isPast
+    }
     val mainStyle = MaterialTheme.typography.titleLarge.copy(
-        // 三档字重：非本句 / 本句 / 正在唱的字（逐字行在 Span 里再抬高）。
-        fontWeight = if (isActive) ACTIVE_LINE_WEIGHT else NON_ACTIVE_WEIGHT,
+        fontWeight = if (emphasized) EMPHASIZED_LYRIC_WEIGHT else FontWeight.Normal,
     )
-    val rowAlpha by animateFloatAsState(
-        targetValue = when {
-            isActive -> 1f
-            isPast -> PAST_ALPHA
-            else -> FUTURE_ALPHA
-        },
-        animationSpec = tween(
-            durationMillis = BiliMotion.LyricsActiveMs,
-            easing = BiliMotion.Emphasized,
-        ),
-        label = "lyricLineAlpha",
-    )
-    val mainColor by animateColorAsState(
-        // 当前行用最深的前景色；其余行用 onSurfaceVariant，避免主题色在浅色背景上发灰。
-        targetValue = if (isActive) colorScheme.onSurface else colorScheme.onSurfaceVariant,
-        animationSpec = tween(
-            durationMillis = BiliMotion.LyricsActiveMs,
-            easing = BiliMotion.Emphasized,
-        ),
-        label = "lyricLineColor",
-    )
+    val mainColor = if (emphasized) colorScheme.onSurface else colorScheme.onSurfaceVariant
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer { alpha = rowAlpha }
             .clickable(enabled = isSynced, onClick = onClick)
             .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         horizontalAlignment = Alignment.Start,
@@ -167,14 +130,7 @@ private fun TranslationLine(
     )
 }
 
-/**
- * 逐字卡拉 OK：每个 [LyricItem.WordsLyric.WordWithTiming] 一个 SpanStyle。
- *
- * 取色规则（与参考项目一致的推进思路，但改为纯文本 Span 上色，避免手机端自绘 mask 成本）：
- * - 已唱完的 word → [sungColor]；
- * - 尚未开始的 word → [unsungColor]；
- * - 正在唱的 word → 按 (time - startTime) / (endTime - startTime) 在 unsung→sung 之间 [lerp]。
- */
+/** 逐字行只在字词结束后切换到强调状态。 */
 private fun buildProgressWordsText(
     line: LyricItem.WordsLyric,
     currentTimeMs: Long,
@@ -182,21 +138,11 @@ private fun buildProgressWordsText(
     unsungColor: Color,
 ): AnnotatedString = buildAnnotatedString {
     line.words.forEach { word ->
-        val isPlaying = currentTimeMs >= word.startTime && currentTimeMs < word.endTime
-        val wordColor = when {
-            currentTimeMs >= word.endTime -> sungColor
-            currentTimeMs < word.startTime -> unsungColor
-            else -> {
-                val duration = (word.endTime - word.startTime).coerceAtLeast(1L)
-                val progress = ((currentTimeMs - word.startTime).toFloat() / duration)
-                    .coerceIn(0f, 1f)
-                lerp(unsungColor, sungColor, progress)
-            }
-        }
+        val sung = currentTimeMs >= word.endTime
         withStyle(
             SpanStyle(
-                color = wordColor,
-                fontWeight = if (isPlaying) PLAYING_WORD_WEIGHT else ACTIVE_LINE_WEIGHT,
+                color = if (sung) sungColor else unsungColor,
+                fontWeight = if (sung) EMPHASIZED_LYRIC_WEIGHT else FontWeight.Normal,
             ),
         ) {
             append(word.content)

@@ -36,7 +36,11 @@ fun BiliAudioTheme(
     val target = rememberDynamicColorScheme(
         seedColor = seedColor,
         isDark = darkTheme,
-        style = PaletteStyle.Vibrant,
+        style = if (seedColor.red == seedColor.green && seedColor.green == seedColor.blue) {
+            PaletteStyle.Monochrome
+        } else {
+            PaletteStyle.Vibrant
+        },
     )
 
     val transition = remember { Animatable(1f) }
