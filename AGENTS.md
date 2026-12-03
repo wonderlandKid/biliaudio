@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.88.0**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
+- **版本：v0.92.0**（M3 Expressive：v0.63.0 地基 + v0.64.0 token + v0.65.0 核心表面；后续见 docs/M3_EXPRESSIVE_PLAN.md）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**224 个**（v0.88.0；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
+- 单元测试：**236 个**（v0.90.0；含 7 个 UI 架构守卫 + 9 个归档/备份黄金样例测试）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.88.0: 224 个）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.90.0: 236 个）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -38,13 +38,13 @@ scripts/screenshot.sh home 8
    `di/AppContainer.kt`、
    `ui/navigation/**`、`ui/theme/**`、`ui/components/**`、`AndroidManifest.xml`、`build.gradle.kts`
    属于集成层，改动前先确认影响面（或按 docs/DECISIONS.md 的架构约定来）。
-2. **每完成一个版本即发版**：按改动范围选择 `versionName`，`versionCode +1` → 全量单测 + **构建 release**（性能验收/交付用；
+2. **每次改动完成必须发版并交付到 dist**：用户始终从 `dist/` 取安装包。必须确认对应版本的 release APK 和源码 ZIP 都已实际写入 `dist/`，才能宣告发版完成；遇到构建或权限阻塞时明确报告，不能把仅有源码包当作发版完成。
+   按改动范围选择 `versionName`，`versionCode +1` → 全量单测 + **构建 release**（性能验收/交付用；
    debug 包仅开发调试）→ 提交（feat/fix/docs/chore + 详情）
    → annotated tag `vX.Y.Z` → 复制 release 产物到 `dist/biliaudio-vX.Y.Z-release.apk`
    （需要排查时再附 debug）并 `git archive` 生成 `dist/biliaudio-vX.Y.Z-source.zip`
    （`dist/` 被 .gitignore 忽略，不进仓库）。
-3. **用户偏好**：中文 UI/中文沟通；Material 3 扁平风格，**不要液态玻璃/大面积毛玻璃**；
-   （v0.7.0 起用户明确要求：仅迷你播放条可使用 Haze 毛玻璃，其余页面保持扁平）
+3. **用户偏好**：中文 UI/中文沟通；Material 3 扁平风格。后台毛玻璃只用于静止迷你播放条（Haze）。封面旁音量滑块采用半透明高斯软边。
    **v0.29.0 曾尝试 Editorial/Spatial/Modern Skeuomorphism 重设计，用户认为过于大胆冒险，v0.30.0 已直接重置回
    v0.28.0 基线（Material 3 扁平 UI）。以后不要主动引入新的视觉语言/设计系统；视觉方向改动必须先获得用户明确批准。**
    **v0.63.0 起：用户明确要求改用「Material 3 Expressive」（更大胆更现代），这是当前唯一批准的视觉语言**；
@@ -72,7 +72,7 @@ scripts/screenshot.sh home 8
    Room v6 `lyrics` 表按 `Track.uid` 缓存原文 → `LyricsParser` 解析 LRC / YRC / AMLL-TTML / 纯文本。
    **歌词是「正在播放」页内左右滑动的第二页**（v0.35：曲名/艺术家在页面顶部共用；歌词页隐藏底部进度/控制），
    不是独立路由、也不是覆盖层；返回键在歌词页先回封面页。滚动用 `BiliMotion.LyricsScrollMs` 长缓出 +
-   三档字重：非本句 Normal 400 / 本句 SemiBold 600 / 正在唱的逐字 Black 900（v0.79.0；v0.35 起不放大字号），
+   使用 Normal 400 与 ExtraBold 800 强调当前逐行歌词、唱完的字词和纯文本歌词，
    配合 onSurface / onSurfaceVariant 颜色与已唱/未唱透明度 + 上下渐隐遮罩；内容左对齐；来源/偏移在歌词页右下角；
    支持来源选择、本地导入、时间偏移、逐行/逐字高亮。
    歌词是设备本地缓存，**不进入归档/备份**；在线接口是 HTTP，仅通过 `network_security_config` 放行该域名；
@@ -122,8 +122,8 @@ scripts/screenshot.sh home 8
      收起末段渐显，展开初段反向淡出；
      播放模式为单按钮四态（随机/顺序/列表循环/单曲循环），底部第五个按钮为播放列表；
      曲名/艺术家在页面顶部（headlineLarge 34sp）共用；**全局主题从当前播放封面取种子色**（AppTheme 级别，
-     发现/音乐库/设置/详情/播放页/歌词页/底栏统一；冷启动先恢复上次保存的种子色，首次安装使用品牌粉）；进度条为普通 Material Slider（拖动 seek）；
-     系统音量控制整体响度，封面右侧可逐曲微调七档，设备本地保存
+     发现/音乐库/设置/详情/播放页/歌词页/底栏统一；冷启动先恢复上次保存的种子色，首次安装使用品牌粉）；进度条为 `PlaybackSeekBar` 的 M3 Expressive 波浪轨道（拖动 seek）；
+     系统音量控制整体响度，封面右侧点按显形竖向七档滑条（每档 1.5 dB），松手闲置三秒直接隐藏；更多菜单与 TalkBack 使用相同的相对增益（中间档为 0 dB 基准），逐曲保存在设备本地
    - 一级 Tab 入场规则：**固定页头/搜索/登录卡等静态元素不动；只有列表/内容区播放「淡入 + 上浮」**
      （320ms 起、50ms/项、封顶 650ms、交错 45ms；音乐库内部 Tab 用 replayKey 重播；Tab 切换本身无转场）；
    - 底部导航是内容层之上的固定高度 overlay（不参与 Scaffold 内容测量）；根 Tab 用显式 bottom padding，
@@ -135,8 +135,8 @@ scripts/screenshot.sh home 8
    - **不要再引入「iOS 肉感」类改动**：v0.60.0 曾做按压缩放回弹/弹簧转场/视差/触觉实验（含 Bili 按钮包装、
      `biliPressScale`），用户实测无感，v0.62.0 已全部移除，恢复 Material 3 原动效；
      除非用户明确要求，不要重复引入按压缩放、按钮包装层或手写弹簧转场；
-   - **按压反馈全局统一**：`AppTheme` 提供自绘 `LocalIndication`（水波纹 + 按压底色），
-     Material 默认 ripple 关闭；只对 enabled 的可点击组件生效。
+   - **按压反馈**：普通 `clickable` 继承 `AppTheme` 的自绘反馈。Material 3 按钮、菜单、底部导航
+     和选择控件依靠组件自带的 ripple。反馈只对 enabled 的可点击组件生效。
 10. **迷你条**：Haze blur（dev.chrisbanes.haze 2.0.1，API31+；低版本 fallback 半透明）+ 跟手拖拽；
     **D92**：紧凑态与全屏使用同一个播放器布局，内部封面、标题与基础播放控件始终留在卡片遮罩内。
     拖动中保持同一个手势节点。封面是正方形，`CoverImage` 用固定解码尺寸 `requestSizePx`；
@@ -191,7 +191,7 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.88.0 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.92.0 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |

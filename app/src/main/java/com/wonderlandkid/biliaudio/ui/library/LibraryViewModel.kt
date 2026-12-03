@@ -7,12 +7,17 @@ import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
+import com.wonderlandkid.biliaudio.player.TrackTrim
+import com.wonderlandkid.biliaudio.util.Diag
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -20,8 +25,10 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /** 艺术家名为空时的统一展示名（也用于分组）。 */
 internal const val UNKNOWN_ARTIST = "未知艺术家"
@@ -97,6 +104,29 @@ class LibraryViewModel(
     private val queryFlow = MutableStateFlow("")
     private val tabFlow = MutableStateFlow(LibraryTab.SONGS)
     private val retryCount = MutableStateFlow(0)
+
+    private val applyingTrackTrim = MutableStateFlow(false)
+    val isApplyingTrackTrim = applyingTrackTrim.asStateFlow()
+    private val trimFeedback = Channel<String>(Channel.CONFLATED)
+    val trackTrimFeedback = trimFeedback.receiveAsFlow()
+
+    fun applyTrackTrimToLibrary(level: Int) {
+        if (!applyingTrackTrim.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch {
+            try {
+                val count = playbackController.setLibraryTrackTrim(level)
+                val message = if (count == 0) "音乐库还没有专辑" else "已将 $count 项音量微调设为 ${TrackTrim.gainLabel(level)}"
+                trimFeedback.trySend(message)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Diag.log("Play", "library track trim failed type=${error.javaClass.simpleName}")
+                trimFeedback.trySend("未能设置音量微调，请重试")
+            } finally {
+                applyingTrackTrim.value = false
+            }
+        }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val searchResults: Flow<SearchResult?> = queryFlow

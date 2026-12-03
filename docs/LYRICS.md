@@ -86,7 +86,7 @@
 
 歌词渲染（Apple Music 手感，扁平 Material 3、无毛玻璃）：
 
-- v0.35 起左对齐；统一 22sp 大字号（不放大字号）；三档字重：非本句 Normal 400 / 本句 SemiBold 600 / 正在唱的逐字 Black 900；当前行 onSurface、非当前行 onSurfaceVariant + 已唱/未唱透明度；
+- 左对齐，主歌词用主题的 `titleLarge`。当前逐行歌词、已唱完的字词和普通文本歌词使用 ExtraBold 800；其余同步歌词使用 Normal 400。
 - v0.36 播放进度条为波浪式（歌词页隐藏）；
 - 逐字歌词按词推进颜色（`SpanStyle` 颜色 lerp，不做自绘遮罩）；翻译行小一号展示；
 - 自动滚动到当前行：**520ms Emphasized 长缓出**（`BiliMotion.LyricsScrollMs`），切行快速重定向不跳变；

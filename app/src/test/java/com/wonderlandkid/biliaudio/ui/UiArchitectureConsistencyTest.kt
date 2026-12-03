@@ -46,6 +46,7 @@ class UiArchitectureConsistencyTest {
             "album/MultiPageTrackEditorScreen.kt",
             "library/ArtistDetailScreen.kt",
             "imports/ImportScreen.kt",
+            "imports/ImportReviewScreen.kt",
             "login/LoginScreen.kt",
             "settings/DiagnosticsScreen.kt",
             "settings/CacheManagementScreen.kt",

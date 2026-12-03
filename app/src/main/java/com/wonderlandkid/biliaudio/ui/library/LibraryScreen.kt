@@ -26,21 +26,33 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
+import com.wonderlandkid.biliaudio.player.TrackTrim
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
 import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
@@ -53,10 +65,12 @@ import com.wonderlandkid.biliaudio.ui.components.PageContentTopPadding
 import com.wonderlandkid.biliaudio.ui.components.SearchField
 import com.wonderlandkid.biliaudio.ui.components.SongRow
 import com.wonderlandkid.biliaudio.ui.components.coverModel
+import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.ui.theme.entrance
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * 音乐库页（v0.6.0 改版）：
@@ -84,21 +98,44 @@ fun LibraryScreen(
     },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LibraryContent(
-        state = state,
-        onQueryChange = viewModel::onQueryChange,
-        onClearQuery = viewModel::clearQuery,
-        onRetry = viewModel::retry,
-        onSelectTab = viewModel::selectTab,
-        onPlaySong = viewModel::playSong,
-        onPlayAll = viewModel::playAllSongs,
-        onOpenAlbum = onOpenAlbum,
-        onOpenArtist = onOpenArtist,
-        songsListState = songsListState,
-        albumsGridState = albumsGridState,
-        artistsListState = artistsListState,
-        modifier = modifier,
-    )
+    val isApplyingTrackTrim by viewModel.isApplyingTrackTrim.collectAsStateWithLifecycle()
+    var showLibraryTrim by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) {
+        viewModel.trackTrimFeedback.collect { snackbarHostState.showSnackbar(it) }
+    }
+    Box(modifier = modifier.fillMaxSize().imePadding()) {
+        LibraryContent(
+            state = state,
+            onQueryChange = viewModel::onQueryChange,
+            onClearQuery = viewModel::clearQuery,
+            onRetry = viewModel::retry,
+            onSelectTab = viewModel::selectTab,
+            onPlaySong = viewModel::playSong,
+            onPlayAll = viewModel::playAllSongs,
+            onOpenLibraryTrim = { showLibraryTrim = true },
+            isApplyingTrackTrim = isApplyingTrackTrim,
+            onOpenAlbum = onOpenAlbum,
+            onOpenArtist = onOpenArtist,
+            songsListState = songsListState,
+            albumsGridState = albumsGridState,
+            artistsListState = artistsListState,
+        )
+        BiliSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            bottomInset = Spacing.lg + LocalMiniPlayerContentInset.current,
+        )
+    }
+    if (showLibraryTrim) {
+        LibraryTrackTrimDialog(
+            onDismiss = { showLibraryTrim = false },
+            onApply = { level ->
+                showLibraryTrim = false
+                viewModel.applyTrackTrimToLibrary(level)
+            },
+        )
+    }
 }
 
 @Composable
@@ -110,20 +147,27 @@ private fun LibraryContent(
     onSelectTab: (LibraryTab) -> Unit,
     onPlaySong: (Int) -> Unit,
     onPlayAll: () -> Unit,
+    onOpenLibraryTrim: () -> Unit,
+    isApplyingTrackTrim: Boolean,
     onOpenAlbum: (Long) -> Unit,
     onOpenArtist: (String) -> Unit,
     songsListState: LazyListState,
     albumsGridState: LazyGridState,
     artistsListState: LazyListState,
-    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize().imePadding()) {
+    Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = PageContentTopPadding),
         ) {
-            BiliPageHeader(title = "音乐库")
+            BiliPageHeader(title = "音乐库") {
+                if (state.tab == LibraryTab.ALBUMS) {
+                    IconButton(onClick = onOpenLibraryTrim, enabled = !isApplyingTrackTrim) {
+                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "全库音量微调")
+                    }
+                }
+            }
             Spacer(Modifier.height(Spacing.lg))
             SearchField(
                 query = state.query,
@@ -189,6 +233,34 @@ private fun LibraryContent(
             }
         }
     }
+}
+
+@Composable
+private fun LibraryTrackTrimDialog(onDismiss: () -> Unit, onApply: (Int) -> Unit) {
+    val slider = remember {
+        val limit = TrackTrim.MaxLevel.toFloat()
+        SliderState(value = 0f, steps = TrackTrim.MaxLevel * 2 - 1, trackRange = -limit..limit)
+    }
+    val gainLabel = TrackTrim.gainLabel(slider.value.roundToInt())
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("全库音量微调") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text("将覆盖全部现有曲目的音量微调，包括搜索结果之外的专辑。")
+                Text(gainLabel, style = MaterialTheme.typography.titleMedium)
+                Slider(
+                    state = slider,
+                    onValueChange = { slider.value = it },
+                    modifier = Modifier.semantics { stateDescription = gainLabel },
+                )
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        confirmButton = {
+            TextButton(onClick = { onApply(slider.value.roundToInt()) }) { Text("应用到全部专辑") }
+        },
+    )
 }
 
 // ---------------------------------------------------------------------------

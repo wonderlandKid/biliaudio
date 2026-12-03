@@ -6,6 +6,7 @@ import androidx.media3.common.MediaMetadata
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
+import com.wonderlandkid.biliaudio.data.model.isLocal
 
 /**
  * 一首曲目在 ExoPlayer 播放队列中的“纯逻辑规格”。
@@ -90,7 +91,7 @@ internal object PlaybackMapping {
             clipStartMs = clipStart,
             clipEndMs = clipEnd,
             // 多 P：每个曲目是完整分 P 流，不裁剪 → ExoPlayer 可直接无缝过渡
-            clipEnabled = !entry.track.hasOwnSource,
+            clipEnabled = !entry.isLocalAlbum && !entry.track.hasOwnSource,
         )
     }
 
@@ -177,5 +178,6 @@ internal object PlaybackMapping {
         coverUrl = album.coverUrl,
         coverLocalPath = album.coverLocalPath,
         albumDurationMs = album.durationMs,
+        isLocalAlbum = album.isLocal,
     )
 }

@@ -72,6 +72,7 @@
 | --- | --- | --- |
 | `BiliGroupItem` | 分组内标准条目（leading/title/subtitle/trailing） | `onClick=null` = 纯展示；有回调 = 整行可点击 |
 | `BiliNavigationRow` | 打开子页面的整行入口 | 共用最小行高、间距与右箭头。展开同页内容用展开箭头，文件选择和开关保留对应控件 |
+| `BiliFolderRow` | 同页可展开分组，提供展开箭头和 TalkBack 状态 | 歌词管理与缓存管理；子项缩进，列表间距 4dp |
 | `BiliAlbumRow` | 专辑行（封面 48dp + 标题/艺术家 + trailing） | 打开专辑详情 |
 | `TrackRow` / `SongRow` | 歌曲行 | 当前曲显示播放或暂停，带封面的行在封面上叠加指示 |
 
@@ -82,7 +83,8 @@
 | `SearchField` / `SearchBarEntry` | 可编辑搜索 / 搜索入口 |
 | `LoadingBox` / `EmptyState` | 加载 / 空态 |
 | `CoverImage` | 统一封面加载 + 圆角 |
-| `PlayerSurfaceLayer` 的紧凑态 | 唯一允许毛玻璃的播放器表面 |
+| `PlayerSurfaceLayer` 的紧凑态 | 静止时的 Haze 毛玻璃 |
+| `TrackTrimSlider` 的滑块 | 用主题色绘制半透明高斯软边。 |
 | `LyricLineRow` / 歌词面板等 | T3 歌词页专用，不参与页面模板 |
 
 ### 2.5 选择与反馈（v0.82.0）

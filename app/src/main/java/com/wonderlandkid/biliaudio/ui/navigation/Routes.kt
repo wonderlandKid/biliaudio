@@ -5,7 +5,7 @@ object Routes {
     const val LIBRARY = "library"
     const val SETTINGS = "settings"
     const val IMPORT = "import"
-    /** 导入页的「归档 / 批量导入」Tab（从备份恢复入口进入） */
+    /** 设置中的独立归档导入入口。 */
     const val IMPORT_ARCHIVE = "import_archive"
     const val LOGIN = "login"
     const val DIAGNOSTICS = "diagnostics"
@@ -30,7 +30,9 @@ object Routes {
 
     fun artist(artistName: String): String = "artist/" + android.net.Uri.encode(artistName)
     const val PLAYER = "player"
-    const val SEARCH = "search"
+    const val IMPORT_REVIEW = "import_review/{source}"
+    const val ARG_IMPORT_SOURCE = "source"
+    fun importReview(source: String): String = "import_review/$source"
 
     const val ALBUM = "album/{albumId}"
     fun album(albumId: Long) = "album/$albumId"

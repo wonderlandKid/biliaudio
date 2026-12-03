@@ -28,7 +28,7 @@ import com.wonderlandkid.biliaudio.ui.theme.Spacing
 /** 空歌词行（纯音乐分行）的占位文案。 */
 internal const val EMPTY_LINE_PLACEHOLDER = "· · ·"
 
-internal val EMPHASIZED_LYRIC_WEIGHT = FontWeight.Bold
+internal val EMPHASIZED_LYRIC_WEIGHT = FontWeight.ExtraBold
 
 @Composable
 internal fun LyricLineRow(

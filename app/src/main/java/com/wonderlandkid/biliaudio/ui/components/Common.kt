@@ -1,7 +1,5 @@
 package com.wonderlandkid.biliaudio.ui.components
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -138,7 +136,6 @@ fun SearchField(
                     onQueryChange("")
                     runCatching { focusRequester.requestFocus() }
                 },
-                modifier = Modifier.size(32.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
@@ -187,14 +184,10 @@ private fun SearchBarContainer(
     content: @Composable RowScope.() -> Unit,
 ) {
     Surface(
+        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(SEARCH_BAR_HEIGHT)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            ),
+            .height(SEARCH_BAR_HEIGHT),
         shape = RoundedCornerShape(percent = 50),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,

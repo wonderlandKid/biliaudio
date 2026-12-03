@@ -97,7 +97,10 @@ import com.wonderlandkid.biliaudio.ui.diagProgress
 import com.wonderlandkid.biliaudio.ui.home.HomeScreen
 import com.wonderlandkid.biliaudio.ui.home.RecentAlbumsScreen
 import com.wonderlandkid.biliaudio.ui.imports.ImportScreen
-import com.wonderlandkid.biliaudio.ui.imports.ImportTab
+import com.wonderlandkid.biliaudio.ui.imports.ArchiveImportScreen
+import com.wonderlandkid.biliaudio.ui.imports.ImportReviewScreen
+import com.wonderlandkid.biliaudio.ui.imports.ImportReviewSource
+import com.wonderlandkid.biliaudio.ui.imports.importViewModel
 import com.wonderlandkid.biliaudio.ui.library.ArtistDetailScreen
 import com.wonderlandkid.biliaudio.ui.library.LibraryScreen
 import com.wonderlandkid.biliaudio.ui.login.LoginScreen
@@ -429,10 +432,9 @@ fun AppNavHost() {
 
     /** 导入成功后直接进入专辑详情：用一次 navigate + popUpTo 收掉导入页，避免先 pop 再 push 的双转场。 */
     fun openImportedAlbum(albumId: Long) {
-        val fromRoute = navController.currentDestination?.route ?: Routes.HOME
-        Diag.log(DiagTag.SHELL, "open imported album=$albumId from=$fromRoute")
+        Diag.log(DiagTag.SHELL, "open imported album=$albumId from=${navController.currentDestination?.route}")
         navController.navigate(Routes.album(albumId)) {
-            popUpTo(fromRoute) { inclusive = true }
+            popUpTo(Routes.IMPORT) { inclusive = true }
             launchSingleTop = true
         }
     }
@@ -661,30 +663,31 @@ fun AppNavHost() {
                     Page {
                         ImportScreen(
                             onBack = { navController.popBackStack() },
-                            onImported = { albumId -> openImportedAlbum(albumId) },
+                            onOpenReview = { source ->
+                                navController.navigate(Routes.importReview(source.name)) { launchSingleTop = true }
+                            },
+                            onImported = ::openImportedAlbum,
                         )
                     }
                 }
-                composable(Routes.SEARCH) {
+                composable(
+                    route = Routes.IMPORT_REVIEW,
+                    arguments = listOf(navArgument(Routes.ARG_IMPORT_SOURCE) { type = NavType.StringType }),
+                ) { entry ->
+                    val sourceName = entry.arguments?.getString(Routes.ARG_IMPORT_SOURCE)
+                    val source = ImportReviewSource.entries.firstOrNull { it.name == sourceName } ?: ImportReviewSource.BV
+                    val importer = remember(entry) { navController.getBackStackEntry(Routes.IMPORT) }
                     Page {
-                        ImportScreen(
+                        ImportReviewScreen(
+                            source = source,
+                            viewModel = importViewModel(importer),
                             onBack = { navController.popBackStack() },
-                            onImported = { albumId -> openImportedAlbum(albumId) },
-                            initialTab = ImportTab.SEARCH,
+                            onImported = ::openImportedAlbum,
                         )
                     }
                 }
                 composable(Routes.IMPORT_ARCHIVE) {
-                    Page {
-                        ImportScreen(
-                            onBack = { navController.popBackStack() },
-                            onImported = { albumId ->
-                                navController.popBackStack()
-                                navController.navigate(Routes.album(albumId))
-                            },
-                            initialTab = ImportTab.BATCH,
-                        )
-                    }
+                    Page { ArchiveImportScreen(onBack = { navController.popBackStack() }) }
                 }
                 composable(Routes.DIAGNOSTICS) {
                     Page {
@@ -762,6 +765,7 @@ fun AppNavHost() {
             PlayerSurfaceLayer(
                 visible = showMiniPlayer || playerProgress > 0f,
                 hasTrack = playbackState.currentTrack != null,
+                isPlaying = playbackState.isPlaying,
                 playerProgress = playerProgress,
                 playerPage = playerPage,
                 onPageChanged = { playerPage = it },

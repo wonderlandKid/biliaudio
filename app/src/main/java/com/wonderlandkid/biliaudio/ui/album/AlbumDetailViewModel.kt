@@ -5,7 +5,9 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wonderlandkid.biliaudio.data.impl.LocalAlbumImporter
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
@@ -45,6 +47,9 @@ data class AlbumDetailUiState(
     /** 播放器里正在播放的是否就是本专辑 */
     val isThisAlbumPlaying: Boolean = false,
     val isRefreshing: Boolean = false,
+    val isRestoringLocalAccess: Boolean = false,
+    val isSavingInfo: Boolean = false,
+    val saveInfoError: String? = null,
     val isDeleting: Boolean = false,
     val deleteError: String? = null,
     /** 正在导出专辑文件（菜单项置灰 + 顶栏进度） */
@@ -81,6 +86,7 @@ class AlbumDetailViewModel(
     private val appContext: Context,
     private val albumCoverRepository: AlbumCoverRepository,
     private val audioCacheRepository: AudioCacheRepository,
+    private val localAlbumImporter: LocalAlbumImporter,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AlbumDetailUiState())
@@ -116,7 +122,7 @@ class AlbumDetailViewModel(
                             cacheTotalPages = album?.let { totalCachePages(it, tracks) } ?: 0,
                         )
                     }
-                    if (album != null) {
+                    if (album != null && !album.isLocal) {
                         val cachedAudio = withContext(Dispatchers.IO) {
                             audioCacheRepository.getCachedSummary(album, tracks)
                         }
@@ -269,22 +275,75 @@ class AlbumDetailViewModel(
         return ((total - downloaded).toDouble() / downloaded * elapsedMs / 1_000).toLong().coerceAtLeast(1L)
     }
 
-    /** 更多菜单 → 刷新视频信息（标题/艺术家/封面/时长/分 P 信息）。 */
+    fun saveAlbumInfo(title: String, artist: String, onSaved: () -> Unit) {
+        if (title.isBlank() || _uiState.value.run { isSavingInfo || isRefreshing || isDeleting }) return
+        _uiState.update { it.copy(isSavingInfo = true, saveInfoError = null) }
+        viewModelScope.launch {
+            try {
+                val savedTitle = title.trim()
+                val savedArtist = artist.trim()
+                check(albumRepository.updateAlbumInfo(albumId, savedTitle, savedArtist)) { "专辑不存在" }
+                val refresh = runCatching { playbackController.updateQueuedAlbumInfo(albumId, savedTitle, savedArtist) }
+                refresh.onFailure { Diag.log("Album", "queue metadata update failed album=$albumId", it) }
+                Diag.log("Album", "album info saved album=$albumId")
+                val message = if (refresh.isSuccess) "专辑信息已保存"
+                else "专辑信息已保存，重新播放专辑后更新播放页与通知"
+                _uiState.update { it.copy(message = message) }
+                onSaved()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Diag.log("Album", "album info save failed album=$albumId", error)
+                _uiState.update { it.copy(saveInfoError = "保存失败：${error.message ?: "未知错误"}") }
+            } finally {
+                _uiState.update { it.copy(isSavingInfo = false) }
+            }
+        }
+    }
+
+    fun dismissSaveInfoError() {
+        _uiState.update { it.copy(saveInfoError = null) }
+    }
+
+    /** 刷新视频来源信息，保留音乐库中的专辑名与艺术家。 */
+    fun restoreLocalAccess(uri: Uri) {
+        val state = _uiState.value
+        if (state.album?.isLocal != true || state.isRestoringLocalAccess || state.isDeleting) return
+        _uiState.update { it.copy(isRestoringLocalAccess = true, message = null) }
+        viewModelScope.launch {
+            val message = try {
+                localAlbumImporter.restoreFolderAccess(albumId, uri)
+                "已恢复文件夹授权，可以重试播放"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Diag.log("Import", "local album access failed id=$albumId type=${error.javaClass.simpleName}")
+                when (error) {
+                    is IllegalArgumentException -> error.message ?: "请选择这张专辑原来的文件夹"
+                    is SecurityException -> "无法获得读取权限，请重新选择原文件夹"
+                    else -> "无法重新读取原文件夹，请检查文件是否仍在原处"
+                }
+            } finally {
+                _uiState.update { it.copy(isRestoringLocalAccess = false) }
+            }
+            _uiState.update { it.copy(message = message) }
+        }
+    }
+
     fun refreshVideoInfo() {
         val album = _uiState.value.album ?: return
-        if (_uiState.value.isRefreshing) return
+        if (_uiState.value.run { isRefreshing || isSavingInfo || isDeleting }) return
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true) }
             try {
                 val info = biliRepository.previewVideo(album.bvid)
+                val current = albumRepository.getAlbum(albumId) ?: error("专辑不存在")
                 albumRepository.updateAlbum(
-                    album.copy(
-                        title = info.title,
-                        artist = info.ownerName,
+                    current.copy(
                         coverUrl = info.coverUrl,
                         durationMs = info.durationMs,
-                        cid = info.pages.firstOrNull()?.cid ?: album.cid,
-                        page = info.pages.firstOrNull()?.page ?: album.page,
+                        cid = info.pages.firstOrNull()?.cid ?: current.cid,
+                        page = info.pages.firstOrNull()?.page ?: current.page,
                         pageCount = info.pages.size,
                         updatedAt = System.currentTimeMillis(),
                     ),
@@ -307,7 +366,7 @@ class AlbumDetailViewModel(
         _uiState.update { it.copy(isDeleting = true, deleteError = null) }
         viewModelScope.launch {
             try {
-                _uiState.value.album?.let { album ->
+                _uiState.value.album?.takeUnless { it.isLocal }?.let { album ->
                     // remove(album) 会按元数据 albumId 删掉该专辑所有分 P 的缓存
                     audioCacheRepository.remove(album)
                 }
@@ -414,7 +473,13 @@ class AlbumDetailViewModel(
                         ?.let { path -> File(path).takeIf { it.isFile }?.readBytes() }
                         ?: album.coverUrl
                             .takeIf { it.isNotBlank() }
-                            ?.let { albumCoverRepository.fetchCoverBytes(it) }
+                            ?.let { cover ->
+                                if (album.isLocal) {
+                                    appContext.contentResolver.openInputStream(Uri.parse(cover))?.use { it.readBytes() }
+                                } else {
+                                    albumCoverRepository.fetchCoverBytes(cover)
+                                }
+                            }
                         ?: throw IllegalStateException("没有可保存的封面")
                     val output = appContext.contentResolver.openOutputStream(uri)
                         ?: throw IllegalStateException("无法打开目标文件")
@@ -471,6 +536,7 @@ class AlbumDetailViewModel(
 
     /** 该专辑需要缓存的分 P 数：曲目有独立 sourceCid 时按 cid 去重，否则为专辑本身 1 个分 P。 */
     private fun totalCachePages(album: Album, tracks: List<Track>): Int {
+        if (album.isLocal) return 0
         val distinctCids = tracks
             .map { track -> if (track.sourceCid > 0L) track.sourceCid else album.cid }
             .filter { cid -> cid > 0L }

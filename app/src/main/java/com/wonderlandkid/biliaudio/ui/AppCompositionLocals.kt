@@ -3,8 +3,6 @@ package com.wonderlandkid.biliaudio.ui
 import android.app.Activity
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -58,18 +56,6 @@ inline fun <reified VM : ViewModel> appViewModel(
     )
 }
 
-/** 全局按压反馈：所有可点击组件统一水波纹 + 按压底色；禁用组件不触发。 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ProvidePressIndication(content: @Composable () -> Unit) {
-    val indication = rememberBiliPressIndication()
-    CompositionLocalProvider(
-        LocalIndication provides indication,
-        LocalRippleConfiguration provides null,
-        content = content,
-    )
-}
-
 /** 跟随设置的应用主题壳。 */
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
@@ -88,6 +74,7 @@ fun AppTheme(content: @Composable () -> Unit) {
     val coverSeed = rememberCoverAccentColor(coverState.second, coverState.first, BiliPink)
 
     com.wonderlandkid.biliaudio.ui.theme.BiliAudioTheme(darkTheme = dark, seedColor = coverSeed) {
-        ProvidePressIndication(content = content)
+        // Material 3 控件使用各自的 ripple，LocalIndication 只接管普通 clickable 等控件。
+        CompositionLocalProvider(LocalIndication provides rememberBiliPressIndication(), content = content)
     }
 }

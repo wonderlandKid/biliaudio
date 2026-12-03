@@ -16,7 +16,7 @@
 | 类型 | 路由/入口 | 有没有底部导航 | 顶栏 | 转场 | 当前页面 |
 | --- | --- | --- | --- | --- | --- |
 | **T1 一级 Tab 页** | `HOME/LIBRARY/SETTINGS` | 有 | `BiliPageHeader` 大标题页头 | Tab 瞬时切换 + 内容入场 | 发现 / 音乐库 / 设置 |
-| **T2 层级详情页** | `ALBUM/SPLIT_EDITOR/ARTIST/IMPORT/SEARCH/IMPORT_ARCHIVE/DIAGNOSTICS/LOGIN` | 无 | `BiliDetailScaffold`（返回 + 标题 + actions） | 层级 push/pop（右进右出） | 专辑详情 / 编辑分割点 / 艺术家 / 导入 / 诊断 / 登录 |
+| **T2 层级详情页** | `ALBUM/SPLIT_EDITOR/ARTIST/IMPORT/IMPORT_REVIEW/IMPORT_ARCHIVE/DIAGNOSTICS/LOGIN` | 无 | `BiliDetailScaffold`（返回 + 标题 + actions） | 层级 push/pop（右进右出） | 专辑详情 / 编辑分割点 / 艺术家 / 导入 / 诊断 / 登录 |
 | **T3 沉浸页** | `PLAYER`（卡片覆盖层；页内左右分页：封面/歌词） | 无 | 页面自己处理（播放页顶部栏/下拉关闭） | 播放页上下跟手；页内歌词左右滑动切换 | 正在播放（封面页/歌词页） |
 | **T4 弹层/对话框** | ModalBottomSheet / AlertDialog | - | 系统/自定义 | 组件自身 | 播放列表、封面选择、确认框 |
 
@@ -147,6 +147,7 @@ fun BiliDetailScaffold(
   手势只提交普通 back，由 NavHost 播放正常 pop；不做手势预演；
 - 深色模式系统栏：`AppTheme` 根据 App 深色设置调整状态栏/导航栏图标明暗；
 - 一级 Tab 根返回：第一次 Toast“再返回一次退出应用”，2 秒内第二次才退出；
+- 导入复核是导入专辑的子页。返回恢复原输入或搜索；查看导入的专辑时一并移除导入与复核页面。
 - 播放页：迷你条 ↔ 播放页上下跟手；播放页内弹层返回优先关弹层。
 
 ## 6. 新增页面 checklist

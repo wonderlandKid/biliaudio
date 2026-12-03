@@ -10,16 +10,19 @@ internal fun playerCoverBounds(
     expandedArea: IntRect,
     verticalPadding: Int,
     progress: Float,
+    extraSideGap: Int = 0,
 ): IntRect {
     val expandedSide = minOf(
         expandedArea.width * 0.90f,
         (expandedArea.height - 2 * verticalPadding).coerceAtLeast(0) * 0.94f,
     ).roundToInt()
-    val expandedX = expandedArea.left + (expandedArea.width - expandedSide) / 2
-    val expandedY = expandedArea.top + (expandedArea.height - expandedSide) / 2
+    val reservedSide = expandedArea.width - 2 * extraSideGap.coerceIn(0, expandedArea.width / 4)
+    val sideWithTrim = minOf(expandedSide, reservedSide)
+    val expandedX = expandedArea.left + (expandedArea.width - sideWithTrim) / 2
+    val expandedY = expandedArea.top + (expandedArea.height - sideWithTrim) / 2
 
     val left = lerp(compact.left, expandedX, progress)
     val top = lerp(compact.top, expandedY, progress)
-    val side = lerp(compact.width, expandedSide, progress)
+    val side = lerp(compact.width, sideWithTrim, progress)
     return IntRect(left, top, left + side, top + side)
 }

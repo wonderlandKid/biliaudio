@@ -413,6 +413,12 @@ class LibraryArchiveRepositoryTest {
             albumsFlow.value = albumsFlow.value.map { if (it.id == album.id) album else it }
         }
 
+        override suspend fun updateAlbumInfo(albumId: Long, title: String, artist: String): Boolean {
+            val album = getAlbum(albumId) ?: return false
+            updateAlbum(album.copy(title = title, artist = artist))
+            return true
+        }
+
         override suspend fun updateAlbumCover(albumId: Long, coverLocalPath: String?): Boolean {
             if (albumsFlow.value.none { it.id == albumId }) return false
             albumsFlow.value = albumsFlow.value.map { if (it.id == albumId) it.copy(coverLocalPath = coverLocalPath) else it }

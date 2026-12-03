@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DefaultDataSource
@@ -22,8 +24,7 @@ import com.wonderlandkid.biliaudio.util.Diag
  *
  * - 复用 [PlaybackEngine] 的**同一个 ExoPlayer** 构建 MediaSession（不额外创建播放器）；
  * - 播放时由媒体通知管理器自动前台化，提供媒体通知 / 锁屏 / 蓝牙控制；
- * - 通知标题/艺术家来自 MediaItem 的 MediaMetadata，封面优先用引擎预取的 artworkData
- *   （B 站图床需要 Referer，所以用带默认头的 [DataSourceBitmapLoader] 作为回退）。
+ * - 通知栏使用 MediaItem 的元数据，封面由带 Referer 的 [DataSourceBitmapLoader] 加载。
  *
  * 服务启动方式：播放引擎在开始播放时调用 [ensureStarted]（`ContextCompat.startForegroundService`），
  * 不阻塞 UI；离开 App 后由系统继续持有前台服务。
@@ -51,9 +52,31 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private val transportCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+        .remove(Player.COMMAND_SET_MEDIA_ITEM)
+        .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+        .remove(Player.COMMAND_RELEASE)
+        .build()
+
     private var mediaSession: MediaSession? = null
     private var engine: PlaybackEngine? = null
     private var artworkBitmapLoader: DataSourceBitmapLoader? = null
+    private var notificationState: Pair<MediaSession.ControllerInfo, NotificationSkipVisibility>? = null
+    private val notificationListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_REPEAT_MODE_CHANGED,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                )
+            ) {
+                val session = mediaSession ?: return
+                val controller = session.mediaNotificationControllerInfo ?: return
+                updateNotificationCommands(session, controller)
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -91,11 +114,51 @@ class PlaybackService : MediaSessionService() {
             .build()
         artworkBitmapLoader = bitmapLoader
 
-        mediaSession = MediaSession.Builder(this, playbackEngine.exoPlayer)
+        val sessionPlayer = object : ForwardingPlayer(playbackEngine.exoPlayer) {
+            override fun play() = playbackEngine.play()
+            override fun pause() = playbackEngine.pause()
+            override fun setPlayWhenReady(playWhenReady: Boolean) {
+                if (playWhenReady) play() else pause()
+            }
+
+            // 传统媒体会话的上一首/下一首也应直接切换曲目。
+            override fun seekToPrevious() = seekToPreviousMediaItem()
+            override fun seekToNext() = seekToNextMediaItem()
+            override fun seekToPreviousMediaItem() {
+                Diag.log(DIAG_TAG, "session skip previous index=$currentMediaItemIndex")
+                super.seekToPreviousMediaItem()
+            }
+
+            override fun seekToNextMediaItem() {
+                Diag.log(DIAG_TAG, "session skip next index=$currentMediaItemIndex")
+                super.seekToNextMediaItem()
+            }
+        }
+        mediaSession = MediaSession.Builder(this, sessionPlayer)
             // 点通知回到 App
             .setSessionActivity(buildSessionActivity())
             .setBitmapLoader(bitmapLoader)
+            .setCallback(object : MediaSession.Callback {
+                override fun onConnect(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                ): MediaSession.ConnectionResult =
+                    MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                        .setAvailablePlayerCommands(transportCommands)
+                        .build()
+
+                override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
+                    if (session.isMediaNotificationController(controller)) {
+                        updateNotificationCommands(session, controller)
+                    }
+                }
+
+                override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+                    if (notificationState?.first == controller) notificationState = null
+                }
+            })
             .build()
+        playbackEngine.exoPlayer.addListener(notificationListener)
         // 本 App 的 UI 不创建 MediaController（只通过单例引擎控制 ExoPlayer），
         // 所以这里主动把 session 注册给服务：注册后 Media3 才会根据播放状态生成/更新
         // 媒体通知并调用 startForeground（否则 startForegroundService 会超时崩溃）。
@@ -121,7 +184,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         Diag.log(DIAG_TAG, "service onDestroy")
-        mediaSession?.player?.pause()
+        engine?.exoPlayer?.removeListener(notificationListener)
+        engine?.pauseImmediately()
         mediaSession?.let { session ->
             removeSession(session)
             session.release()
@@ -130,6 +194,28 @@ class PlaybackService : MediaSessionService() {
         artworkBitmapLoader = null
         engine = null
         super.onDestroy()
+    }
+
+    private fun updateNotificationCommands(session: MediaSession, controller: MediaSession.ControllerInfo) {
+        val player = session.player
+        val skip = notificationSkipVisibility(
+            player.currentMediaItemIndex,
+            player.mediaItemCount,
+            player.repeatMode,
+            player.shuffleModeEnabled,
+        )
+        val state = controller to skip
+        if (notificationState == state) return
+        val (hidePrevious, hideNext) = skip
+        val commands = transportCommands.buildUpon()
+            .removeIf(Player.COMMAND_SEEK_TO_PREVIOUS, hidePrevious)
+            .removeIf(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, hidePrevious)
+            .removeIf(Player.COMMAND_SEEK_TO_NEXT, hideNext)
+            .removeIf(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, hideNext)
+            .build()
+        notificationState = state
+        session.setAvailableCommands(controller, MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS, commands)
+        Diag.log(DIAG_TAG, "notification skip hidePrevious=$hidePrevious hideNext=$hideNext")
     }
 
     /** 从进程内单例或 AppContainer 取播放引擎（服务与 UI 共用同一个 ExoPlayer）。 */
@@ -155,4 +241,22 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
+}
+
+
+internal data class NotificationSkipVisibility(val hidePrevious: Boolean, val hideNext: Boolean)
+
+internal fun notificationSkipVisibility(
+    index: Int,
+    count: Int,
+    repeatMode: Int,
+    shuffle: Boolean,
+): NotificationSkipVisibility {
+    if (count == 0) return NotificationSkipVisibility(true, true)
+    // 通用上一首命令在首曲仍可重播本曲。
+    val sequential = repeatMode == Player.REPEAT_MODE_OFF && !shuffle
+    return NotificationSkipVisibility(
+        hidePrevious = sequential && index <= 0,
+        hideNext = sequential && index >= count - 1,
+    )
 }

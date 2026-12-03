@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.imports
 
 import android.content.Context
+import com.wonderlandkid.biliaudio.data.impl.LocalAlbumImporter
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
@@ -23,8 +24,10 @@ import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
+import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -37,19 +40,20 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
-/** 导入页的三个 Tab。 */
+/** 导入页的入口。 */
 enum class ImportTab(val label: String) {
     BV("BV 号导入"),
 
     /** 「归档 / 批量导入」：归档 JSON（推荐）+ 兼容旧批量格式。 */
     BATCH("归档导入"),
     SEARCH("搜索导入"),
+    LOCAL("本地导入"),
 }
 
 /**
  * 单个视频的「解析预览 → 编辑元信息 → 导入」状态。
  *
- * BV Tab 与搜索结果预览（底部弹窗）复用同一结构，各自持有一份互不干扰。
+ * BV 和搜索各自保存一份草稿，复核页按入口读取。
  */
 data class VideoImportState(
     /** 原始输入（BV 号 / 视频链接 / 搜索结果 bvid） */
@@ -146,6 +150,9 @@ data class ArchiveImportState(
 /** 导入页整体 UI 状态。 */
 data class ImportUiState(
     val selectedTab: ImportTab = ImportTab.BV,
+    val isImportingLocal: Boolean = false,
+    val localResult: LocalAlbumImporter.Result? = null,
+    val localError: String? = null,
     // ---- BV 号导入 ----
     val bv: VideoImportState = VideoImportState(),
     // ---- 归档 / 批量导入 ----
@@ -175,10 +182,13 @@ class ImportViewModel(
     private val libraryArchiveRepository: LibraryArchiveRepository,
     private val albumCoverRepository: AlbumCoverRepository,
     private val appContext: Context,
+    private val localAlbumImporter: LocalAlbumImporter,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ImportUiState())
     val uiState: StateFlow<ImportUiState> = _uiState.asStateFlow()
+    private var bvPreviewJob: Job? = null
+    private var searchPreviewJob: Job? = null
 
     /** 一次性提示（Snackbar 用），避免把瞬时事件塞进持久状态。 */
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -197,6 +207,29 @@ class ImportViewModel(
     // Tab
     // ------------------------------------------------------------------
 
+    fun importLocalFolder(uri: android.net.Uri) {
+        if (_uiState.value.isImportingLocal) return
+        _uiState.update { it.copy(isImportingLocal = true, localResult = null, localError = null) }
+        viewModelScope.launch {
+            try {
+                val result = localAlbumImporter.importFolder(uri)
+                _uiState.update { it.copy(localResult = result) }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                Diag.log("Import", "local album failed type=${error.javaClass.simpleName}")
+                val message = when (error) {
+                    is SecurityException -> "无法读取所选文件夹，请重新授权"
+                    is IllegalArgumentException, is java.io.IOException -> error.localizedMessage
+                    else -> null
+                }
+                _uiState.update { it.copy(localError = message ?: "本地专辑导入失败") }
+            } finally {
+                _uiState.update { it.copy(isImportingLocal = false) }
+            }
+        }
+    }
+
     fun selectTab(tab: ImportTab) {
         _uiState.update { it.copy(selectedTab = tab) }
     }
@@ -206,16 +239,16 @@ class ImportViewModel(
     // ------------------------------------------------------------------
 
     fun updateBvInput(text: String) {
-        _uiState.update { state ->
-            state.copy(
-                bv = state.bv.copy(
-                    input = text,
-                    // 用户重新编辑输入后，清掉上一次的解析错误与成功态
-                    parseError = null,
-                    importedAlbumId = null,
-                ),
-            )
-        }
+        if (_uiState.value.bv.input == text) return
+        bvPreviewJob?.cancel()
+        _uiState.update { it.copy(bv = VideoImportState(input = text)) }
+    }
+
+    fun openBvReview(): Boolean {
+        val draft = _uiState.value.bv
+        if (draft.input.isBlank()) return false
+        if (draft.info == null && !draft.isParsing) parseBvInput()
+        return true
     }
 
     fun updateBvAlbumTitle(text: String) {
@@ -251,7 +284,9 @@ class ImportViewModel(
 
     /** 解析 BV 号 / 链接，成功后展示可编辑的预览卡片。 */
     fun parseBvInput() {
-        val input = _uiState.value.bv.input.trim()
+        val draft = _uiState.value.bv
+        if (draft.isParsing || draft.isImporting) return
+        val input = draft.input.trim()
         if (input.isEmpty()) {
             _uiState.update { it.copy(bv = it.bv.copy(parseError = "请输入 BV 号或视频链接")) }
             return
@@ -267,7 +302,7 @@ class ImportViewModel(
                 ),
             )
         }
-        viewModelScope.launch {
+        bvPreviewJob = viewModelScope.launch {
             try {
                 val info = withContext(Dispatchers.IO) { biliRepository.previewVideo(input) }
                 _uiState.update {
@@ -363,6 +398,7 @@ class ImportViewModel(
 
     /** 清空 BV Tab 的输入与预览（成功卡片上的「再导入一个」）。 */
     fun resetBvImport() {
+        bvPreviewJob?.cancel()
         _uiState.update { it.copy(bv = VideoImportState()) }
     }
 
@@ -581,55 +617,29 @@ class ImportViewModel(
         }
     }
 
-    /** 点击搜索结果：解析 bvid 并弹出预览面板。 */
     fun openSearchPreview(item: BiliVideoSearchItem) {
-        _uiState.update {
-            it.copy(searchPreview = VideoImportState(input = item.bvid, isParsing = true))
-        }
-        viewModelScope.launch {
-            try {
-                val info = withContext(Dispatchers.IO) { biliRepository.previewVideo(item.bvid) }
-                updateSearchPreview {
-                    it.copy(
-                        isParsing = false,
-                        info = info,
-                        albumTitle = info.title,
-                        artist = info.ownerName,
-                        importMode = if (info.pages.size > 1) {
-                            ImportMode.MULTI_PAGE
-                        } else {
-                            ImportMode.SINGLE_VIDEO
-                        },
-                    )
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                updateSearchPreview { it.copy(isParsing = false, parseError = friendlyError(t)) }
-            }
-        }
+        if (_uiState.value.searchPreview?.input == item.bvid) return
+        searchPreviewJob?.cancel()
+        _uiState.update { it.copy(searchPreview = VideoImportState(input = item.bvid)) }
+        retrySearchPreview()
     }
 
     fun retrySearchPreview() {
-        val bvid = _uiState.value.searchPreview?.input.orEmpty()
-        if (bvid.isBlank()) return
+        val draft = _uiState.value.searchPreview ?: return
+        if (draft.isParsing || draft.isImporting) return
         updateSearchPreview {
             it.copy(isParsing = true, parseError = null, info = null, importedAlbumId = null)
         }
-        viewModelScope.launch {
+        searchPreviewJob = viewModelScope.launch {
             try {
-                val info = withContext(Dispatchers.IO) { biliRepository.previewVideo(bvid) }
+                val info = withContext(Dispatchers.IO) { biliRepository.previewVideo(draft.input) }
                 updateSearchPreview {
                     it.copy(
                         isParsing = false,
                         info = info,
                         albumTitle = info.title,
                         artist = info.ownerName,
-                        importMode = if (info.pages.size > 1) {
-                            ImportMode.MULTI_PAGE
-                        } else {
-                            ImportMode.SINGLE_VIDEO
-                        },
+                        importMode = if (info.pages.size > 1) ImportMode.MULTI_PAGE else ImportMode.SINGLE_VIDEO,
                     )
                 }
             } catch (ce: CancellationException) {
@@ -726,6 +736,7 @@ class ImportViewModel(
     }
 
     fun dismissSearchPreview() {
+        searchPreviewJob?.cancel()
         _uiState.update { it.copy(searchPreview = null) }
     }
 

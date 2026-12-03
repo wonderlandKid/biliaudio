@@ -17,7 +17,9 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.wonderlandkid.biliaudio.data.impl.LocalAudioIndex
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
@@ -27,21 +29,26 @@ import com.wonderlandkid.biliaudio.data.repository.PlaybackStatsRepository
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.OkHttpClient
+import org.json.JSONException
 
 /**
  * 单例播放引擎：唯一 ExoPlayer + 专辑分曲队列 + PlaybackState。
@@ -66,6 +73,9 @@ class PlaybackEngine private constructor(
 
         /** 进度刷新间隔。 */
         private const val PROGRESS_TICK_MS = 250L
+        private const val PLAY_FADE_MS = 240L
+        private const val PAUSE_FADE_MS = 180L
+        private const val FADE_STEP_MS = 16L
 
         /** 收听时长先内存累计，每累计约 5 秒落库一次，避免每 250ms 写 DB。 */
         private const val STATS_FLUSH_MS = 5_000L
@@ -122,10 +132,12 @@ class PlaybackEngine private constructor(
     /** 上次保存会话的时间（5 秒节流）。 */
     private var lastSessionSavedAtMs = 0L
 
-    /** 拉流 / 预取封面共用的 OkHttp。 */
+    /** 拉流与通知栏封面加载共用的 OkHttp。 */
     internal val httpClient: OkHttpClient = MediaHttp.createClient()
 
-    private class AudioSource(val album: Album) {
+    private val localAudioIndex = LocalAudioIndex(appContext)
+
+    private class AudioSource(val album: Album, val localTrackUid: String? = null) {
         val refresh = AtomicBoolean()
         @Volatile var requested: PlaybackAudioSource? = null
         @Volatile var retrySource: PlaybackAudioSource? = null
@@ -141,6 +153,18 @@ class PlaybackEngine private constructor(
         object : ResolvingDataSource.Resolver {
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
                 val source = queueSources[dataSpec.uri] ?: throw IOException("播放队列已变化")
+                source.localTrackUid?.let { uid ->
+                    val url = try {
+                        localAudioIndex.read(source.album.bvid)[uid]
+                    } catch (error: JSONException) {
+                        throw LocalAudioReferenceException(error)
+                    } catch (error: IllegalArgumentException) {
+                        throw LocalAudioReferenceException(error)
+                    }
+                    val uri = url?.let(Uri::parse)?.takeIf { it.scheme == "content" }
+                        ?: throw LocalAudioReferenceException()
+                    return dataSpec.withUri(uri)
+                }
                 try {
                     val preferred = source.retrySource ?: source.requested
                         ?: if (preferOnlinePlayback()) PlaybackAudioSource.ONLINE else PlaybackAudioSource.LOCAL
@@ -230,20 +254,82 @@ class PlaybackEngine private constructor(
     private var serviceStartLogged = false
 
     private val trimPreferences = TrackTrim.preferences(appContext)
-    private val trimListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        applyCurrentTrim()
+    private var trimGain = TrackTrim.gain(0)
+    private var fadeGain = 0f
+    private var fadeJob: Job? = null
+    private var pauseRequested = false
+    override fun setTrackTrim(uid: String, level: Int) {
+        val entry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
+        if (statsUidOf(entry) != uid) return
+        val selected = level.coerceIn(-TrackTrim.MaxLevel, TrackTrim.MaxLevel)
+        applyTrimLevel(selected)
+        if (trimPreferences.getInt(uid, 0) != selected) {
+            trimPreferences.edit().putInt(uid, selected).apply()
+        }
+    }
+
+    override suspend fun setLibraryTrackTrim(level: Int): Int {
+        val keys = withContext(Dispatchers.IO) {
+            combine(albumRepository.albums, albumRepository.songs, TrackTrim::libraryKeys).first()
+        }
+        if (keys.isEmpty()) return 0
+
+        val selected = level.coerceIn(-TrackTrim.MaxLevel, TrackTrim.MaxLevel)
+        val editor = trimPreferences.edit()
+        for (key in keys) {
+            if (selected == 0) editor.remove(key) else editor.putInt(key, selected)
+        }
+        editor.apply()
+
+        if (pendingRestore == null) applyCurrentTrim()
+        Diag.log(TAG, "library track trim count=${keys.size} level=$selected")
+        return keys.size
     }
 
     private fun applyCurrentTrim() {
         val entry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
-        player.volume = TrackTrim.gain(appContext, trimPreferences.getInt(statsUidOf(entry), 0))
+        applyTrimLevel(trimPreferences.getInt(statsUidOf(entry), 0))
+    }
+
+    private fun applyTrimLevel(level: Int) {
+        val gain = TrackTrim.gain(level)
+        if (trimGain != gain) {
+            trimGain = gain
+            updateVolume()
+            Diag.log(TAG, "track trim index=${player.currentMediaItemIndex} level=$level gain=$gain")
+        }
+    }
+
+    private fun updateVolume() {
+        player.volume = trimGain * fadeGain
+    }
+
+    private fun fadeVolumeTo(target: Float, durationMs: Long, onComplete: () -> Unit = {}) {
+        fadeJob?.cancel()
+        val initial = fadeGain
+        fadeJob = scope.launch {
+            val start = SystemClock.elapsedRealtime()
+            while (fadeGain != target) {
+                val fraction = ((SystemClock.elapsedRealtime() - start).toFloat() / durationMs).coerceIn(0f, 1f)
+                val eased = fraction * fraction * (3f - 2f * fraction)
+                fadeGain = if (fraction == 1f) target else initial + (target - initial) * eased
+                updateVolume()
+                if (fraction < 1f) delay(FADE_STEP_MS)
+            }
+            onComplete()
+        }
+    }
+
+    private fun resetFade() {
+        fadeJob?.cancel()
+        pauseRequested = false
+        fadeGain = 0f
+        updateVolume()
     }
 
     init {
-        trimPreferences.registerOnSharedPreferenceChangeListener(trimListener)
         player.addListener(PlayerEvents())
-        player.volume = 1f
-        _state.update { it.copy(volume = 1f) }
+        updateVolume()
         startProgressTicker()
         restoreLastSession()
     }
@@ -333,13 +419,13 @@ class PlaybackEngine private constructor(
             ensureServiceStarted()
             return
         }
-        val goingToPlay = !player.playWhenReady
+        val goingToPlay = !player.playWhenReady || pauseRequested
         Diag.log(
             TAG,
             "cmd togglePlayPause → ${if (goingToPlay) "play" else "pause"} " +
                 "index=${player.currentMediaItemIndex} pos=${player.currentPosition}ms",
         )
-        if (player.playWhenReady) pause() else play()
+        if (goingToPlay) play() else pause()
     }
 
     override fun play() {
@@ -348,6 +434,10 @@ class PlaybackEngine private constructor(
             return
         }
         if (queueEntries.isEmpty()) return
+        if (pauseRequested) {
+            pauseRequested = false
+            fadeVolumeTo(1f, PLAY_FADE_MS)
+        }
         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition(0)
         if (player.playbackState == Player.STATE_IDLE) {
             retriedForCurrentItem = false
@@ -359,7 +449,21 @@ class PlaybackEngine private constructor(
     }
 
     override fun pause() {
-        if (pendingRestore != null) return
+        if (pendingRestore != null || pauseRequested) return
+        if (!player.isPlaying || fadeGain == 0f) {
+            pauseImmediately()
+            return
+        }
+        pauseRequested = true
+        Diag.log(TAG, "pause fade index=${player.currentMediaItemIndex}")
+        fadeVolumeTo(0f, PAUSE_FADE_MS) {
+            pauseRequested = false
+            player.pause()
+        }
+    }
+
+    internal fun pauseImmediately() {
+        resetFade()
         player.pause()
     }
 
@@ -541,6 +645,7 @@ class PlaybackEngine private constructor(
             resumeRestoredSession(autoPlay = false) { switchAudioSource(source) }
             return
         }
+        if (queueEntries.getOrNull(player.currentMediaItemIndex)?.isLocalAlbum == true) return
         val index = player.currentMediaItemIndex
         val audio = player.currentMediaItem?.localConfiguration?.uri?.let(queueSources::get) ?: return
         if (source == PlaybackAudioSource.LOCAL && audioCacheRepository.getCached(audio.album) == null) {
@@ -568,9 +673,39 @@ class PlaybackEngine private constructor(
         _state.update { it.copy(error = null) }
     }
 
-    override fun syncMediaSession(album: Album, currentTrack: Track) {
-        // 通知栏信息来自当前 MediaItem 的 MediaMetadata，切歌时 MediaSession 会自动同步，
-        // 这里保留空实现以满足契约（UI 无需调用）。
+    override fun updateQueuedAlbumInfo(albumId: Long, title: String, artist: String) {
+        val previousEntries = queueEntries
+        val updated = previousEntries.map { entry ->
+            if (entry.albumId != albumId) entry else entry.copy(
+                track = if (entry.track.id == -albumId) entry.track.copy(title = title) else entry.track,
+                albumTitle = title,
+                artist = artist,
+            )
+        }
+        if (previousEntries == updated) return
+
+        queueEntries = updated
+        val restored = pendingRestore
+        if (restored != null) {
+            pendingRestore = restored.copy(entries = updated)
+        } else {
+            // URI 和裁剪区间保持一致，Media3 就地更新媒体项及其通知栏元数据。
+            for (index in updated.indices) {
+                val entry = updated[index]
+                if (entry == previousEntries[index]) continue
+                val item = player.getMediaItemAt(index)
+                val metadata = item.mediaMetadata.buildUpon()
+                    .setTitle(entry.track.title)
+                    .setAlbumTitle(entry.albumTitle)
+                    .setArtist(entry.artist)
+                    .build()
+                player.replaceMediaItem(index, item.buildUpon().setMediaMetadata(metadata).build())
+            }
+        }
+        _state.update { state ->
+            state.copy(queue = updated, currentTrack = updated.getOrNull(state.currentIndex)?.track)
+        }
+        Diag.log(TAG, "queue album metadata updated album=$albumId pendingRestore=${restored != null}")
     }
 
     // ------------------------------------------------------------------ 队列准备
@@ -620,8 +755,10 @@ class PlaybackEngine private constructor(
             val album = albums.getValue(entry.albumId)
             val track = entry.track
             val source = if (track.hasOwnSource) album.copy(cid = track.sourceCid, page = track.sourcePage) else album
-            val uri = Uri.parse("biliaudio://queue/$generation/${source.id}/${source.cid}")
-            sources.getOrPut(uri) { AudioSource(source) }
+            val localTrackUid = track.uid.takeIf { album.isLocal }
+            val sourceKey = localTrackUid ?: source.cid.toString()
+            val uri = Uri.parse("biliaudio://queue/$generation/${source.id}/$sourceKey")
+            sources.getOrPut(uri) { AudioSource(source, localTrackUid) }
             track.uid to uri.toString()
         }
         val specs = PlaybackMapping.buildPlaySpecsForTracks(entries, urls)
@@ -648,9 +785,14 @@ class PlaybackEngine private constructor(
         itemStartedAtMs = System.currentTimeMillis()
         itemReadyLogged = false
         itemBufferingLogged = false
+        resetFade()
+        if (!autoPlay) player.pause()
         player.setMediaItems(items, safeIndex, safePosition)
         player.prepare()
-        if (autoPlay) player.play()
+        if (autoPlay) {
+            player.play()
+            if (player.isPlaying && fadeGain == 0f) fadeVolumeTo(1f, PLAY_FADE_MS)
+        }
 
         val entry = entries[safeIndex]
         _state.value = PlaybackState(
@@ -658,16 +800,14 @@ class PlaybackEngine private constructor(
             currentAlbumId = entry.albumId,
             queue = entries,
             currentIndex = safeIndex,
-            isPlaying = autoPlay,
-            isLoading = true,
+            isPlaying = player.isPlaying,
+            isLoading = player.playbackState == Player.STATE_BUFFERING,
             positionMs = safePosition,
             trackDurationMs = entry.durationMs,
             albumPositionMs = entry.track.startMs + safePosition,
             albumDurationMs = entry.albumDurationMs,
             repeatMode = player.repeatMode.toAppRepeatMode(),
             shuffle = player.shuffleModeEnabled,
-            volume = player.volume,
-            audioSessionId = player.audioSessionId,
         )
         Diag.log(
             TAG,
@@ -736,8 +876,6 @@ class PlaybackEngine private constructor(
                     albumDurationMs = entry.albumDurationMs,
                     repeatMode = session.repeatMode,
                     shuffle = session.shuffle,
-                    volume = player.volume,
-                    audioSessionId = player.audioSessionId,
                 )
                 Diag.log(
                     TAG,
@@ -790,7 +928,7 @@ class PlaybackEngine private constructor(
             player.repeatMode = pending.repeatMode.toPlayerRepeatMode()
             player.shuffleModeEnabled = pending.shuffle
             startQueue(
-                entries = pending.entries,
+                entries = (pendingRestore ?: pending).entries,
                 albums = mapOf(album.id to album),
                 startIndex = pending.index,
                 startPositionMs = pending.positionMs,
@@ -889,7 +1027,6 @@ class PlaybackEngine private constructor(
                 trackDurationMs = entry.durationMs,
                 albumPositionMs = PlaybackMapping.trackPositionToAlbumPosition(entry.track, position),
                 albumDurationMs = entry.albumDurationMs,
-                audioSessionId = player.audioSessionId,
                 audioSource = currentAudioSource(),
             )
         }
@@ -952,25 +1089,42 @@ class PlaybackEngine private constructor(
     // ------------------------------------------------------------------ 错误与重试
 
     private fun onPlaybackError(error: PlaybackException) {
+        val source = player.currentMediaItem?.localConfiguration?.uri?.let { queueSources[it] }
+        if (source?.localTrackUid != null) {
+            val message = PlayerErrorMessages.forLocalPlaybackError(error)
+            Diag.log(TAG, "local audio ERROR album=${source.album.id} " +
+                "index=${player.currentMediaItemIndex} code=${error.errorCodeName} cause=${error.cause?.javaClass?.simpleName}")
+            _state.update { it.copy(isLoading = false, isPlaying = false, error = message) }
+            return
+        }
         Log.w(TAG, "播放出错：${error.errorCodeName}(${error.errorCode})", error)
+        val failedSource = source?.opened
         Diag.log(
             TAG,
             "player ERROR code=${error.errorCode} name=${error.errorCodeName} " +
-                "index=${_state.value.currentIndex} retried=$retriedForCurrentItem: ${error.message}",
-            error,
+                "index=${_state.value.currentIndex} source=$failedSource retried=$retriedForCurrentItem",
         )
-        val source = player.currentMediaItem?.localConfiguration?.uri?.let { queueSources[it] }
+        if (error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK) {
+            error.cause?.let { cause ->
+                val frames = cause.stackTrace.take(4).joinToString(" <- ")
+                Diag.log(TAG, "runtime cause=${cause.javaClass.name} at $frames")
+            }
+        }
         if (!retriedForCurrentItem && source != null) {
             retriedForCurrentItem = true
-            source.retrySource = if (source.opened != PlaybackAudioSource.LOCAL &&
-                audioCacheRepository.getCached(source.album) != null
-            ) PlaybackAudioSource.LOCAL else PlaybackAudioSource.ONLINE
+            val retrySource = playbackRetrySource(
+                error.errorCode,
+                failedSource,
+                hasLocalCache = failedSource != PlaybackAudioSource.LOCAL &&
+                    audioCacheRepository.getCached(source.album) != null,
+            )
+            source.retrySource = retrySource
             source.opened = null
-            source.refresh.set(true)
+            source.refresh.set(retrySource == PlaybackAudioSource.ONLINE)
             _state.update { it.copy(isLoading = true, error = null) }
             val mediaId = player.currentMediaItem?.mediaId
             val generation = queueGeneration
-            Diag.log(TAG, "forceRefresh retry index=${player.currentMediaItemIndex}")
+            Diag.log(TAG, "audio retry index=${player.currentMediaItemIndex} from=$failedSource to=$retrySource")
             // Media3 在分发错误回调时仍在发布 IDLE 状态。
             scope.launch {
                 yield()
@@ -1039,9 +1193,11 @@ class PlaybackEngine private constructor(
             _state.update { it.copy(isPlaying = isPlaying) }
             if (!isPlaying) persistSession()
             if (isPlaying) {
+                if (!pauseRequested) fadeVolumeTo(1f, PLAY_FADE_MS)
                 ensureServiceStarted()
                 statsLastTickMs = 0L
             } else {
+                if (!pauseRequested) resetFade()
                 flushListeningStats()
                 statsLastTickMs = 0L
                 publishProgress()
@@ -1099,10 +1255,6 @@ class PlaybackEngine private constructor(
 
         override fun onRepeatModeChanged(repeatMode: Int) {
             _state.update { it.copy(repeatMode = repeatMode.toAppRepeatMode()) }
-        }
-
-        override fun onVolumeChanged(volume: Float) {
-            _state.update { it.copy(volume = volume.coerceIn(0f, 1f)) }
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {

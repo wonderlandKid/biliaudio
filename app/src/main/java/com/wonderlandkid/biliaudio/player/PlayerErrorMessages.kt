@@ -2,6 +2,13 @@ package com.wonderlandkid.biliaudio.player
 
 import androidx.media3.common.PlaybackException
 import com.wonderlandkid.biliaudio.data.model.BiliApiException
+import java.io.FileNotFoundException
+
+internal class LocalAudioReferenceException(cause: Throwable? = null) : FileNotFoundException() {
+    init {
+        initCause(cause)
+    }
+}
 
 /**
  * 播放错误 → 用户可读中文文案（纯逻辑，便于单元测试）。
@@ -19,6 +26,28 @@ internal object PlayerErrorMessages {
 
     /** 流格式 / 解析问题。 */
     const val STREAM_PARSE = "音频流解析失败，请稍后重试"
+
+    fun forLocalPlaybackError(error: PlaybackException): String {
+        val causes = generateSequence(error.cause) { current -> current.cause }
+        return when {
+            causes.any { it is LocalAudioReferenceException } ->
+                "找不到本地音频引用，请在专辑详情中重新授权原文件夹"
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NO_PERMISSION || causes.any { it is SecurityException } ->
+                "本地音频读取权限已失效，请在专辑详情中重新授权原文件夹"
+            error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND || causes.any { it is FileNotFoundException } ->
+                "找不到原音频文件，请确认文件仍在原文件夹"
+            else -> when (error.errorCode) {
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
+                    "无法解码本地音频，请检查文件是否损坏或格式是否受支持"
+                else -> "无法播放本地音频，请重试（错误码 ${error.errorCode}）"
+            }
+        }
+    }
 
     /** 播放异常错误码 → 文案。 */
     fun forPlaybackErrorCode(errorCode: Int): String = when (errorCode) {

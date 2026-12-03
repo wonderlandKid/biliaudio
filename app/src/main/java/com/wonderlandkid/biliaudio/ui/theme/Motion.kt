@@ -8,6 +8,10 @@ import androidx.compose.animation.core.CubicBezierEasing
  */
 object BiliMotion {
     // M3 easing（页面转场/退场用；push/pop 固定 500ms，不跟手势速度联动）
+    const val PlayerGlowOrbitMs = 19_000
+    const val PlayerGlowStartMs = 1_250
+    const val PlayerGlowStopMs = 1_800
+
     val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)

@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -213,13 +216,8 @@ fun CodeBlock(
 // 视频预览卡片（BV Tab 与搜索预览共用）
 // ---------------------------------------------------------------------------
 
-/**
- * 视频解析结果预览 + 专辑元信息编辑 + 导入按钮 / 导入成功卡片。
- *
- * @param resetLabel 成功卡片上「再导入一个 / 关闭」按钮文案
- * @param onReset    成功卡片上重置按钮回调
- * @param onOpenAlbum 成功卡片上「查看专辑」回调（参数为专辑 id）
- */
+/** 视频解析结果与导入表单。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VideoPreviewCard(
     state: VideoImportState,
@@ -231,10 +229,7 @@ fun VideoPreviewCard(
     onImportModeChange: (ImportMode) -> Unit,
     onChangeCover: () -> Unit,
     onImport: () -> Unit,
-    onOpenAlbum: (Long) -> Unit,
-    onReset: () -> Unit,
     modifier: Modifier = Modifier,
-    resetLabel: String = "再导入一个",
 ) {
     val info = state.info ?: return
     val context = LocalContext.current
@@ -256,7 +251,7 @@ fun VideoPreviewCard(
                     modifier = Modifier
                         .size(92.dp)
                         .clip(MaterialTheme.shapes.large)
-                        .clickable(onClick = onChangeCover),
+                        .clickable(onClickLabel = "更换专辑封面", role = Role.Button, onClick = onChangeCover),
                 ) {
                     CoverImage(
                         url = state.pendingCoverModel,
@@ -267,14 +262,14 @@ fun VideoPreviewCard(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(4.dp),
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                     ) {
                         Text(
                             text = "换封面",
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
                         )
                     }
                 }
@@ -294,7 +289,10 @@ fun VideoPreviewCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(Spacing.sm))
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    ) {
                         InfoPill(TimeUtils.formatDuration(info.durationMs))
                         InfoPill("${info.pages.size} 个分 P")
                         InfoPill(info.bvid)
@@ -363,7 +361,7 @@ fun VideoPreviewCard(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     FilterChip(
                         selected = state.importMode == ImportMode.SINGLE_VIDEO,
                         onClick = { onImportModeChange(ImportMode.SINGLE_VIDEO) },
@@ -377,7 +375,7 @@ fun VideoPreviewCard(
                 }
                 Text(
                     text = if (state.importMode == ImportMode.MULTI_PAGE) {
-                        "每个分 P 自动成为一首曲目；播放时所有分 P 预解析入队，自动无缝衔接。"
+                        "每个分 P 导入为一首曲目。"
                     } else {
                         "整段视频作为一张专辑导入，可配合下方分曲文本手动分曲。"
                     },
@@ -389,155 +387,132 @@ fun VideoPreviewCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
             if (!state.isMultiPageMode) {
-            // ---- 可选：分曲文本（评论区「歌名 + 时间点」） ----
-            Text(
-                text = "分曲文本（可选）",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "粘贴带时间点的歌名列表可自动生成分曲；不填则先导入为未分割专辑" +
-                    "（整张按一首播放），之后可在分曲编辑里补时间点。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedTextField(
-                value = state.splitText,
-                onValueChange = onSplitTextChange,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = {
-                    Text(
-                        text = "1.Breakaway00:00\n00:00 Tap Out\n Come Together00:00",
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    )
-                },
-                minLines = 6,
-                maxLines = 12,
-                shape = MaterialTheme.shapes.large,
-                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
-                ),
-            )
-            com.wonderlandkid.biliaudio.ui.components.ImportTimeFormatSelector(
-                selected = splitTimeFormat,
-                onSelect = onSplitTimeFormatChange,
-            )
-            if (state.splitText.isNotBlank()) {
-                val parsed = state.splitParse
-                val segments = state.splitSegments
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "已识别 ${segments.size} 个分割点 · 跳过 ${parsed?.skippedLines?.size ?: 0} 行",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (segments.isEmpty()) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { onSplitTextChange("") }) { Text("清空") }
-                }
-                if (segments.isEmpty()) {
-                    Text(
-                        text = "未识别到有效时间点：请检查格式（示例：00:42 歌名 / 歌名00:42 / " +
-                            "1.歌名00:42），或清空分曲文本后以未分割专辑导入。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                } else {
-                    val styleHint = parsed?.styleHint
-                    if (!styleHint.isNullOrBlank()) {
+                // ---- 可选：分曲文本（评论区「歌名 + 时间点」） ----
+                Text(
+                    text = "分曲文本（可选）",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "粘贴带时间点的歌名列表可自动生成分曲；不填则先导入为未分割专辑" +
+                        "（整张按一首播放），之后可在分曲编辑里补时间点。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = state.splitText,
+                    onValueChange = onSplitTextChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
                         Text(
-                            text = styleHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "1.Breakaway00:00\n00:00 Tap Out\n Come Together00:00",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                         )
+                    },
+                    minLines = 6,
+                    maxLines = 12,
+                    shape = MaterialTheme.shapes.large,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
+                    ),
+                )
+                com.wonderlandkid.biliaudio.ui.components.ImportTimeFormatSelector(
+                    selected = splitTimeFormat,
+                    onSelect = onSplitTimeFormatChange,
+                )
+                if (state.splitText.isNotBlank()) {
+                    val parsed = state.splitParse
+                    val segments = state.splitSegments
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "已识别 ${segments.size} 个分割点 · 跳过 ${parsed?.skippedLines?.size ?: 0} 行",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (segments.isEmpty()) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { onSplitTextChange("") }) { Text("清空") }
                     }
-                    // 前几条识别结果，便于用户快速确认
-                    segments.take(4).forEach { spec ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        ) {
-                            InfoPill(TimeUtils.formatDuration(spec.startMs))
+                    if (segments.isEmpty()) {
+                        Text(
+                            text = "未识别到有效时间点：请检查格式（示例：00:42 歌名 / 歌名00:42 / " +
+                                "1.歌名00:42），或清空分曲文本后以未分割专辑导入。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else {
+                        val styleHint = parsed?.styleHint
+                        if (!styleHint.isNullOrBlank()) {
                             Text(
-                                text = spec.title,
+                                text = styleHint,
                                 style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        // 前几条识别结果，便于用户快速确认
+                        segments.take(4).forEach { spec ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                            ) {
+                                InfoPill(TimeUtils.formatDuration(spec.startMs))
+                                Text(
+                                    text = spec.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        if (segments.size > 4) {
+                            Text(
+                                text = "… 等共 ${segments.size} 个分割点",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.outline,
+                            )
+                        }
+                        val skipped = parsed?.skippedLines.orEmpty()
+                        if (skipped.isNotEmpty()) {
+                            Text(
+                                text = "跳过的行：${skipped.take(2).joinToString("  /  ")}" +
+                                    if (skipped.size > 2) " 等 ${skipped.size} 行" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.outline,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
-                    if (segments.size > 4) {
-                        Text(
-                            text = "… 等共 ${segments.size} 个分割点",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                    }
-                    val skipped = parsed?.skippedLines.orEmpty()
-                    if (skipped.isNotEmpty()) {
-                        Text(
-                            text = "跳过的行：${skipped.take(2).joinToString("  /  ")}" +
-                                if (skipped.size > 2) " 等 ${skipped.size} 行" else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
-            }
             }
 
-            // ---- 导入按钮 / 成功卡片 ----
-            if (state.importedAlbumId != null) {
-                ImportSuccessPanel(
-                    state = state,
-                    onOpenAlbum = onOpenAlbum,
-                    onReset = onReset,
-                    resetLabel = resetLabel,
+            Button(
+                onClick = onImport,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                enabled = state.canImport,
+                shape = MaterialTheme.shapes.large,
+            ) {
+                Text(
+                    text = when {
+                        state.isMultiPageMode -> "导入 ${info.pages.size} 个分 P 为曲目"
+                        state.splitText.isBlank() -> "导入为未分割专辑"
+                        else -> "导入到音乐库"
+                    },
                 )
-            } else {
-                Button(
-                    onClick = onImport,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    enabled = state.canImport,
-                    shape = MaterialTheme.shapes.large,
-                ) {
-                    if (state.isImporting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(Modifier.width(Spacing.sm))
-                        Text("正在导入…")
-                    } else {
-                        // 未填分曲文本时明确提示会导入为未分割专辑
-                        Text(
-                            text = when {
-                                state.isMultiPageMode -> "导入 ${info.pages.size} 个分 P 为曲目"
-                                state.splitText.isBlank() -> "导入为未分割专辑"
-                                else -> "导入到音乐库"
-                            },
-                        )
-                    }
-                }
-                if (state.importError != null) {
-                    Text(
-                        text = state.importError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+            }
+            if (state.importError != null) {
+                Text(
+                    text = state.importError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         }
     }
@@ -545,7 +520,7 @@ fun VideoPreviewCard(
 
 /** 导入成功提示卡片。 */
 @Composable
-private fun ImportSuccessPanel(
+internal fun ImportSuccessPanel(
     state: VideoImportState,
     onOpenAlbum: (Long) -> Unit,
     onReset: () -> Unit,

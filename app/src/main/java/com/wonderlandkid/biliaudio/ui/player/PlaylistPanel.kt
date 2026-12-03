@@ -54,7 +54,7 @@ fun PlaylistPanel(
             Spacer(Modifier.width(Spacing.xs))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "播放列表",
+                    text = "当前队列",
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -76,7 +76,7 @@ fun PlaylistPanel(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         if (state.queue.isEmpty()) {
             Text(
-                text = "播放列表为空",
+                text = "当前队列为空",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xxl),

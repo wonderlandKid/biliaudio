@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.player
 
 import androidx.media3.common.PlaybackException
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.LOCAL_ALBUM_SOURCE
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import org.junit.Assert.assertEquals
@@ -90,6 +91,22 @@ class PlaybackMappingTest {
     }
 
     // ------------------------------------------------------- 分曲 → MediaItem 规格
+
+    @Test
+    fun localSongPlaysWholeFileWhileKeepingAlbumPosition() {
+        val album = album().copy(source = LOCAL_ALBUM_SOURCE)
+        val track = track(id = 2L, index = 1, startMs = 30_000L, endMs = 90_000L)
+            .copy(uid = "local-song", sourceOffsetMs = 0L)
+        val entries = PlaybackMapping.buildQueueEntries(album, listOf(track))
+
+        val spec = PlaybackMapping.buildPlaySpecsForTracks(entries, mapOf(track.uid to "content://song")).single()
+
+        assertTrue(entries.single().isLocalAlbum)
+        assertFalse(spec.clipEnabled)
+        assertEquals(0L, spec.clipStartMs)
+        assertEquals(60_000L, spec.clipDurationMs)
+        assertEquals(35_000L, PlaybackMapping.trackPositionToAlbumPosition(track, 5_000L))
+    }
 
     @Test
     fun buildPlaySpecs_mapsClipRangeAndMetadata() {
@@ -263,6 +280,24 @@ class PlaybackMappingTest {
             PlayerErrorMessages.forPlaybackErrorCode(PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED),
         )
         assertTrue(PlayerErrorMessages.forPlaybackErrorCode(Int.MAX_VALUE).isNotBlank())
+    }
+
+    @Test
+    fun localPlaybackErrors_distinguishAuthorizationFromMissingReferencesAndFiles() {
+        val code = PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
+        val permissionError = PlaybackException(null, java.io.IOException(SecurityException()), code)
+        val indexError = PlaybackException(null, java.io.IOException(LocalAudioReferenceException()), code)
+        val fileError = PlaybackException(null, java.io.FileNotFoundException(), code)
+
+        assertTrue(PlayerErrorMessages.forLocalPlaybackError(permissionError).contains("权限已失效"))
+        assertTrue(PlayerErrorMessages.forLocalPlaybackError(indexError).contains("音频引用"))
+        assertEquals("找不到原音频文件，请确认文件仍在原文件夹", PlayerErrorMessages.forLocalPlaybackError(fileError))
+    }
+
+    @Test
+    fun localPlaybackErrors_explainUnsupportedAudio() {
+        val error = PlaybackException(null, null, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED)
+        assertTrue(PlayerErrorMessages.forLocalPlaybackError(error).contains("无法解码本地音频"))
     }
 
     @Test

@@ -52,6 +52,7 @@ import com.wonderlandkid.biliaudio.player.PlaybackMode
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import com.wonderlandkid.biliaudio.ui.theme.rememberBiliPressIndication
 import kotlin.math.roundToInt
 
 internal val CompactControlSize = 48.dp
@@ -83,6 +84,7 @@ internal fun ControlsRow(
     val playTouchSize = maxOf(CompactControlSize, playSize)
     val playShape = if (reflow == 0f) CircleShape else playButtonShape(morphProgress * reflow)
     val playLabel = if (state.isPlaying) "暂停" else "播放"
+    val playIndication = rememberBiliPressIndication(colors.onPrimary)
     val skipTint = colors.onSurface.copy(alpha = lerp(0.86f, 1f, reflow))
 
     Layout(
@@ -110,7 +112,13 @@ internal fun ControlsRow(
                 modifier = Modifier
                     .size(playTouchSize)
                     .clip(playShape)
-                    .clickable(enabled = interactive, role = Role.Button, onClick = onTogglePlay)
+                    .clickable(
+                        interactionSource = null,
+                        indication = playIndication,
+                        enabled = interactive,
+                        role = Role.Button,
+                        onClick = onTogglePlay,
+                    )
                     .semantics {
                         contentDescription = playLabel
                         if (state.isLoading) stateDescription = "正在加载"
@@ -154,7 +162,7 @@ internal fun ControlsRow(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                    contentDescription = "播放列表",
+                    contentDescription = "当前队列",
                     tint = colors.onSurfaceVariant,
                 )
             }

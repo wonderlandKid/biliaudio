@@ -95,7 +95,7 @@ import java.util.Locale
  * - 备份与恢复 / 用户数据 / 存储 / 诊断与维护入口。
  *
  * @param onOpenLogin 未登录时点击「去登录」的回调（由导航层打开扫码登录页）
- * @param onOpenBackupImport 点击「导入 / 恢复」的回调（由导航层打开导入页的「归档导入」Tab）
+ * @param onOpenBackupImport 点击「导入 / 恢复」的回调（由导航层打开独立的归档导入页）
  * @param onOpenDiagnostics 点击「诊断日志」的回调（由导航层打开诊断日志页）
  * @param onOpenCacheManagement 点击「缓存管理」的回调（由导航层打开缓存管理页）
  */

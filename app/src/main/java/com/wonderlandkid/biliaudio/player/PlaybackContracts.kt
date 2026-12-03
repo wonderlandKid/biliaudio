@@ -1,7 +1,6 @@
 package com.wonderlandkid.biliaudio.player
 
 import androidx.compose.runtime.Immutable
-import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +43,7 @@ data class QueueEntry(
     /** 用户自定义封面（本机文件绝对路径），null 时使用 [coverUrl] */
     val coverLocalPath: String? = null,
     val albumDurationMs: Long,
+    val isLocalAlbum: Boolean = false,
 ) {
     val durationMs: Long get() = track.durationMs
 }
@@ -69,10 +69,6 @@ data class PlaybackState(
     val albumDurationMs: Long = 0L,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val shuffle: Boolean = false,
-    /** 播放器实际音量（0..1）。 */
-    val volume: Float = 1f,
-    /** ExoPlayer 的 audioSessionId；用于 Visualizer 取真实频谱（0 表示尚未分配）。 */
-    val audioSessionId: Int = 0,
     val error: String? = null,
     val audioSource: PlaybackAudioSource? = null,
 ) {
@@ -87,7 +83,7 @@ data class PlaybackState(
 }
 
 /**
- * 播放控制入口（UI 只依赖此接口）。实现由 Media3 MediaSessionService 提供。
+ * 播放控制入口（UI 只依赖此接口）。由 PlaybackEngine 实现，后台服务共享同一播放器。
  */
 interface PlaybackController {
     val state: StateFlow<PlaybackState>
@@ -100,6 +96,13 @@ interface PlaybackController {
 
     /** 播放任意歌曲列表（如搜索结果），跨专辑时会逐张解析。 */
     fun playSongs(songs: List<TrackWithAlbum>, startIndex: Int)
+
+    fun updateQueuedAlbumInfo(albumId: Long, title: String, artist: String)
+
+    fun setTrackTrim(uid: String, level: Int)
+
+    /** 一次性设置音乐库现有曲目的相对音量档位，返回覆盖的曲目数。 */
+    suspend fun setLibraryTrackTrim(level: Int): Int
 
     fun switchAudioSource(source: PlaybackAudioSource) {}
     fun togglePlayPause()
@@ -125,7 +128,4 @@ interface PlaybackController {
     fun cyclePlaybackMode()
 
     fun dismissError()
-
-    /** 把最新 UI 状态同步给系统通知（由 Service 内部实现，UI 不需要调用）。 */
-    fun syncMediaSession(album: Album, currentTrack: Track) {}
 }

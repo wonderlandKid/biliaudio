@@ -40,6 +40,7 @@ internal data class CachedPageDetails(
 
 data class CacheManagementUiState(
     val isLoading: Boolean = true,
+    val loadFailed: Boolean = false,
     val items: List<CachedItemUi> = emptyList(),
     val totalBytes: Long = 0L,
     val isClearing: Boolean = false,
@@ -70,7 +71,9 @@ class CacheManagementViewModel(
         val summaries = cacheRepository.listCached()
         val albums = albumRepository.albums.first().associateBy { album -> album.id }
         val items = summaries.map { summary -> CachedItemUi(summary, albums[summary.albumId]) }
-        _uiState.update { it.copy(items = items, totalBytes = items.sumOf { item -> item.summary.bytes }) }
+        _uiState.update {
+            it.copy(loadFailed = false, items = items, totalBytes = items.sumOf { item -> item.summary.bytes })
+        }
     }
 
     fun reload() {
@@ -82,7 +85,7 @@ class CacheManagementViewModel(
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (error: Exception) {
-                    _uiState.update { it.copy(message = "读取缓存失败：${error.message ?: "未知错误"}") }
+                    _uiState.update { it.copy(loadFailed = true, message = "读取缓存失败：${error.message ?: "未知错误"}") }
                 } finally {
                     _uiState.update { it.copy(isLoading = false) }
                 }

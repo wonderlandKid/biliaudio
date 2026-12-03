@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.data.impl
 
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.LOCAL_ALBUM_SOURCE
 import com.wonderlandkid.biliaudio.data.model.Track
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,6 +33,16 @@ class LegacyPlaceholderCleanupTest {
             isLegacyPlaceholder(
                 album(title = "专辑A", durationMs = 213_000L),
                 listOf(track(title = "专辑A")),
+            ),
+        )
+    }
+
+    @Test
+    fun `本地单曲专辑不会被当作占位曲删除`() {
+        assertFalse(
+            isLegacyPlaceholder(
+                album(title = "专辑A", durationMs = 213_000L).copy(source = LOCAL_ALBUM_SOURCE),
+                listOf(track(title = "专辑A").copy(sourceOffsetMs = 0L)),
             ),
         )
     }

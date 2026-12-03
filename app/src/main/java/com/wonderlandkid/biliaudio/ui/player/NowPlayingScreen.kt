@@ -1,7 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.player
 
-import kotlin.math.roundToInt
-import androidx.compose.ui.semantics.contentDescription
+import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,8 +27,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,7 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -53,15 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.ui.platform.LocalContext
-import com.wonderlandkid.biliaudio.player.TrackTrim
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackState
+import com.wonderlandkid.biliaudio.player.TrackTrim
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
@@ -76,6 +74,7 @@ import com.wonderlandkid.biliaudio.ui.theme.Dimens
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.util.TimeUtils
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val COVER_PAGE = 0
@@ -84,7 +83,7 @@ private const val LYRICS_PAGE = 1
 private const val HEADING_SWITCH = 0.42f
 private const val LYRICS_MINI_MEDIA_END = 0.16f
 
-private enum class PlayerSlot { CompactHeading, ExpandedHeading, Pager }
+private enum class PlayerSlot { CompactHeading, ExpandedHeading, Pager, More }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -161,31 +160,17 @@ internal fun NowPlayingScreen(
                 statusBarInset = statusBarInset,
                 bottomInset = bottomInset,
                 coverRequestPx = coverRequestPx,
+                onTrim = viewModel::setTrackTrim,
                 onSeek = viewModel::seekToTrackPosition,
                 onTogglePlay = viewModel::togglePlayPause,
                 onNext = viewModel::next,
                 onPrevious = viewModel::previous,
                 onCyclePlaybackMode = viewModel::cyclePlaybackMode,
                 onOpenPlaylist = { showPlaylist = true },
+                onSwitchAudioSource = viewModel::switchAudioSource,
             )
         }
         if (expanded) {
-            if (state.currentTrack != null) {
-                var open by remember { mutableStateOf(false) }
-                Box(Modifier.align(Alignment.TopEnd).padding(top = statusBarInset + Spacing.sm)) {
-                    IconButton(onClick = { open = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "更多播放选项")
-                    }
-                    DropdownMenu(open, { open = false }) {
-                        PlaybackAudioSource.entries.forEach { source ->
-                            DropdownMenuItem(
-                                text = { Text(source.label + if (source == state.audioSource) " · 当前" else "") },
-                                onClick = { open = false; viewModel.switchAudioSource(source) },
-                            )
-                        }
-                    }
-                }
-            }
             if (state.isLoading) {
                 LinearProgressIndicator(
                     modifier = Modifier
@@ -236,13 +221,37 @@ private fun NowPlayingBody(
     statusBarInset: Dp,
     bottomInset: Dp,
     coverRequestPx: Int,
+    onTrim: (String, Int) -> Unit,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onOpenPlaylist: () -> Unit,
+    onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
 ) {
+    val trimUid = state.currentTrack?.let { it.uid.ifBlank { "album:${it.albumId}" } }
+    val context = LocalContext.current
+    val trimPreferences = remember(context) { TrackTrim.preferences(context) }
+    var trimLevel by remember(trimUid, trimPreferences) {
+        mutableIntStateOf(trimUid?.let { trimPreferences.getInt(it, 0) }
+            ?.coerceIn(-TrackTrim.MaxLevel, TrackTrim.MaxLevel) ?: 0)
+    }
+    DisposableEffect(trimUid, trimPreferences) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->
+            if (trimUid != null && (key == trimUid || key == null)) {
+                trimLevel = preferences.getInt(trimUid, 0).coerceIn(-TrackTrim.MaxLevel, TrackTrim.MaxLevel)
+            }
+        }
+        trimPreferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { trimPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val changeTrim: (Int) -> Unit = { level ->
+        if (trimUid != null && level != trimLevel) {
+            trimLevel = level
+            onTrim(trimUid, level)
+        }
+    }
     val entry = state.queue.getOrNull(state.currentIndex)
     val compact = progress == 0f
     val expanded = progress == 1f
@@ -345,12 +354,16 @@ private fun NowPlayingBody(
                             state = state,
                             progress = if (lyricsPage) 0f else progress,
                             controlsInteractive = compact || expanded,
+                            trimAvailable = expanded && !lyricsPage && pagerState.currentPage == COVER_PAGE,
                             footerReveal = if (lyricsPage) 0f else footerReveal,
                             miniHeight = compactContentSize.height,
                             targetSize = targetSize,
                             targetContentTop = targetContentTop,
                             bottomInset = bottomInset,
                             coverRequestPx = coverRequestPx,
+                            trimUid = trimUid,
+                            trimLevel = trimLevel,
+                            onTrim = changeTrim,
                             onSeek = onSeek,
                             onTogglePlay = onTogglePlay,
                             onNext = onNext,
@@ -373,12 +386,26 @@ private fun NowPlayingBody(
                 }
             }
         }.single().measure(Constraints.fixed(width, height))
+        val more = if (useExpandedHeading && headingOpacity > 0f) {
+            subcompose(PlayerSlot.More) {
+                NowPlayingOptionsMenu(
+                    enabled = expanded,
+                    trackUid = trimUid,
+                    trimLevel = trimLevel,
+                    audioSource = state.audioSource,
+                    isLocalAlbum = state.queue.getOrNull(state.currentIndex)?.isLocalAlbum == true,
+                    onTrim = changeTrim,
+                    onSwitchAudioSource = onSwitchAudioSource,
+                )
+            }.single().measure(Constraints(maxWidth = width, maxHeight = height))
+        } else null
         layout(width, height) {
             if (headingOpacity > 0f) {
                 heading.placeRelativeWithLayer(headingX, headingY) { alpha = headingOpacity }
             }
             // 封面经过标题时由绘制顺序处理遮挡。
             pages.placeRelative(0, 0)
+            more?.placeRelativeWithLayer(width - more.width, headingY) { alpha = headingOpacity }
         }
     }
 }
@@ -422,12 +449,16 @@ private fun NowPlayingMedia(
     state: PlaybackState,
     progress: Float,
     controlsInteractive: Boolean,
+    trimAvailable: Boolean,
     footerReveal: Float,
     miniHeight: Dp,
     targetSize: IntSize,
     targetContentTop: Int,
     bottomInset: Dp,
     coverRequestPx: Int,
+    trimUid: String?,
+    trimLevel: Int,
+    onTrim: (Int) -> Unit,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -438,6 +469,17 @@ private fun NowPlayingMedia(
     modifier: Modifier = Modifier,
 ) {
     val expanded = progress == 1f
+    var trimOpen by remember(trimUid, trimAvailable) { mutableStateOf(false) }
+    var trimTouching by remember(trimUid, trimAvailable) { mutableStateOf(false) }
+    LaunchedEffect(trimOpen, trimTouching, trimLevel) {
+        if (trimOpen && !trimTouching) {
+            delay(TrackTrimIdleMs)
+            trimOpen = false
+            Diag.log(DiagTag.NOW_PLAYING, "track trim timeout source=cover")
+        }
+    }
+    BackHandler(enabled = trimAvailable && trimOpen) { trimOpen = false }
+
     Layout(
         modifier = modifier,
         content = {
@@ -445,7 +487,9 @@ private fun NowPlayingMedia(
                 url = state.queue.getOrNull(state.currentIndex)?.coverModel(),
                 requestSizePx = coverRequestPx,
                 cornerRadius = lerp(Spacing.lg, Dimens.heroCorner, progress),
-                modifier = if (expanded) Modifier.clickable(onClick = onOpenLyrics) else Modifier,
+                modifier = if (expanded) Modifier.clickable {
+                    if (trimOpen) trimOpen = false else onOpenLyrics()
+                } else Modifier,
             )
             Box(
                 Modifier
@@ -468,8 +512,22 @@ private fun NowPlayingMedia(
                 onOpenPlaylist = onOpenPlaylist,
             )
             Box {
-                if (expanded) state.currentTrack?.let { track ->
-                    TrackTrimControl(track.uid.ifBlank { "album:${track.albumId}" })
+                if (trimAvailable && trimUid != null) {
+                    if (trimOpen) {
+                        TrackTrimSlider(trimLevel, onTrim, onTouchChanged = { trimTouching = it })
+                    } else {
+                        Box(
+                            Modifier.size(TrackTrimTouchWidth)
+                                .clickable(onClickLabel = "微调本曲音量") {
+                                    trimOpen = true
+                                    Diag.log(DiagTag.NOW_PLAYING, "track trim visible=true source=cover")
+                                }
+                                .semantics {
+                                    contentDescription = "本曲音量微调"
+                                    stateDescription = TrackTrim.gainLabel(trimLevel)
+                                },
+                        )
+                    }
                 }
             }
         },
@@ -510,14 +568,22 @@ private fun NowPlayingMedia(
             ),
             verticalPadding = compactPadding,
             progress = progress,
+            extraSideGap = (TrackTrimTouchWidth.roundToPx() - pagePadding).coerceAtLeast(0),
         )
         val coverSize = coverBounds.width.coerceAtMost(minOf(width, height))
         val cover = art.measure(Constraints.fixed(coverSize, coverSize))
 
-        val trimButton = trim.measure(Constraints(maxWidth = width, maxHeight = height))
+        val trimHeight = maxOf(coverSize, TrackTrimTouchWidth.roundToPx()).coerceAtMost(height)
+        val trimButton = trim.measure(Constraints(maxWidth = width, maxHeight = trimHeight))
+        val trimCenter = coverBounds.right + (width - coverBounds.right) / 2
+        val trimTop = (coverBounds.top + (coverSize - trimButton.height) / 2)
+            .coerceIn(0, height - trimButton.height)
         layout(width, height) {
             cover.placeRelative(coverBounds.left, coverBounds.top)
-            trimButton.placeRelative((coverBounds.right - trimButton.width / 2).coerceIn(0, width - trimButton.width), coverBounds.top + (coverSize - trimButton.height) / 2)
+            trimButton.placeRelative(
+                (trimCenter - trimButton.width / 2).coerceIn(0, width - trimButton.width),
+                trimTop,
+            )
             if (footerReveal > 0f) slider.placeRelative((width - slider.width) / 2, controlsY - slider.height)
             controls.placeRelative(0, controlsY)
         }
@@ -556,32 +622,5 @@ private fun NowPlayingSeekArea(
             )
         }
         Spacer(Modifier.height(Spacing.sm))
-    }
-}
-
-@Composable
-private fun TrackTrimControl(uid: String) {
-    val prefs = TrackTrim.preferences(LocalContext.current)
-    var open by remember(uid) { mutableStateOf(false) }
-    var level by remember(uid) { mutableStateOf(prefs.getInt(uid, 0)) }
-    Box {
-        Box(Modifier.size(48.dp).clickable(onClickLabel = "微调本曲音量") { open = true }
-            .semantics { contentDescription = "本曲音量微调" })
-        DropdownMenu(open, { open = false }) {
-            Column(Modifier.size(width = 240.dp, height = 88.dp).padding(horizontal = Spacing.lg)) {
-                Text("本曲音量  " + when {
-                    level > 0 -> "+$level/4 格"
-                    level < 0 -> "$level/4 格"
-                    else -> "原音量"
-                })
-                Slider(value = level.toFloat(), onValueChange = {
-                    val next = it.roundToInt()
-                    if (next != level) {
-                        level = next
-                        prefs.edit().putInt(uid, next).apply()
-                    }
-                }, valueRange = -3f..3f, steps = 5)
-            }
-        }
     }
 }

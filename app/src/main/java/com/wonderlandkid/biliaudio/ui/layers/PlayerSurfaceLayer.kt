@@ -60,6 +60,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
 internal fun PlayerSurfaceLayer(
     visible: Boolean,
     hasTrack: Boolean,
+    isPlaying: Boolean,
     playerProgress: Float,
     playerPage: Int,
     onPageChanged: (Int) -> Unit,
@@ -162,6 +163,11 @@ internal fun PlayerSurfaceLayer(
                                 )
                                 onDrawBehind { drawRect(brush, alpha = opaque) }
                             },
+                    )
+                    PlayerGlow(
+                        isMoving = isPlaying && expanded,
+                        opacity = smoothStep(0.8f, 1f, playerProgress),
+                        modifier = Modifier.matchParentSize(),
                     )
                 }
 

@@ -27,22 +27,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -55,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +71,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
@@ -116,6 +119,7 @@ fun AlbumDetailScreen(
             appContext = container.appContext,
             albumCoverRepository = container.albumCoverRepository,
             audioCacheRepository = container.audioCacheRepository,
+            localAlbumImporter = container.localAlbumImporter,
         )
     },
 ) {
@@ -124,6 +128,7 @@ fun AlbumDetailScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var showRemoveCacheDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showEditInfo by rememberSaveable { mutableStateOf(false) }
     // 「换封面」共享组件（相册 / 网易云 / 恢复 B 站）
     var showCoverPicker by remember { mutableStateOf(false) }
     // 封面大图欣赏
@@ -138,6 +143,9 @@ fun AlbumDetailScreen(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri != null) viewModel.exportAlbumTo(uri)
+    }
+    val localFolderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.restoreLocalAccess(uri)
     }
 
     // 删除成功后自动返回上一页
@@ -157,8 +165,11 @@ fun AlbumDetailScreen(
         snackbarHostState = snackbarHostState,
         actions = {
             AlbumDetailActions(
+                isLocalAlbum = state.album?.isLocal == true,
                 isRefreshing = state.isRefreshing,
+                isRestoringLocalAccess = state.isRestoringLocalAccess,
                 isExporting = state.isExporting,
+                isSavingInfo = state.isSavingInfo,
                 isCaching = state.isCaching,
                 isRemovingCache = state.isRemovingCache,
                 cachedPages = state.cachedAudio.cachedPageCount,
@@ -173,6 +184,15 @@ fun AlbumDetailScreen(
                 onRefresh = {
                     menuExpanded = false
                     viewModel.refreshVideoInfo()
+                },
+                onRestoreLocalAccess = {
+                    menuExpanded = false
+                    localFolderLauncher.launch(null)
+                },
+                onEditInfo = {
+                    menuExpanded = false
+                    viewModel.dismissSaveInfoError()
+                    showEditInfo = true
                 },
                 onExport = {
                     menuExpanded = false
@@ -250,10 +270,25 @@ fun AlbumDetailScreen(
     }
 
     val albumForDialog = state.album
+    if (showEditInfo && albumForDialog != null) {
+        EditAlbumInfoDialog(
+            album = albumForDialog,
+            saving = state.isSavingInfo,
+            error = state.saveInfoError,
+            onDismiss = { showEditInfo = false },
+            onSave = { title, artist ->
+                viewModel.saveAlbumInfo(title, artist) { showEditInfo = false }
+            },
+        )
+    }
     if (showDeleteDialog && albumForDialog != null) {
         BiliDestructiveConfirmation(
             title = "删除专辑？",
-            description = "《${albumForDialog.title}》及其分曲信息会一起删除，此操作不可撤销。",
+            description = if (albumForDialog.isLocal) {
+                "从音乐库移除《${albumForDialog.title}》。手机文件夹中的音频会保留。"
+            } else {
+                "《${albumForDialog.title}》及其分曲信息会一起删除，此操作不可撤销。"
+            },
             confirmLabel = "删除",
             busyLabel = "正在删除…",
             busy = state.isDeleting,
@@ -274,7 +309,7 @@ fun AlbumDetailScreen(
             title = "更换专辑封面",
             defaultQuery = "${pickerAlbum.title} ${pickerAlbum.artist}".trim(),
             currentCoverModel = pickerAlbum.coverModel(),
-            allowRestoreBilibili = pickerAlbum.coverLocalPath != null,
+            allowRestoreBilibili = !pickerAlbum.isLocal && pickerAlbum.coverLocalPath != null,
             onDismiss = { showCoverPicker = false },
             onPick = { pick: CoverPick ->
                 showCoverPicker = false
@@ -302,8 +337,11 @@ fun AlbumDetailScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RowScope.AlbumDetailActions(
+    isLocalAlbum: Boolean,
     isRefreshing: Boolean,
+    isRestoringLocalAccess: Boolean,
     isExporting: Boolean,
+    isSavingInfo: Boolean,
     isCaching: Boolean,
     isRemovingCache: Boolean,
     cachedPages: Int,
@@ -315,13 +353,15 @@ private fun RowScope.AlbumDetailActions(
     menuExpanded: Boolean,
     onMenuDismiss: () -> Unit,
     onRefresh: () -> Unit,
+    onRestoreLocalAccess: () -> Unit,
+    onEditInfo: () -> Unit,
     onExport: () -> Unit,
     onToggleCache: () -> Unit,
     onUpgradeCache: () -> Unit,
     onImportLyrics: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    if (isRefreshing || isExporting || isRemovingCache) {
+    if (isRefreshing || isRestoringLocalAccess || isExporting || isRemovingCache) {
         CircularProgressIndicator(
             modifier = Modifier
                 .padding(end = Spacing.sm)
@@ -330,38 +370,54 @@ private fun RowScope.AlbumDetailActions(
         )
     }
     IconButton(onClick = onMenuClick) {
-        Icon(Icons.Rounded.MoreVert, contentDescription = "更多操作")
+        Icon(Icons.Rounded.MoreVert, contentDescription = "专辑操作")
     }
     DropdownMenu(expanded = menuExpanded, onDismissRequest = onMenuDismiss) {
         DropdownMenuItem(
-            text = { Text("刷新视频信息") },
-            leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
-            enabled = menuEnabled && !isRefreshing && !isCaching,
-            onClick = onRefresh,
+            text = { Text("更改专辑信息") },
+            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+            enabled = menuEnabled && !isRefreshing && !isSavingInfo,
+            onClick = onEditInfo,
         )
-        DropdownMenuItem(
-            text = {
-                Text(
-                    cacheActionLabel(
-                        isCaching = isCaching,
-                        isRemovingCache = isRemovingCache,
-                        cachedPages = cachedPages,
-                        totalPages = totalPages,
-                        cachedQuality = cachedQuality,
-                    ),
-                )
-            },
-            leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
-            enabled = menuEnabled && !isCaching && !isRemovingCache,
-            onClick = onToggleCache,
-        )
-        if (showHiResUpgrade) {
+        HorizontalDivider()
+        if (isLocalAlbum) {
             DropdownMenuItem(
-                text = { Text("升级音频缓存至 Hi-Res") },
+                text = { Text("重新授权原文件夹") },
+                leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                enabled = menuEnabled && !isRestoringLocalAccess,
+                onClick = onRestoreLocalAccess,
+            )
+        } else {
+            DropdownMenuItem(
+                text = { Text("刷新视频信息") },
+                leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                enabled = menuEnabled && !isRefreshing && !isCaching && !isSavingInfo,
+                onClick = onRefresh,
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        cacheActionLabel(
+                            isCaching = isCaching,
+                            isRemovingCache = isRemovingCache,
+                            cachedPages = cachedPages,
+                            totalPages = totalPages,
+                            cachedQuality = cachedQuality,
+                        ),
+                    )
+                },
                 leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
                 enabled = menuEnabled && !isCaching && !isRemovingCache,
-                onClick = onUpgradeCache,
+                onClick = onToggleCache,
             )
+            if (showHiResUpgrade) {
+                DropdownMenuItem(
+                    text = { Text("升级音频缓存至 Hi-Res") },
+                    leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+                    enabled = menuEnabled && !isCaching && !isRemovingCache,
+                    onClick = onUpgradeCache,
+                )
+            }
         }
         DropdownMenuItem(
             text = { Text("导入专辑歌词") },
@@ -369,12 +425,15 @@ private fun RowScope.AlbumDetailActions(
             enabled = menuEnabled,
             onClick = onImportLyrics,
         )
-        DropdownMenuItem(
-            text = { Text("导出专辑文件") },
-            leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
-            enabled = menuEnabled && !isExporting,
-            onClick = onExport,
-        )
+        if (!isLocalAlbum) {
+            DropdownMenuItem(
+                text = { Text("导出专辑文件") },
+                leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+                enabled = menuEnabled && !isExporting,
+                onClick = onExport,
+            )
+        }
+        HorizontalDivider()
         DropdownMenuItem(
             text = { Text("删除专辑", color = MaterialTheme.colorScheme.error) },
             leadingIcon = {
@@ -384,7 +443,7 @@ private fun RowScope.AlbumDetailActions(
                     tint = MaterialTheme.colorScheme.error,
                 )
             },
-            enabled = menuEnabled && !isCaching && !isRemovingCache,
+            enabled = menuEnabled && !isCaching && !isRemovingCache && !isRestoringLocalAccess,
             onClick = onDelete,
         )
     }
@@ -501,38 +560,53 @@ private fun AlbumDetailContent(
             )
         }
         item(key = "actions") {
-            AlbumActionRow(
-                isThisAlbumPlaying = isThisAlbumPlaying,
-                isMultiPage = isMultiPage,
-                onPlayAll = onPlayAll,
-                onOpenSplitEditor = onOpenSplitEditor,
-                onOpenTrackNameEditor = onOpenTrackNameEditor,
-            )
+            Button(
+                onClick = onPlayAll,
+                enabled = tracks.isNotEmpty() || !album.isLocal,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.md),
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(Spacing.xs))
+                Text(if (isThisAlbumPlaying) "重新播放" else "播放全部")
+            }
         }
         item(key = "tracksHeader") {
+            val editNames = album.isLocal || isMultiPage
             SectionHeader(
                 title = "曲目",
-                subtitle = if (tracks.isEmpty()) {
-                    "未分割 · 共 ${TimeUtils.formatDuration(album.durationMs)}"
-                } else {
-                    "${tracks.size} 首 · 共 ${TimeUtils.formatDuration(album.durationMs)}"
+                actionLabel = when {
+                    editNames && tracks.isEmpty() -> null
+                    album.isLocal -> "编辑曲目名"
+                    isMultiPage -> "编辑分 P 标题"
+                    else -> "编辑分割点"
+                },
+                onAction = if (editNames) onOpenTrackNameEditor else onOpenSplitEditor,
+                subtitle = when {
+                    editNames && tracks.isEmpty() -> "0 首"
+                    tracks.isEmpty() -> "未分割 · 共 ${TimeUtils.formatDuration(album.durationMs)}"
+                    else -> "${tracks.size} 首 · 共 ${TimeUtils.formatDuration(album.durationMs)}"
                 },
             )
         }
         if (tracks.isEmpty()) {
             item(key = "tracksEmpty") {
                 EmptyState(
-                    title = "尚未分割",
-                    description = "整张专辑会按一首歌播放；可在分曲编辑里添加时间点或粘贴文本",
-                    actionLabel = "编辑分割点",
-                    onAction = onOpenSplitEditor,
+                    title = if (album.isLocal || isMultiPage) "暂无曲目" else "尚未分割",
+                    description = if (album.isLocal || isMultiPage) {
+                        "该专辑尚未导入曲目。"
+                    } else {
+                        "整张专辑会按一首歌播放。可编辑分割点添加曲目。"
+                    },
                 )
             }
         } else {
             itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
                 TrackRow(
                     title = track.title,
-                    subtitle = "第 ${index + 1} 首 · 从 ${TimeUtils.formatDuration(track.startMs)} 开始",
+                    subtitle = if (album.isLocal) "第 ${index + 1} 首" else {
+                        "第 ${index + 1} 首 · 从 ${TimeUtils.formatDuration(track.startMs)} 开始"
+                    },
                     durationMs = track.durationMs,
                     onClick = { onPlayTrack(track.id) },
                     index = index,
@@ -614,7 +688,7 @@ private fun AlbumHero(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MetadataChip(text = album.bvid)
+            MetadataChip(text = if (album.isLocal) "本地专辑" else album.bvid)
             if (isMultiPage) {
                 MetadataChip(text = "${album.pageCount} 个分 P")
             } else if (album.pageCount > 1) {
@@ -648,65 +722,6 @@ private fun MetadataChip(text: String) {
     }
 }
 
-/** 播放全部 / 编辑分割点。 */
-@Composable
-private fun AlbumActionRow(
-    isThisAlbumPlaying: Boolean,
-    isMultiPage: Boolean,
-    onPlayAll: () -> Unit,
-    onOpenSplitEditor: () -> Unit,
-    onOpenTrackNameEditor: () -> Unit,
-) {
-    // v0.66.0：M3E SplitButton——主按钮播全部，右侧分裂按钮收纳编辑类次级操作。
-    var menuOpen by remember { mutableStateOf(false) }
-    SplitButtonLayout(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-        leadingButton = {
-            Button(
-                onClick = onPlayAll,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 10.dp, bottomEnd = 10.dp),
-                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.md),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(Spacing.xs))
-                Text(if (isThisAlbumPlaying) "重新播放" else "播放全部")
-            }
-        },
-        trailingButton = {
-            Box {
-                FilledTonalIconButton(
-                    onClick = { menuOpen = true },
-                    shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 28.dp, bottomEnd = 28.dp),
-                    modifier = Modifier.width(56.dp).fillMaxHeight(),
-                ) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "更多操作")
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                    shape = RoundedCornerShape(24.dp),
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(if (isMultiPage) "编辑分 P 标题" else "编辑分割点") },
-                        onClick = {
-                            menuOpen = false
-                            if (isMultiPage) onOpenTrackNameEditor() else onOpenSplitEditor()
-                        },
-                    )
-                }
-            }
-        },
-    )
-}
-
-/** 删除确认弹窗。 */
 // ---------------------------------------------------------------------------
 // 导出文件工具
 // ---------------------------------------------------------------------------
@@ -831,4 +846,50 @@ private fun buildCoverFileName(title: String): String {
         .take(60)
         .ifBlank { "cover" }
     return "$safe-cover.jpg"
+}
+
+
+@Composable
+private fun EditAlbumInfoDialog(
+    album: Album,
+    saving: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+) {
+    var title by rememberSaveable(album.id) { mutableStateOf(album.title) }
+    var artist by rememberSaveable(album.id) { mutableStateOf(album.artist) }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text("更改专辑信息") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("专辑名称") },
+                    singleLine = true,
+                    enabled = !saving,
+                )
+                OutlinedTextField(
+                    value = artist,
+                    onValueChange = { artist = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("艺术家") },
+                    singleLine = true,
+                    enabled = !saving,
+                )
+                if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !saving && title.isNotBlank(), onClick = { onSave(title, artist) }) {
+                Text(if (saving) "正在保存…" else "保存")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !saving, onClick = onDismiss) { Text("取消") }
+        },
+    )
 }

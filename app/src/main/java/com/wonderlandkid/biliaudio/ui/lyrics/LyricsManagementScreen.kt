@@ -13,8 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Checkbox
@@ -34,9 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,7 +41,7 @@ import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.LyricsRepository
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
-import com.wonderlandkid.biliaudio.ui.components.BiliGroup
+import com.wonderlandkid.biliaudio.ui.components.BiliFolderRow
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
@@ -220,7 +215,7 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
                     val artistKey = if (artist == null) "artist:unknown" else "artist:name:$artist"
                     val artistExpanded = artistKey in expandedArtists
                     item(key = artistKey, contentType = "artist") {
-                        LyricsFolderRow(
+                        BiliFolderRow(
                             title = artist ?: "未知艺术家",
                             subtitle = "${albums.size} 张专辑 · ${albums.values.sumOf { it.size }} 首歌词",
                             icon = Icons.Rounded.Person,
@@ -233,7 +228,7 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
                             val albumKey = albumId?.let { "album:$it" } ?: "album:unlinked:$artistKey"
                             val albumExpanded = albumKey in expandedAlbums
                             item(key = albumKey, contentType = "album") {
-                                LyricsFolderRow(
+                                BiliFolderRow(
                                     title = songs.first().album,
                                     subtitle = "${songs.size} 首歌词",
                                     icon = Icons.Rounded.Album,
@@ -297,35 +292,6 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
 
 private fun List<String>.toggled(key: String): ArrayList<String> =
     ArrayList(this).apply { if (!remove(key)) add(key) }
-
-@Composable
-private fun LyricsFolderRow(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    expanded: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    BiliGroup(modifier = modifier, contentPadding = PaddingValues(0.dp)) {
-        BiliGroupItem(
-            title = title,
-            subtitle = subtitle,
-            modifier = Modifier.semantics { stateDescription = if (expanded) "已展开" else "已收拢" },
-            onClick = onClick,
-            leading = {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            },
-            trailing = {
-                Icon(
-                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-        )
-    }
-}
 
 @Composable
 private fun ManagedLyricRow(

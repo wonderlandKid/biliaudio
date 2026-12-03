@@ -39,6 +39,9 @@ interface AlbumDao {
     @Update
     suspend fun update(album: AlbumEntity)
 
+    @Query("UPDATE albums SET title = :title, artist = :artist, updatedAt = :updatedAt WHERE id = :albumId")
+    suspend fun updateInfo(albumId: Long, title: String, artist: String, updatedAt: Long): Int
+
     /** 记录一次播放：最近播放时间 + 播放次数 +1。 */
     @Query("UPDATE albums SET lastPlayedAt = :playedAt, playCount = playCount + 1 WHERE id = :albumId")
     suspend fun markPlayed(albumId: Long, playedAt: Long)

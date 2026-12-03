@@ -26,16 +26,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * 全局按压反馈（参考 SPICaMusic / 柠檬音乐 的 ClickHighlight 思路）：
- *
- * - 按下时在手指位置产生**水波纹**，并给整个可点击区域轻微压暗；
- * - 松开后波纹继续扩散、淡出；
- * - 只对真正可点击（enabled）的组件生效；禁用按钮不会触发 interaction；
- * - 不是页面级自动动画，所以使用快速曲线（180ms/320ms），不会拖慢界面。
+ * 普通 clickable 的按压反馈。Material 3 控件自带波纹。
  */
 @Composable
-fun rememberBiliPressIndication(): Indication {
-    val color = MaterialTheme.colorScheme.onSurface
+fun rememberBiliPressIndication(color: Color = MaterialTheme.colorScheme.onSurface): Indication {
     return remember(color) { BiliPressIndication(color) }
 }
 

@@ -3,6 +3,8 @@ package com.wonderlandkid.biliaudio.data.impl
 import android.content.Context
 import com.wonderlandkid.biliaudio.BuildConfig
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.LOCAL_ALBUM_SOURCE
+import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.data.model.ArchiveAlbum
 import com.wonderlandkid.biliaudio.data.model.ArchiveCover
 import com.wonderlandkid.biliaudio.data.model.ArchiveFormatException
@@ -86,7 +88,7 @@ class LibraryArchiveRepositoryImpl internal constructor(
 
     /** 单专辑分享 JSON（kind=album，封面内嵌 base64 以保持单文件可分享）。 */
     override suspend fun exportAlbumJson(albumId: Long): String? {
-        val album = albumRepository.getAlbum(albumId) ?: return null
+        val album = albumRepository.getAlbum(albumId)?.takeUnless { it.isLocal } ?: return null
         val tracks = albumRepository.getTracks(albumId)
         val albumEntry = album.toArchiveAlbum(tracks, inlineCover = true)
         return codec.encode(
@@ -101,7 +103,7 @@ class LibraryArchiveRepositoryImpl internal constructor(
 
     /** 整库 bundle 的全部文件（manifest/library/settings/covers）。 */
     override suspend fun exportTreeEntries(): List<ArchiveTreeEntry> {
-        val albums = albumRepository.albums.first()
+        val albums = albumRepository.albums.first().filterNot { it.isLocal }
         val archiveAlbums = ArrayList<ArchiveAlbum>(albums.size)
         val coverBytes = LinkedHashMap<String, ByteArray>()
         for (album in albums) {
@@ -391,6 +393,7 @@ class LibraryArchiveRepositoryImpl internal constructor(
     }
 
     private suspend fun prepareAlbum(archive: ArchiveAlbum, mode: ArchiveImportMode): PreparedAlbum? {
+        require(archive.source != LOCAL_ALBUM_SOURCE) { "请在本地导入中重新选择专辑文件夹" }
         val bvid = resolveBvidOffline(archive)
             ?: biliRepository.previewVideo(archive.url.orEmpty()).bvid
         val existing = albumRepository.getAlbumBySourceKey(archive.source, bvid, archive.page)

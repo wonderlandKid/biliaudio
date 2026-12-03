@@ -16,6 +16,7 @@ import com.wonderlandkid.biliaudio.data.model.ImportResult
 import com.wonderlandkid.biliaudio.data.model.SegmentSpec
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
+import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.util.Diag
@@ -119,6 +120,9 @@ class AlbumRepositoryImpl(
         albumDao.update(album.copy(updatedAt = System.currentTimeMillis()).toEntity())
     }
 
+    override suspend fun updateAlbumInfo(albumId: Long, title: String, artist: String): Boolean =
+        albumDao.updateInfo(albumId, title, artist, System.currentTimeMillis()) > 0
+
     override suspend fun replaceTracks(albumId: Long, tracks: List<Track>) {
         database.withTransaction {
             val oldUids = trackDao.getByAlbum(albumId).associate { it.startMs to it.uid }
@@ -146,7 +150,7 @@ class AlbumRepositoryImpl(
     ): List<Long> {
         val removed = if (previous == null) emptyList() else {
             val retainedIds = writes.map { it.album.id }.toSet()
-            previous.filterNot { it.id in retainedIds }
+            previous.filterNot { it.isLocal || it.id in retainedIds }
         }
         val ids = database.withTransaction {
             if (previous != null) {
@@ -463,7 +467,7 @@ class AlbumRepositoryImpl(
  * 专辑下只有 1 条曲目、从 0 开始、覆盖到专辑结束、且标题等于专辑名。
  */
 internal fun isLegacyPlaceholder(album: Album, tracks: List<Track>): Boolean {
-    if (tracks.size != 1) return false
+    if (album.isLocal || tracks.size != 1) return false
     val only = tracks.first()
     return only.startMs == 0L &&
         only.endMs >= album.durationMs &&

@@ -20,6 +20,7 @@
 | `Api` | B 站接口请求（path、HTTP、耗时、重试）；搜索 WBI 失败降级 / 疑似风控结论 |
 | `Resolver` | 播放流解析：缓存命中、音频清晰度/码率、CDN host、耗时；登录态变化清缓存 |
 | `Play` | 播放引擎（原 tag `PlaybackEngine` 已统一为 `Play`）：播放/暂停/上下首/seek/跳队列/播放模式、队列与裁剪映射、BUFFERING/READY/ENDED、playWhenReady（音频焦点丢失/耳机拔出）、错误重试、准备失败；**上次会话恢复**（`session RESTORE/RESUME/SKIP/FAILED`） |
+| `Album` | 专辑名称和艺术家的保存成功或失败 |
 | `Service` | 后台播放服务：onCreate/MediaSession 建立/taskRemoved/onDestroy/拉起失败 |
 | `Auth` | 启动登录态、refresh 结果（含网络失败保留缓存）、扫码阶段（WAITING/SCANNED/EXPIRED/SUCCESS）、退出登录；只记状态与布尔值 |
 | `Shell` | 导航壳：路由/Tab 切换、底栏高度、IME/mini inset、返回键、播放器展开/收起（settle/drag）、**progress 卡死告警** |
@@ -56,9 +57,17 @@
    - 有 `RESTORE` 但点播放不续播 → 看 `session RESUME` 与随后 `startQueue … startPos=…ms`；
      若 `RESUME` 后报错，多为音频流解析失败（看 `Resolver`/`Api` 日志）；
    - 会话保存是 5 秒节流 + 暂停/切歌/seek/播完立即保存；强杀前最后几秒进度可能丢失属预期。
-7. **字段含义**：`progress` 0=迷你条、1=全屏；`v` 为松手速度（px/s）；`rule=velocity|projected`
+7. **逐曲音量微调听不出差异**：滑过数档后检查 `[Play] track trim` 的 `level` 与 `gain`。同一曲目从最低到最高档相差 9 dB，系统媒体音量保持原档位。封面旁和更多菜单以中间档为 0 dB 显示相对增益（−4.5 至 +4.5 dB），`[NowPlaying] track trim timeout` 记录封面滑块三秒自动隐藏。
+   若同时中断播放，看 `player ERROR` 的错误码和 `audio retry` 的 `from` / `to`。1004 会优先用已打开的来源重试一次，`runtime cause` 记录异常类型和栈帧。
+8. **字段含义**：`progress` 0=迷你条、1=全屏；`v` 为松手速度（px/s）；`rule=velocity|projected`
    表示展开/收起是按速度还是按预测位置判定；`source=click|drag|back|switchTab|trackCleared`
    表示这次收敛由谁发起；`settle END 的 reached/forced` 可看出 spring 是否真正跑到目标。
+
+9. **通知栏缺少切歌按钮**：看 `[Service] notification skip` 的 `hidePrevious` / `hideNext`。顺序播放的首曲隐藏上一首、末曲隐藏下一首。列表循环时首尾可互相跳转。
+10. **手表或耳机无法切歌**：先播放至少两首组成的队列，在队列中间用设备切歌。`[Service] session skip previous/next` 表示指令已到手机的媒体会话，随后可看 `[Play] transition` 是否切换了曲目。
+11. **本地专辑无法播放**：授权或音频引用出错时，在「专辑详情 → 更多 → 重新授权原文件夹」选择原目录，再按播放重试。找不到原文件时，检查文件是否移动或改名；解码失败时，检查音频是否损坏或格式是否受支持。移到新目录的专辑可按新目录导入。
+    诊断日志 `Play` 的 `local audio ERROR` 记录专辑 ID、队列位置和错误码。
+12. **播放渐变与流光**：手动暂停时查看 `[Play] pause fade` 及随后 `playWhenReady=false`，展开播放页时查看 `[Surface] glow moving`。
 
 ## 2. 歌词相关（v0.27.0，SPICaMusic 方案）
 
@@ -178,7 +187,7 @@ IDE 的 Gradle 模型缓存/运行配置没刷新（自动同步可能被关闭�
 - 扫码登录：`qrcode/generate` 拿 url 生成二维码 → 轮询 `qrcode/poll`（86101 未扫 / 86090 待确认 /
   86038 过期 / 0 成功，成功时从响应头 Set-Cookie 落盘）；成功路径需真实账号验证。
 - 风控：412/-352 会出现「请求被风控」；搜索接口尤其敏感；已有限速/重试/错误提示。
-- 播放 URL 约 2 小时有效，缓存 30 分钟；Cookie 变化自动清缓存；播放失败自动 forceRefresh 重试一次。
+- 播放 URL 约 2 小时有效，缓存 30 分钟；Cookie 变化自动清缓存；播放失败自动重试一次，选用在线来源时强制刷新 URL。
 
 ## 6. 常见检查清单（提交前）
 

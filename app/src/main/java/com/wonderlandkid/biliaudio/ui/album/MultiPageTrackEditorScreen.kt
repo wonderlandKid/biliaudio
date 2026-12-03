@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.wonderlandkid.biliaudio.data.model.isLocal
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.ui.appViewModel
@@ -53,6 +54,7 @@ fun MultiPageTrackEditorScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val isLocalAlbum = state.album?.isLocal == true
 
     LaunchedEffect(state.saved) {
         if (state.saved) onBack()
@@ -65,7 +67,7 @@ fun MultiPageTrackEditorScreen(
 
     BiliDetailScaffold(
         onBack = onBack,
-        title = "编辑分 P 标题",
+        title = if (isLocalAlbum) "编辑曲目名" else "编辑分 P 标题",
         modifier = modifier,
         snackbarHostState = snackbarHostState,
         actions = {
@@ -85,8 +87,8 @@ fun MultiPageTrackEditorScreen(
             )
 
             state.album == null || state.rows.isEmpty() -> EmptyState(
-                title = "没有可编辑的分 P",
-                description = "这张专辑没有分 P 曲目，或已被删除。",
+                title = "没有可编辑的曲目",
+                description = "这张专辑没有曲目，或已被删除。",
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
@@ -106,7 +108,7 @@ fun MultiPageTrackEditorScreen(
             ) {
                 item(key = "intro") {
                     Text(
-                        text = "只修改每一 P 的曲目名；播放顺序、分 P 来源和时长保持不变。",
+                        text = if (isLocalAlbum) "编辑音乐库中显示的曲目名。" else "编辑每个分 P 在音乐库中显示的曲目名。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = Spacing.xs),

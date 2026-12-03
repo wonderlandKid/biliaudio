@@ -34,6 +34,7 @@ interface AlbumRepository {
 
     suspend fun saveAlbumWithTracks(album: Album, tracks: List<Track>): Long
     suspend fun updateAlbum(album: Album)
+    suspend fun updateAlbumInfo(albumId: Long, title: String, artist: String): Boolean
     suspend fun replaceTracks(albumId: Long, tracks: List<Track>)
     suspend fun deleteAlbum(albumId: Long)
 

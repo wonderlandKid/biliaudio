@@ -18,15 +18,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -36,20 +34,15 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,129 +51,89 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
-import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
-import com.wonderlandkid.biliaudio.ui.components.CoverPickerSheet
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.SearchField
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
-import com.wonderlandkid.biliaudio.ui.theme.Dimens
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
-/**
- * 导入专辑页（三个 Tab）：
- * - BV 号导入：BV 号 / 视频链接 → 解析预览 → 编辑专辑名/艺术家 → 导入；
- * - 批量导入：粘贴文本或从文件读取（JSON / CSV / 文本块，见 docs/IMPORT_FORMATS.md）→ 结果列表；
- * - 搜索导入：关键词搜索 B 站视频 → 点击结果预览 → 导入。
- *
- * 页面不直接依赖 NavController，导航由外部通过 [onBack] / [onImported] 回调驱动。
- *
- * @param onBack 点击返回
- * @param onImported 导入成功后点击「查看专辑」时回调专辑 id（由导航层决定跳到专辑详情）
- * @param initialTab 初始 Tab；Routes.SEARCH 复用本页时传 [ImportTab.SEARCH]
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImportScreen(
+internal fun importViewModel(
+    owner: ViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current),
+): ImportViewModel {
+    val container = rememberAppContainer()
+    return viewModel(
+        viewModelStoreOwner = owner,
+        factory = viewModelFactory {
+            initializer {
+                ImportViewModel(
+                    albumRepository = container.albumRepository,
+                    biliRepository = container.biliRepository,
+                    libraryArchiveRepository = container.libraryArchiveRepository,
+                    albumCoverRepository = container.albumCoverRepository,
+                    appContext = container.appContext,
+                    localAlbumImporter = container.localAlbumImporter,
+                )
+            }
+        },
+    )
+}
+
+internal enum class ImportReviewSource { BV, SEARCH }
+
+@Composable
+internal fun ImportScreen(
     onBack: () -> Unit,
+    onOpenReview: (ImportReviewSource) -> Unit,
     onImported: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-    initialTab: ImportTab = ImportTab.BV,
+    viewModel: ImportViewModel = importViewModel(),
 ) {
-    val viewModel: ImportViewModel = appViewModel { container ->
-        ImportViewModel(
-            albumRepository = container.albumRepository,
-            biliRepository = container.biliRepository,
-            libraryArchiveRepository = container.libraryArchiveRepository,
-            albumCoverRepository = container.albumCoverRepository,
-            appContext = container.appContext,
-        )
-    }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
-    // 「覆盖全库」模式的二次确认弹窗
-    // 封面选择弹层当前服务于哪个预览（null = 关闭）
-    var coverPickerTarget by remember { mutableStateOf<CoverPickerTarget?>(null) }
-
-    // 初始 Tab（Routes.SEARCH 复用本页时直接落在搜索 Tab）
-    LaunchedEffect(initialTab) { viewModel.selectTab(initialTab) }
-
-    // 一次性提示（Snackbar）
     LaunchedEffect(viewModel) {
-        viewModel.messages.collect { message -> snackbarHostState.showSnackbar(message) }
+        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    }
+    val localFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.importLocalFolder(uri)
     }
 
-    // 批量导入：选择文本文件（部分文件管理器把 txt/json 报成 octet-stream，故放开类型）
-    val filePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) viewModel.loadArchiveFile(uri)
-    }
-
-    BiliDetailScaffold(
-        onBack = onBack,
-        title = "导入专辑",
-        modifier = modifier,
-        snackbarHostState = snackbarHostState,
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .imePadding(),
-        ) {
+    BiliDetailScaffold(onBack = onBack, title = "导入专辑", snackbarHostState = snackbarHostState) { innerPadding ->
+        Column(Modifier.fillMaxSize().padding(innerPadding).imePadding()) {
             BiliContentTabs(
                 labels = ImportTab.entries.map { it.label },
                 selectedIndex = state.selectedTab.ordinal,
                 onSelect = { index ->
-                    val tab = ImportTab.entries[index]
                     focusManager.clearFocus()
-                    viewModel.selectTab(tab)
+                    viewModel.selectTab(ImportTab.entries[index])
                 },
             )
             Spacer(Modifier.height(Spacing.sm))
-            Box(modifier = Modifier.weight(1f)) {
+            Box(Modifier.weight(1f)) {
                 when (state.selectedTab) {
                     ImportTab.BV -> BvImportTab(
                         state = state.bv,
                         onInputChange = viewModel::updateBvInput,
                         onParse = {
                             focusManager.clearFocus()
-                            viewModel.parseBvInput()
+                            if (viewModel.openBvReview()) onOpenReview(ImportReviewSource.BV)
                         },
-                        onAlbumTitleChange = viewModel::updateBvAlbumTitle,
-                        onArtistChange = viewModel::updateBvArtist,
-                        onSplitTextChange = viewModel::updateBvSplitText,
-                        splitTimeFormat = state.bv.splitTimeFormat,
-                        onSplitTimeFormatChange = viewModel::updateBvSplitTimeFormat,
-                        onImportModeChange = viewModel::updateBvImportMode,
-                        onChangeCover = { coverPickerTarget = CoverPickerTarget.BV },
-                        onImport = viewModel::importBv,
+                    )
+                    ImportTab.BATCH -> ArchiveImportContent(state.archive, viewModel)
+                    ImportTab.LOCAL -> LocalAlbumImportTab(
+                        state = state,
+                        onPickFolder = { localFolderPicker.launch(null) },
                         onOpenAlbum = onImported,
-                        onReset = viewModel::resetBvImport,
                     )
-
-                    ImportTab.BATCH -> ArchiveImportTab(
-                        state = state.archive,
-                        sampleSegmentJson = viewModel.sampleSegmentJson,
-                        onModeSelect = viewModel::setArchiveMode,
-                        onTextChange = viewModel::updateArchiveText,
-                        onPickFile = { filePicker.launch(arrayOf("*/*")) },
-                        onPreview = {
-                            focusManager.clearFocus()
-                            viewModel.previewArchive()
-                        },
-                        onImport = {
-                            focusManager.clearFocus()
-                            viewModel.importArchive()
-                        },
-                        onClear = viewModel::clearArchive,
-                    )
-
                     ImportTab.SEARCH -> SearchImportTab(
                         state = state,
                         onQueryChange = viewModel::updateSearchQuery,
@@ -188,124 +141,65 @@ fun ImportScreen(
                             focusManager.clearFocus()
                             viewModel.search()
                         },
-                        onOpenPreview = viewModel::openSearchPreview,
-                    )
-                }
-            }
-        }
-    }
-
-    // 搜索结果预览（底部弹窗）：解析后可直接编辑专辑信息并导入
-    val searchPreview = state.searchPreview
-    if (searchPreview != null) {
-        val sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
-        ModalBottomSheet(
-            onDismissRequest = viewModel::dismissSearchPreview,
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            dragHandle = null,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.lg)
-                    .padding(bottom = Spacing.xxxl),
-            ) {
-                Text(
-                    text = "视频预览",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(bottom = Spacing.sm),
-                )
-                when {
-                    searchPreview.isParsing -> ImportLoadingCard("正在解析视频信息…")
-                    searchPreview.parseError != null -> ImportErrorCard(
-                        message = searchPreview.parseError,
-                        title = "解析失败",
-                        onRetry = viewModel::retrySearchPreview,
-                    )
-                    searchPreview.info != null -> VideoPreviewCard(
-                        state = searchPreview,
-                        onAlbumTitleChange = viewModel::updateSearchPreviewTitle,
-                        onArtistChange = viewModel::updateSearchPreviewArtist,
-                        onSplitTextChange = viewModel::updateSearchPreviewSplitText,
-                        splitTimeFormat = searchPreview.splitTimeFormat,
-                        onSplitTimeFormatChange = viewModel::updateSearchPreviewSplitTimeFormat,
-                        onImportModeChange = viewModel::updateSearchPreviewImportMode,
-                        onChangeCover = { coverPickerTarget = CoverPickerTarget.SEARCH },
-                        onImport = viewModel::importSearchPreview,
-                        onOpenAlbum = { albumId ->
-                            viewModel.dismissSearchPreview()
-                            onImported(albumId)
+                        onOpenPreview = { item ->
+                            focusManager.clearFocus()
+                            viewModel.openSearchPreview(item)
+                            onOpenReview(ImportReviewSource.SEARCH)
                         },
-                        onReset = viewModel::dismissSearchPreview,
-                        resetLabel = "关闭",
                     )
-
-                    else -> Unit
                 }
             }
         }
     }
-
-    // 封面选择弹层（共享组件 CoverPickerSheet）：BV 预览 / 搜索预览共用
-    val coverTarget = coverPickerTarget
-    if (coverTarget != null) {
-        val videoState = when (coverTarget) {
-            CoverPickerTarget.BV -> state.bv
-            CoverPickerTarget.SEARCH -> state.searchPreview
-        }
-        if (videoState != null && videoState.info != null) {
-            CoverPickerSheet(
-                visible = true,
-                title = "更换专辑封面",
-                defaultQuery = listOf(videoState.albumTitle, videoState.artist)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" "),
-                currentCoverModel = videoState.pendingCoverModel,
-                allowRestoreBilibili = false,
-                onDismiss = { coverPickerTarget = null },
-                onPick = { pick ->
-                    when (coverTarget) {
-                        CoverPickerTarget.BV -> viewModel.updateBvPendingCover(pick)
-                        CoverPickerTarget.SEARCH -> viewModel.updateSearchPreviewPendingCover(pick)
-                    }
-                    coverPickerTarget = null
-                },
-            )
-        }
-    }
-
-
 }
 
-// ---------------------------------------------------------------------------
-// 顶部栏 / Tab
-// ---------------------------------------------------------------------------
+@Composable
+internal fun ArchiveImportScreen(
+    onBack: () -> Unit,
+    viewModel: ImportViewModel = importViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    }
+    BiliDetailScaffold(onBack = onBack, title = "归档导入", snackbarHostState = snackbarHostState) { innerPadding ->
+        Box(Modifier.fillMaxSize().padding(innerPadding).imePadding()) {
+            ArchiveImportContent(state.archive, viewModel)
+        }
+    }
+}
 
-
-// ---------------------------------------------------------------------------
-// Tab 内容：BV 号导入
-// ---------------------------------------------------------------------------
+@Composable
+private fun ArchiveImportContent(state: ArchiveImportState, viewModel: ImportViewModel) {
+    val focusManager = LocalFocusManager.current
+    // 部分文件管理器将文本归档标记为 octet-stream。
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.loadArchiveFile(uri)
+    }
+    ArchiveImportTab(
+        state = state,
+        sampleSegmentJson = viewModel.sampleSegmentJson,
+        onModeSelect = viewModel::setArchiveMode,
+        onTextChange = viewModel::updateArchiveText,
+        onPickFile = { filePicker.launch(arrayOf("*/*")) },
+        onPreview = {
+            focusManager.clearFocus()
+            viewModel.previewArchive()
+        },
+        onImport = {
+            focusManager.clearFocus()
+            viewModel.importArchive()
+        },
+        onClear = viewModel::clearArchive,
+    )
+}
 
 @Composable
 private fun BvImportTab(
     state: VideoImportState,
     onInputChange: (String) -> Unit,
     onParse: () -> Unit,
-    onAlbumTitleChange: (String) -> Unit,
-    onArtistChange: (String) -> Unit,
-    onSplitTextChange: (String) -> Unit,
-    splitTimeFormat: com.wonderlandkid.biliaudio.data.impl.SplitTextParser.TimeFormat,
-    onSplitTimeFormatChange: (com.wonderlandkid.biliaudio.data.impl.SplitTextParser.TimeFormat) -> Unit,
-    onImportModeChange: (com.wonderlandkid.biliaudio.data.model.ImportMode) -> Unit,
-    onChangeCover: () -> Unit,
-    onImport: () -> Unit,
-    onOpenAlbum: (Long) -> Unit,
-    onReset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -317,7 +211,7 @@ private fun BvImportTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(Dimens.cardCorner),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
@@ -333,7 +227,7 @@ private fun BvImportTab(
                         label = { Text("BV 号 / 视频链接") },
                         placeholder = { Text("BV1GJ411x7h7 或视频链接") },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.large,
                         leadingIcon = {
                             Icon(Icons.Rounded.Link, contentDescription = null)
                         },
@@ -360,81 +254,18 @@ private fun BvImportTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp),
-                        enabled = !state.isParsing && state.input.isNotBlank(),
-                        shape = RoundedCornerShape(16.dp),
+                        enabled = state.input.isNotBlank(),
+                        shape = MaterialTheme.shapes.large,
                     ) {
-                        if (state.isParsing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(Modifier.width(Spacing.sm))
-                            Text("解析中…")
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(Spacing.sm))
-                            Text("解析预览")
-                        }
+                        Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text(if (state.info != null) "继续复核" else "解析预览")
                     }
                 }
             }
         }
 
-        // ---- 解析中 / 解析失败 / 预览 ----
-        if (state.isParsing) {
-            item { ImportLoadingCard("正在解析视频信息…") }
-        }
-        val parseError = state.parseError
-        if (parseError != null) {
-            item {
-                ImportErrorCard(
-                    message = parseError,
-                    title = "解析失败",
-                    onRetry = onParse,
-                )
-            }
-        }
-        if (state.info != null) {
-            item {
-                VideoPreviewCard(
-                    state = state,
-                    onAlbumTitleChange = onAlbumTitleChange,
-                    onArtistChange = onArtistChange,
-                    onSplitTextChange = onSplitTextChange,
-                    splitTimeFormat = splitTimeFormat,
-                    onSplitTimeFormatChange = onSplitTimeFormatChange,
-                    onImportModeChange = onImportModeChange,
-                    onChangeCover = onChangeCover,
-                    onImport = onImport,
-                    onOpenAlbum = onOpenAlbum,
-                    onReset = onReset,
-                    resetLabel = "再导入一个",
-                )
-            }
-        }
-        // ---- 初始空态 ----
-        if (state.info == null && !state.isParsing && parseError == null) {
-            item {
-                EmptyState(
-                    title = "输入 BV 号开始导入",
-                    description = "粘贴 B 站视频的 BV 号或链接，解析后可预览封面、标题、UP 主与分 P 数，" +
-                        "再导入为本地专辑。",
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Rounded.MusicNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(40.dp),
-                        )
-                    },
-                )
-            }
-        }
+
     }
 }
 
@@ -494,7 +325,7 @@ private fun ArchiveImportTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(Dimens.cardCorner),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
@@ -518,7 +349,7 @@ private fun ArchiveImportTab(
                         },
                         minLines = 8,
                         maxLines = 14,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         textStyle = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = FontFamily.Monospace,
                         ),
@@ -528,7 +359,7 @@ private fun ArchiveImportTab(
                         OutlinedButton(
                             onClick = onPickFile,
                             enabled = !state.isReadingFile,
-                            shape = RoundedCornerShape(50),
+                            shape = MaterialTheme.shapes.extraLarge,
                         ) {
                             if (state.isReadingFile) {
                                 CircularProgressIndicator(
@@ -577,7 +408,7 @@ private fun ArchiveImportTab(
                             .fillMaxWidth()
                             .height(50.dp),
                         enabled = state.canPreview,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.large,
                     ) {
                         if (state.isPreviewing) {
                             CircularProgressIndicator(
@@ -650,7 +481,7 @@ private fun ArchiveImportTab(
                             .fillMaxWidth()
                             .height(50.dp),
                         enabled = state.canImport,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.large,
                     ) {
                         if (state.isImporting) {
                             CircularProgressIndicator(
@@ -817,5 +648,29 @@ private fun SearchImportTab(
     }
 }
 
-/** 封面选择弹层当前服务于哪个预览。 */
-private enum class CoverPickerTarget { BV, SEARCH }
+
+@Composable
+private fun LocalAlbumImportTab(
+    state: ImportUiState,
+    onPickFolder: () -> Unit,
+    onOpenAlbum: (Long) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Text("选择手机 Music 目录下的单张专辑文件夹。播放时直接读取该文件夹里的音频。")
+        Button(onClick = onPickFolder, enabled = !state.isImportingLocal) { Text("选择专辑文件夹") }
+        if (state.isImportingLocal) {
+            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            Text("正在读取曲目")
+        }
+        state.localError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        state.localResult?.let { result ->
+            Text(result.title, style = MaterialTheme.typography.titleMedium)
+            Text(if (result.alreadyImported) "该专辑已在音乐库中，已恢复文件夹授权" else "已导入 ${result.trackCount} 首")
+            if (result.metadataIncomplete) Text("部分封面或歌词未能读取")
+            TextButton(onClick = { onOpenAlbum(result.albumId) }) { Text("查看专辑") }
+        }
+    }
+}

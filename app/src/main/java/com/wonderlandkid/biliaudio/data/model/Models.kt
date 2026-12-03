@@ -2,6 +2,10 @@ package com.wonderlandkid.biliaudio.data.model
 
 import androidx.compose.runtime.Immutable
 
+internal const val LOCAL_ALBUM_SOURCE = "local"
+
+internal val Album.isLocal: Boolean get() = source == LOCAL_ALBUM_SOURCE
+
 /**
  * 一张“B 站专辑” = 一个 B 站视频（或视频的一个分 P）。
  * 专辑本身是一首歌的合集，靠 [Track] 的时间点切分成多首。
@@ -9,7 +13,7 @@ import androidx.compose.runtime.Immutable
 @Immutable
 data class Album(
     val id: Long = 0L,
-    /** 来源标识（当前只有 bilibili；为后续多来源预留稳定键） */
+    /** 来源标识（bilibili 或 local） */
     val source: String = "bilibili",
     val bvid: String,
     /** 当前专辑使用的视频分 P 对应的 cid（播放/获取流需要） */
