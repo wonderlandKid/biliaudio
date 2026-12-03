@@ -530,7 +530,6 @@ private fun PlainLyricsContent(
             Text(
                 text = text.ifBlank { EMPTY_LINE_PLACEHOLDER },
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = EMPHASIZED_LYRIC_WEIGHT,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth(),

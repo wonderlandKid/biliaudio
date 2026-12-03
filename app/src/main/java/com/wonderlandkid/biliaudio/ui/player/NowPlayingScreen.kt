@@ -83,7 +83,7 @@ private const val LYRICS_PAGE = 1
 private const val HEADING_SWITCH = 0.42f
 private const val LYRICS_MINI_MEDIA_END = 0.16f
 
-private enum class PlayerSlot { CompactHeading, ExpandedHeading, Pager, More }
+private enum class PlayerSlot { CompactHeading, ExpandedHeading, Pager, PlayFallback, More }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -399,12 +399,39 @@ private fun NowPlayingBody(
                 )
             }.single().measure(Constraints(maxWidth = width, maxHeight = height))
         } else null
+        // 分页未停稳时 Pager 会吞掉第一次点按；在播放键位置叠一个透明热区只接住这次点击。
+        val playFallback = if (expanded && pagerState.isScrollInProgress) {
+            subcompose(PlayerSlot.PlayFallback) {
+                Box(
+                    Modifier
+                        .size(96.dp)
+                        .graphicsLayer {
+                            // 跟随 Pager 中封面页的位移；只在分页滚动期间存在。
+                            translationX = (pagerState.currentPageOffsetFraction - pagerState.currentPage) * width
+                        }
+                        .clickable(
+                            interactionSource = null,
+                            indication = null,
+                            onClickLabel = "播放或暂停",
+                        ) {
+                            Diag.log(DiagTag.NOW_PLAYING, "play tap during pager settle")
+                            onTogglePlay()
+                        }
+                        .semantics { hideFromAccessibility() },
+                )
+            }.single().measure(Constraints.fixed(96.dp.roundToPx(), 96.dp.roundToPx()))
+        } else null
         layout(width, height) {
             if (headingOpacity > 0f) {
                 heading.placeRelativeWithLayer(headingX, headingY) { alpha = headingOpacity }
             }
             // 封面经过标题时由绘制顺序处理遮挡。
             pages.placeRelative(0, 0)
+            playFallback?.placeRelative(
+                (width - playFallback.width) / 2,
+                (height - bottomInset.roundToPx() - playFallback.height - Spacing.xl.roundToPx())
+                    .coerceAtLeast(0),
+            )
             more?.placeRelativeWithLayer(width - more.width, headingY) { alpha = headingOpacity }
         }
     }
