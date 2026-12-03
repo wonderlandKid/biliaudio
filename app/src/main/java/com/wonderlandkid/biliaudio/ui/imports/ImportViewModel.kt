@@ -151,7 +151,7 @@ data class ArchiveImportState(
 data class ImportUiState(
     val selectedTab: ImportTab = ImportTab.BV,
     val isImportingLocal: Boolean = false,
-    val localResult: LocalAlbumImporter.Result? = null,
+    val localResult: LocalAlbumImporter.FolderResult? = null,
     val localError: String? = null,
     // ---- BV 号导入 ----
     val bv: VideoImportState = VideoImportState(),

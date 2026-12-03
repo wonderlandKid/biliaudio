@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -57,10 +59,13 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.wonderlandkid.biliaudio.data.impl.LocalAlbumImporter
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
+import com.wonderlandkid.biliaudio.ui.components.BiliGroup
+import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.SearchField
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
@@ -631,18 +636,76 @@ private fun LocalAlbumImportTab(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Text("选择手机 Music 目录下的单张专辑文件夹。播放时直接读取该文件夹里的音频。")
-        Button(onClick = onPickFolder, enabled = !state.isImportingLocal) { Text("选择专辑文件夹") }
+        Text("选择专辑文件夹，或选择包含多张专辑的艺术家文件夹。播放时直接读取原文件。")
+        Button(onClick = onPickFolder, enabled = !state.isImportingLocal) { Text("选择文件夹") }
         if (state.isImportingLocal) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-            Text("正在读取曲目")
+            Text("正在扫描文件夹…")
         }
         state.localError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.localResult?.let { result ->
-            Text(result.title, style = MaterialTheme.typography.titleMedium)
-            Text(if (result.alreadyImported) "该专辑已在音乐库中，已恢复文件夹授权" else "已导入 ${result.trackCount} 首")
-            if (result.metadataIncomplete) Text("部分封面或歌词未能读取")
-            TextButton(onClick = { onOpenAlbum(result.albumId) }) { Text("查看专辑") }
+            Text(
+                text = localImportSummary(result),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (result.albums.isNotEmpty()) {
+                BiliGroup(contentPadding = PaddingValues(0.dp)) {
+                    result.albums.forEach { album ->
+                        BiliNavigationRow(
+                            icon = Icons.Rounded.LibraryMusic,
+                            title = album.title,
+                            subtitle = buildString {
+                                append(if (album.alreadyImported) "已在音乐库" else "新导入")
+                                if (album.metadataIncomplete) append(" · 部分封面或歌词未读取")
+                            },
+                            detail = "${album.trackCount} 首",
+                            onClick = { onOpenAlbum(album.albumId) },
+                        )
+                    }
+                }
+            }
+            if (result.failures.isNotEmpty()) {
+                Text(
+                    text = "${result.failures.size} 张专辑未能导入：",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                result.failures.take(5).forEach { failure ->
+                    Text(
+                        text = "${failure.folderName}：${failure.message}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (result.failures.size > 5) {
+                    Text(
+                        text = "…还有 ${result.failures.size - 5} 张",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
+    }
+}
+
+private fun localImportSummary(result: LocalAlbumImporter.FolderResult): String {
+    val single = !result.isArtistFolder && result.albums.size == 1
+    if (single) {
+        val album = result.albums.first()
+        return if (album.alreadyImported) {
+            "该专辑已在音乐库中，已恢复文件夹授权"
+        } else {
+            "已导入《${album.title}》，共 ${album.trackCount} 首"
+        }
+    }
+    return buildString {
+        if (result.importedCount == 0) {
+            append("${result.existingCount} 张专辑已在音乐库中，已恢复文件夹授权")
+        } else {
+            append("已导入 ${result.importedCount} 张专辑")
+            if (result.existingCount > 0) append("，${result.existingCount} 张已存在")
+        }
+        if (result.skippedFolders > 0) append("，跳过 ${result.skippedFolders} 个无音频文件夹")
     }
 }

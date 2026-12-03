@@ -32,7 +32,7 @@
 | `Lyrics` | 歌词：自动匹配（`auto matched`）、在线搜索失败、解析失败、手动选源/本地导入、关闭/恢复。专辑导入用 `album folder ready` 查看授权后的曲序，用 `album import confirmed` 确认保存 |
 | `LyricsApi` | 在线歌词接口请求（HTTP 失败/解析异常，失败静默返回空列表） |
 | `Cover` | 自定义封面：网易云搜索、图片下载/保存、DB 更新（albumId/path） |
-| `Import` | 专辑导入（BV/批量/文本）输入、条目数、耗时、失败原因；分割点文本解析统计 |
+| `Import` | 专辑导入（BV/批量/文本/本地文件夹）输入、条目数、耗时、失败原因；本地艺术家目录逐张结果；分割点文本解析统计 |
 | `Archive` | 归档导入/导出（模式、条目统计、自动备份路径） |
 | `AudioCache` | 离线缓存下载/跳过/失败、缓存管理删除 |
 
@@ -57,7 +57,7 @@
    - 有 `RESTORE` 但点播放不续播 → 看 `session RESUME` 与随后 `startQueue … startPos=…ms`；
      若 `RESUME` 后报错，多为音频流解析失败（看 `Resolver`/`Api` 日志）；
    - 会话保存是 5 秒节流 + 暂停/切歌/seek/播完立即保存；强杀前最后几秒进度可能丢失属预期。
-7. **逐曲音量微调听不出差异**：滑过数档后检查 `[Play] track trim` 的 `level` 与 `gain`。同一曲目从最低到最高档相差 9 dB，系统媒体音量保持原档位。封面旁和更多菜单以中间档为 0 dB 显示相对增益（−4.5 至 +4.5 dB），`[NowPlaying] track trim timeout` 记录封面滑块三秒自动隐藏。
+7. **逐曲音量微调听不出差异**：滑过数档后检查 `[Play] track trim` 的 `level` 与 `gain`。同一曲目从最低到最高档相差 6 dB，系统媒体音量保持原档位。封面旁和更多菜单以中间档为 0 dB 显示相对增益（−3 至 +3 dB），`[NowPlaying] track trim timeout` 记录封面滑块三秒自动隐藏。
    若同时中断播放，看 `player ERROR` 的错误码和 `audio retry` 的 `from` / `to`。1004 会优先用已打开的来源重试一次，`runtime cause` 记录异常类型和栈帧。
 8. **字段含义**：`progress` 0=迷你条、1=全屏；`v` 为松手速度（px/s）；`rule=velocity|projected`
    表示展开/收起是按速度还是按预测位置判定；`source=click|drag|back|switchTab|trackCleared`
@@ -65,7 +65,8 @@
 
 9. **通知栏缺少切歌按钮**：看 `[Service] notification skip` 的 `hidePrevious` / `hideNext`。顺序播放的首曲隐藏上一首、末曲隐藏下一首。列表循环时首尾可互相跳转。
 10. **手表或耳机无法切歌**：先播放至少两首组成的队列，在队列中间用设备切歌。`[Service] session skip previous/next` 表示指令已到手机的媒体会话，随后可看 `[Play] transition` 是否切换了曲目。
-11. **本地专辑无法播放**：授权或音频引用出错时，在「专辑详情 → 更多 → 重新授权原文件夹」选择原目录，再按播放重试。找不到原文件时，检查文件是否移动或改名；解码失败时，检查音频是否损坏或格式是否受支持。移到新目录的专辑可按新目录导入。
+11. **本地专辑无法播放**：授权或音频引用出错时，在「专辑详情 → 更多 → 重新授权原文件夹」选择原专辑目录或艺术家目录，再按播放重试。找不到原文件时，检查文件是否移动或改名；解码失败时，检查音频是否损坏或格式是否受支持。移到新目录的专辑可按新目录导入。
+    艺术家目录批量导入后，结果会列出未导入的专辑和原因；可单独选择失败的专辑目录重试。日志 `[Import] local folder imported=...` 汇总成功/跳过/失败数量。
     诊断日志 `Play` 的 `local audio ERROR` 记录专辑 ID、队列位置和错误码。
 12. **播放渐变与流光**：手动暂停时查看 `[Play] pause fade` 及随后 `playWhenReady=false`，展开播放页时查看 `[Surface] glow moving`。
 

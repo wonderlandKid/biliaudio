@@ -124,6 +124,14 @@ class UiArchitectureConsistencyTest {
     }
 
     @Test
+    fun `local import accepts album or artist folders`() {
+        val screen = source("imports/ImportScreen.kt")
+        assertTrue("本地导入应说明可以选艺术家文件夹", screen.contains("包含多张专辑的艺术家文件夹"))
+        assertTrue("本地导入结果应支持多张专辑", screen.contains("localImportSummary(result)"))
+        assertFalse("按钮不应再限定为选择专辑文件夹", screen.contains("Text(\"选择专辑文件夹\")"))
+    }
+
+    @Test
     fun `detail lists leave mini player inset to the navigation shell`() {
         val pages = listOf(
             "home/RecentAlbumsScreen.kt",

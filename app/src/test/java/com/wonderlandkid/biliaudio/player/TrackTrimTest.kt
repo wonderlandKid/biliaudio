@@ -27,7 +27,7 @@ class TrackTrimTest {
             assertEquals(relativeDb, label, 0.0001)
         }
         assertEquals("0 dB（基准）", TrackTrim.gainLabel(0))
-        assertEquals("+1.5 dB", TrackTrim.gainLabel(1))
-        assertEquals("-1.5 dB", TrackTrim.gainLabel(-1))
+        assertEquals("+1 dB", TrackTrim.gainLabel(1))
+        assertEquals("-1 dB", TrackTrim.gainLabel(-1))
     }
 }

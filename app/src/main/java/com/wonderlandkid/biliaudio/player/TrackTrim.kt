@@ -7,7 +7,7 @@ import kotlin.math.pow
 
 internal object TrackTrim {
     const val MaxLevel = 3
-    const val StepDb = 1.5
+    const val StepDb = 1.0
 
     fun preferences(context: Context) = context.getSharedPreferences("track_volume_trim", Context.MODE_PRIVATE)
 
@@ -29,11 +29,11 @@ internal object TrackTrim {
     fun gain(level: Int): Float = 10.0.pow(gainDb(level) / 20).toFloat()
 
     fun gainLabel(level: Int): String {
-        val relativeDb = gainDb(level) - gainDb(0)
+        val db = (gainDb(level) - gainDb(0)).toInt()
         return when {
-            relativeDb == 0.0 -> "0 dB（基准）"
-            relativeDb > 0 -> "+$relativeDb dB"
-            else -> "$relativeDb dB"
+            db == 0 -> "0 dB（基准）"
+            db > 0 -> "+$db dB"
+            else -> "$db dB"
         }
     }
 }
