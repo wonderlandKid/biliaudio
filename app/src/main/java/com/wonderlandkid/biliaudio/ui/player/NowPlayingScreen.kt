@@ -3,6 +3,7 @@ package com.wonderlandkid.biliaudio.ui.player
 import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
@@ -83,7 +85,7 @@ private const val LYRICS_PAGE = 1
 private const val HEADING_SWITCH = 0.42f
 private const val LYRICS_MINI_MEDIA_END = 0.16f
 
-private enum class PlayerSlot { CompactHeading, ExpandedHeading, Pager, PlayFallback, More }
+private enum class PlayerSlot { CompactHeading, ExpandedHeading, Pager, ControlFallback, More }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -399,27 +401,35 @@ private fun NowPlayingBody(
                 )
             }.single().measure(Constraints(maxWidth = width, maxHeight = height))
         } else null
-        // 分页未停稳时 Pager 会吞掉第一次点按；在播放键位置叠一个透明热区只接住这次点击。
-        val playFallback = if (expanded && pagerState.isScrollInProgress) {
-            subcompose(PlayerSlot.PlayFallback) {
+        // 分页未停稳时 Pager 会吞掉第一次点按；控制行滚动期间由透明热区分发到对应按钮。
+        val controlFallback = if (expanded && pagerState.isScrollInProgress) {
+            subcompose(PlayerSlot.ControlFallback) {
                 Box(
                     Modifier
-                        .size(96.dp)
+                        .fillMaxSize()
                         .graphicsLayer {
                             // 跟随 Pager 中封面页的位移；只在分页滚动期间存在。
                             translationX = (pagerState.currentPageOffsetFraction - pagerState.currentPage) * width
                         }
-                        .clickable(
-                            interactionSource = null,
-                            indication = null,
-                            onClickLabel = "播放或暂停",
-                        ) {
-                            Diag.log(DiagTag.NOW_PLAYING, "play tap during pager settle")
-                            onTogglePlay()
+                        .pointerInput(Unit) {
+                            val fallbackWidth = size.width
+                            detectTapGestures { offset ->
+                                val zone = if (fallbackWidth <= 0) 2 else {
+                                    (offset.x / fallbackWidth * 5).toInt().coerceIn(0, 4)
+                                }
+                                Diag.log(DiagTag.NOW_PLAYING, "control tap during pager settle zone=$zone")
+                                when (zone) {
+                                    0 -> onCyclePlaybackMode()
+                                    1 -> onPrevious()
+                                    2 -> onTogglePlay()
+                                    3 -> onNext()
+                                    else -> onOpenPlaylist()
+                                }
+                            }
                         }
                         .semantics { hideFromAccessibility() },
                 )
-            }.single().measure(Constraints.fixed(96.dp.roundToPx(), 96.dp.roundToPx()))
+            }.single().measure(Constraints.fixed(width, ExpandedPlayControlSize.roundToPx()))
         } else null
         layout(width, height) {
             if (headingOpacity > 0f) {
@@ -427,10 +437,10 @@ private fun NowPlayingBody(
             }
             // 封面经过标题时由绘制顺序处理遮挡。
             pages.placeRelative(0, 0)
-            playFallback?.placeRelative(
-                (width - playFallback.width) / 2,
-                (height - bottomInset.roundToPx() - playFallback.height - Spacing.xl.roundToPx())
-                    .coerceAtLeast(0),
+            controlFallback?.placeRelative(
+                0,
+                (height - bottomInset.roundToPx() - Spacing.xxl.roundToPx() -
+                    ExpandedPlayControlSize.roundToPx()).coerceAtLeast(0),
             )
             more?.placeRelativeWithLayer(width - more.width, headingY) { alpha = headingOpacity }
         }
