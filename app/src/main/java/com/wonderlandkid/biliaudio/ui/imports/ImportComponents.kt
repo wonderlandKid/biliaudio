@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.Button
@@ -68,6 +70,8 @@ import com.wonderlandkid.biliaudio.data.model.ArchivePreview
 import com.wonderlandkid.biliaudio.data.model.ArchivePreviewItem
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
 import com.wonderlandkid.biliaudio.data.model.ImportMode
+import com.wonderlandkid.biliaudio.ui.components.BiliGroup
+import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
@@ -601,7 +605,7 @@ private fun archiveModeDescription(mode: ArchiveImportMode): String = when (mode
         "只替换已存在专辑的分曲时间点；不新建专辑，也不修改标题/艺术家等元信息。"
 
     ArchiveImportMode.REPLACE ->
-        "先自动备份当前音乐库，再清空本地库并导入此文件；操作不可撤销，请谨慎选择。"
+        "先校验备份并自动备份当前音乐库，再替换在线专辑；手机文件夹导入的专辑会保留。"
 }
 
 /** 导入模式单选（胶囊分段按钮）。 */
@@ -646,66 +650,67 @@ fun ArchiveModeSelector(
 }
 
 /**
- * 「支持的格式」卡片：
- * 主推归档 JSON（核心字段 + 最小分割点示例，示例由数据层 Codec 生成），
- * 旧 JSON 数组 / CSV / 文本块折叠在「兼容旧格式」里。
+ * 「格式说明」折叠卡：归档 JSON 字段、示例与旧格式都收在这里，默认收起。
  */
 @Composable
 fun ArchiveFormatGuide(
     sampleSegmentJson: String,
     modifier: Modifier = Modifier,
 ) {
-    var showSample by remember { mutableStateOf(false) }
-    var showLegacy by remember { mutableStateOf(false) }
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            Text(text = "支持的格式", style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = "推荐归档 JSON（*.biliaudio.json）：一个文件承载「专辑 + 分曲时间点」，" +
-                    "支持单张专辑分享和评论区分割点导入。整库恢复在设置中进行。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "核心字段：format=\"biliaudio-library\"、version、albums[]" +
-                    "（每项 bvid 或 url、page、title / artist 可选、segments[]）。" +
-                    "分曲时间点二选一：startMs（毫秒整数）或 start（00:00 / 00:45 / 01:02:03.500）。",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                TextButton(onClick = { showSample = !showSample }) {
-                    Text(if (showSample) "收起示例" else "查看最小分割点示例")
-                }
-                TextButton(onClick = { showLegacy = !showLegacy }) {
-                    Text(if (showLegacy) "收起旧格式" else "兼容旧格式")
-                }
-            }
-            if (showSample) {
+    var expanded by remember { mutableStateOf(false) }
+    BiliGroup(modifier = modifier, contentPadding = PaddingValues(0.dp)) {
+        BiliGroupItem(
+            title = "格式说明",
+            subtitle = "归档 JSON 字段、示例和兼容的旧格式",
+            onClick = { expanded = !expanded },
+            leading = {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            },
+            trailing = {
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+        )
+        if (expanded) {
+            Column(
+                modifier = Modifier.padding(
+                    start = Spacing.lg,
+                    end = Spacing.lg,
+                    bottom = Spacing.lg,
+                ),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                Text(
+                    text = "推荐归档 JSON（*.biliaudio.json）：一个文件承载「专辑 + 分曲时间点」，" +
+                        "支持单张专辑分享和评论区分割点导入。整库恢复在设置中进行。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "核心字段：format=\"biliaudio-library\"、version、albums[]" +
+                        "（每项 bvid 或 url、page、title / artist 可选、segments[]）。" +
+                        "分曲时间点二选一：startMs（毫秒整数）或 start（00:00 / 00:45 / 01:02:03.500）。",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 CodeBlock(text = sampleSegmentJson.ifBlank { "（示例生成失败，请参考 docs/LIBRARY_ARCHIVE.md）" })
-            }
-            if (showLegacy) {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    Text(
-                        text = "旧「快捷导入」格式仍可粘贴或选择文件，系统自动识别为 legacy-batch：",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    CodeBlock(
-                        text = "JSON 数组：[{\"bvid\":\"BV1GJ411x7h7\",\"title\":\"专辑名\"," +
-                            "\"segments\":[{\"start\":\"00:00\",\"name\":\"曲目一\"}]}]\n" +
-                            "CSV：每行 BV号,专辑名,艺术家,时间点,歌名（同一 BV 多行自动合并）\n" +
-                            "文本块：第一行「BV号 专辑名」，后续缩进行「mm:ss 歌名」，空行分隔专辑",
-                    )
-                }
+                Text(
+                    text = "也兼容旧「快捷导入」格式，系统会自动识别：",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                CodeBlock(
+                    text = "JSON 数组：[{\"bvid\":\"BV1GJ411x7h7\",\"title\":\"专辑名\"," +
+                        "\"segments\":[{\"start\":\"00:00\",\"name\":\"曲目一\"}]}]\n" +
+                        "CSV：每行 BV号,专辑名,艺术家,时间点,歌名（同一 BV 多行自动合并）\n" +
+                        "文本块：第一行「BV号 专辑名」，后续缩进行「mm:ss 歌名」，空行分隔专辑",
+                )
             }
         }
     }

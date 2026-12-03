@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -204,21 +205,31 @@ fun SettingsScreen(
             }
             item(key = "playback_source") {
                 SettingsPadded {
-                    BiliGroup {
+                    BiliGroup(contentPadding = PaddingValues(0.dp)) {
                         val context = androidx.compose.ui.platform.LocalContext.current
                         var preferOnline by remember(context) { mutableStateOf(PlaybackSourcePreference.isOnlineFirst(context)) }
-                        BiliGroupHeader(
-                            icon = Icons.Rounded.Storage,
+                        val toggle = {
+                            val next = !preferOnline
+                            PlaybackSourcePreference.setOnlineFirst(context, next)
+                            preferOnline = next
+                        }
+                        BiliGroupItem(
                             title = "在线播放优先",
                             subtitle = if (preferOnline) "优先联网，失败时尝试本地缓存"
                                 else "有本地缓存时优先使用",
+                            onClick = toggle,
+                            leading = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Storage,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(BiliLayout.leadingIconSize),
+                                )
+                            },
                             trailing = {
                                 Switch(
                                     checked = preferOnline,
-                                    onCheckedChange = {
-                                        PlaybackSourcePreference.setOnlineFirst(context, it)
-                                        preferOnline = it
-                                    },
+                                    onCheckedChange = { toggle() },
                                 )
                             },
                         )
@@ -311,16 +322,16 @@ fun SettingsScreen(
         )
     }
 
-    // 从文件夹导入：先选导入模式（合并 / 仅更新分割点 / 覆盖全库）
+    // 从文件夹恢复：先选恢复方式（合并 / 仅更新分割点 / 覆盖全库）
     val treeImportUri = pendingTreeImportUri
     if (treeImportUri != null) {
         AlertDialog(
             onDismissRequest = { pendingTreeImportUri = null },
-            title = { Text("从文件夹导入") },
+            title = { Text("从备份恢复") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(
-                        text = "按「顶层 → 艺术家 → 专辑 → 分割」目录结构读取 *.json 归档，请选择导入模式：",
+                        text = "读取本应用导出的备份文件夹，请选择恢复方式：",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -338,16 +349,23 @@ fun SettingsScreen(
                     )
                     TreeImportModeOption(
                         label = "覆盖全库",
-                        description = "先检查归档并验证备份，再替换音乐库",
+                        description = "先校验备份并自动备份当前音乐库，再替换在线专辑",
                         selected = treeImportMode == ArchiveImportMode.REPLACE,
                         onSelect = { treeImportMode = ArchiveImportMode.REPLACE },
                         isDanger = true,
                     )
                     if (treeImportMode == ArchiveImportMode.REPLACE) {
                         Text(
-                            text = "归档中没有的专辑会被移除，关联的歌单条目和统计也会移除。可通过「歌单与听歌统计备份」单独导出这些数据。",
+                            text = "覆盖会移除备份中没有的在线专辑，以及它们关联的歌单条目和听歌统计；" +
+                                "手机文件夹导入的专辑会保留。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = "音质、深色模式和「记录诊断日志」会恢复为备份中的设置。" +
+                                "需要保留歌单与统计时，请先用「歌单与听歌统计备份」导出。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -362,7 +380,7 @@ fun SettingsScreen(
                         pendingTreeImportUri = null
                         viewModel.importTreeFromFolder(treeImportUri, treeImportMode)
                     },
-                ) { Text(if (replacing) "覆盖全库" else "开始导入") }
+                ) { Text(if (replacing) "覆盖全库" else "开始恢复") }
             },
             dismissButton = {
                 TextButton(onClick = { pendingTreeImportUri = null }) { Text("取消") }
@@ -377,7 +395,7 @@ fun SettingsScreen(
             onDismissRequest = viewModel::dismissTreeImportResult,
             title = {
                 val canceled = treeReport.mode == ArchiveImportMode.REPLACE && treeReport.backupFilePath == null
-                Text(if (canceled) "覆盖已取消" else "目录导入结果")
+                Text(if (canceled) "覆盖已取消" else "恢复结果")
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -696,7 +714,7 @@ private fun DarkThemeCard(
 // 备份与恢复
 // ---------------------------------------------------------------------------
 
-/** 备份与恢复卡片：整库 bundle（manifest + library + settings + covers）+ 单分享文件导入。 */
+/** 音乐库备份卡片：整库导出/恢复 + 单分享文件导入，动作行整行可点。 */
 @Composable
 private fun BackupRestoreCard(
     isExportingTree: Boolean,
@@ -706,61 +724,32 @@ private fun BackupRestoreCard(
     onExportTreeClick: () -> Unit,
     onImportTreeClick: () -> Unit,
 ) {
+    val busy = isExportingTree || isImportingTree
     BiliGroup(contentPadding = PaddingValues(vertical = Spacing.sm)) {
         BiliGroupHeader(
             icon = Icons.Rounded.Backup,
             modifier = Modifier.padding(horizontal = BiliLayout.groupItemHorizontal),
-            title = "整库备份（bundle）",
-            subtitle = "manifest + library + settings + covers 分域目录；zip 只是传输层",
+            title = "音乐库备份",
+            subtitle = "导出专辑、分曲、封面和设置，或从备份恢复",
         )
         SettingsActionRow(
             icon = Icons.Rounded.Save,
-            title = "导出整库到文件夹",
-            description = "生成 manifest/library/settings/covers（同名文件覆盖）",
-            action = {
-                OutlinedButton(
-                    onClick = onExportTreeClick,
-                    enabled = !isExportingTree && !isImportingTree,
-                    shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = Spacing.sm),
-                ) {
-                    if (isExportingTree) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text("导出中")
-                    } else {
-                        Text("选择文件夹")
-                    }
-                }
-            },
+            title = "导出到文件夹",
+            description = "选择目标文件夹，同名文件会覆盖",
+            enabled = !busy,
+            busy = isExportingTree,
+            busyText = "导出中…",
+            onClick = onExportTreeClick,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         SettingsActionRow(
             icon = Icons.Rounded.FolderOpen,
-            title = "从文件夹恢复",
-            description = "选择 bundle 目录，校验 manifest/hash 后按所选模式导入",
-            action = {
-                OutlinedButton(
-                    onClick = onImportTreeClick,
-                    enabled = !isExportingTree && !isImportingTree,
-                    shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = Spacing.sm),
-                ) {
-                    if (isImportingTree) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text("导入中")
-                    } else {
-                        Text("选择文件夹")
-                    }
-                }
-            },
+            title = "从备份文件夹恢复",
+            description = "选择本应用导出的备份文件夹",
+            enabled = !busy,
+            busy = isImportingTree,
+            busyText = "导入中…",
+            onClick = onImportTreeClick,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         BiliNavigationRow(
@@ -798,7 +787,7 @@ private fun BackupRestoreCard(
             }
         }
         Text(
-            text = "「覆盖全库」前会自动备份为 bundle 目录，保留最近 10 份；设置默认不覆盖本地。",
+            text = "覆盖恢复前自动备份当前音乐库，保留最近 10 份；覆盖时会应用备份中的音质、深色模式和诊断日志设置。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline,
             modifier = Modifier.padding(start = BiliLayout.groupItemHorizontal, end = BiliLayout.groupItemHorizontal, bottom = Spacing.sm),
@@ -820,17 +809,22 @@ private fun SettingsPadded(content: @Composable () -> Unit) {
     }
 }
 
-/** 统一的「图标 + 标题 + 说明 + 操作按钮」设置行。 */
+/** 统一的「图标 + 标题 + 说明」整行动作；忙碌时尾部显示进度。 */
 @Composable
 private fun SettingsActionRow(
     icon: ImageVector,
     title: String,
     description: String,
-    action: @Composable () -> Unit,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    busyText: String = "处理中…",
 ) {
     BiliGroupItem(
         title = title,
         subtitle = description,
+        onClick = onClick,
+        enabled = enabled && !busy,
         leading = {
             Icon(
                 imageVector = icon,
@@ -839,7 +833,31 @@ private fun SettingsActionRow(
                 modifier = Modifier.size(BiliLayout.leadingIconSize),
             )
         },
-        trailing = { action() },
+        trailing = {
+            if (busy) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Text(
+                        text = busyText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(BiliLayout.navigationArrowSize),
+                )
+            }
+        },
     )
 }
 
@@ -889,20 +907,28 @@ private fun formatBackupTime(timestamp: Long): String =
 // 诊断与维护
 // ---------------------------------------------------------------------------
 
-/** 「维测日志」开关：关闭后 Diag 不再记录/打印（立即生效并持久化）。 */
+/** 「记录诊断日志」开关：关闭后 Diag 不再记录/打印（立即生效并持久化）。 */
 @Composable
 private fun DiagnosticsToggleCard(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    SettingsCard {
-        BiliGroupHeader(
-            icon = Icons.Rounded.BugReport,
-            title = "维测日志",
+    BiliGroup(contentPadding = PaddingValues(0.dp)) {
+        BiliGroupItem(
+            title = "记录诊断日志",
             subtitle = if (enabled) {
-                "已开启（默认）：记录播放/网络/导入等诊断日志（Logcat tag BiliDiag）"
+                "记录播放、网络和导入等诊断信息"
             } else {
-                "已关闭：不再记录/打印诊断日志（历史日志仍可查看/导出）"
+                "已关闭，历史日志仍可查看和导出"
+            },
+            onClick = { onCheckedChange(!enabled) },
+            leading = {
+                Icon(
+                    imageVector = Icons.Rounded.BugReport,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(BiliLayout.leadingIconSize),
+                )
             },
             trailing = {
                 Switch(

@@ -122,13 +122,13 @@ class SettingsViewModel(
                     written
                 }
                 _isExportingTree.value = false
-                _messages.tryEmit("已导出归档 bundle：$fileCount 个文件")
+                _messages.tryEmit("已导出音乐库备份：$fileCount 个文件")
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
                 Diag.log("Settings", "export archive FAILED", t)
                 _isExportingTree.value = false
-                _messages.tryEmit("导出归档 bundle 失败：${messageOf(t)}")
+                _messages.tryEmit("导出音乐库备份失败：${messageOf(t)}")
             }
         }
     }
@@ -144,7 +144,7 @@ class SettingsViewModel(
                         ?: throw IOException("无法访问所选文件夹")
                     val entries = readTreeEntries(root)
                     if (entries.isEmpty()) {
-                        throw IOException("所选文件夹中没有找到归档文件（请选择「导出到文件夹」生成的 bundle 目录）")
+                        throw IOException("所选文件夹中没有备份文件，请确认选中了「导出到文件夹」生成的备份文件夹")
                     }
                     libraryArchiveRepository.importTreeEntries(entries, mode)
                 }
@@ -153,7 +153,7 @@ class SettingsViewModel(
                 // 覆盖全库模式会自动备份，刷新「上次自动备份」时间
                 refreshLastAutoBackup()
                 _messages.tryEmit(
-                    "目录导入完成：新建 ${report.createdCount} / 更新 ${report.updatedCount} / " +
+                    "恢复完成：新建 ${report.createdCount} / 更新 ${report.updatedCount} / " +
                         "分曲更新 ${report.segmentsUpdatedCount} / 跳过 ${report.skippedCount} / " +
                         "失败 ${report.failedCount}",
                 )
@@ -162,7 +162,7 @@ class SettingsViewModel(
             } catch (t: Throwable) {
                 Diag.log("Settings", "import archive FAILED", t)
                 _isImportingTree.value = false
-                _messages.tryEmit("从文件夹导入失败：${messageOf(t)}")
+                _messages.tryEmit("恢复音乐库失败：${messageOf(t)}")
             }
         }
     }
@@ -323,7 +323,7 @@ class SettingsViewModel(
                 throw ce
             } catch (t: Throwable) {
                 Diag.log("Settings", "save diagnosticLogs FAILED", t)
-                _messages.tryEmit("保存维测日志设置失败：${t.message ?: "未知错误"}")
+                _messages.tryEmit("保存诊断日志设置失败：${t.message ?: "未知错误"}")
             }
         }
     }

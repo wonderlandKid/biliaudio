@@ -40,14 +40,14 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
-/** 导入页的入口。 */
+/** 导入页的入口；页面标题已说明「导入专辑」，分栏只保留入口名称。 */
 enum class ImportTab(val label: String) {
-    BV("BV 号导入"),
+    BV("BV 号"),
 
-    /** 「归档 / 批量导入」：归档 JSON（推荐）+ 兼容旧批量格式。 */
-    BATCH("归档导入"),
-    SEARCH("搜索导入"),
-    LOCAL("本地导入"),
+    /** 「归档」：归档 JSON（推荐）+ 兼容旧批量格式。 */
+    SEARCH("搜索"),
+    BATCH("归档"),
+    LOCAL("本地"),
 }
 
 /**
@@ -492,7 +492,7 @@ class ImportViewModel(
         val text = state.text
         if (text.isBlank()) {
             _uiState.update {
-                it.copy(archive = it.archive.copy(previewError = "请先粘贴归档内容，或从文件读取"))
+                it.copy(archive = it.archive.copy(previewError = "请先选择文件或粘贴内容"))
             }
             return
         }
@@ -539,7 +539,7 @@ class ImportViewModel(
         val state = _uiState.value.archive
         if (state.text.isBlank()) {
             _uiState.update {
-                it.copy(archive = it.archive.copy(importError = "请先粘贴归档内容，或从文件读取"))
+                it.copy(archive = it.archive.copy(importError = "请先选择文件或粘贴内容"))
             }
             return
         }

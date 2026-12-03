@@ -436,7 +436,7 @@ private fun LoginTipsCard() {
             Spacer(Modifier.height(Spacing.xs))
             Text(
                 text = "登录 Cookie 仅保存在本机，用于访问 B 站接口；本应用不会上传账号信息。" +
-                    "若二维码长时间未失效，可返回后重新进入本页刷新。",
+                    "二维码过期后，点「刷新二维码」重新扫码。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

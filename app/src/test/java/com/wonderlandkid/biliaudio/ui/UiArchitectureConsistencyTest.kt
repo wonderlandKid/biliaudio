@@ -1,8 +1,10 @@
 package com.wonderlandkid.biliaudio.ui
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.wonderlandkid.biliaudio.ui.imports.ImportTab
 import java.io.File
 
 /**
@@ -102,6 +104,23 @@ class UiArchitectureConsistencyTest {
         val settings = source("settings/SettingsScreen.kt")
         assertTrue("设置卡片首行必须使用 BiliGroupHeader", settings.contains("BiliGroupHeader("))
         assertFalse("设置页不能再私有实现 SettingsHeaderRow", settings.contains("private fun SettingsHeaderRow"))
+    }
+
+    @Test
+    fun `settings single actions use the whole row`() {
+        val settings = source("settings/SettingsScreen.kt")
+        assertFalse("备份动作不应再在右侧放「选择文件夹」小按钮", settings.contains("Text(\"选择文件夹\")"))
+        assertTrue("导出动作应由整行触发", settings.contains("onClick = onExportTreeClick"))
+        assertTrue("恢复动作应由整行触发", settings.contains("onClick = onImportTreeClick"))
+        assertTrue("备份卡片使用「音乐库备份」标题", settings.contains("title = \"音乐库备份\""))
+    }
+
+    @Test
+    fun `import tabs use short entry labels`() {
+        assertEquals(
+            listOf("BV 号", "搜索", "归档", "本地"),
+            ImportTab.entries.map { it.label },
+        )
     }
 
     @Test

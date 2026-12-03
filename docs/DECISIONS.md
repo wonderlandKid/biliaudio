@@ -245,7 +245,7 @@
 - **决策**：`AppSettings.diagnosticLogsEnabled`（默认 true）持久化到 SharedPreferences；
   `SettingsRepository.setDiagnosticLogsEnabled` 更新 Flow；App 启动时同步 `Diag.enabled`，
   设置页切换立即生效（关闭前记最后一条，重新开启时记一条）；关闭后 `Diag.log` 直接返回，不写内存/Logcat；
-  历史日志保留可查看/导出。设置 → 诊断与维护 →「维测日志」Switch 控制。
+  历史日志保留可查看/导出。设置 → 诊断与维护 →「记录诊断日志」Switch 控制。
 
 ---
 

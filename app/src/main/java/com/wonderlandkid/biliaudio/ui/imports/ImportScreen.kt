@@ -295,33 +295,12 @@ private fun ArchiveImportTab(
         contentPadding = ImportListPadding,
         verticalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
-        // ---- 标题 ----
-        item {
-            Column(
-                modifier = Modifier.padding(horizontal = Spacing.xs),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-            ) {
-                Text(text = "归档 / 批量导入", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    text = "支持单张专辑分享、评论区分割点文件；" +
-                        "也兼容旧的 JSON 数组 / CSV / 文本块。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
         // ---- 导入模式 ----
         item {
             ArchiveModeSelector(mode = state.mode, onSelect = onModeSelect)
         }
 
-        // ---- 格式说明（归档 JSON 为主，旧格式折叠） ----
-        item {
-            ArchiveFormatGuide(sampleSegmentJson = sampleSegmentJson)
-        }
-
-        // ---- 输入区：粘贴 / 文件读取 ----
+        // ---- 输入区：选择文件 / 粘贴内容 ----
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -335,7 +314,7 @@ private fun ArchiveImportTab(
                     verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     Text(
-                        text = "粘贴归档内容",
+                        text = "选择文件或粘贴内容",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     OutlinedTextField(
@@ -345,7 +324,7 @@ private fun ArchiveImportTab(
                             .fillMaxWidth()
                             .heightIn(min = 180.dp),
                         placeholder = {
-                            Text("粘贴 .biliaudio.json 归档内容；也支持旧的 JSON 数组 / CSV / 文本块…")
+                            Text("在此粘贴归档 JSON 或旧格式文本")
                         },
                         minLines = 8,
                         maxLines = 14,
@@ -375,7 +354,7 @@ private fun ArchiveImportTab(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(Spacing.sm))
-                                Text("从文件读取")
+                                Text("选择文件")
                             }
                         }
                         TextButton(
@@ -430,6 +409,11 @@ private fun ArchiveImportTab(
                     }
                 }
             }
+        }
+
+        // ---- 格式说明（默认折叠） ----
+        item {
+            ArchiveFormatGuide(sampleSegmentJson = sampleSegmentJson)
         }
 
         // ---- 解析中 / 解析预览失败 ----
@@ -536,18 +520,6 @@ private fun ArchiveImportTab(
                 ) { _, error ->
                     ArchiveParseErrorRow(error)
                 }
-            }
-        } else if (preview == null && !state.isPreviewing && !state.isImporting &&
-            previewError == null && importError == null
-        ) {
-            item {
-                Text(
-                    text = "步骤：选择导入模式 → 粘贴或选择归档文件 → 解析预览 → 开始导入。" +
-                        "导入完成后会在这里显示逐条结果。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Spacing.xs),
-                )
             }
         }
     }
