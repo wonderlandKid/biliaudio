@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.ui.components.CoverPickerSheet
@@ -37,6 +38,7 @@ internal fun ImportReviewScreen(
     val draft = if (fromBv) state.bv else state.searchPreview
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val focus = LocalFocusManager.current
     var showCoverPicker by rememberSaveable { mutableStateOf(false) }
 
@@ -85,6 +87,11 @@ internal fun ImportReviewScreen(
                     splitTimeFormat = draft.splitTimeFormat,
                     onSplitTimeFormatChange = if (fromBv) viewModel::updateBvSplitTimeFormat else viewModel::updateSearchPreviewSplitTimeFormat,
                     onImportModeChange = if (fromBv) viewModel::updateBvImportMode else viewModel::updateSearchPreviewImportMode,
+                    onOpenVideo = {
+                        if (!openBiliVideo(context, draft.info)) {
+                            scope.launch { snackbar.showSnackbar("无法打开视频，请安装 B 站客户端或浏览器") }
+                        }
+                    },
                     onChangeCover = {
                         focus.clearFocus()
                         showCoverPicker = true

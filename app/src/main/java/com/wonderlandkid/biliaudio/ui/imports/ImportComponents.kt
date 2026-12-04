@@ -1,7 +1,5 @@
 package com.wonderlandkid.biliaudio.ui.imports
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +52,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -231,12 +228,12 @@ fun VideoPreviewCard(
     splitTimeFormat: com.wonderlandkid.biliaudio.data.impl.SplitTextParser.TimeFormat,
     onSplitTimeFormatChange: (com.wonderlandkid.biliaudio.data.impl.SplitTextParser.TimeFormat) -> Unit,
     onImportModeChange: (ImportMode) -> Unit,
+    onOpenVideo: () -> Unit,
     onChangeCover: () -> Unit,
     onImport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val info = state.info ?: return
-    val context = LocalContext.current
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
@@ -302,16 +299,7 @@ fun VideoPreviewCard(
                         InfoPill(info.bvid)
                     }
                     TextButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://www.bilibili.com/video/${info.bvid}"),
-                                    ),
-                                )
-                            }
-                        },
+                        onClick = onOpenVideo,
                         contentPadding = PaddingValues(0.dp),
                     ) {
                         Icon(
