@@ -2,8 +2,10 @@ package com.wonderlandkid.biliaudio.data.lyrics
 
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyricsMatcherTest {
@@ -52,6 +54,40 @@ class LyricsMatcherTest {
         val matched = LyricsMatcher.bestMatch(listOf(wrongLength, rightLength), "起风了", 326_000)
 
         assertSame(rightLength, matched)
+    }
+
+    @Test
+    fun bestMatch_prefersSameAlbumForSameTitleAndSimilarDuration() {
+        val otherAlbum = candidate(1, "晴天", 269).copy(album = "精选合集")
+        val sameAlbum = candidate(2, "晴天", 271).copy(album = "葉惠美")
+
+        val matched = LyricsMatcher.bestMatch(listOf(otherAlbum, sameAlbum), "晴天", 269_000, albumTitle = "《葉惠美》")
+
+        assertSame(sameAlbum, matched)
+    }
+
+    @Test
+    fun bestMatch_doesNotFavorSameAlbumWithDifferentTimingOrEmptyLyrics() {
+        val closeVersion = candidate(1, "晴天", 269).copy(album = "精选合集")
+        val longVersion = candidate(2, "晴天", 320).copy(album = "葉惠美")
+        val emptyLyrics = candidate(3, "晴天", 269).copy(album = "葉惠美", rawLyrics = "")
+
+        val matched = LyricsMatcher.bestMatch(
+            listOf(longVersion, emptyLyrics, closeVersion), "晴天", 269_000, albumTitle = "葉惠美",
+        )
+
+        assertSame(closeVersion, matched)
+    }
+
+    @Test
+    fun albumConfidence_requiresSameTitleVersionAndKnownCloseDuration() {
+        val exact = candidate(1, "Come Together", 259).copy(album = "Abbey Road")
+
+        assertTrue(LyricsMatcher.isConfidentAlbumMatch(exact, "Come Together", 260_000, "Abbey Road"))
+        assertFalse(LyricsMatcher.isConfidentAlbumMatch(exact, "Come Together", 260_000, "Abbey Road (Live)"))
+        assertFalse(LyricsMatcher.isConfidentAlbumMatch(exact, "Come Together Now", 260_000, "Abbey Road"))
+        assertFalse(LyricsMatcher.isConfidentAlbumMatch(exact, "Come Together", 280_000, "Abbey Road"))
+        assertFalse(LyricsMatcher.isConfidentAlbumMatch(exact, "Come Together", 0, "Abbey Road"))
     }
 
     @Test

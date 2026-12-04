@@ -3,7 +3,6 @@ package com.wonderlandkid.biliaudio.ui.player
 import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,9 +38,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +77,7 @@ import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.util.TimeUtils
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private const val COVER_PAGE = 0
 private const val LYRICS_PAGE = 1
@@ -85,7 +85,7 @@ private const val LYRICS_PAGE = 1
 private const val HEADING_SWITCH = 0.42f
 private const val LYRICS_MINI_MEDIA_END = 0.16f
 
-private enum class PlayerSlot { CompactHeading, ExpandedHeading, Pager, ControlFallback, More }
+private enum class PlayerSlot { CompactHeading, ExpandedHeading, Pager, Controls, More }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -297,7 +297,7 @@ private fun NowPlayingBody(
         scope.launch { pagerState.animateScrollToPage(COVER_PAGE) }
     }
 
-    SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+    SubcomposeLayout(Modifier.fillMaxSize().clipToBounds()) { constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val targetSize = if (expanded) IntSize(width, height) else {
@@ -333,6 +333,39 @@ private fun NowPlayingBody(
         }
         val targetContentTop = (fullHeadingY + fullHeading.height + Spacing.sm.roundToPx())
             .coerceAtMost(targetSize.height)
+        val targetViewportHeight = targetSize.height - targetContentTop
+        val targetControlsHeight = ExpandedPlayControlSize.roundToPx().coerceAtMost(targetViewportHeight)
+        val targetControlsY = (targetSize.height - targetControlsHeight - (bottomInset + Spacing.xxl).roundToPx())
+            .coerceAtLeast(targetContentTop)
+        val lyricMiniControls = !expanded && pagerState.currentPage == LYRICS_PAGE
+        val controlProgress = if (lyricMiniControls) 0f else progress
+        val controlWidth = if (lyricMiniControls) minOf(width, compactContentSize.width.roundToPx()) else width
+        val controls = subcompose(PlayerSlot.Controls) {
+            ControlsRow(
+                state = state,
+                reflow = controlProgress,
+                extrasAlpha = if (lyricMiniControls) 0f else footerReveal,
+                interactive = compact || expanded,
+                onTogglePlay = {
+                    if (pagerState.isScrollInProgress) Diag.log(DiagTag.NOW_PLAYING, "play tap during pager settle")
+                    onTogglePlay()
+                },
+                onNext = onNext,
+                onPrevious = onPrevious,
+                onCyclePlaybackMode = onCyclePlaybackMode,
+                onOpenPlaylist = onOpenPlaylist,
+                modifier = if (lyricMiniControls) {
+                    Modifier.graphicsLayer { alpha = lyricMiniMediaAlpha }
+                        .then(if (compact) Modifier else Modifier.semantics { hideFromAccessibility() })
+                } else Modifier,
+            )
+        }.single().measure(
+            Constraints(maxWidth = controlWidth, maxHeight = lerp(height, targetViewportHeight, controlProgress)),
+        )
+        val compactControlsY = ((compactContentSize.height.roundToPx() - CompactControlSize.roundToPx()) / 2)
+            .coerceAtLeast(0)
+        val controlsY = lerp(compactControlsY, targetControlsY, controlProgress)
+            .coerceIn(0, (height - controls.height).coerceAtLeast(0))
         val lyricTop = targetContentTop.toDp() * progress
         val pages = subcompose(PlayerSlot.Pager) {
             HorizontalPager(
@@ -355,23 +388,18 @@ private fun NowPlayingBody(
                         NowPlayingMedia(
                             state = state,
                             progress = if (lyricsPage) 0f else progress,
-                            controlsInteractive = compact || expanded,
                             trimAvailable = expanded && !lyricsPage && pagerState.currentPage == COVER_PAGE,
                             footerReveal = if (lyricsPage) 0f else footerReveal,
                             miniHeight = compactContentSize.height,
                             targetSize = targetSize,
                             targetContentTop = targetContentTop,
-                            bottomInset = bottomInset,
+                            targetControlsY = targetControlsY,
+                            controlsY = controlsY,
                             coverRequestPx = coverRequestPx,
                             trimUid = trimUid,
                             trimLevel = trimLevel,
                             onTrim = changeTrim,
                             onSeek = onSeek,
-                            onTogglePlay = onTogglePlay,
-                            onNext = onNext,
-                            onPrevious = onPrevious,
-                            onCyclePlaybackMode = onCyclePlaybackMode,
-                            onOpenPlaylist = onOpenPlaylist,
                             onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(LYRICS_PAGE) } },
                             modifier = mediaModifier,
                         )
@@ -401,47 +429,19 @@ private fun NowPlayingBody(
                 )
             }.single().measure(Constraints(maxWidth = width, maxHeight = height))
         } else null
-        // 分页未停稳时 Pager 会吞掉第一次点按；控制行滚动期间由透明热区分发到对应按钮。
-        val controlFallback = if (expanded && pagerState.isScrollInProgress) {
-            subcompose(PlayerSlot.ControlFallback) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            // 跟随 Pager 中封面页的位移；只在分页滚动期间存在。
-                            translationX = (pagerState.currentPageOffsetFraction - pagerState.currentPage) * width
-                        }
-                        .pointerInput(Unit) {
-                            val fallbackWidth = size.width
-                            detectTapGestures { offset ->
-                                val zone = if (fallbackWidth <= 0) 2 else {
-                                    (offset.x / fallbackWidth * 5).toInt().coerceIn(0, 4)
-                                }
-                                Diag.log(DiagTag.NOW_PLAYING, "control tap during pager settle zone=$zone")
-                                when (zone) {
-                                    0 -> onCyclePlaybackMode()
-                                    1 -> onPrevious()
-                                    2 -> onTogglePlay()
-                                    3 -> onNext()
-                                    else -> onOpenPlaylist()
-                                }
-                            }
-                        }
-                        .semantics { hideFromAccessibility() },
-                )
-            }.single().measure(Constraints.fixed(width, ExpandedPlayControlSize.roundToPx()))
-        } else null
         layout(width, height) {
             if (headingOpacity > 0f) {
                 heading.placeRelativeWithLayer(headingX, headingY) { alpha = headingOpacity }
             }
             // 封面经过标题时由绘制顺序处理遮挡。
             pages.placeRelative(0, 0)
-            controlFallback?.placeRelative(
-                0,
-                (height - bottomInset.roundToPx() - Spacing.xxl.roundToPx() -
-                    ExpandedPlayControlSize.roundToPx()).coerceAtLeast(0),
-            )
+            // 真实按钮和封面页一起移动，触摸独立于 Pager 的惯性滚动。
+            val controlsX = if (lyricMiniControls) 0 else {
+                (pagerState.getOffsetDistanceInPages(COVER_PAGE) * width).roundToInt()
+            }
+            if (controlsX + controls.width > 0 && controlsX < width) {
+                controls.placeRelative(controlsX, controlsY)
+            }
             more?.placeRelativeWithLayer(width - more.width, headingY) { alpha = headingOpacity }
         }
     }
@@ -485,23 +485,18 @@ private fun NowPlayingHeading(
 private fun NowPlayingMedia(
     state: PlaybackState,
     progress: Float,
-    controlsInteractive: Boolean,
     trimAvailable: Boolean,
     footerReveal: Float,
     miniHeight: Dp,
     targetSize: IntSize,
     targetContentTop: Int,
-    bottomInset: Dp,
+    targetControlsY: Int,
+    controlsY: Int,
     coverRequestPx: Int,
     trimUid: String?,
     trimLevel: Int,
     onTrim: (Int) -> Unit,
     onSeek: (Long) -> Unit,
-    onTogglePlay: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
-    onCyclePlaybackMode: () -> Unit,
-    onOpenPlaylist: () -> Unit,
     onOpenLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -537,17 +532,6 @@ private fun NowPlayingMedia(
                     NowPlayingSeekArea(state, expanded, footerReveal > 0f, onSeek)
                 }
             }
-            ControlsRow(
-                state = state,
-                reflow = progress,
-                extrasAlpha = footerReveal,
-                interactive = controlsInteractive,
-                onTogglePlay = onTogglePlay,
-                onNext = onNext,
-                onPrevious = onPrevious,
-                onCyclePlaybackMode = onCyclePlaybackMode,
-                onOpenPlaylist = onOpenPlaylist,
-            )
             Box {
                 if (trimAvailable && trimUid != null) {
                     if (trimOpen) {
@@ -568,25 +552,15 @@ private fun NowPlayingMedia(
                 }
             }
         },
-    ) { (art, seek, transport, trim), constraints ->
+    ) { (art, seek, trim), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val compactPadding = Spacing.sm.roundToPx()
         val pagePadding = Spacing.lg.roundToPx()
         val targetViewportHeight = targetSize.height - targetContentTop
-        val controls = transport.measure(
-            Constraints(maxWidth = width, maxHeight = lerp(height, targetViewportHeight, progress)),
-        )
         val targetSeekWidth = (targetSize.width - 2 * pagePadding).coerceAtLeast(0)
         val slider = seek.measure(Constraints.fixedWidth(targetSeekWidth).copy(maxHeight = targetViewportHeight))
-
-        val maxControlsY = (height - controls.height).coerceAtLeast(0)
         val miniCenter = miniHeight.roundToPx() / 2
-        val compactControlsY = (miniCenter - CompactControlSize.roundToPx() / 2).coerceAtLeast(0)
-        val targetControlsHeight = ExpandedPlayControlSize.roundToPx().coerceAtMost(targetViewportHeight)
-        val targetControlsY = (targetSize.height - targetControlsHeight - (bottomInset + Spacing.xxl).roundToPx())
-            .coerceAtLeast(targetContentTop)
-        val controlsY = lerp(compactControlsY, targetControlsY, progress).coerceIn(0, maxControlsY)
 
         val compactCoverSize = BiliLayout.listCoverSize.roundToPx().coerceAtMost(miniHeight.roundToPx())
         val compactCoverTop = miniCenter - compactCoverSize / 2
@@ -622,7 +596,6 @@ private fun NowPlayingMedia(
                 trimTop,
             )
             if (footerReveal > 0f) slider.placeRelative((width - slider.width) / 2, controlsY - slider.height)
-            controls.placeRelative(0, controlsY)
         }
     }
 }

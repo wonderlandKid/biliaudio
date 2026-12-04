@@ -281,7 +281,7 @@ class LyricsViewModel(
         }
 
         val candidates = pool.candidates
-        val matched = LyricsMatcher.bestMatch(candidates, pool.searchTitle, key.durationMs, key.isLive, key.albumTitle)
+        val matched = pool.matched
         if (matched != null) {
             val parsed = parseOnDefault(matched.rawLyrics)
             if (!isCurrent(version)) return
@@ -334,10 +334,7 @@ class LyricsViewModel(
     }
 
     /**
-     * 在线候选池：先按清洗后的曲名搜索；没有可信匹配时再补搜原始曲名
-     * （多 P 分曲标题常带「专辑_01_」前缀，两种查询命中的候选集合可能不同），合并去重。
-     *
-     * 艺人是 UP 主、不可靠，所以 artist 一律传空串；已有可信匹配就不再发第二次请求。
+     * 曲名召回后用现有专辑和时长判断版本；信息不足时才按曲名和专辑补搜。
      */
     private suspend fun searchCandidatePool(key: TrackKey): CandidatePoolResult {
         val cleanedTitle = LyricsText.cleanTitle(key.title).ifBlank { key.title.trim() }
@@ -349,10 +346,11 @@ class LyricsViewModel(
             if (rawTitle.isNotEmpty() && rawTitle != cleanedTitle) add(rawTitle)
         }
         val merged = LinkedHashMap<Long, OnlineLyricCandidate>()
+        fun bestMatch() = LyricsMatcher.bestMatch(merged.values.toList(), cleanedTitle, key.durationMs, live, key.albumTitle)
+
         var failed = false
-        var index = 0
-        for (query in queries) {
-            index++
+        var matched: OnlineLyricCandidate? = null
+        for ((index, query) in queries.withIndex()) {
             val results = withContext(Dispatchers.IO) {
                 try {
                     lyricsRepository.searchOnline(query, "")
@@ -365,23 +363,33 @@ class LyricsViewModel(
                 }
             }
             results.forEach { candidate -> merged.putIfAbsent(candidate.id, candidate) }
-            val matched = LyricsMatcher.bestMatch(merged.values.toList(), cleanedTitle, key.durationMs, live, key.albumTitle)
+            matched = bestMatch()
             if (matched != null) break
-            if (index == 1 && queries.size > 1) {
-                Diag.log(TAG, "no confident match for cleaned title, retry raw title uid=${key.uid}")
+            if (index < queries.size - 1) {
+                Diag.log(TAG, "no confident match, retry title query uid=${key.uid}")
             }
         }
-        if (live && LyricsMatcher.bestMatch(merged.values.toList(), cleanedTitle, key.durationMs, live, key.albumTitle) == null) {
-            val title = LyricsMatcher.liveBaseTitle(cleanedTitle)
-            lyricsRepository.searchLiveFallback(title).forEach { merged.putIfAbsent(it.id, it) }
+        val album = key.albumTitle.trim()
+        val fallbackTitle = if (live) LyricsMatcher.liveBaseTitle(cleanedTitle) else cleanedTitle
+        if (fallbackTitle.isNotBlank() && album.isNotEmpty() &&
+            !LyricsMatcher.isConfidentAlbumMatch(matched, cleanedTitle, key.durationMs, album)
+        ) {
+            Diag.log(TAG, "try album lyrics search uid=${key.uid}")
+            lyricsRepository.searchLrclib(fallbackTitle, album, live).forEach { merged.putIfAbsent(it.id, it) }
+            matched = bestMatch()
         }
-        return CandidatePoolResult(candidates = merged.values.toList(), searchTitle = cleanedTitle, failed = failed)
+        if (live && matched == null && fallbackTitle.isNotBlank()) {
+            lyricsRepository.searchLrclib(fallbackTitle, album = "", live = true)
+                .forEach { merged.putIfAbsent(it.id, it) }
+            matched = bestMatch()
+        }
+        val candidates = listOfNotNull(matched) + merged.values.filter { it.id != matched?.id }
+        return CandidatePoolResult(candidates, matched, failed)
     }
 
-    /** [searchCandidatePool] 的结果：候选、用于打分的清洗标题、是否发生过网络失败。 */
     private data class CandidatePoolResult(
         val candidates: List<OnlineLyricCandidate>,
-        val searchTitle: String,
+        val matched: OnlineLyricCandidate?,
         val failed: Boolean,
     )
 

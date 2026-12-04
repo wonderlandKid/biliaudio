@@ -69,6 +69,7 @@ internal fun ControlsRow(
     onPrevious: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onOpenPlaylist: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val mode = state.playbackMode
@@ -88,6 +89,7 @@ internal fun ControlsRow(
     val skipTint = colors.onSurface.copy(alpha = lerp(0.86f, 1f, reflow))
 
     Layout(
+        modifier = modifier,
         content = {
             IconButton(
                 onClick = onCyclePlaybackMode,

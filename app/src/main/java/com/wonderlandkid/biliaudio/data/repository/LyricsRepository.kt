@@ -40,7 +40,8 @@ interface LyricsRepository {
      */
     suspend fun searchOnline(title: String, artist: String = ""): List<OnlineLyricCandidate>
 
-    suspend fun searchLiveFallback(title: String): List<OnlineLyricCandidate> = emptyList()
+    /** 按曲名和专辑补查有时间轴的歌词；传空专辑时按曲名补查现场版。 */
+    suspend fun searchLrclib(title: String, album: String, live: Boolean): List<OnlineLyricCandidate>
 
     /** 读取该曲目的歌词快照；null = 尚未缓存/从未选择。 */
     suspend fun getStored(trackUid: String): StoredLyrics?

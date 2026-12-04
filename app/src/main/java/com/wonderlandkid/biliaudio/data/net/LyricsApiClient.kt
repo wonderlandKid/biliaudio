@@ -3,6 +3,7 @@ package com.wonderlandkid.biliaudio.data.net
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsMatcher
 import com.wonderlandkid.biliaudio.util.Diag
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -51,41 +52,50 @@ class LyricsApiClient(
             }
         }
 
-    /** LRCLIB 补搜现场版。只保留有时间轴的候选，沿用本地版本及时长判断。 */
-    suspend fun searchLiveFallback(title: String): List<OnlineLyricCandidate> = withContext(Dispatchers.IO) {
-        val url = "https://lrclib.net/api/search".toHttpUrl().newBuilder()
-            .addQueryParameter("q", "${title.trim()} Live")
-            .build()
-        val request = Request.Builder().url(url).header("User-Agent", "BiliAudio/Android").build()
-        try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Diag.log(TAG, "LRCLIB live search HTTP ${response.code}")
-                    return@withContext emptyList()
+    /** LRCLIB 组合搜索与现场补搜共用时间轴过滤。 */
+    suspend fun searchLrclib(title: String, album: String, live: Boolean): List<OnlineLyricCandidate> =
+        withContext(Dispatchers.IO) {
+            val trackName = title.trim()
+            if (trackName.isEmpty()) return@withContext emptyList()
+            val albumName = album.trim()
+            val url = "https://lrclib.net/api/search".toHttpUrl().newBuilder().apply {
+                if (albumName.isNotEmpty()) {
+                    addQueryParameter("track_name", trackName)
+                    addQueryParameter("album_name", albumName)
+                } else {
+                    addQueryParameter("q", "$trackName Live")
                 }
-                BiliJson.instance.decodeFromString<List<LrcLibRecord>>(response.body.string())
-                    .mapNotNull { record ->
-                        val lyrics = record.syncedLyrics?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                        if (!LyricsMatcher.isLive(record.trackName) && !LyricsMatcher.isLive(record.albumName)) {
-                            return@mapNotNull null
-                        }
-                        OnlineLyricCandidate(
-                            id = -record.id,
-                            name = record.trackName,
-                            artist = record.artistName,
-                            album = record.albumName,
-                            durationSec = record.duration.toInt(),
-                            rawLyrics = lyrics,
-                        )
+            }.build()
+            val mode = if (albumName.isNotEmpty()) "album" else "live"
+            val request = Request.Builder().url(url).header("User-Agent", "BiliAudio/Android").build()
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        Diag.log(TAG, "LRCLIB $mode search HTTP ${response.code}")
+                        return@withContext emptyList()
                     }
+                    BiliJson.instance.decodeFromString<List<LrcLibRecord>>(response.body.string())
+                        .mapNotNull { record ->
+                            val lyrics = record.syncedLyrics?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                            val recordLive = LyricsMatcher.isLive(record.trackName) || LyricsMatcher.isLive(record.albumName)
+                            if (recordLive != live) return@mapNotNull null
+                            OnlineLyricCandidate(
+                                id = -record.id,
+                                name = record.trackName,
+                                artist = record.artistName,
+                                album = record.albumName,
+                                durationSec = record.duration.toInt(),
+                                rawLyrics = lyrics,
+                            )
+                        }
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                Diag.log(TAG, "LRCLIB $mode search failed type=${error.javaClass.simpleName}")
+                emptyList()
             }
-        } catch (cancellation: kotlinx.coroutines.CancellationException) {
-            throw cancellation
-        } catch (error: Exception) {
-            Diag.log(TAG, "LRCLIB live search failed type=${error.javaClass.simpleName}")
-            emptyList()
         }
-    }
 
     @Serializable
     private data class LrcLibRecord(

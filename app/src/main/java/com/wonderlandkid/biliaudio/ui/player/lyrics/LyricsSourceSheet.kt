@@ -113,7 +113,7 @@ internal fun LyricsSourceSheet(
                     SourceRow(
                         icon = Icons.Rounded.Refresh,
                         title = "重新搜索在线歌词",
-                        subtitle = state.searchError ?: "按当前分曲标题重新匹配多来源歌词",
+                        subtitle = state.searchError ?: "按曲名搜索，结合专辑挑选版本",
                         enabled = !state.isSearching,
                         onClick = onSearchOnline,
                     )

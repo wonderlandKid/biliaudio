@@ -57,7 +57,7 @@
    - 有 `RESTORE` 但点播放不续播 → 看 `session RESUME` 与随后 `startQueue … startPos=…ms`；
      若 `RESUME` 后报错，多为音频流解析失败（看 `Resolver`/`Api` 日志）；
    - 会话保存是 5 秒节流 + 暂停/切歌/seek/播完立即保存；强杀前最后几秒进度可能丢失属预期。
-6. **从歌词页滑回封面页后第一次点控制键没反应**：v0.95.1 起分页滚动期间会在底部控制行叠加透明热区接住这次点击，日志 `[NowPlaying] control tap during pager settle zone=0..4`。五个分区依次为播放模式、上一首、播放/暂停、下一首、当前队列；若仍无响应，确认点击落在控制行而不是分页拖动仍在继续。
+6. **从歌词页滑回封面页后第一次点控制键没反应**：v0.95.2 由实际控件接收点击。回滑中点击已入屏的播放键时，检查 `[NowPlaying] play tap during pager settle` 与播放引擎的状态变化。
 7. **逐曲音量微调听不出差异**：滑过数档后检查 `[Play] track trim` 的 `level` 与 `gain`。同一曲目从最低到最高档相差 6 dB，系统媒体音量保持原档位。封面旁和更多菜单以中间档为 0 dB 显示相对增益（−3 至 +3 dB），`[NowPlaying] track trim timeout` 记录封面滑块三秒自动隐藏。
    若同时中断播放，看 `player ERROR` 的错误码和 `audio retry` 的 `from` / `to`。1004 会优先用已打开的来源重试一次，`runtime cause` 记录异常类型和栈帧。
 8. **字段含义**：`progress` 0=迷你条、1=全屏；`v` 为松手速度（px/s）；`rule=velocity|projected`
@@ -77,6 +77,7 @@
 
 1. **自动匹配不到歌词**：看 `[Lyrics] auto matched uid=... source=...` 是否出现；
    - 没有 `auto matched` → 看 `[LyricsApi] 搜索失败/异常`（接口不可达/超时）或候选为空（曲名清洗后搜不到）；
+   - `[Lyrics] try album lyrics search` 表示已用曲名和专辑补搜；查看 `[LyricsApi] LRCLIB album search` 的 HTTP 错误或异常类型。
    - 有候选但 `没有匹配到合适的歌词` → 标题/时长相似度低于阈值（宁缺毋滥），
      在歌词页右上角「歌词来源」面板手动选择，或导入本地歌词；
    - 曲名清洗规则见 `data/lyrics/LyricsText.cleanTitle`（去「01、」等分曲序号，保护「7 Years」类真实歌名）。

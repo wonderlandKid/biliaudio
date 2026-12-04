@@ -64,7 +64,8 @@ class LyricsRepositoryImpl(
         removed.forEach { localUpdates.emit(it) }
     }
 
-    override suspend fun searchLiveFallback(title: String) = api.searchLiveFallback(title)
+    override suspend fun searchLrclib(title: String, album: String, live: Boolean): List<OnlineLyricCandidate> =
+        api.searchLrclib(title, album, live)
 
     override suspend fun searchOnline(title: String, artist: String): List<OnlineLyricCandidate> =
         api.search(title = title, artist = artist)

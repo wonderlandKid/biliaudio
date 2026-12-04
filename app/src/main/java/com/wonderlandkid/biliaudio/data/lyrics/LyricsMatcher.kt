@@ -20,6 +20,7 @@ object LyricsMatcher {
     private const val DURATION_MAX_MS = 20_000L
     private const val SCORE_DURATION_CLOSE = 40.0
     private const val PENALTY_DURATION_FAR = -35.0
+    private const val SCORE_ALBUM_EXACT = 15.0
 
     /** 包住整个歌名的引号/书名号：只去壳、保留内容（`《晴天》` → `晴天`）。 */
     private val TITLE_QUOTES = Regex("""[《》「」『』“”‘’]""")
@@ -69,25 +70,26 @@ object LyricsMatcher {
         val normalizedTitle = normalizeTitle(title)
         if (normalizedTitle.isEmpty()) return null
 
-        val normalizedAlbum = normalizeTitle(albumTitle)
+        val normalizedAlbum = normalizeAlbum(albumTitle)
         var best: OnlineLyricCandidate? = null
         var bestScore = Double.NEGATIVE_INFINITY
         for (candidate in candidates) {
+            if (candidate.rawLyrics.isBlank()) continue
             val normalizedName = normalizeTitle(candidate.name)
             if (normalizedName.isEmpty()) continue
             val titlePart = titleScore(normalizedTitle, normalizedName)
             val candidateLive = isLive(candidate.name) || isLive(candidate.album)
             if (candidateLive != live) continue
-            if (live && durationMs > 0 && candidate.durationSec > 0 &&
-                kotlin.math.abs(candidate.durationSec * 1000L - durationMs) > DURATION_MAX_MS
-            ) continue
-            var score = titlePart + durationScore(candidate.durationSec, durationMs)
-            if (live && titlePart == SCORE_TITLE_EXACT) {
-                val candidateAlbum = normalizeTitle(candidate.album)
-                if (normalizedAlbum.length >= 4 && candidateAlbum == normalizedAlbum) score += 25
-                if (durationMs > 0 && candidate.durationSec > 0) {
-                    score -= kotlin.math.abs(candidate.durationSec * 1000L - durationMs) / 10_000.0
+            val durationDiff = durationDifferenceMs(candidate.durationSec, durationMs)
+            if (live && durationDiff != null && durationDiff > DURATION_MAX_MS) continue
+            var score = titlePart + durationScore(durationDiff)
+            if (titlePart == SCORE_TITLE_EXACT) {
+                if (normalizedAlbum.isNotEmpty() && normalizedAlbum == normalizeAlbum(candidate.album) &&
+                    (durationDiff == null || durationDiff <= DURATION_TOLERANCE_MS)
+                ) {
+                    score += SCORE_ALBUM_EXACT
                 }
+                if (live && durationDiff != null) score -= durationDiff / 10_000.0
             }
             // 标题完全相等时几乎可以确定是同一首歌：封底到 EXACT_TITLE_MIN_SCORE，
             // 避免因翻唱/现场版时长差异被时长惩罚误杀（时长仍参与排序，挑最接近的版本）。
@@ -101,6 +103,25 @@ object LyricsMatcher {
         }
         return best?.takeIf { bestScore >= THRESHOLD }
     }
+
+    /** 同曲、同专辑且时长接近时，可以省去按专辑补搜的请求。 */
+    fun isConfidentAlbumMatch(
+        candidate: OnlineLyricCandidate?,
+        title: String,
+        durationMs: Long,
+        albumTitle: String,
+    ): Boolean {
+        if (candidate == null) return false
+        val album = normalizeAlbum(albumTitle)
+        val durationDiff = durationDifferenceMs(candidate.durationSec, durationMs)
+        return album.isNotEmpty() && album == normalizeAlbum(candidate.album) &&
+            normalizeTitle(title) == normalizeTitle(candidate.name) &&
+            durationDiff != null && durationDiff <= DURATION_TOLERANCE_MS
+    }
+
+    // 保留 Live、年份等版本信息，避免把不同专辑归一成同一张。
+    private fun normalizeAlbum(raw: String): String =
+        toHalfWidth(raw).lowercase().filter { it.isLetterOrDigit() }
 
     /** 标题归一化：去空白/大小写/全半角标点/括号后缀/feat./噪音词。 */
     fun normalizeTitle(raw: String): String {
@@ -132,9 +153,12 @@ object LyricsMatcher {
     }
 
     /** 时长维度得分：越接近越高，差太远扣分；任一时长未知时不计分。 */
-    private fun durationScore(candidateDurationSec: Int, durationMs: Long): Double {
-        if (candidateDurationSec <= 0 || durationMs <= 0L) return 0.0
-        val diffMs = kotlin.math.abs(candidateDurationSec.toLong() * 1000L - durationMs)
+    private fun durationDifferenceMs(candidateDurationSec: Int, durationMs: Long): Long? =
+        if (candidateDurationSec <= 0 || durationMs <= 0L) null
+        else kotlin.math.abs(candidateDurationSec * 1000L - durationMs)
+
+    private fun durationScore(diffMs: Long?): Double {
+        if (diffMs == null) return 0.0
         return when {
             diffMs <= DURATION_TOLERANCE_MS -> SCORE_DURATION_CLOSE
             diffMs <= DURATION_MAX_MS ->
