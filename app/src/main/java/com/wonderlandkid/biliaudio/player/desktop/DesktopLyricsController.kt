@@ -9,10 +9,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.content.res.Resources
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.hardware.input.InputManager
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -21,21 +19,17 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
-import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsTimeline
 import com.wonderlandkid.biliaudio.data.model.AppSettings
-import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.ParsedLyrics
-import com.wonderlandkid.biliaudio.data.model.getSentenceContent
 import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
@@ -87,9 +81,10 @@ class DesktopLyricsController(
 
     private var windowContext: Context? = null
     private var windowManager: WindowManager? = null
-    private var windowView: TextView? = null
+    private var windowView: DesktopLyricsWindowView? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var windowTrackId: Long? = null
+    private var windowHasTranslation = false
     private var addFailedUntilMs = 0L
     private var dragging = false
     private var textFontScale = 1f
@@ -377,12 +372,8 @@ class DesktopLyricsController(
             durationMs = playback.trackDurationMs,
         )
         val item = timeline.lineAt(time) ?: return null
-        val text = when (item) {
-            is LyricItem.NormalLyric -> item.content
-            is LyricItem.WordsLyric -> item.getSentenceContent()
-        }.trim()
-        if (text.isBlank()) return null
-        return DesktopLine(trackId = track.id, text = text)
+        val content = desktopLyricsContent(item) ?: return null
+        return DesktopLine(trackId = track.id, content = content)
     }
 
     private fun timelineFor(parsed: ParsedLyrics): LyricsTimeline {
@@ -402,8 +393,11 @@ class DesktopLyricsController(
                 removeWindow(reason = "track changed")
                 return
             }
-            if (existing.text.toString() != line.text) {
-                existing.text = line.text
+            existing.render(line.content)
+            updateWindowWidth(existing)
+            if (windowHasTranslation != existing.hasTranslation) {
+                windowHasTranslation = existing.hasTranslation
+                Diag.log(TAG, "window bilingual=${windowHasTranslation} track=${line.trackId}")
             }
             return
         }
@@ -421,13 +415,28 @@ class DesktopLyricsController(
                 ?: context?.getSystemService(WindowManager::class.java)?.also { windowManager = it }
             checkNotNull(context) { "window context unavailable" }
             checkNotNull(wm) { "window manager unavailable" }
-            val view = createTextView(context, line.text)
-            val params = createLayoutParams(locked)
+            val view = DesktopLyricsWindowView(context).apply {
+                render(line.content)
+                updateTextMetrics(textFontScale)
+                setLineWidthLimit(lineWidthLimitPx())
+            }
+            val params = createLayoutParams(locked).apply {
+                width = view.preferredWindowWidthPx()
+            }
             view.alpha = 0f
             wm.addView(view, params)
             windowView = view
             windowParams = params
             windowTrackId = line.trackId
+            windowHasTranslation = view.hasTranslation
+            attachDrag(view)
+            view.setOnApplyWindowInsetsListener { _, insets ->
+                positionWindowIfNeeded()
+                insets
+            }
+            view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                if (!dragging) positionWindowIfNeeded()
+            }
             view.requestApplyInsets()
             view.post {
                 if (windowView === view) {
@@ -442,8 +451,8 @@ class DesktopLyricsController(
             val safe = safeDisplayBounds()
             Diag.log(
                 TAG,
-                "window show track=${line.trackId} safe=${safe.left},${safe.top},${safe.right},${safe.bottom} " +
-                    "locked=$locked alpha=${params.alpha}",
+                "window show track=${line.trackId} bilingual=${line.content.translation != null} " +
+                    "safe=${safe.left},${safe.top},${safe.right},${safe.bottom} locked=$locked alpha=${params.alpha}",
             )
         } catch (error: Exception) {
             addFailedUntilMs = now + ADD_FAIL_BACKOFF_MS
@@ -456,10 +465,23 @@ class DesktopLyricsController(
         windowView = null
         windowParams = null
         windowTrackId = null
+        windowHasTranslation = false
         dragging = false
         runCatching { windowManager?.removeView(view) }
             .onFailure { Diag.log(TAG, "window remove failed reason=$reason", it) }
         Diag.log(TAG, "window hide reason=$reason")
+    }
+
+    /** 内容变化后同步显式窗口宽度；高度由 WRAP_CONTENT 和 layout 监听重新定位。 */
+    private fun updateWindowWidth(view: DesktopLyricsWindowView) {
+        if (windowView !== view) return
+        val params = windowParams ?: return
+        val desiredWidth = view.preferredWindowWidthPx()
+        if (params.width == desiredWidth) return
+        val desired = copyWindowParams(params).apply { width = desiredWidth }
+        if (updateWindowParams(view, desired, "width")) {
+            windowParams = desired
+        }
     }
 
     private fun applyWindowLockState() {
@@ -488,7 +510,8 @@ class DesktopLyricsController(
         // 位置计算使用该可用区域的局部坐标，避免把 inset 再加一次。
         val available = DesktopLyricsBounds(0, 0, safe.width, safe.height)
         val density = appContext.resources.displayMetrics.density
-        view.maxWidth = (available.width - (48 * density).toInt()).coerceAtLeast(0)
+        view.setLineWidthLimit(lineWidthLimitPx(available))
+        updateWindowWidth(view)
         val state = settings.value
         val margin = (DEFAULT_BOTTOM_MARGIN_DP * density).roundToInt()
         val point = desktopLyricsPoint(
@@ -514,7 +537,7 @@ class DesktopLyricsController(
      * 成功后由调用方替换 windowParams，防止更新失败却留下已改写的缓存参数。
      */
     private fun updateWindowParams(
-        view: TextView,
+        view: View,
         desired: WindowManager.LayoutParams,
         reason: String,
     ): Boolean {
@@ -530,6 +553,8 @@ class DesktopLyricsController(
             }
             .isSuccess
     }
+
+    private fun lineWidthLimitPx(): Int = lineWidthLimitPx(safeDisplayBounds())
 
     private fun safeDisplayBounds(): DesktopLyricsBounds {
         val size = displaySize()
@@ -589,7 +614,7 @@ class DesktopLyricsController(
         return if (safe.width > 0 && safe.height > 0) safe else full
     }
 
-    private fun attachDrag(view: TextView) {
+    private fun attachDrag(view: View) {
         view.setOnTouchListener { _, event ->
             if (locked || windowView !== view) return@setOnTouchListener false
             val params = windowParams ?: return@setOnTouchListener false
@@ -637,7 +662,7 @@ class DesktopLyricsController(
     }
 
     private fun persistPosition(
-        view: TextView,
+        view: View,
         params: WindowManager.LayoutParams,
         onFinished: () -> Unit,
     ) {
@@ -680,45 +705,16 @@ class DesktopLyricsController(
         return metrics.widthPixels to metrics.heightPixels
     }
 
-    private fun createTextView(context: Context, text: String): TextView {
-        val density = appContext.resources.displayMetrics.density
-        val available = safeDisplayBounds()
-        return TextView(context).apply {
-            this.text = text
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, TEXT_SIZE_SP * density * textFontScale)
-            gravity = Gravity.CENTER
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setShadowLayer(5f * density, 0f, 2f * density, 0xCC000000.toInt())
-            setPadding(
-                (16 * density).toInt(),
-                (10 * density).toInt(),
-                (16 * density).toInt(),
-                (10 * density).toInt(),
-            )
-            maxWidth = (available.width - (48 * density).toInt()).coerceAtLeast(0)
-            background = GradientDrawable().apply {
-                cornerRadius = 14 * density
-                setColor(0x66000000)
-            }
-            contentDescription = "桌面歌词"
-            setOnApplyWindowInsetsListener { _, insets ->
-                positionWindowIfNeeded()
-                insets
-            }
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                if (!dragging) positionWindowIfNeeded()
-            }
-            attachDrag(this)
-        }
-    }
-
     private fun updateTextMetrics() {
         val view = windowView ?: return
+        view.updateTextMetrics(textFontScale)
+        view.setLineWidthLimit(lineWidthLimitPx(safeDisplayBounds()))
+        updateWindowWidth(view)
+    }
+
+    private fun lineWidthLimitPx(available: DesktopLyricsBounds): Int {
         val density = appContext.resources.displayMetrics.density
-        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, TEXT_SIZE_SP * density * textFontScale)
-        view.maxWidth = (safeDisplayBounds().width - (48 * density).toInt()).coerceAtLeast(0)
+        return (available.width - (WINDOW_HORIZONTAL_MARGIN_DP * density).toInt()).coerceAtLeast(0)
     }
 
     private fun copyWindowParams(source: WindowManager.LayoutParams): WindowManager.LayoutParams =
@@ -760,12 +756,12 @@ class DesktopLyricsController(
     private var dragDownRawX = 0f
     private var dragDownRawY = 0f
 
-    private data class DesktopLine(val trackId: Long, val text: String)
+    private data class DesktopLine(val trackId: Long, val content: DesktopLyricsContent)
 
     private companion object {
         const val TAG = "DesktopLyrics"
         const val ADD_FAIL_BACKOFF_MS = 5_000L
         const val DEFAULT_BOTTOM_MARGIN_DP = 240f
-        const val TEXT_SIZE_SP = 18f
+        const val WINDOW_HORIZONTAL_MARGIN_DP = 48f
     }
 }

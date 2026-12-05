@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.wonderlandkid.biliaudio.data.lyrics.preferredTranslation
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.getSentenceContent
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
@@ -76,7 +77,7 @@ internal fun LyricLineRow(
                     textAlign = TextAlign.Start,
                     overflow = TextOverflow.Ellipsis,
                 )
-                line.translation?.takeIf { it.isNotBlank() }?.let { translation ->
+                line.preferredTranslation()?.let { translation ->
                     TranslationLine(
                         text = translation,
                         isActive = isActive,
@@ -102,8 +103,8 @@ internal fun LyricLineRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                val translation = line.translation.firstOrNull { it.content.isNotBlank() }?.content
-                if (!translation.isNullOrBlank()) {
+                val translation = line.preferredTranslation()
+                if (translation != null) {
                     TranslationLine(
                         text = translation,
                         isActive = isActive,
