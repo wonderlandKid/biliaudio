@@ -4,7 +4,7 @@
 
 ## 交接方式
 
-CP1 和 CP2 已通过审查。CP3 需返工，复审通过后进入 CP4。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
+CP1 至 CP3 已通过审查；CP4 实施完成（待审查），通过后进入 CP5。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
 
 ### CP1 · 确认状态和所有权
 
@@ -485,7 +485,7 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 
 复审时请补真实播放器的队列播完、错误及重试证据。纯策略用例只验证最终布尔条件，交付记录中的模拟器测试尚未覆盖 Media3 事件接线的这三条路径。API 26–29、带 PIN 的锁屏与 OEM 差异按设备可得性标注验证结果。
 
-#### CP3 返工交付（2026-12-05，待复审）
+#### CP3 返工交付（2026-12-05）
 
 **交接信息**
 
@@ -553,9 +553,76 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 - 播放失败证据来自断网 seek 触发的 2000 错误：窗口可见时 hide、自动重试后恢复；未注入“重试彻底失败后手动恢复”的独立用例。
 - 窗口样式、拖动/锁定仍按 CP4。
 
+#### CP3 复审结论（2026-12-05）
+
+**通过，可以进入 CP4。** 复审范围为 `df2f8e6..33b38ea`。独立执行 `./gradlew --offline :app:testDebugUnitTest --rerun`，315 项全部通过，无失败或跳过。`git diff --check` 通过。
+
+- 授权待处理状态移到设置页保存，重复触发有入口守卫，返回时以系统实际授权为准。
+- 前台 Activity 因配置变化重建时维持前台状态。正常退到桌面仍可触发窗口显示。
+- 当前行更新已移除逐行日志。交付的 API 36 模拟器日志覆盖队列播完时隐藏、重播后恢复，以及播放失败时隐藏、自动重试后恢复。本轮复审采用源码、单测及交付日志核对。
+
+API 26–29、带 PIN 的真机锁屏、OEM 差异和重试耗尽后的手动恢复留到 CP5。CP4 按既定范围验收拖动、位置恢复和锁定后的触摸穿透。
+
 ### CP4 · 完成桌面交互
 
 接入 CP2 的真实歌词，用透明背景及有对比度的文字显示当前行。拖动只响应窗口区域，位置限制在可见范围；旋转或改变显示尺寸后校正位置。设置提供锁定、解锁及恢复默认位置。验证长句、大字号、明暗壁纸，录制拖动、锁定后点击下方应用、设置解锁全过程。检查切歌及行更新不会重新添加窗口或抢焦点。
+
+#### CP4 交付证据（2026-12-05，待审查）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `33b38ea`（CP3 通过）→ `dda1ce0`（CP4 代码/测试）→ 本文件所在的 docs 提交 |
+| 改动路径 | `DesktopLyricsController.kt`、新增 `DesktopLyricsPosition.kt`、`SettingsScreen.kt`、`SettingsViewModel.kt`、`AppSettings`、`SettingsRepository`/Impl、`PlaybackService.kt`；新增 `DesktopLyricsPositionTest.kt`；新增 6 张走查截图 |
+| 未改动 | Room/schema、归档/备份格式、`PlaybackContracts.kt`；仍不产出 APK/ZIP（CP5） |
+| 设备 | AVD `biliaudio_api36`（`sdk_gphone64_x86_64`，Android 16 / API 36）；未录屏，保留 Logcat、SharedPreferences 与截图 |
+| 验证方式 | `./gradlew :app:testDebugUnitTest`、`:app:assembleDebug`、模拟器走查、`dumpsys activity`/`dumpsys window`、`git diff --check` |
+| 未测项 | API 26–29、真机 OEM、多显示器、显示挖孔/系统 inset 边界、跨进程重启的位置恢复、锁定时输入法焦点、真实录屏；release/R8 与 dist 留 CP5 |
+
+**实现**
+
+- **视觉**：窗口从纯深色底改为 `0x66000000`（40% 黑）圆角透明底，白色 18sp 文字 + 黑色阴影；最多两行、末行省略，长句不撑出屏幕。背景随壁纸透出，明暗壁纸均保持文字对比度。
+- **拖动**：触摸监听只挂在窗口 TextView 上；`FLAG_NOT_TOUCH_MODAL` 保证窗口外触摸继续下传。移动时按屏幕尺寸减视图宽高夹在可见范围；松手后保存归一化 `(x, y)` 到设备本地设置。
+- **位置恢复**：新增 `desktopLyricsPoint()` 纯函数；无保存值时默认底部居中（离底 240dp），有保存值时按新屏幕/新视图尺寸映射并夹紧。显示变化监听 `DisplayManager`，字体/方向配置通过 `ComponentCallbacks` 更新字号、最大宽度和位置。
+- **锁定**：设置页新增「锁定位置」开关和「恢复默认位置」；锁定写入 `desktopLyricsLocked`，窗口加 `FLAG_NOT_TOUCHABLE` 并把 `LayoutParams.alpha` 设为 0.75（低于 Android 12+ 默认 0.8 遮挡阈值）；解锁移除标志并恢复 alpha=1。锁定状态下窗口内点击穿透到下方应用，解锁状态窗口内触摸被消费、窗口外仍下传。
+- **字体/大字号**：字号按 `18sp × fontScale` 实时计算；系统字体比例变化时更新 TextView、最大宽度和位置，窗口无需重建。
+- **会话/生命周期**：沿用 CP3 的显示条件与单实例逻辑；行更新仅 setText，不重新 addView；`FLAG_NOT_FOCUSABLE` 保证不抢焦点。锁定与位置均为设备本地设置，不进入归档/备份。
+
+**走查记录（AVD API36）**
+
+| 场景 | 结果 |
+| --- | --- |
+| 默认位置 | 窗口底部居中、位于桌面图标上方；透明底可见壁纸，文字可读 |
+| 拖动 | 窗口从底部拖到左上/右下，位置随手指移动；松手后 SharedPreferences 写入归一化 x/y；窗口外触摸不受窗口影响 |
+| 位置恢复 | 窗口隐藏/重新显示后按保存的 x/y 恢复；越界位置被夹回屏幕内；跨进程重启未单独走查 |
+| 恢复默认 | 设置「恢复默认位置」清除 x/y（SharedPreferences 仅余 enabled/locked），窗口回到默认位置 |
+| 锁定穿透 | 锁定后 Home 窗口位于图标上方，点击窗口区域由桌面/Chrome 接收：`topResumedActivity` 变为 `com.android.chrome/...FirstRunActivity` |
+| 解锁 | 设置关闭锁定后 alpha 恢复；窗口内点击被消费（仍停留桌面），窗口可再次拖动 |
+| 旋转 | 保持锁定/保存位置旋转到横屏，窗口重新映射到横屏可见区域，未越界 |
+| 长句 | 导入长中文 LRC 后显示两行，第二行以省略号结束，窗口未超出屏幕 |
+| 大字号 | 窗口显示时切 `font_scale=1.4`，文字实时放大、窗口宽度/位置重算，仍保持两行省略 |
+| 明暗壁纸 | 深色桌面与 Chrome 浅色页均截图；40% 黑底 + 白字阴影在两种背景可读 |
+| 行更新/切歌 | 连续切行时 Logcat 只有一次 `window show`，无重复 `addView`；切歌沿用 CP3 的隐藏/恢复路径 |
+
+**证据**
+
+- SharedPreferences：拖动后 `desktop_lyrics_x/y` 写入；恢复默认后两项被移除。
+- 锁定：`desktop_lyrics_locked=true`；点击穿透后 `dumpsys activity` 显示 Chrome `FirstRunActivity` 前台。
+- 解锁：`desktop_lyrics_locked=false`；窗口内点击后仍为 Launcher，随后拖动位置再次写入。
+- 截图：[默认窗口](screenshots/desktop_lyrics_cp4_default.png)、[长句](screenshots/desktop_lyrics_cp4_long.png)、[浅色壁纸/Chrome](screenshots/desktop_lyrics_cp4_light.png)、[锁定穿透](screenshots/desktop_lyrics_cp4_locked_passthrough.png)、[横屏](screenshots/desktop_lyrics_cp4_landscape.png)、[大字号](screenshots/desktop_lyrics_cp4_bigfont.png)。
+
+**回归与构建**
+
+- `./gradlew :app:testDebugUnitTest`：**320 个测试，0 失败**（CP3 315 + 5 个位置计算测试）。
+- `./gradlew :app:assembleDebug` 成功；`git diff --check` 通过。
+
+**已知限制 / 复审重点**
+
+- 未在 API 26–29、真实 OEM 设备、多显示器验证；窗口可拖到状态栏/导航栏区域（仍算屏幕可见范围），未单独处理系统 inset。
+- 未录屏；拖动/锁定/解锁以截图、SharedPreferences 和 `dumpsys activity` 记录。锁定穿透使用固定 alpha=0.75，若设备开发者选项把最大遮挡透明度调低需 CP5 复测。
+- 透明底为 40% 黑而不是完全无底；这是为长句/明暗壁纸可读性保留的可读底。若用户要求完全透明，CP5 再按对比度取舍。
+- 未验证锁定状态下键盘/输入法焦点、无障碍拖动和横竖屏切换动画。
 
 ### CP5 · 回归与交付
 
