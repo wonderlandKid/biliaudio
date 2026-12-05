@@ -335,7 +335,6 @@ class DesktopLyricsController(
             }
             if (existing.text.toString() != line.text) {
                 existing.text = line.text
-                Diag.log(TAG, "line update track=${line.trackId}")
             }
             return
         }

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * 进程级「App 是否在前台」：按 Activity START/STOP 计数。
  *
  * 完全遮挡本应用的外部 Activity（文件选择器、系统授权页等）计为后台；
- * 供桌面歌词服务在后台才显示窗口，避免依赖某个页面的生命周期。
+ * 配置变更（旋转/重建）造成的旧 Activity STOP 不算退后台。
  */
 class AppVisibility : Application.ActivityLifecycleCallbacks {
 
@@ -27,10 +27,12 @@ class AppVisibility : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityStopped(activity: Activity) {
-        if (startedActivities.decrementAndGet() <= 0) {
-            startedActivities.set(0)
-            setForeground(false)
-        }
+        val remaining = startedActivities.decrementAndGet()
+        if (remaining > 0) return
+        startedActivities.set(0)
+        // 配置变更导致的 STOP 不是退到后台：旧 Activity 销毁后新 Activity 会紧接着 START。
+        if (!shouldReportBackground(remaining, activity.isChangingConfigurations)) return
+        setForeground(false)
     }
 
     private fun setForeground(foreground: Boolean) {
@@ -45,3 +47,7 @@ class AppVisibility : Application.ActivityLifecycleCallbacks {
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
     override fun onActivityDestroyed(activity: Activity) = Unit
 }
+
+/** STOP 后是否应对外宣布进入后台；配置变更造成的 STOP 保持前台。 */
+internal fun shouldReportBackground(remainingStarted: Int, changingConfigurations: Boolean): Boolean =
+    remainingStarted <= 0 && !changingConfigurations

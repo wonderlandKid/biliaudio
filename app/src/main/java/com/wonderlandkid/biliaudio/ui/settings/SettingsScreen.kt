@@ -62,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,6 +136,45 @@ fun SettingsScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    // 悬浮窗授权：待处理标记放在页面级并 saveable，Activity 重建后仍能消费一次。
+    val context = LocalContext.current
+    var overlayPermissionGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var pendingOverlayPermission by rememberSaveable { mutableStateOf(false) }
+
+    fun requestOverlayPermission() {
+        if (pendingOverlayPermission) return
+        pendingOverlayPermission = true
+        try {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${context.packageName}"),
+                ),
+            )
+        } catch (_: ActivityNotFoundException) {
+            pendingOverlayPermission = false
+            scope.launch { snackbarHostState.showSnackbar("无法打开悬浮窗授权页，请到系统设置手动授权") }
+        }
+    }
+
+    LifecycleResumeEffect(settings.desktopLyricsEnabled) {
+        val granted = Settings.canDrawOverlays(context)
+        overlayPermissionGranted = granted
+        if (pendingOverlayPermission) {
+            pendingOverlayPermission = false
+            if (granted) {
+                viewModel.setDesktopLyricsEnabled(true)
+            } else {
+                if (settings.desktopLyricsEnabled) viewModel.setDesktopLyricsEnabled(false)
+                scope.launch { snackbarHostState.showSnackbar("未授予悬浮窗权限，桌面歌词未开启") }
+            }
+        } else if (settings.desktopLyricsEnabled && !granted) {
+            viewModel.setDesktopLyricsEnabled(false)
+            scope.launch { snackbarHostState.showSnackbar("悬浮窗权限已失效，桌面歌词已关闭") }
+        }
+        onPauseOrDispose { }
+    }
     val isExportingTree by viewModel.isExportingTree.collectAsStateWithLifecycle()
     val isImportingTree by viewModel.isImportingTree.collectAsStateWithLifecycle()
     val treeImportReport by viewModel.treeImportResult.collectAsStateWithLifecycle()
@@ -251,10 +291,16 @@ fun SettingsScreen(
                     SettingsPadded {
                         DesktopLyricsCard(
                             enabled = settings.desktopLyricsEnabled,
-                            onEnabledChange = viewModel::setDesktopLyricsEnabled,
-                            onMessage = { message ->
-                                scope.launch { snackbarHostState.showSnackbar(message) }
+                            permissionGranted = overlayPermissionGranted,
+                            awaitingPermission = pendingOverlayPermission,
+                            onToggle = {
+                                when {
+                                    settings.desktopLyricsEnabled -> viewModel.setDesktopLyricsEnabled(false)
+                                    overlayPermissionGranted -> viewModel.setDesktopLyricsEnabled(true)
+                                    else -> requestOverlayPermission()
+                                }
                             },
+                            onRequestPermission = ::requestOverlayPermission,
                         )
                     }
                 }
@@ -505,63 +551,28 @@ fun SettingsScreen(
 @Composable
 private fun DesktopLyricsCard(
     enabled: Boolean,
-    onEnabledChange: (Boolean) -> Unit,
-    onMessage: (String) -> Unit,
+    permissionGranted: Boolean,
+    awaitingPermission: Boolean,
+    onToggle: () -> Unit,
+    onRequestPermission: () -> Unit,
 ) {
-    val context = LocalContext.current
-    var permissionGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
-    var awaitingPermission by remember { mutableStateOf(false) }
-
-    fun requestPermission() {
-        val intent = Intent(
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.parse("package:${context.packageName}"),
-        )
-        awaitingPermission = true
-        try {
-            context.startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            awaitingPermission = false
-            onMessage("无法打开悬浮窗授权页，请到系统设置手动授权")
-        }
-    }
-
-    // 从系统授权页返回、或设置页重新可见时，以实际 canDrawOverlays 为准。
-    LifecycleResumeEffect(Unit) {
-        val granted = Settings.canDrawOverlays(context)
-        permissionGranted = granted
-        if (awaitingPermission) {
-            awaitingPermission = false
-            if (granted) {
-                onEnabledChange(true)
-            } else {
-                onMessage("未授予悬浮窗权限，桌面歌词未开启")
-            }
-        } else if (enabled && !granted) {
-            onEnabledChange(false)
-            onMessage("悬浮窗权限已失效，桌面歌词已关闭")
-        }
-        onPauseOrDispose { }
-    }
-
-    val toggle: () -> Unit = {
+    val rowClick: () -> Unit = {
         when {
-            enabled && !permissionGranted -> requestPermission()
-            enabled -> onEnabledChange(false)
-            permissionGranted || Settings.canDrawOverlays(context) -> onEnabledChange(true)
-            else -> requestPermission()
+            awaitingPermission -> Unit
+            enabled && !permissionGranted -> onRequestPermission()
+            else -> onToggle()
         }
     }
-
     BiliGroup(contentPadding = PaddingValues(0.dp)) {
         BiliGroupItem(
             title = "桌面歌词",
             subtitle = when {
+                awaitingPermission -> "正在等待系统悬浮窗授权…"
                 enabled && !permissionGranted -> "悬浮窗权限不可用，点此重新授权"
                 enabled -> "播放时在桌面显示当前歌词，回到应用自动隐藏"
                 else -> "默认关闭；开启需授予「显示在其他应用上层」权限"
             },
-            onClick = toggle,
+            onClick = rowClick,
             leading = {
                 Icon(
                     imageVector = Icons.Rounded.Lyrics,
@@ -574,10 +585,11 @@ private fun DesktopLyricsCard(
                 Switch(
                     checked = enabled,
                     onCheckedChange = { checked ->
-                        if (!checked) {
-                            onEnabledChange(false)
-                        } else {
-                            toggle()
+                        when {
+                            awaitingPermission -> Unit
+                            !checked -> onToggle()
+                            permissionGranted -> onToggle()
+                            else -> onRequestPermission()
                         }
                     },
                 )
