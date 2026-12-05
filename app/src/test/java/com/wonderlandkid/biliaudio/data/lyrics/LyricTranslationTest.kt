@@ -91,6 +91,19 @@ class LyricTranslationTest {
     }
 
     @Test
+    fun chineseAnnotation_survivesDeduplicationOfSameContent() {
+        val item = normal(
+            variants = listOf(
+                translation("Hello", "en"),
+                translation("你好", "unknown"),
+                translation("你好", "zh-Hans"),
+            ),
+        )
+
+        assertEquals("你好", item.preferredTranslation())
+    }
+
+    @Test
     fun wordsLyric_variantsWithoutChinese_useFirst() {
         val item = words(
             translations = listOf(

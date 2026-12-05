@@ -31,9 +31,12 @@ internal fun LyricItem.preferredTranslation(): String? {
         candidate.content.trim()
             .takeIf { it.isNotEmpty() }
             ?.let { TranslationCandidate(it, candidate.lang) }
-    }.distinctBy { it.content }
+    }
     if (usable.isEmpty()) return null
-    return (usable.firstOrNull { isChineseLanguage(it.lang) } ?: usable.first()).content
+    // 必须先按语种挑中文，再做文本选择：同一句若先以无标注出现、后以中文标注出现，
+    // 提前按文本去重会把中文标注丢掉，只剩其他语言候选。
+    usable.firstOrNull { isChineseLanguage(it.lang) }?.let { return it.content }
+    return usable.first().content
 }
 
 private data class TranslationCandidate(val content: String, val lang: String)

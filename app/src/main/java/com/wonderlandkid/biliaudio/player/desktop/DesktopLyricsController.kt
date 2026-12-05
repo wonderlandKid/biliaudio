@@ -28,6 +28,7 @@ import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsTimeline
+import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.AppSettings
 import com.wonderlandkid.biliaudio.data.model.ParsedLyrics
 import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
@@ -84,7 +85,11 @@ class DesktopLyricsController(
     private var windowView: DesktopLyricsWindowView? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var windowTrackId: Long? = null
+    private var windowContent: DesktopLyricsContent? = null
     private var windowHasTranslation = false
+    private var cachedItem: LyricItem? = null
+    private var cachedContent: DesktopLyricsContent? = null
+    private var lastLineWidthLimitPx = -1
     private var addFailedUntilMs = 0L
     private var dragging = false
     private var textFontScale = 1f
@@ -114,6 +119,7 @@ class DesktopLyricsController(
         override fun onDisplayRemoved(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) {
             if (!started) return
+            updateTextMetrics()
             positionWindowIfNeeded()
         }
     }
@@ -372,8 +378,17 @@ class DesktopLyricsController(
             durationMs = playback.trackDurationMs,
         )
         val item = timeline.lineAt(time) ?: return null
-        val content = desktopLyricsContent(item) ?: return null
+        val content = contentFor(item) ?: return null
         return DesktopLine(trackId = track.id, content = content)
+    }
+
+    /** 同一行持续数秒时避免每个播放状态 tick 重做译文选择和内容模型。 */
+    private fun contentFor(item: LyricItem): DesktopLyricsContent? {
+        if (item === cachedItem) return cachedContent
+        val content = desktopLyricsContent(item)
+        cachedItem = item
+        cachedContent = content
+        return content
     }
 
     private fun timelineFor(parsed: ParsedLyrics): LyricsTimeline {
@@ -393,7 +408,9 @@ class DesktopLyricsController(
                 removeWindow(reason = "track changed")
                 return
             }
+            if (windowContent == line.content) return
             existing.render(line.content)
+            windowContent = line.content
             updateWindowWidth(existing)
             if (windowHasTranslation != existing.hasTranslation) {
                 windowHasTranslation = existing.hasTranslation
@@ -428,6 +445,7 @@ class DesktopLyricsController(
             windowView = view
             windowParams = params
             windowTrackId = line.trackId
+            windowContent = line.content
             windowHasTranslation = view.hasTranslation
             attachDrag(view)
             view.setOnApplyWindowInsetsListener { _, insets ->
@@ -465,7 +483,9 @@ class DesktopLyricsController(
         windowView = null
         windowParams = null
         windowTrackId = null
+        windowContent = null
         windowHasTranslation = false
+        lastLineWidthLimitPx = -1
         dragging = false
         runCatching { windowManager?.removeView(view) }
             .onFailure { Diag.log(TAG, "window remove failed reason=$reason", it) }
@@ -510,8 +530,12 @@ class DesktopLyricsController(
         // 位置计算使用该可用区域的局部坐标，避免把 inset 再加一次。
         val available = DesktopLyricsBounds(0, 0, safe.width, safe.height)
         val density = appContext.resources.displayMetrics.density
-        view.setLineWidthLimit(lineWidthLimitPx(available))
-        updateWindowWidth(view)
+        val limit = lineWidthLimitPx(available)
+        if (limit != lastLineWidthLimitPx) {
+            lastLineWidthLimitPx = limit
+            view.setLineWidthLimit(limit)
+            updateWindowWidth(view)
+        }
         val state = settings.value
         val margin = (DEFAULT_BOTTOM_MARGIN_DP * density).roundToInt()
         val point = desktopLyricsPoint(
@@ -708,7 +732,9 @@ class DesktopLyricsController(
     private fun updateTextMetrics() {
         val view = windowView ?: return
         view.updateTextMetrics(textFontScale)
-        view.setLineWidthLimit(lineWidthLimitPx(safeDisplayBounds()))
+        val limit = lineWidthLimitPx(safeDisplayBounds())
+        lastLineWidthLimitPx = limit
+        view.setLineWidthLimit(limit)
         updateWindowWidth(view)
     }
 

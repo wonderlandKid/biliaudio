@@ -60,23 +60,33 @@ internal class DesktopLyricsWindowView(context: Context) : LinearLayout(context)
             }
             if (translationView.visibility != View.VISIBLE) translationView.visibility = View.VISIBLE
         }
-        contentDescription = if (translation == null) {
+        val description = if (translation == null) {
             "桌面歌词：${content.main}"
         } else {
             "桌面歌词：${content.main}，译文：$translation"
+        }
+        if (contentDescription?.toString() != description) {
+            contentDescription = description
         }
     }
 
     /** 系统字体比例变化时只改字号；窗口实例和当前行都保持。 */
     fun updateTextMetrics(fontScale: Float) {
+        if (this.fontScale == fontScale) return
         this.fontScale = fontScale
         mainView.setTextSize(TypedValue.COMPLEX_UNIT_PX, TEXT_SIZE_SP * density * fontScale)
         translationView.setTextSize(TypedValue.COMPLEX_UNIT_PX, TRANSLATION_SIZE_SP * density * fontScale)
     }
 
-    /** 主行、译文分别按同一安全宽度上限省略，长句不会撑出屏幕。 */
+    /**
+     * 主行、译文分别按同一安全宽度上限省略，长句不会撑出屏幕。
+     * 上限不变时直接返回：TextView.setMaxWidth 会无条件 requestLayout，
+     * 而本方法会被位置重算/布局监听反复调用，否则会形成每帧重新布局。
+     */
     fun setLineWidthLimit(limitPx: Int) {
-        lineWidthLimitPx = limitPx.coerceAtLeast(0)
+        val normalized = limitPx.coerceAtLeast(0)
+        if (lineWidthLimitPx == normalized) return
+        lineWidthLimitPx = normalized
         mainView.maxWidth = lineWidthLimitPx
         translationView.maxWidth = lineWidthLimitPx
     }
