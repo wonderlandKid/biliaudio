@@ -4,7 +4,7 @@
 
 ## 交接方式
 
-CP1 已通过设计审查；CP2 已返工（待复审），复审通过后进入 CP3。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
+CP1 已通过设计审查。CP2 第一次复审需继续返工，复审通过后进入 CP3。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
 
 ### CP1 · 确认状态和所有权
 
@@ -244,7 +244,7 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 
 复审请补齐真实内容断言及覆盖范围。当前新增测试覆盖通用时间边界，尚缺同时覆盖单 P 分曲与多 P 的同输入定位验证。窗口接入仍由后续检查点交付。
 
-#### CP2 返工交付（2026-12-05，待复审）
+#### CP2 返工交付（2026-12-05）
 
 **交接信息**
 
@@ -297,6 +297,62 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 - 新 `track:<id>` 键依赖 Room 自增 `Track.id`；归档恢复/重建库后 id 可能变化，歌词属设备缓存，可能需重新匹配。历史 `album:<id>` 用户资产不受影响。
 - 导入目标用 `remember` 持有；文件选择器期间进程被杀会丢失目标（结果自然取消），不做恢复。
 - `LifecycleStartEffect` 以 Activity STARTED 为准；多窗口/悬浮系统弹层仍按实际生命周期，实测覆盖在 CP5。
+
+#### CP2 第一次复审（2026-12-05）
+
+**需继续返工，暂缓 CP3。** 本轮核对 `34ae32f..95f4a1f`，独立执行 `./gradlew --offline :app:testDebugUnitTest --rerun`，290 项全部通过。单曲导入已绑定发起时的曲目，自动匹配按曲目隔离，零消费者恢复与页面生命周期也已补上。下列问题来自源码核对，现有用例没有覆盖。
+
+| 优先级 | 发现与证据 | 复验条件 |
+| --- | --- | --- |
+| P1 | **同一曲目的单曲导入与专辑导入使用不同键。** `CurrentLyricsSession.kt:94–99, 310–320, 726–737` 将空 UID 曲目的单曲导入写到 `track:<id>`，播放时优先读取此键。现有 `AlbumLyricsImportScreen.kt:90–93, 170–176` 仍写 `album:<id>`。先单曲导入 A，再用专辑导入替换 A，页面会报告完成但播放仍读旧文件。同一专辑多个空 UID 曲目在批量导入时还会写同一键。 | 统一播放、单曲导入和专辑导入的曲目键。用两首空 UID 曲目验证批量独立写入、覆盖单曲导入、每首显示各自内容。无分曲的整张专辑和历史共享歌词继续可读。 |
+| P1 | **新手选在线歌词仍能覆盖历史共享行。** `CurrentLyricsSession.kt:599–625` 用 `activeStoredUid` 保存手选结果。A 和 B 若仅读到同一份旧手选在线歌词，A 选新候选会改写 `album:<id>`，B 随后也显示 A 的新候选。原交付把手选写入描述为按曲目隔离。 | 当前曲的新来源选择与已有历史共享数据分开处理。令 A、B 先继承同一旧手选行，A 选新版后，断言 B 与旧行仍保留原内容。 |
+| P2 | **歌词管理中的历史歌词删除不会使当前会话失效。** `CurrentLyricsSession.kt:182–185, 310–329` 支持回退读取历史键，更新监听只匹配自己的键。`LyricsManagementScreen.kt:116–119` 删除历史本地歌词后，播放同曲并重开歌词页仍可能复用已删除内容。 | 让影响当前解析结果的历史键变动触发重载或标记待刷新。验证最后一个页面消费者退出后删除历史歌词，重开同曲即读最新结果。 |
+| P2 | **点行回调仍可跳到另一首。** `NowPlayingLyricsPane.kt:213–218` 的渲染有身份判定，但回调只传时间。`CurrentLyricsSession.kt:693–701` 读取最新播放时长后直接 seek。如果已经切到 B，而 A 的行点击回调仍待处理，B 会跳到 A 的歌词时间。 | 将已渲染行的曲目身份带到跳播入口，在发出命令前与实际播放曲目核对。回归测试先保留 A 的动作，再切到 B 后派发，断言 B 进度未被修改。 |
+
+另外，旧键的来源偏好目前只读新键（`CurrentLyricsSession.kt:332–335`），复审时一并验证历史用户的在线优先选择。文件选择器期间重建 Activity 的结果恢复留待后续 UI 回归，交付中的普通返回路径已有模拟器记录。
+
+#### CP2 第二次返工交付（2026-12-05，待复审）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `95f4a1f`（第一次复审范围）→ `90e867a`（第二次返工代码/测试）→ 本文件所在的 docs 提交 |
+| 改动路径 | 新增 `data/lyrics/LyricsKeys.kt`、`ui/lyrics/AlbumLyricsImportKeysTest.kt`；修改 `CurrentLyricsSession.kt`、`NowPlayingLyricsPane.kt`、`AlbumLyricsImportScreen.kt`、`LocalAlbumImporter.kt`、`LyricsSourcePreferences.kt`、`LyricsSourcePreferencesImpl.kt`、`CurrentLyricsSessionTest.kt`；同步 `docs/LYRICS.md` |
+| 未改动 | Room/schema、归档/备份、Manifest、`PlaybackContracts.kt`、版本号；仍不产出 APK/ZIP（CP5） |
+| 验证方式 | `./gradlew :app:compileDebugKotlin`、`:app:assembleDebug`、`:app:testDebugUnitTest`、`git diff --check`；本轮未重复完整播放冒烟，上一轮 Home/导入取消记录仍适用 |
+| 未测项 | 空 UID 真实库的专辑导入 UI、文件选择器期间 Activity 重建、授权/窗口（CP3）、release/R8 与 dist（CP5） |
+
+**逐条返工**
+
+| 复审发现 | 处理 |
+| --- | --- |
+| P1 单曲导入与专辑导入键不一致 | 把 `lyricsOwnKey()` / `lyricsLegacyKey()` 提到 `data/lyrics/LyricsKeys.kt`；单曲导入、专辑批量导入（新增 `albumLyricsImportTracks()`）、本地专辑 sidecar 和播放全部用 own key。两首空 UID 曲目分别写 `track:<id>`；专辑导入覆盖单曲导入时命中同一行；无分曲专辑仍回退 `album:<id>`。 |
+| P1 新手选在线覆盖历史共享行 | `selectCandidate` 只有「当前读到的旧共享行是本地文件」时才继续写旧行以保留本地原文；其余情况（尤其旧共享手选在线）新选择一律写本曲 own key，旧行保持原内容。写入后 `activeStoredUid` 切到新行，后续偏移也落在新行。 |
+| P2 管理页删除历史键不使会话失效 | `localLyricsUpdates` 同时匹配 own key 与 legacy key；有消费者立即重载，零消费者只记脏。删除 `album:<id>` 后重开同曲会重新读库/匹配，不再复用缓存。 |
+| P2 点行回调可跳到另一首 | `seekToLine(trackId, lineTimeMs)` 同时校验歌词状态 trackId 与实际播放 trackId；页面把已渲染行的 `state.trackId` 带进回调。切歌后的迟到点击直接丢弃。 |
+| 复审附带：旧键来源偏好 | `LyricsSourcePreferences` 增加可区分「未设置」的 `preference(): Boolean?`；当前读历史 `album:<id>` 本地行时继承旧键偏好，新 own key 一旦显式设置就覆盖；导入本地时写 own=false，避免旧 true 反向覆盖。 |
+
+**新增回归（8 项）**
+
+| 测试 | 断言 |
+| --- | --- |
+| `AlbumLyricsImportKeysTest` ×3 | 空 UID 曲目批量键互不相同；无分曲回退 album 键；非空 uid 保持稳定 uid |
+| `bulkImportOwnKeys_writeIndependentlyAndReplaceSingleImport` | 两首空 UID 批量导入各自内容；专辑导入覆盖单曲导入后读到新内容 |
+| `manualCandidateOnLegacyManualRow_doesNotRewriteSharedRow` | A、B 继承同一旧手选行；A 选新版后旧行与 B 内容不变，A 的偏移写新行 |
+| `deletingLegacyLyricsWhileInactive_marksReload` | 最后消费者退出后删除历史本地歌词，重开同曲不再显示已删除内容 |
+| `staleLineTapAfterSwitch_doesNotSeekNewTrack` | A 的迟到点行回调不修改 B 的 seek |
+| `legacySourcePreference_isInheritedAndOwnPreferenceOverrides` | 旧 album 偏好可继承；own 显式 false 覆盖后显示本地 |
+
+- `./gradlew :app:testDebugUnitTest`：**298 个测试，0 失败**（上一轮 290 + 本轮 8）。
+- `./gradlew :app:compileDebugKotlin`、`:app:assembleDebug`：成功；`git diff --check` 通过。
+
+**已知限制 / 复审重点**
+
+- 旧 `album:<id>` 的手动在线/本地导入/已关闭仍可能被同专辑多首空 UID 曲目共享；这是保留历史用户数据的取舍。新自动匹配、手动在线、单曲/专辑导入已按 own key 隔离。
+- 历史共享「手选在线」行只读不改写；若用户希望把旧共享行也拆到具体曲目，需要迁移 UI 与确认提示，本轮未做。
+- own key 的 `track:<id>` 依赖 Room 自增 id；归档恢复重建库后 id 可能变化（歌词属设备缓存，可能重新匹配）。
+- 文件选择器期间 Activity 重建的结果恢复、空 UID 真实库的批量导入 UI 未实测，留待 CP5 UI 回归。
 
 ### CP3 · 接通授权与窗口生命周期
 

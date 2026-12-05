@@ -28,8 +28,9 @@
 - `player/lyrics/CurrentLyricsSession`（`AppContainer.currentLyrics`）是进程内唯一的当前曲歌词读取方：页面按可见生命周期（STARTED）通过 `acquire()/close()` 注册消费者，第一个消费者激活跟踪与加载，最后一个退出后停止跟踪但保留状态可读；Home/锁屏/收起后不会在后台为切歌发起在线匹配；
 - 页面与后续桌面歌词只订阅同一份 `uiState`/`playback`，不各自搜索/写库；来源偏好、手选在线、偏移、关闭/恢复统一由会话处理；
 - 管理页等外部本地歌词变更仍通过 `localLyricsUpdates` 通知：有消费者时立即重载，无消费者时只记脏，下次激活再补；
-- 迟到结果用 generation + 完整曲目身份（存储键 + trackId + startMs + 标题/时长）校验；空 UID 历史曲目的新自动匹配/导入写在 `track:<id>`，旧 `album:<id>` 行只回退用户资产（本地导入/手动选择/已关闭），旧共享自动行直接忽略；
-- 本地导入在发起时绑定目标曲目并携带当时的偏移；文件选择/读取期间切歌则取消并提示，不会把 A 的文件写到 B；
+- 迟到结果用 generation + 完整曲目身份（存储键 + trackId + startMs + 标题/时长）校验；空 UID 历史曲目的新自动匹配/手动在线/单曲导入/专辑批量导入/本地专辑 sidecar 统一写在 `track:<id>`（`data/lyrics/LyricsKeys.kt`），旧 `album:<id>` 行只回退用户资产（本地导入/手动选择/已关闭），旧共享自动行直接忽略；
+- 本地导入在发起时绑定目标曲目并携带当时的偏移；文件选择/读取期间切歌则取消并提示，不会把 A 的文件写到 B；单曲/专辑批量导入使用同一 own key；
+- 来源偏好按 own key 存；读历史 `album:<id>` 本地行时继承旧键偏好，own key 显式设置后覆盖；
 - 定位统一走 `data/lyrics/LyricsTimeline`（曲内位置 + 偏移、首行前无可显示行、同时刻取最后一行）与 `LyricsClock`（250ms tick 间插值，暂停不外推）；播放页与桌面歌词使用同一套有效时间；
 - 播放页只有在 `LyricsUiState.trackId == LyricsPlaybackState.trackId` 时才渲染歌词和响应点行跳播；切歌瞬间显示加载而不是上一首的行。
 
