@@ -1,82 +1,52 @@
 package com.wonderlandkid.biliaudio.player.desktop
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DesktopLyricsMediaButtonTest {
 
     @Test
-    fun closedWithPermission_enables() {
-        assertEquals(
-            DesktopLyricsMediaAction.ENABLE,
-            desktopLyricsMediaAction(enabled = false, locked = false, permissionGranted = true),
+    fun mediaActionAndLabel_followSettingsAndPermission() {
+        val states = listOf(false to false, true to false, true to true)
+        val granted = listOf(
+            DesktopLyricsMediaAction.ENABLE to "开启桌面歌词",
+            DesktopLyricsMediaAction.DISABLE to "关闭桌面歌词",
+            DesktopLyricsMediaAction.UNLOCK to "解锁桌面歌词",
         )
-    }
-
-    @Test
-    fun closedWithoutPermission_opensSettings() {
-        assertEquals(
-            DesktopLyricsMediaAction.OPEN_SETTINGS,
-            desktopLyricsMediaAction(enabled = false, locked = false, permissionGranted = false),
-        )
-    }
-
-    @Test
-    fun enabledUnlocked_disables() {
-        assertEquals(
-            DesktopLyricsMediaAction.DISABLE,
-            desktopLyricsMediaAction(enabled = true, locked = false, permissionGranted = true),
-        )
-    }
-
-    @Test
-    fun enabledLocked_unlocks() {
-        assertEquals(
-            DesktopLyricsMediaAction.UNLOCK,
-            desktopLyricsMediaAction(enabled = true, locked = true, permissionGranted = true),
-        )
-    }
-
-    @Test
-    fun permissionRevoked_neverTogglesFromMediaCard() {
-        assertEquals(
-            DesktopLyricsMediaAction.OPEN_SETTINGS,
-            desktopLyricsMediaAction(enabled = true, locked = false, permissionGranted = false),
-        )
-        assertEquals(
-            DesktopLyricsMediaAction.OPEN_SETTINGS,
-            desktopLyricsMediaAction(enabled = true, locked = true, permissionGranted = false),
-        )
-    }
-
-    @Test
-    fun labels_matchActionSemantics() {
-        assertEquals("开启桌面歌词", desktopLyricsMediaLabel(DesktopLyricsMediaAction.ENABLE))
-        assertEquals("关闭桌面歌词", desktopLyricsMediaLabel(DesktopLyricsMediaAction.DISABLE))
-        assertEquals("解锁桌面歌词", desktopLyricsMediaLabel(DesktopLyricsMediaAction.UNLOCK))
+        states.zip(granted).forEach { (state, expected) ->
+            val (enabled, locked) = state
+            val (action, label) = expected
+            assertEquals(action, desktopLyricsMediaAction(enabled, locked, permissionGranted = true))
+            assertEquals(label, desktopLyricsMediaLabel(action))
+            assertEquals(
+                DesktopLyricsMediaAction.OPEN_SETTINGS,
+                desktopLyricsMediaAction(enabled, locked, permissionGranted = false),
+            )
+        }
         assertEquals("桌面歌词设置", desktopLyricsMediaLabel(DesktopLyricsMediaAction.OPEN_SETTINGS))
     }
 
     @Test
     fun onlySystemMediaControllers_areAllowed() {
-        org.junit.Assert.assertTrue(
+        assertTrue(
             isDesktopLyricsControllerAllowed("com.android.systemui", isMediaNotificationController = false),
         )
-        org.junit.Assert.assertTrue(
+        assertTrue(
             isDesktopLyricsControllerAllowed("android", isMediaNotificationController = false),
         )
-        org.junit.Assert.assertTrue(
+        assertTrue(
             isDesktopLyricsControllerAllowed("com.wonderlandkid.biliaudio", isMediaNotificationController = true),
         )
-        org.junit.Assert.assertFalse(
+        assertFalse(
             isDesktopLyricsControllerAllowed("com.example.remote", isMediaNotificationController = false),
         )
     }
 
     @Test
     fun mediaButton_requiresApi26() {
-        org.junit.Assert.assertFalse(desktopLyricsMediaSupported(25))
-        org.junit.Assert.assertTrue(desktopLyricsMediaSupported(26))
-        org.junit.Assert.assertTrue(desktopLyricsMediaSupported(36))
+        assertFalse(desktopLyricsMediaSupported(25))
+        assertTrue(desktopLyricsMediaSupported(26))
     }
 }

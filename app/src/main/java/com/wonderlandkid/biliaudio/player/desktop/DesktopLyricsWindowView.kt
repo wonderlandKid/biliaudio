@@ -1,181 +1,250 @@
 package com.wonderlandkid.biliaudio.player.desktop
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.wonderlandkid.biliaudio.data.model.LyricItem
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
-/**
- * 桌面歌词窗口内容（主行 + 可选译文行）。
- *
- * 系统窗口始终是同一实例；译文出现/消失只切子 View 可见性，窗口高度变化由控制器的
- * layout 监听重新夹回安全区域。两行各自单行省略，避免长译文把主行挤出窗口。
- */
+/** 桌面歌词正文窗口。操作按钮单独布局，显隐不参与正文测量。 */
 internal class DesktopLyricsWindowView(context: Context) : LinearLayout(context) {
-
     private val density = resources.displayMetrics.density
     private var fontScale = resources.configuration.fontScale
     private var lineWidthLimitPx = resources.displayMetrics.widthPixels
-    private val mainView = createLine(TEXT_SIZE_SP)
-    private val translationView = createLine(TRANSLATION_SIZE_SP).apply {
-        setTextColor(TRANSLATION_COLOR)
+    private val mainView = DesktopLyricsLineView(context, 18f, Color.WHITE)
+    private val translationView = DesktopLyricsLineView(context, 15f, 0xE6FFFFFF.toInt()).apply {
         visibility = View.GONE
     }
-    private val actionsView = LinearLayout(context).apply {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER
-        visibility = View.GONE
-        setPadding(0, dp(6), 0, 0)
-    }
-    private val closeAction = createAction("关闭")
-    private val lockAction = createAction("锁定")
-    var onCloseAction: (() -> Unit)? = null
-    var onLockAction: (() -> Unit)? = null
 
     val hasTranslation: Boolean get() = translationView.visibility == View.VISIBLE
-    val actionsExpanded: Boolean get() = actionsView.visibility == View.VISIBLE
 
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(16), dp(10), dp(16), dp(10))
-        background = GradientDrawable().apply {
-            cornerRadius = 14 * density
-            setColor(0x66000000)
-        }
-        addView(mainView)
+        background = roundedBackground(14 * density, 0x66000000)
+        addView(mainView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(
             translationView,
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(2)
             },
         )
-        actionsView.addView(closeAction)
-        actionsView.addView(
+    }
+
+    fun render(content: DesktopLyricsContent, item: LyricItem, endMs: Long) {
+        val wordLine = item as? LyricItem.WordsLyric
+        mainView.setLine(content.main, item.time, endMs, wordLine?.words.orEmpty())
+        val translation = content.translation
+        if (translation != null) {
+            val translatedWords = wordLine?.let {
+                (it.translationVariants + it.translation).firstOrNull { variant ->
+                    variant.content.trim() == translation && variant.words.isNotEmpty()
+                }?.words
+            }.orEmpty()
+            translationView.setLine(translation, item.time, endMs, translatedWords)
+        }
+        translationView.visibility = if (translation != null) View.VISIBLE else View.GONE
+        contentDescription = if (translation == null) {
+            "桌面歌词：${content.main}"
+        } else {
+            "桌面歌词：${content.main}，译文：$translation"
+        }
+    }
+
+    fun updateScroll(timeMs: Long): Boolean {
+        val mainMoving = mainView.updateScroll(timeMs)
+        val translationMoving = hasTranslation && translationView.updateScroll(timeMs)
+        return mainMoving || translationMoving
+    }
+
+    fun updateTextMetrics(fontScale: Float) {
+        if (this.fontScale == fontScale) return
+        this.fontScale = fontScale
+        mainView.updateTextMetrics(fontScale)
+        translationView.updateTextMetrics(fontScale)
+    }
+
+    fun setLineWidthLimit(limitPx: Int) {
+        lineWidthLimitPx = limitPx.coerceAtLeast(1)
+    }
+
+    // 首次 addView 前确定宽度，避免系统窗口按过窄的临时约束测量。
+    fun preferredWindowWidthPx(): Int {
+        val translationWidth = if (hasTranslation) translationView.textWidth else 0
+        return maxOf(mainView.textWidth, translationWidth)
+            .coerceIn(1, lineWidthLimitPx) + paddingLeft + paddingRight
+    }
+
+    private fun dp(value: Int): Int = (value * density).roundToInt()
+}
+
+private class DesktopLyricsLineView(
+    context: Context,
+    private val sizeSp: Float,
+    color: Int,
+) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        textSize = sizeSp * density * resources.configuration.fontScale
+        setShadowLayer(5f * density, 0f, 2f * density, 0xCC000000.toInt())
+    }
+    private var text = ""
+    private var textLayout = buildTextLayout()
+    private var startMs = 0L
+    private var endMs = 0L
+    private var words = emptyList<LyricItem.WordsLyric.WordWithTiming>()
+    private var scroll = DesktopLyricsScroll(0L, 0L, emptyList())
+    private var fraction = 0f
+
+    val textWidth: Int get() = textLayout.width
+
+    fun setLine(
+        text: String,
+        startMs: Long,
+        endMs: Long,
+        words: List<LyricItem.WordsLyric.WordWithTiming>,
+    ) {
+        this.startMs = startMs
+        this.endMs = endMs
+        this.words = words
+        val singleLine = text.replace('\n', ' ').replace('\r', ' ')
+        if (this.text != singleLine) {
+            this.text = singleLine
+            updateLayout()
+        }
+        scroll = buildScrollTimeline()
+    }
+
+    fun updateTextMetrics(fontScale: Float) {
+        paint.textSize = sizeSp * density * fontScale
+        updateLayout()
+        scroll = buildScrollTimeline()
+    }
+
+    fun updateScroll(timeMs: Long): Boolean {
+        if (width <= 0 || textWidth <= width) return false
+        val next = scroll.fractionAt(timeMs)
+        if (next != fraction) {
+            fraction = next
+            invalidate()
+        }
+        return timeMs < scroll.endMs
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(
+            resolveSize(textWidth, widthMeasureSpec),
+            resolveSize(textLayout.height, heightMeasureSpec),
+        )
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val overflow = (textWidth - width).coerceAtLeast(0)
+        val reveal = if (textLayout.getParagraphDirection(0) < 0) 1f - fraction else fraction
+        canvas.save()
+        canvas.clipRect(0, 0, width, height)
+        canvas.translate(-overflow * reveal, 0f)
+        textLayout.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun updateLayout() {
+        textLayout = buildTextLayout()
+        requestLayout()
+        invalidate()
+    }
+
+    private fun buildTextLayout(): StaticLayout {
+        val width = ceil(Layout.getDesiredWidth(text, paint)).toInt().coerceAtLeast(1)
+        return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+            .setMaxLines(1)
+            .build()
+    }
+
+    private fun buildScrollTimeline(): DesktopLyricsScroll {
+        var cursor = 0
+        var previousTime = startMs
+        var previousFraction = 0f
+        val rtl = textLayout.getParagraphDirection(0) < 0
+        val cues = words.mapNotNull { word ->
+            val token = word.content.trim()
+            if (token.isEmpty()) return@mapNotNull null
+            val start = text.indexOf(token, startIndex = cursor)
+            if (start < 0) return@mapNotNull null
+            cursor = start + token.length
+            val x = textLayout.getPrimaryHorizontal(cursor)
+            val reveal = if (rtl) textWidth - x else x
+            val fraction = (reveal / textWidth).coerceIn(previousFraction, 1f)
+            val cueStart = maxOf(word.startTime, previousTime)
+            val cueEnd = minOf(word.endTime, endMs)
+            if (cueEnd <= cueStart || fraction <= previousFraction) return@mapNotNull null
+            previousTime = cueEnd
+            previousFraction = fraction
+            DesktopLyricsScrollWord(cueStart, cueEnd, fraction)
+        }
+        return DesktopLyricsScroll(startMs, endMs, cues)
+    }
+}
+
+internal class DesktopLyricsActionsView(
+    context: Context,
+    onClose: () -> Unit,
+    onLock: () -> Unit,
+) : LinearLayout(context) {
+    private val density = resources.displayMetrics.density
+    private val closeAction = createAction("关闭", onClose)
+    private val lockAction = createAction("锁定", onLock)
+
+    init {
+        gravity = Gravity.CENTER
+        setPadding(dp(8), dp(4), dp(8), dp(4))
+        background = roundedBackground(dp(14).toFloat(), 0x66000000)
+        addView(closeAction)
+        addView(
             lockAction,
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 marginStart = dp(8)
             },
         )
-        addView(actionsView)
-        closeAction.setOnClickListener { onCloseAction?.invoke() }
-        lockAction.setOnClickListener { onLockAction?.invoke() }
+        updateTextMetrics(resources.configuration.fontScale)
     }
 
-    fun setActionsExpanded(expanded: Boolean) {
-        if (actionsView.visibility == if (expanded) View.VISIBLE else View.GONE) return
-        actionsView.visibility = if (expanded) View.VISIBLE else View.GONE
-        requestLayout()
-    }
-
-    /** 返回切换后的展开状态。 */
-    fun toggleActions(): Boolean {
-        val expanded = !actionsExpanded
-        setActionsExpanded(expanded)
-        return expanded
-    }
-
-    fun render(content: DesktopLyricsContent) {
-        if (mainView.text.toString() != content.main) {
-            mainView.text = content.main
-        }
-        val translation = content.translation
-        if (translation == null) {
-            if (translationView.visibility != View.GONE) translationView.visibility = View.GONE
-        } else {
-            if (translationView.text.toString() != translation) {
-                translationView.text = translation
-            }
-            if (translationView.visibility != View.VISIBLE) translationView.visibility = View.VISIBLE
-        }
-        val description = if (translation == null) {
-            "桌面歌词：${content.main}"
-        } else {
-            "桌面歌词：${content.main}，译文：$translation"
-        }
-        if (contentDescription?.toString() != description) {
-            contentDescription = description
-        }
-    }
-
-    /** 系统字体比例变化时只改字号；窗口实例和当前行都保持。 */
     fun updateTextMetrics(fontScale: Float) {
-        if (this.fontScale == fontScale) return
-        this.fontScale = fontScale
-        mainView.setTextSize(TypedValue.COMPLEX_UNIT_PX, TEXT_SIZE_SP * density * fontScale)
-        translationView.setTextSize(TypedValue.COMPLEX_UNIT_PX, TRANSLATION_SIZE_SP * density * fontScale)
+        val size = 14f * density * fontScale
+        closeAction.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        lockAction.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 
-    /**
-     * 主行、译文分别按同一安全宽度上限省略，长句不会撑出屏幕。
-     * 上限不变时直接返回：TextView.setMaxWidth 会无条件 requestLayout，
-     * 而本方法会被位置重算/布局监听反复调用，否则会形成每帧重新布局。
-     */
-    fun setLineWidthLimit(limitPx: Int) {
-        val normalized = limitPx.coerceAtLeast(0)
-        if (lineWidthLimitPx == normalized) return
-        lineWidthLimitPx = normalized
-        mainView.maxWidth = lineWidthLimitPx
-        translationView.maxWidth = lineWidthLimitPx
-    }
-
-    /**
-     * 显式窗口宽度：上屏第一帧前按实际文本量好，避免悬浮窗首帧拿到很小的 AT_MOST
-     * 后长句被永久省略。宽度上限仍由 [setLineWidthLimit] 控制。
-     */
-    fun preferredWindowWidthPx(): Int {
-        val content = maxOf(
-            mainView.paint.measureText(mainView.text.toString()),
-            if (translationView.visibility == View.VISIBLE) {
-                translationView.paint.measureText(translationView.text.toString())
-            } else {
-                0f
-            },
-        )
-        val horizontalPadding = paddingLeft + paddingRight
-        val actionsWidth = if (actionsExpanded) ACTIONS_WIDTH_DP * density else 0f
-        val desired = maxOf(ceil(content).toInt(), ceil(actionsWidth).toInt()) +
-            horizontalPadding + dp(2)
-        return desired.coerceAtMost(lineWidthLimitPx + horizontalPadding)
-    }
-
-    private fun createAction(label: String): TextView = TextView(context).apply {
+    private fun createAction(label: String, action: () -> Unit): TextView = TextView(context).apply {
         text = label
         setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, ACTION_SIZE_SP * density * fontScale)
         gravity = Gravity.CENTER
-        setPadding(dp(12), dp(5), dp(12), dp(5))
-        background = GradientDrawable().apply {
-            cornerRadius = 10 * density
-            setColor(0x33FFFFFF)
-        }
-        isClickable = true
+        minimumWidth = dp(48)
+        minimumHeight = dp(48)
+        setPadding(dp(12), 0, dp(12), 0)
+        background = roundedBackground(dp(10).toFloat(), 0x33FFFFFF)
         isFocusable = true
-        contentDescription = label
+        setOnClickListener { action() }
     }
 
-    private fun createLine(sizeSp: Float): TextView = TextView(context).apply {
-        setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, sizeSp * density * fontScale)
-        gravity = Gravity.CENTER
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-        setShadowLayer(5f * density, 0f, 2f * density, 0xCC000000.toInt())
-    }
+    private fun dp(value: Int): Int = (value * density).roundToInt()
+}
 
-    private fun dp(value: Int): Int = (value * density).toInt()
-
-    private companion object {
-        const val TEXT_SIZE_SP = 18f
-        const val TRANSLATION_SIZE_SP = 15f
-        const val TRANSLATION_COLOR = 0xE6FFFFFF.toInt()
-        const val ACTION_SIZE_SP = 14f
-        const val ACTIONS_WIDTH_DP = 132f
-    }
+private fun roundedBackground(radius: Float, color: Int) = GradientDrawable().apply {
+    cornerRadius = radius
+    setColor(color)
 }

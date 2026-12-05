@@ -44,59 +44,32 @@ class DesktopLyricsPolicyTest {
     }
 
     @Test
-    fun foreground_hides() {
-        assertFalse(input(appInForeground = true).shouldShow)
-    }
-
-    @Test
-    fun noPermission_hides() {
-        assertFalse(input(permissionGranted = false).shouldShow)
-    }
-
-    @Test
-    fun disabled_hides() {
-        assertFalse(input(enabled = false).shouldShow)
-    }
-
-    @Test
-    fun keyguardOrScreenOff_hides() {
-        assertFalse(input(keyguardLocked = true).shouldShow)
-        assertFalse(input(screenInteractive = false).shouldShow)
-    }
-
-    @Test
-    fun pausedVisibleSameTrack_keepsCurrentLine() {
-        assertTrue(
-            input(
-                isPlaying = false,
-                windowShowing = true,
-                windowTrackId = 1L,
-            ).shouldShow,
+    fun settingsPermissionAndScreenGateVisibility() {
+        val blocked = listOf(
+            input(enabled = false),
+            input(permissionGranted = false),
+            input(appInForeground = true),
+            input(screenInteractive = false),
+            input(keyguardLocked = true),
         )
+        blocked.forEach { assertFalse(it.toString(), it.shouldShow) }
     }
 
     @Test
-    fun pausedWithoutWindow_staysHidden() {
+    fun paused_keepsOnlyAnExistingWindowOnTheSameTrack() {
+        assertTrue(input(isPlaying = false, windowShowing = true, windowTrackId = 1L).shouldShow)
         assertFalse(input(isPlaying = false).shouldShow)
+        assertFalse(input(isPlaying = false, windowShowing = true, windowTrackId = 2L).shouldShow)
     }
 
     @Test
-    fun pausedWindowOnOtherTrack_hides() {
-        assertFalse(
-            input(
-                trackId = 2L,
-                lyricTrackId = 2L,
-                isPlaying = false,
-                windowShowing = true,
-                windowTrackId = 1L,
-            ).shouldShow,
+    fun missingTrackOrCurrentLyrics_hides() {
+        val missing = listOf(
+            input(trackId = null, lyricTrackId = null),
+            input(lyricTrackId = 2L),
+            input(hasLine = false),
         )
-    }
-
-    @Test
-    fun lyricTrackMismatchOrNoLine_hides() {
-        assertFalse(input(lyricTrackId = 2L).shouldShow)
-        assertFalse(input(hasLine = false).shouldShow)
+        missing.forEach { assertFalse(it.toString(), it.shouldShow) }
     }
 
     @Test
@@ -106,8 +79,4 @@ class DesktopLyricsPolicyTest {
         assertFalse(input(failed = true, windowShowing = true, windowTrackId = 1L).shouldShow)
     }
 
-    @Test
-    fun noTrack_hides() {
-        assertFalse(input(trackId = null, lyricTrackId = null).shouldShow)
-    }
 }

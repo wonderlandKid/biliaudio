@@ -1,117 +1,47 @@
 package com.wonderlandkid.biliaudio.player.desktop
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DesktopLyricsPositionTest {
-
-    private val full = DesktopLyricsBounds(0, 0, 1080, 1920)
-
     @Test
-    fun defaultPosition_centersAndKeepsBottomMargin() {
-        val point = desktopLyricsPoint(
-            available = full,
-            viewWidth = 400,
-            viewHeight = 100,
-            savedXFraction = null,
-            savedYFraction = null,
-            bottomMarginPx = 300,
-        )
-
-        assertEquals(340, point.x)
-        assertEquals(1520, point.y)
-    }
-
-    @Test
-    fun savedFractions_mapOntoNewAvailableArea() {
-        val landscape = DesktopLyricsBounds(0, 0, 1920, 1080)
-        val point = desktopLyricsPoint(
-            available = landscape,
-            viewWidth = 400,
-            viewHeight = 100,
-            savedXFraction = 0.5f,
-            savedYFraction = 0f,
-            bottomMarginPx = 300,
-        )
-
-        assertEquals(760, point.x)
-        assertEquals(0, point.y)
-    }
-
-    @Test
-    fun savedPosition_isClampedToAvailableArea() {
-        val point = desktopLyricsPoint(
-            available = DesktopLyricsBounds(0, 0, 600, 800),
-            viewWidth = 500,
-            viewHeight = 200,
-            savedXFraction = 1f,
-            savedYFraction = 1f,
-            bottomMarginPx = 300,
-        )
-
-        assertEquals(100, point.x)
-        assertEquals(600, point.y)
-    }
-
-    @Test
-    fun oversizedView_clampsToAvailableTopLeft() {
-        val point = desktopLyricsPoint(
-            available = DesktopLyricsBounds(20, 80, 300, 400),
-            viewWidth = 500,
-            viewHeight = 600,
-            savedXFraction = 0.8f,
-            savedYFraction = 0.9f,
-            bottomMarginPx = 100,
-        )
-
-        assertEquals(20, point.x)
-        assertEquals(80, point.y)
-    }
-
-    @Test
-    fun resetPosition_returnsToAvailableBottomCenter() {
-        val point = desktopLyricsPoint(
-            available = full,
-            viewWidth = 600,
-            viewHeight = 120,
-            savedXFraction = null,
-            savedYFraction = null,
-            bottomMarginPx = 200,
-        )
-
-        assertEquals(240, point.x)
-        assertEquals(1600, point.y)
-    }
-
-    @Test
-    fun systemBarsAndCutout_shiftCenterAndBottomMargin() {
+    fun defaultPosition_centersWithinInsetsAndKeepsBottomMargin() {
         val inset = DesktopLyricsBounds(20, 80, 1060, 1800)
-        val point = desktopLyricsPoint(
-            available = inset,
-            viewWidth = 400,
-            viewHeight = 100,
-            savedXFraction = null,
-            savedYFraction = null,
-            bottomMarginPx = 300,
+        assertEquals(
+            DesktopLyricsPoint(340, 1400),
+            desktopLyricsPoint(inset, 400, 100, null, null, bottomMarginPx = 300),
         )
-
-        assertEquals(340, point.x)
-        assertEquals(1400, point.y)
     }
 
     @Test
-    fun savedFractionOne_staysFullyInsideCutoutAwareArea() {
-        val inset = DesktopLyricsBounds(20, 80, 1060, 1800)
-        val point = desktopLyricsPoint(
-            available = inset,
-            viewWidth = 400,
-            viewHeight = 100,
-            savedXFraction = 1f,
-            savedYFraction = 1f,
-            bottomMarginPx = 300,
-        )
+    fun savedFractions_mapOntoRotatedAreaAndClampAtEdges() {
+        val landscape = DesktopLyricsBounds(20, 80, 1920, 1080)
+        assertEquals(DesktopLyricsPoint(770, 80), desktopLyricsPoint(landscape, 400, 100, 0.5f, 0f, 300))
+        assertEquals(DesktopLyricsPoint(1520, 980), desktopLyricsPoint(landscape, 400, 100, 1f, 1f, 300))
+    }
 
-        assertEquals(660, point.x)
-        assertEquals(1700, point.y)
+    @Test
+    fun oversizedLyrics_clampToAvailableTopLeft() {
+        val inset = DesktopLyricsBounds(20, 80, 300, 400)
+        assertEquals(DesktopLyricsPoint(20, 80), desktopLyricsPoint(inset, 500, 600, 0.8f, 0.9f, 100))
+    }
+
+    @Test
+    fun actions_chooseAvailableSideAndClampHorizontallyWithoutMovingLyrics() {
+        val inset = DesktopLyricsBounds(20, 80, 1060, 1800)
+        val centered = DesktopLyricsBounds(400, 800, 600, 900)
+        val bottomLeft = DesktopLyricsBounds(20, 1700, 60, 1800)
+
+        assertEquals(DesktopLyricsPoint(430, 908), desktopLyricsActionsPoint(inset, centered, 140, 70, 8))
+        assertEquals(DesktopLyricsPoint(20, 1622), desktopLyricsActionsPoint(inset, bottomLeft, 140, 70, 8))
+    }
+
+    @Test
+    fun actions_hideWhenNeitherSideFits() {
+        val available = DesktopLyricsBounds(0, 0, 500, 300)
+        val lyrics = DesktopLyricsBounds(20, 80, 400, 220)
+        assertNull(desktopLyricsActionsPoint(available, lyrics, 140, 80, 8))
+        assertNull(desktopLyricsActionsPoint(available, lyrics, 600, 50, 8))
     }
 }
