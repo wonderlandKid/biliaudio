@@ -48,6 +48,12 @@ class DesktopLyricsLockPointTest {
     }
 
     @Test
+    fun hidesWhenLockDoesNotFitTheAvailableArea() {
+        val available = DesktopLyricsBounds(0, 0, 100, 60)
+        assertEquals(null, desktopLyricsLockPoint(available, 0, 0, 10, 10, 120, 8))
+    }
+
+    @Test
     fun neverOverlapsMainTextRect() {
         val available = DesktopLyricsBounds(20, 80, 1060, 1800)
         listOf(

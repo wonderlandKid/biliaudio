@@ -465,13 +465,17 @@ class DesktopLyricsController(
             }
             view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 if (!dragging) positionWindowIfNeeded()
-                if (locked) ensureLockWindow()
+                if (locked) {
+                    ensureLockWindow()
+                    positionLockWindowIfNeeded()
+                }
             }
             view.requestApplyInsets()
             if (locked) ensureLockWindow() else removeLockWindow()
             view.post {
                 if (windowView === view) {
                     positionWindowIfNeeded()
+                    if (locked) ensureLockWindow()
                     view.alpha = 1f
                     // post() 可能早于首次 layout；下一帧再按真实宽高定位。
                     view.postOnAnimation {
@@ -569,7 +573,8 @@ class DesktopLyricsController(
             return
         }
         // 必须等主窗口完成一次布局，才有正文实际宽高作为小锁锚点。
-        if (!mainView.isLaidOut || mainView.width <= 0 || mainView.height <= 0) return
+        // 首次 layout 回调里 isLaidOut 可能仍为 false，因此只看实际测量尺寸。
+        if (mainView.width <= 0 || mainView.height <= 0) return
         val context = windowContext ?: return
         val wm = windowManager ?: return
         val size = (LOCK_SIZE_DP * appContext.resources.displayMetrics.density).roundToInt()
@@ -637,7 +642,7 @@ class DesktopLyricsController(
         val safe = safeDisplayBounds()
         val available = DesktopLyricsBounds(0, 0, safe.width, safe.height)
         val density = appContext.resources.displayMetrics.density
-        if (!mainView.isLaidOut || mainView.width <= 0 || mainView.height <= 0) return
+        if (mainView.width <= 0 || mainView.height <= 0) return
         val point = desktopLyricsLockPoint(
             available = available,
             mainX = mainParams.x,

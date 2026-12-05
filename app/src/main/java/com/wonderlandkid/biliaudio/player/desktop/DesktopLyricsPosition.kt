@@ -77,19 +77,23 @@ internal fun desktopLyricsLockPoint(
 
     val rightX = mainX + mainWidth + gap
     if (rightX >= available.left && rightX + size <= available.right) {
-        return DesktopLyricsPoint(rightX, mainY.coerceIn(available.top, maxY))
+        val y = mainY.coerceIn(available.top, maxY)
+        if (inside(rightX, y)) return DesktopLyricsPoint(rightX, y)
     }
     val leftX = mainX - size - gap
     if (leftX >= available.left && leftX + size <= available.right) {
-        return DesktopLyricsPoint(leftX, mainY.coerceIn(available.top, maxY))
+        val y = mainY.coerceIn(available.top, maxY)
+        if (inside(leftX, y)) return DesktopLyricsPoint(leftX, y)
     }
     val belowY = mainY + mainHeight + gap
     if (belowY >= available.top && belowY + size <= available.bottom) {
-        return DesktopLyricsPoint(mainX.coerceIn(available.left, maxX), belowY)
+        val x = mainX.coerceIn(available.left, maxX)
+        if (inside(x, belowY)) return DesktopLyricsPoint(x, belowY)
     }
     val aboveY = mainY - size - gap
     if (aboveY >= available.top && aboveY + size <= available.bottom) {
-        return DesktopLyricsPoint(mainX.coerceIn(available.left, maxX), aboveY)
+        val x = mainX.coerceIn(available.left, maxX)
+        if (inside(x, aboveY)) return DesktopLyricsPoint(x, aboveY)
     }
     // 所有候选都放不下：不再回退到正文内，交给上层隐藏小锁。
     return null
