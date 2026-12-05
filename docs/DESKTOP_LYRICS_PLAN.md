@@ -4,7 +4,7 @@
 
 ## 交接方式
 
-CP1 已通过设计审查。CP2 第二次复审仍需小范围返工，通过后进入 CP3。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
+CP1 和 CP2 已通过审查，可以开始 CP3。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
 
 ### CP1 · 确认状态和所有权
 
@@ -365,7 +365,7 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 
 来源偏好另有一处实现与交付记录不一致。`CurrentLyricsSession.kt:323–326` 即使读到新曲目自己的本地行，也会继承旧专辑的在线优先值。请用旧键选在线、再为该曲批量导入新本地文件的场景确认预期，并让代码、文档及测试使用同一规则。文件选择器重建与空 UID 真机批量导入仍留 CP5。
 
-#### CP2 第三次返工交付（2026-12-05，待复审）
+#### CP2 第三次返工交付（2026-12-05）
 
 **交接信息**
 
@@ -402,9 +402,76 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 - 旧共享本地/手选行仍可能被多首空 UID 曲目读取；A 手选在线只做本曲 own 拷贝/隔离，不改写旧行。历史用户仍可通过「使用本地/恢复」回到旧本地。
 - own key 的 `track:<id>` 依赖 Room 自增 id；归档恢复重建库后 id 可能变化（歌词属设备缓存）。
 
+#### CP2 第三次复审（2026-12-05）
+
+**通过，可以进入 CP3。** 复审范围为 `94c58ee..cf1a12b`。独立执行 `./gradlew --offline :app:testDebugUnitTest --rerun`，300 项全部通过，无失败或跳过。`git diff --check` 通过。
+
+- 点行回调在渲染时固定曲目 ID，会话发出 seek 前再核对实际播放曲目。回归用例执行切歌前创建的回调，确认新曲进度未被修改。
+- 为历史共享的已关闭本地歌词选择在线候选时，原文复制到当前曲的独立键，旧共享行保留原文及关闭状态。回归用例验证另一首曲目仍处于关闭状态。
+- 旧专辑的在线优先偏好仅在读取旧共享行时继承。批量导入当前曲的新本地行后，回归用例确认显示新文件。
+
+实际触摸时序、文件选择器期间的 Activity 重建和历史空 UID 曲目的真机批量导入留到 CP5。CP3 实施按 CP1 已确认的显示与清理规则接入共享歌词会话，完成授权和生命周期验收后停下。
+
 ### CP3 · 接通授权与窗口生命周期
 
 设置增加默认关闭的设备本地开关，复用现有设置行；用户主动开启时引导系统悬浮窗授权，返回后重新读取实际授权。使用播放服务管理唯一的系统悬浮窗，只在 CP1 条件满足时添加。关闭、撤权、销毁可重复清理；添加失败不影响播放。诊断日志只记状态转换。验收拒绝、授权后返回、连续开关、播放中撤权、息屏再解锁、终止服务；确认无残留窗口和重复请求。
+
+#### CP3 交付证据（2026-12-05，待审查）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `cf1a12b`（CP2 第三轮返工后）→ `1b07109`（CP3 代码/测试）→ 本文件所在的 docs 提交 |
+| 改动路径 | 新增 `player/desktop/DesktopLyricsController.kt`、`DesktopLyricsPolicy.kt`、`util/AppVisibility.kt`、`player/desktop/DesktopLyricsPolicyTest.kt`；修改 `PlaybackService.kt`、`AppSettings`/`SettingsRepository`/`SettingsRepositoryImpl`、`SettingsViewModel`、`SettingsScreen.kt`、`BiliAudioApp.kt`、`AndroidManifest.xml`；新增 3 张走查截图 |
+| 未改动 | Room/schema、归档/备份 JSON、`PlaybackContracts.kt`、歌词存储语义；仍不产出 APK/ZIP（CP5） |
+| 设备 | AVD `biliaudio_api36`（`sdk_gphone64_x86_64`，Android 16 / API 36）；未录屏，保留 Logcat 与 [截图](screenshots/desktop_lyrics_cp3_home.png) |
+| 验证方式 | `./gradlew :app:testDebugUnitTest`、`:app:assembleDebug`、模拟器安装走查、`git diff --check` |
+| 未测项 | API 26–29 兼容窗口路径、真机 OEM 悬浮窗差异、多窗口、带 PIN 的真实锁屏、真实队列播完/播放失败、写入失败注入、release/R8 与 dist（CP5） |
+
+**实现**
+
+- **设置**：新增设备本地 `desktopLyricsEnabled`（默认 false，写入 `biliaudio_settings`，不进入归档/备份 settings.json）。设置页「播放」区新增「桌面歌词」行，API 26+ 才展示；开启时若未授权，跳 `ACTION_MANAGE_OVERLAY_PERMISSION`，返回/恢复时用 `Settings.canDrawOverlays` 复核，拒绝则提示且保持关闭；权限失效时自动关闭并提示。
+- **前后台**：`AppVisibility` 注册 `Application.ActivityLifecycleCallbacks`，按 START/STOP 计数暴露进程级前台 StateFlow；文件选择器、系统授权页等外部 Activity 计为后台。
+- **唯一窗口**：`PlaybackService` 持有 `DesktopLyricsController`；控制器只在服务存活时存在，窗口单实例，主线程 add/update/remove。
+- **显示策略**：纯函数 `DesktopLyricsDisplayInput` 覆盖开关、授权、前台、屏幕交互、锁屏、当前曲目、播放/暂停、停止/播完/失败、歌词是否属于当前曲且有当前行。暂停只在同曲窗口已显示时保留；切歌/前台/锁屏/停止会清理，等 `isPlaying` 恢复再显示；无时间轴/无当前行/冷启动暂停不显示。
+- **播放事件**：服务里的 `Player.Listener` 处理 `STATE_ENDED`、`STATE_IDLE`（`playWhenReady=false` 视为停止）、播放错误；BUFFERING/READY 或重新播放会清掉结束/失败标记。
+- **授权变化**：服务活跃时用 `AppOpsManager.startWatchingMode(OPSTR_SYSTEM_ALERT_WINDOW)` 监听授权变化，回调切回主线程处理；前后台切换、添加窗口前也复核 `canDrawOverlays`。撤权会移除窗口、释放歌词消费者、停止后续更新。
+- **屏幕/锁屏**：动态注册 `SCREEN_OFF/SCREEN_ON/USER_PRESENT`，结合 `PowerManager.isInteractive` 与 `KeyguardManager.isKeyguardLocked`；服务启动时先取一次初值。
+- **窗口类型**：仅 API 26+ 启用；API 30+ 用 `createDisplayContext(display).createWindowContext(TYPE_APPLICATION_OVERLAY)`，26–29 用兼容 context。添加失败（context/权限/BadToken）记录 Diag 并 5 秒退避，不影响播放；销毁时注销监听/广播/AppOps 并移除窗口。
+- **本轮窗口内容**：为验证生命周期，用简单的深色圆角 TextView 显示 CP2 的当前行；透明样式、拖动、锁定/恢复位置留给 CP4。
+
+**验收记录（模拟器）**
+
+| 场景 | 结果 |
+| --- | --- |
+| 默认关闭 / API 门槛 | 设置行默认关；API 36 显示，代码在 24–25 不展示 |
+| 拒绝授权 | 开开关 → 系统页返回未授权：Snackbar「未授予悬浮窗权限，桌面歌词未开启」，设置保持 false |
+| 授权后返回 | 返回后设置变 true；`[Settings] desktop lyrics enabled=true` |
+| 连续开关 | off→on→off→on 日志连续，服务未运行/前台时无窗口残留 |
+| 回桌面显示 | 歌词页有 PartA 当前行时按 Home，`window show track=4`，窗口显示当前行 |
+| 回到应用隐藏 | 返回 App：`window hide reason=conditions`，截图无遮挡 |
+| 暂停保留 | Home 后暂停：窗口保留当前行，不 hide |
+| 息屏/亮屏 | SCREEN_OFF 时 hide；亮屏且暂停时不自动显示；恢复播放后 show |
+| 播放中撤权 | AppOps deny：回调在主线程，`lyrics consumer release` + `window hide`，窗口消失 |
+| 重新授权 | allow 后重新 acquire，播放中后台再次 show |
+| 终止服务 | `am stopservice`：`window hide reason=controller stop`，`dumpsys window` 无 DesktopLyrics |
+| 切歌 | 窗口随旧曲 hide，新曲有可用行且 isPlaying 后重新 show；新曲无歌词则不显示 |
+| 无歌词/冷启动暂停 | 不创建窗口（PartC 无匹配歌词时无窗口；服务停止后 `dumpsys window` 无 DesktopLyrics） |
+
+**回归与构建**
+
+- `./gradlew :app:testDebugUnitTest`：**311 个测试，0 失败**（CP2 300 + 本轮 11 个显示策略测试）。
+- `./gradlew :app:assembleDebug` 成功；`git diff --check` 通过。
+- 截图：[设置开关](screenshots/desktop_lyrics_cp3_settings.png)、[拒绝授权提示](screenshots/desktop_lyrics_cp3_permission.png)、[桌面窗口](screenshots/desktop_lyrics_cp3_home.png)。
+
+**已知限制 / 复审重点**
+
+- 本轮窗口只是深色底 + 当前行，固定底部居中；透明背景、对比度、拖动、锁定/穿透、位置恢复按 CP4。
+- 未在 26–29 真机验证兼容路径；未测多显示器/多窗口、带 PIN 的真实锁屏、真实队列播完/错误与写入失败注入。
+- 窗口在 App 前台永远隐藏（CP1 取舍）；暂停保留仅限「同曲窗口已经显示」。切歌/前台/锁屏后必须等 `isPlaying` 恢复才重新显示。
+- AppOps 监听只在播放服务存活时生效；服务未启动时由设置页在恢复时复核授权。
+- `desktopLyricsEnabled` 属于设备本地设置，不参与归档/备份。
 
 ### CP4 · 完成桌面交互
 
