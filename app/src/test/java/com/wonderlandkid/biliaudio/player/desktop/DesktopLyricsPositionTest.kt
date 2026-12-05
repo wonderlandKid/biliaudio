@@ -5,11 +5,12 @@ import org.junit.Test
 
 class DesktopLyricsPositionTest {
 
+    private val full = DesktopLyricsBounds(0, 0, 1080, 1920)
+
     @Test
     fun defaultPosition_centersAndKeepsBottomMargin() {
         val point = desktopLyricsPoint(
-            screenWidth = 1080,
-            screenHeight = 1920,
+            available = full,
             viewWidth = 400,
             viewHeight = 100,
             savedXFraction = null,
@@ -22,10 +23,10 @@ class DesktopLyricsPositionTest {
     }
 
     @Test
-    fun savedFractions_mapOntoNewScreenSize() {
+    fun savedFractions_mapOntoNewAvailableArea() {
+        val landscape = DesktopLyricsBounds(0, 0, 1920, 1080)
         val point = desktopLyricsPoint(
-            screenWidth = 1920,
-            screenHeight = 1080,
+            available = landscape,
             viewWidth = 400,
             viewHeight = 100,
             savedXFraction = 0.5f,
@@ -38,10 +39,9 @@ class DesktopLyricsPositionTest {
     }
 
     @Test
-    fun savedPosition_isClampedToVisibleRange() {
+    fun savedPosition_isClampedToAvailableArea() {
         val point = desktopLyricsPoint(
-            screenWidth = 600,
-            screenHeight = 800,
+            available = DesktopLyricsBounds(0, 0, 600, 800),
             viewWidth = 500,
             viewHeight = 200,
             savedXFraction = 1f,
@@ -54,10 +54,9 @@ class DesktopLyricsPositionTest {
     }
 
     @Test
-    fun oversizedView_clampsToZero() {
+    fun oversizedView_clampsToAvailableTopLeft() {
         val point = desktopLyricsPoint(
-            screenWidth = 300,
-            screenHeight = 400,
+            available = DesktopLyricsBounds(20, 80, 300, 400),
             viewWidth = 500,
             viewHeight = 600,
             savedXFraction = 0.8f,
@@ -65,15 +64,14 @@ class DesktopLyricsPositionTest {
             bottomMarginPx = 100,
         )
 
-        assertEquals(0, point.x)
-        assertEquals(0, point.y)
+        assertEquals(20, point.x)
+        assertEquals(80, point.y)
     }
 
     @Test
-    fun resetPosition_returnsToDefaultBottomCenter() {
+    fun resetPosition_returnsToAvailableBottomCenter() {
         val point = desktopLyricsPoint(
-            screenWidth = 1080,
-            screenHeight = 1920,
+            available = full,
             viewWidth = 600,
             viewHeight = 120,
             savedXFraction = null,
@@ -83,5 +81,37 @@ class DesktopLyricsPositionTest {
 
         assertEquals(240, point.x)
         assertEquals(1600, point.y)
+    }
+
+    @Test
+    fun systemBarsAndCutout_shiftCenterAndBottomMargin() {
+        val inset = DesktopLyricsBounds(20, 80, 1060, 1800)
+        val point = desktopLyricsPoint(
+            available = inset,
+            viewWidth = 400,
+            viewHeight = 100,
+            savedXFraction = null,
+            savedYFraction = null,
+            bottomMarginPx = 300,
+        )
+
+        assertEquals(340, point.x)
+        assertEquals(1400, point.y)
+    }
+
+    @Test
+    fun savedFractionOne_staysFullyInsideCutoutAwareArea() {
+        val inset = DesktopLyricsBounds(20, 80, 1060, 1800)
+        val point = desktopLyricsPoint(
+            available = inset,
+            viewWidth = 400,
+            viewHeight = 100,
+            savedXFraction = 1f,
+            savedYFraction = 1f,
+            bottomMarginPx = 300,
+        )
+
+        assertEquals(660, point.x)
+        assertEquals(1700, point.y)
     }
 }

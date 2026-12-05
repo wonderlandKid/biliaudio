@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -24,6 +25,7 @@ import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -89,6 +91,8 @@ class DesktopLyricsController(
     private var addFailedUntilMs = 0L
     private var dragging = false
     private var textFontScale = 1f
+    private val maxObscuringOpacity = resolveMaxObscuringOpacity()
+    private val lockedWindowAlpha = (maxObscuringOpacity - 0.02f).coerceIn(0.1f, 1f)
 
     private var sessionHandle: AutoCloseable? = null
     private var started = false
@@ -292,7 +296,8 @@ class DesktopLyricsController(
         Diag.log(
             TAG,
             "controller start permission=$permissionGranted interactive=$screenInteractive " +
-                "keyguard=$keyguardLocked locked=$locked",
+                "keyguard=$keyguardLocked locked=$locked threshold=$maxObscuringOpacity " +
+                "lockedAlpha=$lockedWindowAlpha",
         )
         updateSessionConsumer()
         render()
@@ -417,18 +422,29 @@ class DesktopLyricsController(
             checkNotNull(context) { "window context unavailable" }
             checkNotNull(wm) { "window manager unavailable" }
             val view = createTextView(context, line.text)
-            val params = createLayoutParams()
+            val params = createLayoutParams(locked)
             view.alpha = 0f
             wm.addView(view, params)
             windowView = view
             windowParams = params
             windowTrackId = line.trackId
-            applyWindowLockState()
+            view.requestApplyInsets()
             view.post {
-                positionWindowIfNeeded()
-                view.alpha = 1f
+                if (windowView === view) {
+                    positionWindowIfNeeded()
+                    view.alpha = 1f
+                    // post() 可能早于首次 layout；下一帧再按真实宽高定位。
+                    view.postOnAnimation {
+                        if (windowView === view && !dragging) positionWindowIfNeeded()
+                    }
+                }
             }
-            Diag.log(TAG, "window show track=${line.trackId}")
+            val safe = safeDisplayBounds()
+            Diag.log(
+                TAG,
+                "window show track=${line.trackId} safe=${safe.left},${safe.top},${safe.right},${safe.bottom} " +
+                    "locked=$locked alpha=${params.alpha}",
+            )
         } catch (error: Exception) {
             addFailedUntilMs = now + ADD_FAIL_BACKOFF_MS
             Diag.log(TAG, "window add FAILED ${error.javaClass.simpleName}: ${error.message}", error)
@@ -448,32 +464,35 @@ class DesktopLyricsController(
 
     private fun applyWindowLockState() {
         val view = windowView ?: return
-        val wm = windowManager ?: return
         val params = windowParams ?: return
         val desiredFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             if (locked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0
-        val desiredAlpha = if (locked) LOCKED_WINDOW_ALPHA else 1f
+        val desiredAlpha = if (locked) lockedWindowAlpha else 1f
         if (params.flags == desiredFlags && params.alpha == desiredAlpha) return
-        params.flags = desiredFlags
-        params.alpha = desiredAlpha
-        runCatching { wm.updateViewLayout(view, params) }
-            .onFailure { Diag.log(TAG, "window lock update failed", it) }
+        val desired = copyWindowParams(params).apply {
+            flags = desiredFlags
+            alpha = desiredAlpha
+        }
+        if (updateWindowParams(view, desired, "lock state")) {
+            windowParams = desired
+        }
     }
 
     private fun positionWindowIfNeeded() {
         val view = windowView ?: return
-        val wm = windowManager ?: return
         val params = windowParams ?: return
         if (dragging) return
-        val size = displaySize()
+        val safe = safeDisplayBounds()
+        // LayoutParams 的 x/y 以系统给 overlay 的 parent frame 为原点（已扣状态栏/导航/挖孔）；
+        // 位置计算使用该可用区域的局部坐标，避免把 inset 再加一次。
+        val available = DesktopLyricsBounds(0, 0, safe.width, safe.height)
         val density = appContext.resources.displayMetrics.density
-        view.maxWidth = (size.first - (48 * density).toInt()).coerceAtLeast(0)
+        view.maxWidth = (available.width - (48 * density).toInt()).coerceAtLeast(0)
         val state = settings.value
         val margin = (DEFAULT_BOTTOM_MARGIN_DP * density).roundToInt()
         val point = desktopLyricsPoint(
-            screenWidth = size.first,
-            screenHeight = size.second,
+            available = available,
             viewWidth = view.width,
             viewHeight = view.height,
             savedXFraction = state.desktopLyricsXFraction,
@@ -481,17 +500,99 @@ class DesktopLyricsController(
             bottomMarginPx = margin,
         )
         if (params.x == point.x && params.y == point.y) return
-        params.x = point.x
-        params.y = point.y
-        runCatching { wm.updateViewLayout(view, params) }
-            .onFailure { Diag.log(TAG, "window position update failed", it) }
+        val desired = copyWindowParams(params).apply {
+            x = point.x
+            y = point.y
+        }
+        if (updateWindowParams(view, desired, "position")) {
+            windowParams = desired
+        }
+    }
+
+    /**
+     * 所有窗口更新都走这里：失败时清理失效窗口并退避，避免拖动/授权变化时把异常抛到主线程。
+     * 成功后由调用方替换 windowParams，防止更新失败却留下已改写的缓存参数。
+     */
+    private fun updateWindowParams(
+        view: TextView,
+        desired: WindowManager.LayoutParams,
+        reason: String,
+    ): Boolean {
+        if (windowView !== view) return false
+        val wm = windowManager ?: return false
+        return runCatching { wm.updateViewLayout(view, desired) }
+            .onFailure { error ->
+                addFailedUntilMs = SystemClock.elapsedRealtime() + ADD_FAIL_BACKOFF_MS
+                Diag.log(TAG, "window update FAILED reason=$reason ${error.javaClass.simpleName}: ${error.message}", error)
+                if (windowView === view) {
+                    removeWindow(reason = "window update failed: $reason")
+                }
+            }
+            .isSuccess
+    }
+
+    private fun safeDisplayBounds(): DesktopLyricsBounds {
+        val size = displaySize()
+        val full = DesktopLyricsBounds(0, 0, size.first, size.second)
+        val insets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // overlay 的 rootWindowInsets 在 parent frame 内常为 0；用 WindowMetrics 的系统栏 inset。
+            windowManager?.currentWindowMetrics?.windowInsets
+                ?: windowView?.rootWindowInsets
+        } else {
+            windowView?.rootWindowInsets
+        } ?: return full
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val barInsets = insets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+            )
+            safeBounds(
+                full,
+                barInsets.left,
+                barInsets.top,
+                barInsets.right,
+                barInsets.bottom,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            var left = insets.systemWindowInsetLeft
+            @Suppress("DEPRECATION")
+            var top = insets.systemWindowInsetTop
+            @Suppress("DEPRECATION")
+            var right = insets.systemWindowInsetRight
+            @Suppress("DEPRECATION")
+            var bottom = insets.systemWindowInsetBottom
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.cutout?.let { cutout ->
+                    left = maxOf(left, cutout.safeInsetLeft)
+                    top = maxOf(top, cutout.safeInsetTop)
+                    right = maxOf(right, cutout.safeInsetRight)
+                    bottom = maxOf(bottom, cutout.safeInsetBottom)
+                }
+            }
+            safeBounds(full, left, top, right, bottom)
+        }
+    }
+
+    private fun safeBounds(
+        full: DesktopLyricsBounds,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+    ): DesktopLyricsBounds {
+        val safe = DesktopLyricsBounds(
+            left = full.left + left.coerceAtLeast(0),
+            top = full.top + top.coerceAtLeast(0),
+            right = full.right - right.coerceAtLeast(0),
+            bottom = full.bottom - bottom.coerceAtLeast(0),
+        )
+        return if (safe.width > 0 && safe.height > 0) safe else full
     }
 
     private fun attachDrag(view: TextView) {
         view.setOnTouchListener { _, event ->
-            if (locked) return@setOnTouchListener false
+            if (locked || windowView !== view) return@setOnTouchListener false
             val params = windowParams ?: return@setOnTouchListener false
-            val wm = windowManager ?: return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     dragging = true
@@ -503,15 +604,23 @@ class DesktopLyricsController(
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    val size = displaySize()
-                    val maxX = (size.first - view.width).coerceAtLeast(0)
-                    val maxY = (size.second - view.height).coerceAtLeast(0)
-                    val x = (dragStartX + (event.rawX - dragDownRawX)).roundToInt().coerceIn(0, maxX)
-                    val y = (dragStartY + (event.rawY - dragDownRawY)).roundToInt().coerceIn(0, maxY)
+                    // x/y 是 parent frame 内的局部坐标，拖动增量仍用全局 raw 坐标。
+                    val safe = safeDisplayBounds()
+                    val minX = 0
+                    val maxX = (safe.width - view.width).coerceAtLeast(minX)
+                    val minY = 0
+                    val maxY = (safe.height - view.height).coerceAtLeast(minY)
+                    val x = (dragStartX + (event.rawX - dragDownRawX)).roundToInt().coerceIn(minX, maxX)
+                    val y = (dragStartY + (event.rawY - dragDownRawY)).roundToInt().coerceIn(minY, maxY)
                     if (params.x != x || params.y != y) {
-                        params.x = x
-                        params.y = y
-                        wm.updateViewLayout(view, params)
+                        val desired = copyWindowParams(params).apply {
+                            this.x = x
+                            this.y = y
+                        }
+                        if (!updateWindowParams(view, desired, "drag")) {
+                            return@setOnTouchListener true
+                        }
+                        windowParams = desired
                     }
                     true
                 }
@@ -532,11 +641,15 @@ class DesktopLyricsController(
         params: WindowManager.LayoutParams,
         onFinished: () -> Unit,
     ) {
-        val size = displaySize()
-        val maxX = (size.first - view.width).coerceAtLeast(0)
-        val maxY = (size.second - view.height).coerceAtLeast(0)
-        val xFraction = if (maxX > 0) params.x.toFloat() / maxX else 0f
-        val yFraction = if (maxY > 0) params.y.toFloat() / maxY else 0f
+        if (windowView !== view) {
+            onFinished()
+            return
+        }
+        val safe = safeDisplayBounds()
+        val rangeX = (safe.width - view.width).coerceAtLeast(0)
+        val rangeY = (safe.height - view.height).coerceAtLeast(0)
+        val xFraction = if (rangeX > 0) params.x.toFloat() / rangeX else 0f
+        val yFraction = if (rangeY > 0) params.y.toFloat() / rangeY else 0f
         scope.launch {
             try {
                 runCatching {
@@ -569,6 +682,7 @@ class DesktopLyricsController(
 
     private fun createTextView(context: Context, text: String): TextView {
         val density = appContext.resources.displayMetrics.density
+        val available = safeDisplayBounds()
         return TextView(context).apply {
             this.text = text
             setTextColor(Color.WHITE)
@@ -583,12 +697,16 @@ class DesktopLyricsController(
                 (16 * density).toInt(),
                 (10 * density).toInt(),
             )
-            maxWidth = (displaySize().first - (48 * density).toInt()).coerceAtLeast(0)
+            maxWidth = (available.width - (48 * density).toInt()).coerceAtLeast(0)
             background = GradientDrawable().apply {
                 cornerRadius = 14 * density
                 setColor(0x66000000)
             }
             contentDescription = "桌面歌词"
+            setOnApplyWindowInsetsListener { _, insets ->
+                positionWindowIfNeeded()
+                insets
+            }
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 if (!dragging) positionWindowIfNeeded()
             }
@@ -600,23 +718,46 @@ class DesktopLyricsController(
         val view = windowView ?: return
         val density = appContext.resources.displayMetrics.density
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX, TEXT_SIZE_SP * density * textFontScale)
-        view.maxWidth = (displaySize().first - (48 * density).toInt()).coerceAtLeast(0)
+        view.maxWidth = (safeDisplayBounds().width - (48 * density).toInt()).coerceAtLeast(0)
     }
 
-    private fun createLayoutParams(): WindowManager.LayoutParams =
+    private fun copyWindowParams(source: WindowManager.LayoutParams): WindowManager.LayoutParams =
+        WindowManager.LayoutParams().apply { copyFrom(source) }
+
+    private fun createLayoutParams(lockedAtAdd: Boolean): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                if (lockedAtAdd) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = 0
             y = 0
+            alpha = if (lockedAtAdd) lockedWindowAlpha else 1f
             title = "DesktopLyrics"
         }
+
+    /** API31+ 的遮挡阈值来自系统资源；读不到时退回 Android 12 默认 0.8。 */
+    private fun resolveMaxObscuringOpacity(): Float {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0.8f
+        val resources = Resources.getSystem()
+        val id = resources.getIdentifier(
+            "config_maximumObscuringOpacityForTouch",
+            "dimen",
+            "android",
+        )
+        if (id == 0) return 0.8f
+        val value = TypedValue()
+        val threshold = runCatching {
+            resources.getValue(id, value, true)
+            value.getFloat()
+        }.getOrDefault(0.8f)
+        return threshold.takeIf { it in 0.05f..1f } ?: 0.8f
+    }
 
     private var dragStartX = 0
     private var dragStartY = 0
@@ -629,8 +770,6 @@ class DesktopLyricsController(
         const val TAG = "DesktopLyrics"
         const val ADD_FAIL_BACKOFF_MS = 5_000L
         const val DEFAULT_BOTTOM_MARGIN_DP = 240f
-        /** Android 12+ 跨应用触摸穿透的默认遮挡阈值是 0.8；留一点余量。 */
-        const val LOCKED_WINDOW_ALPHA = 0.75f
         const val TEXT_SIZE_SP = 18f
     }
 }

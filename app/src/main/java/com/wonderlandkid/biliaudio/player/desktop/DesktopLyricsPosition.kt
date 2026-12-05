@@ -4,33 +4,47 @@ import kotlin.math.roundToInt
 
 internal data class DesktopLyricsPoint(val x: Int, val y: Int)
 
+/** 窗口实际可用的屏幕区域（已扣系统栏与挖孔）。坐标是整屏坐标。 */
+internal data class DesktopLyricsBounds(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+) {
+    val width: Int get() = (right - left).coerceAtLeast(0)
+    val height: Int get() = (bottom - top).coerceAtLeast(0)
+}
+
 /**
- * 计算窗口左上角：有保存的归一化位置就按新屏幕尺寸映射，否则默认底部居中；
- * 最后夹在可见范围内（视图比屏幕大时取 0）。
+ * 计算窗口左上角：有保存的归一化位置就按新可用区域映射，否则默认可用区域底部居中；
+ * 最后夹在可用区域内（视图比可用区域大时贴左上）。
  */
 internal fun desktopLyricsPoint(
-    screenWidth: Int,
-    screenHeight: Int,
+    available: DesktopLyricsBounds,
     viewWidth: Int,
     viewHeight: Int,
     savedXFraction: Float?,
     savedYFraction: Float?,
     bottomMarginPx: Int,
 ): DesktopLyricsPoint {
-    val maxX = (screenWidth - viewWidth).coerceAtLeast(0)
-    val maxY = (screenHeight - viewHeight).coerceAtLeast(0)
+    val minX = available.left
+    val maxX = (available.right - viewWidth).coerceAtLeast(minX)
+    val minY = available.top
+    val maxY = (available.bottom - viewHeight).coerceAtLeast(minY)
+    val rangeX = maxX - minX
+    val rangeY = maxY - minY
     val x = if (savedXFraction != null) {
-        (savedXFraction.coerceIn(0f, 1f) * maxX).roundToInt()
+        minX + (savedXFraction.coerceIn(0f, 1f) * rangeX).roundToInt()
     } else {
-        maxX / 2
+        minX + rangeX / 2
     }
     val y = if (savedYFraction != null) {
-        (savedYFraction.coerceIn(0f, 1f) * maxY).roundToInt()
+        minY + (savedYFraction.coerceIn(0f, 1f) * rangeY).roundToInt()
     } else {
-        (maxY - bottomMarginPx).coerceAtLeast(0)
+        (maxY - bottomMarginPx).coerceAtLeast(minY)
     }
     return DesktopLyricsPoint(
-        x = x.coerceIn(0, maxX),
-        y = y.coerceIn(0, maxY),
+        x = x.coerceIn(minX, maxX),
+        y = y.coerceIn(minY, maxY),
     )
 }
