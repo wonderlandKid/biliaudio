@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.hardware.input.InputManager
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
@@ -72,6 +73,7 @@ class DesktopLyricsController(
     private val keyguardManager = appContext.getSystemService(KeyguardManager::class.java)
     private val appOpsManager = appContext.getSystemService(AppOpsManager::class.java)
     private val displayManager = appContext.getSystemService(DisplayManager::class.java)
+    private val inputManager = appContext.getSystemService(InputManager::class.java)
 
     private var enabled = false
     private var locked = false
@@ -91,8 +93,6 @@ class DesktopLyricsController(
     private var addFailedUntilMs = 0L
     private var dragging = false
     private var textFontScale = 1f
-    private val maxObscuringOpacity = resolveMaxObscuringOpacity()
-    private val lockedWindowAlpha = (maxObscuringOpacity - 0.02f).coerceIn(0.1f, 1f)
 
     private var sessionHandle: AutoCloseable? = null
     private var started = false
@@ -296,8 +296,8 @@ class DesktopLyricsController(
         Diag.log(
             TAG,
             "controller start permission=$permissionGranted interactive=$screenInteractive " +
-                "keyguard=$keyguardLocked locked=$locked threshold=$maxObscuringOpacity " +
-                "lockedAlpha=$lockedWindowAlpha",
+                "keyguard=$keyguardLocked locked=$locked " +
+                "threshold=${resolveMaxObscuringOpacity()} lockedAlpha=${lockedAlphaNow()}",
         )
         updateSessionConsumer()
         render()
@@ -468,7 +468,7 @@ class DesktopLyricsController(
         val desiredFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             if (locked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0
-        val desiredAlpha = if (locked) lockedWindowAlpha else 1f
+        val desiredAlpha = if (locked) lockedAlphaNow() else 1f
         if (params.flags == desiredFlags && params.alpha == desiredAlpha) return
         val desired = copyWindowParams(params).apply {
             flags = desiredFlags
@@ -737,27 +737,23 @@ class DesktopLyricsController(
             gravity = Gravity.TOP or Gravity.START
             x = 0
             y = 0
-            alpha = if (lockedAtAdd) lockedWindowAlpha else 1f
+            alpha = if (lockedAtAdd) lockedAlphaNow() else 1f
             title = "DesktopLyrics"
         }
 
-    /** API31+ 的遮挡阈值来自系统资源；读不到时退回 Android 12 默认 0.8。 */
+    /**
+     * API31+ 的公开接口返回输入框架当前允许的最大遮挡透明度；每次锁定/首次添加时取实时值，
+     * 避免开发者选项或系统策略改动后仍使用旧值。低版本无此限制，返回 1。
+     */
     private fun resolveMaxObscuringOpacity(): Float {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0.8f
-        val resources = Resources.getSystem()
-        val id = resources.getIdentifier(
-            "config_maximumObscuringOpacityForTouch",
-            "dimen",
-            "android",
-        )
-        if (id == 0) return 0.8f
-        val value = TypedValue()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 1f
         val threshold = runCatching {
-            resources.getValue(id, value, true)
-            value.getFloat()
-        }.getOrDefault(0.8f)
-        return threshold.takeIf { it in 0.05f..1f } ?: 0.8f
+            inputManager?.maximumObscuringOpacityForTouch
+        }.getOrNull() ?: 1f
+        return threshold.takeIf { it.isFinite() && it in 0f..1f } ?: 1f
     }
+
+    private fun lockedAlphaNow(): Float = lockedAlphaForThreshold(resolveMaxObscuringOpacity())
 
     private var dragStartX = 0
     private var dragStartY = 0

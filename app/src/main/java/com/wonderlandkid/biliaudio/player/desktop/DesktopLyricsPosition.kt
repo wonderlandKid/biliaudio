@@ -48,3 +48,9 @@ internal fun desktopLyricsPoint(
         y = y.coerceIn(minY, maxY),
     )
 }
+
+/** 留 0.001 余量，确保窗口 alpha 严格不高于系统遮挡阈值；阈值可为 0。 */
+internal fun lockedAlphaForThreshold(threshold: Float): Float {
+    val safe = threshold.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+    return (safe - 0.001f).coerceAtLeast(0f)
+}
