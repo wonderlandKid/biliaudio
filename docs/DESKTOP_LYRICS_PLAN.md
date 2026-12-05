@@ -4,7 +4,7 @@
 
 ## 交接方式
 
-CP1 已通过设计审查。CP2 第一次复审需继续返工，复审通过后进入 CP3。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
+CP1 已通过设计审查。CP2 第二次复审仍需小范围返工，通过后进入 CP3。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
 
 ### CP1 · 确认状态和所有权
 
@@ -311,7 +311,7 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 
 另外，旧键的来源偏好目前只读新键（`CurrentLyricsSession.kt:332–335`），复审时一并验证历史用户的在线优先选择。文件选择器期间重建 Activity 的结果恢复留待后续 UI 回归，交付中的普通返回路径已有模拟器记录。
 
-#### CP2 第二次返工交付（2026-12-05，待复审）
+#### CP2 第二次返工交付（2026-12-05）
 
 **交接信息**
 
@@ -353,6 +353,54 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 - 历史共享「手选在线」行只读不改写；若用户希望把旧共享行也拆到具体曲目，需要迁移 UI 与确认提示，本轮未做。
 - own key 的 `track:<id>` 依赖 Room 自增 id；归档恢复重建库后 id 可能变化（歌词属设备缓存，可能重新匹配）。
 - 文件选择器期间 Activity 重建的结果恢复、空 UID 真实库的批量导入 UI 未实测，留待 CP5 UI 回归。
+
+#### CP2 第二次复审（2026-12-05）
+
+**需小范围返工，暂缓 CP3。** 核对范围为 `95f4a1f..94c58ee`。独立运行 `./gradlew --offline :app:testDebugUnitTest --rerun`，298 项通过，无失败和跳过。`git diff --check` 通过。导入键统一、历史歌词删除后的会话失效、旧手选在线行保护均已得到源码与用例支持。以下是剩余边界。
+
+| 优先级 | 发现与证据 | 复验条件 |
+| --- | --- | --- |
+| P2 | **旧行点击仍可能携带新曲 ID。** `NowPlayingLyricsPane.kt:120, 213–218` 的 `state` 是 Compose 委托状态，lambda 执行时才读取 `state.trackId`。保留 A 的旧行回调，等状态完成切到 B 后再调用，这个回调会向 `seekToLine` 传 B 的 ID 和 A 的时间。会话防线测试直接传入 A 的 ID，只覆盖了会话拒绝的分支。 | 在渲染时捕获不可变曲目 ID，并让该值随行回调传递。用实际绑定方式复验保留 A 的点击回调、状态切到 B、再执行旧回调，B 的播放位置保持原值。 |
+| P2 | **历史共享本地歌词的关闭状态仍可被单曲手选在线改写。** `CurrentLyricsSession.kt:592–622` 在读到本地原文时把手选写入实际存储键，可能是共享的 `album:<id>`。`LyricsRepositoryImpl.kt:99–105` 对已关闭的本地行执行 `resumeLocal`。A 从来源面板选在线候选后，B 下次加载同一历史行也会解除关闭。 | A、B 共享已关闭的历史本地歌词时，A 选在线只影响 A，旧行和 B 仍关闭；B 的本地原文仍可恢复。普通独立曲目的本地/在线切换也要通过。 |
+
+来源偏好另有一处实现与交付记录不一致。`CurrentLyricsSession.kt:323–326` 即使读到新曲目自己的本地行，也会继承旧专辑的在线优先值。请用旧键选在线、再为该曲批量导入新本地文件的场景确认预期，并让代码、文档及测试使用同一规则。文件选择器重建与空 UID 真机批量导入仍留 CP5。
+
+#### CP2 第三次返工交付（2026-12-05，待复审）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `94c58ee`（第二次复审范围）→ `9aaf816`（第三次返工代码/测试）→ 本文件所在的 docs 提交 |
+| 改动路径 | `player/lyrics/CurrentLyricsSession.kt`、`ui/player/lyrics/NowPlayingLyricsPane.kt`、`player/lyrics/CurrentLyricsSessionTest.kt`；同步 `docs/LYRICS.md` |
+| 未改动 | Room/schema、归档/备份、Manifest、`PlaybackContracts.kt`、版本号；仍不产出 APK/ZIP（CP5） |
+| 验证方式 | `./gradlew :app:compileDebugKotlin`、`:app:assembleDebug`、`:app:testDebugUnitTest`、`git diff --check`；本轮未做真实触摸时序/真机冒烟 |
+| 未测项 | 真实 Compose 点击时序、空 UID 真机批量导入、文件选择器 Activity 重建、授权/窗口（CP3）、release/R8（CP5） |
+
+**逐条返工**
+
+| 复审发现 | 处理 |
+| --- | --- |
+| P2 旧行点击可能携带新曲 ID | 新增 `boundLineSeek(session, trackId)`：播放页在组合时用 `remember(session, state.trackId)` 生成绑定不可变 trackId 的回调，`SyncedLyricsContent` 只接收 `(Long) -> Unit`；行点击不再读取会随重组变化的 `state.trackId`。回归测试保留 A 的回调、切到 B 后执行，断言 B 未被 seek。 |
+| P2 共享已关闭本地行被手选在线解除 | `selectCandidate` 不再向旧共享行写候选：若当前读的是 `album:<id>` 本地行，先把本地原文复制到本曲 own key，再缓存候选/设置偏好；旧行保持 `suppressed` 与原文。复制触发的本地更新由 selectCandidate 自己消费（`skipNextLocalUpdateUid`），避免被抢先重载成旧本地歌词。A 仍可正常切回本地，B 保持关闭。 |
+| 复审附带：旧键偏好被 own 本地行继承 | 旧 `album:<id>` 偏好只在「当前读到的行就是旧共享行」时参与；本曲 own key 的本地行（例如批量导入）不会继承旧专辑的在线优先值。补「旧键在线 + 批量导入新本地」回归，断言显示新本地。 |
+
+**新增回归（2 项，另把既有 stale seek 测试改为真实绑定入口）**
+
+| 测试 | 断言 |
+| --- | --- |
+| `manualCandidateOnSuppressedLegacyLocal_keepsSharedRowClosed` | A/B 共享已关闭本地行；A 选在线后 A 显示候选，旧行仍 suppressed、原文不变，B 仍关闭 |
+| `ownKeyLocalFromBulkImport_doesNotInheritLegacyAlbumPreference` | 旧 album 在线偏好 + 批量导入 own 本地后，显示新本地且 `prefersOnline=false` |
+| `staleLineTapAfterSwitch_doesNotSeekNewTrack`（更新） | 用 `boundLineSeek` 保留 A 的闭包，切 B 后执行，B 的 seek 保持空 |
+
+- `./gradlew :app:testDebugUnitTest`：**300 个测试，0 失败**（第二次复审 298 + 本轮 2）。
+- `./gradlew :app:compileDebugKotlin`、`:app:assembleDebug`：成功；`git diff --check` 通过。
+
+**已知限制 / 复审重点**
+
+- 真实 Compose 触摸时序未在 UI 自动化里复现；本轮用生产同款 `boundLineSeek` 闭包覆盖「保留旧回调再切歌」路径。
+- 旧共享本地/手选行仍可能被多首空 UID 曲目读取；A 手选在线只做本曲 own 拷贝/隔离，不改写旧行。历史用户仍可通过「使用本地/恢复」回到旧本地。
+- own key 的 `track:<id>` 依赖 Room 自增 id；归档恢复重建库后 id 可能变化（歌词属设备缓存）。
 
 ### CP3 · 接通授权与窗口生命周期
 

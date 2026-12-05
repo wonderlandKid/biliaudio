@@ -30,7 +30,8 @@
 - 管理页等外部本地歌词变更仍通过 `localLyricsUpdates` 通知：有消费者时立即重载，无消费者时只记脏，下次激活再补；
 - 迟到结果用 generation + 完整曲目身份（存储键 + trackId + startMs + 标题/时长）校验；空 UID 历史曲目的新自动匹配/手动在线/单曲导入/专辑批量导入/本地专辑 sidecar 统一写在 `track:<id>`（`data/lyrics/LyricsKeys.kt`），旧 `album:<id>` 行只回退用户资产（本地导入/手动选择/已关闭），旧共享自动行直接忽略；
 - 本地导入在发起时绑定目标曲目并携带当时的偏移；文件选择/读取期间切歌则取消并提示，不会把 A 的文件写到 B；单曲/专辑批量导入使用同一 own key；
-- 来源偏好按 own key 存；读历史 `album:<id>` 本地行时继承旧键偏好，own key 显式设置后覆盖；
+- 手选在线遇到旧共享本地行时，先把本地原文复制到本曲 own key，再缓存候选/偏好；不解除旧共享行的关闭状态；
+- 来源偏好按 own key 存；旧 `album:<id>` 偏好只对当前读到的旧共享行生效，本曲 own 本地行（含批量导入）不继承；
 - 定位统一走 `data/lyrics/LyricsTimeline`（曲内位置 + 偏移、首行前无可显示行、同时刻取最后一行）与 `LyricsClock`（250ms tick 间插值，暂停不外推）；播放页与桌面歌词使用同一套有效时间；
 - 播放页只有在 `LyricsUiState.trackId == LyricsPlaybackState.trackId` 时才渲染歌词和响应点行跳播；切歌瞬间显示加载而不是上一首的行。
 
@@ -107,7 +108,7 @@
 - 自动滚动到当前行：**520ms Emphasized 长缓出**（`BiliMotion.LyricsScrollMs`），切行快速重定向不跳变；
   用户手动滚动后暂停 3 秒再恢复；
 - 歌词区上下边缘用 DstIn 渐变遮罩淡出，不出现生硬截断；
-- 点击某行跳转到该行时间；
+- 点击某行跳转到该行时间；行在渲染时绑定所属 trackId，切歌后的迟到点击不会 seek 新曲；
 - 状态：加载中「正在匹配歌词…」/ 无歌词（重新搜索、导入本地）/ 已关闭（恢复歌词）/ Snackbar 错误；
 - 歌词来源面板（ModalBottomSheet）：在线候选列表（当前使用项打勾）、重新搜索、导入本地歌词文件
   （SAF `OpenDocument`，≤1 MiB，LRC/YRC/TTML/TXT 扩展名 + 内容校验）、关闭歌词、恢复自动匹配；
