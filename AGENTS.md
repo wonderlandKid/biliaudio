@@ -39,7 +39,7 @@ scripts/screenshot.sh home 8
    `ui/navigation/**`、`ui/theme/**`、`ui/components/**`、`AndroidManifest.xml`、`build.gradle.kts`
    属于集成层，改动前先确认影响面（或按 docs/DECISIONS.md 的架构约定来）。
 2. **每次改动完成必须发版并交付到 dist**：用户始终从 `dist/` 取安装包。必须确认对应版本的 release APK 和源码 ZIP 都已实际写入 `dist/`，才能宣告发版完成；遇到构建或权限阻塞时明确报告，不能把仅有源码包当作发版完成。
-   按改动范围选择 `versionName`，`versionCode +1` → 全量单测 + **构建 release**（性能验收/交付用；
+   按改动范围选择 `versionName`，`versionCode +1` → 全量单测（检查点审查方执行）+ **构建 release**（性能验收/交付用；
    debug 包仅开发调试）→ 提交（feat/fix/docs/chore + 详情）
    → annotated tag `vX.Y.Z` → 复制 release 产物到 `dist/biliaudio-vX.Y.Z-release.apk`
    （需要排查时再附 debug）并 `git archive` 生成 `dist/biliaudio-vX.Y.Z-source.zip`
@@ -180,7 +180,8 @@ scripts/screenshot.sh home 8
 4. **文档与代码同 PR/同版本更新**：改行为/接口/约定时同步更新 CHANGELOG、PROJECT_STATUS、
    DECISIONS（重大决策）与相关专题文档；README 只放“能干什么 + 怎么跑 + 文档索引”，不写版本细节。
 5. **发版前检查**：`git status` 无遗漏文件、无临时调试代码（`TEMP`/`TODO` 调试打印）、文档链接有效。
-6. **持久化 JSON 已冻结（v0.62.2 起）**：`docs/LIBRARY_ARCHIVE.md` §10/§11 是唯一依据；
+6. **检查点单测由审查方统一执行**：开发方负责补齐所需测试、编译与设备自验，交接时写明单测待审查方执行。DeepSeek 开发阶段跳过单测执行。Codex 审查时运行全量单测，记录命令、数量及结果。发版以对应交付代码的审查单测结果作为验收依据。
+7. **持久化 JSON 已冻结（v0.62.2 起）**：`docs/LIBRARY_ARCHIVE.md` §10/§11 是唯一依据；
    只允许「加可选字段/加 optional 文件」，改字段/语义必须升 version + minReaderVersion 并记录；
    `docs/samples/` 是黄金样例，`ArchiveGoldenSamplesTest` 会锁住结构——改 schema 必须同步样例与文档。
 
