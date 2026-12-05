@@ -4,7 +4,7 @@
 
 ## 交接方式
 
-CP1 至 CP3 已通过审查。CP4 需返工，复审通过后进入 CP5。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
+CP1 至 CP3 已通过审查。CP4 仍需修正锁定透明度，通过后进入 CP5。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
 
 ### CP1 · 确认状态和所有权
 
@@ -636,7 +636,7 @@ API 26–29、带 PIN 的真机锁屏、OEM 差异和重试耗尽后的手动恢
 
 补一段短录屏串起拖动、锁定后点击下方应用、回设置解锁，并附设备与系统版本。API 26–29、真实 OEM 与跨进程恢复仍留 CP5 验证。
 
-#### CP4 返工交付（2026-12-05，待复审）
+#### CP4 返工交付（2026-12-05）
 
 **交接信息**
 
@@ -683,6 +683,54 @@ API 26–29、带 PIN 的真机锁屏、OEM 差异和重试耗尽后的手动恢
 - 锁定阈值读取系统资源；若 OEM 使用非标准阈值或隐藏 API，需以真机复测。
 - 跨进程位置恢复、锁定时输入法焦点与无障碍拖动未单独走查。
 - 录屏为模拟器输出，未覆盖 API 26–29/OEM。
+
+#### CP4 复审结论（2026-12-05）
+
+**还需修正锁定透明度，暂缓 CP5。** 复审范围为 `95243df..944d0d3`。独立运行 `./gradlew --offline :app:testDebugUnitTest --rerun`，322 项全部通过，无失败或跳过。`git diff --check` 通过。
+
+窗口更新现在统一捕获异常，成功才替换参数，失效时清理并退避。安全区域已统一用于拖动、保存及恢复。抽查了 21.9 秒 AVD 录屏，确认包含桌面歌词移位、设置锁定、进入 Messages 和返回解锁。实际撤权与贴边结果采用交付的模拟器记录。
+
+**P2 · 系统实际穿透阈值仍未读取。** `DesktopLyricsController.kt:94–95, 745–760` 查找系统资源并在失败时退回 0.8。Android 输入框架的实际阈值来自运行时设置，因此交付里默认设备的 0.8 日志无法验证取值正确。计算中的 0.1 下限在系统阈值低于 0.1 时也会超出阈值。已核对本机 API 36 和 37 的 SDK 均公开 `InputManager.getMaximumObscuringOpacityForTouch()`。 [Android InputManager](https://developer.android.com/reference/android/hardware/input/InputManager#getMaximumObscuringOpacityForTouch()) [AOSP 输入设置](https://android.googlesource.com/platform/frameworks/base.git/+/main/core/java/android/hardware/input/InputSettings.java)
+
+返工只需修正阈值读取和边界。API 31+ 用公开接口，在首次添加锁定窗口或切换到锁定时取当前值，保证 alpha 始终不高于系统阈值。补非默认阈值的实际点击或取值证据，以及 0 到 0.1 的计算测试。现有更新失败、边界位置和录屏可沿用。
+
+#### CP4 第二次返工交付（2026-12-05，待复审）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `944d0d3`（CP4 复审范围）→ `2e748be`（阈值返工代码/测试）→ 本文件所在的 docs 提交 |
+| 改动路径 | `DesktopLyricsController.kt`、`DesktopLyricsPosition.kt`、新增 `DesktopLyricsLockAlphaTest.kt` |
+| 未改动 | 拖动异常清理、安全区域/边界位置、录屏与其余 CP4 行为沿用上一轮交付 |
+| 验证方式 | `./gradlew :app:testDebugUnitTest`、`:app:assembleDebug`、AVD API36、`settings put global maximum_obscuring_opacity_for_touch`、Logcat |
+| 未测项 | API 26–29、真实 OEM、物理挖孔、跨进程位置恢复、锁定时输入法焦点；release/R8 与 dist 留 CP5 |
+
+**逐条返工**
+
+| 复审发现 | 处理 |
+| --- | --- |
+| P2 仍读取系统资源并回退 0.8，未读取输入框架当前阈值；0.1 下限可能高于低阈值 | API 31+ 改用公开 `InputManager.getMaximumObscuringOpacityForTouch()`。首次添加锁定窗口、设置切换锁定都调用 `resolveMaxObscuringOpacity()` 取实时值；`lockedAlphaForThreshold()` 使用 `threshold - 0.001`，不再设 0.1 下限，阈值 0 时 alpha=0。阈值非法/服务不可用时回退 1.0（低版本无此限制），API 31+ 正常路径不依赖资源或固定 0.8。 |
+
+**非默认阈值验证（AVD API36）**
+
+- `adb shell settings put global maximum_obscuring_opacity_for_touch 0.4` 后，控制器启动日志：
+  `threshold=0.4 lockedAlpha=0.39900002`。
+- 设置页切换锁定并返回桌面，窗口首次添加日志：
+  `window show ... locked=true alpha=0.39900002`；`dumpsys window` 的 `mAttrs ... alpha=0.39900002`，低于实际阈值 0.4。
+- 验证完成后恢复 `maximum_obscuring_opacity_for_touch=0.8`。
+- 阈值边界由 `DesktopLyricsLockAlphaTest` 覆盖：0、0.0005、0.05、0.1、0.8 及非法值，确保计算结果始终不超过阈值且不会把低阈值抬高到 0.1。
+
+**回归与构建**
+
+- `./gradlew :app:testDebugUnitTest`：**325 个测试，0 失败**（上一轮 322 + 3 个锁定透明度测试）。
+- `assembleDebug`、`git diff --check` 通过。
+- 22 秒 CP4 交互录屏沿用 [上一轮录屏](screenshots/desktop_lyrics_cp4_interaction.mp4)：拖动、锁定后点击下方应用、回设置解锁。
+
+**已知限制**
+
+- 非默认阈值验证为取值 + 首次锁定 alpha 证据；没有再次录屏点击 0.4 alpha 下的下方应用（默认 0.8 的点击穿透已录屏验证）。
+- API 26–29、OEM 自定义阈值、物理挖孔与跨进程位置恢复留 CP5。
 
 ### CP5 · 回归与交付
 
