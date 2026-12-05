@@ -138,7 +138,18 @@
 | 入口 | `ui/player/NowPlayingScreen.kt` | 封面页 ↔ 歌词页左右分页（HorizontalPager）；点封面或滑动切换 |
 | 容器 | `di/AppContainer.kt` | 注入 `lyricsRepository` |
 
-## 9. 后续可做（未排期）
+## 9. 桌面歌词（v0.97.0）
+
+- **入口**：设置 → 播放 →「桌面歌词」，默认关闭，只在 API 26+ 显示；API 24–25 隐藏入口。总开关、锁定和归一化位置写入设备本地 `biliaudio_settings`，不进入音乐库归档/备份。
+- **授权**：Manifest 只声明 `SYSTEM_ALERT_WINDOW`，不弹运行时权限框。用户主动开启时跳系统「显示在其他应用上层」页；返回/恢复和首次添加前用 `Settings.canDrawOverlays` 复核，服务存活时通过 AppOps 的 `SYSTEM_ALERT_WINDOW` 变化触发复核；撤权会移除窗口并释放歌词消费者。拒绝授权保持关闭并提示。
+- **唯一窗口**：`PlaybackService` 持有 `DesktopLyricsController`；控制器在主线程管理一个 `TYPE_APPLICATION_OVERLAY` TextView。API 30+ 使用 display/window context，26–29 使用兼容 context；服务销毁统一注销监听/广播并移除窗口。
+- **歌词来源与定位**：复用 `AppContainer.currentLyrics` 的 `CurrentLyricsSession`（与播放页同一份 `uiState`/`playback`），不另起在线匹配，不写第二份缓存；当前行仍用 `LyricsTimeline` 的曲内位置+偏移、首行前无可显示行、同刻取最后一行。
+- **显示条件**：总开关开、悬浮窗授权、App 在前台时隐藏、屏幕交互、未锁屏、当前曲目有匹配且非关闭/非纯文本歌词、有当前行、同曲 `isPlaying`（或同曲窗口已显示且暂停/缓冲）。服务监听 Media3 `STATE_ENDED`、停止（IDLE 且 playWhenReady=false）、播放错误；暂停保留同曲当前行，切歌/回前台/锁屏/停止先清理，恢复播放后重新显示。无时间轴、无歌词或冷启动暂停不显示。
+- **交互**：透明 40% 黑圆角底 + 白字阴影，最多两行省略；只响应窗口区域拖动，位置按 `WindowMetrics` 的系统栏+挖孔安全区域夹紧，以 parent frame 局部坐标保存归一化位置；旋转/字体/inset 变化重算。锁定使用 `FLAG_NOT_TOUCHABLE`，从公开 `InputManager.getMaximumObscuringOpacityForTouch()` 取当前阈值，窗口 alpha 始终不高于阈值；设置提供解锁与恢复默认位置。
+- **诊断**：`Diag` tag `DesktopLyrics`，只记录控制器启停、窗口 show/hide、授权/屏幕/锁屏、播放 end/stop/error、添加/更新失败等状态，不记录逐行更新。
+- **已知边界**：API 26–29、真机 OEM、物理挖孔、多显示器、锁定时输入法焦点和跨进程位置恢复未在 v0.97.0 设备回归覆盖；歌词文本窗口不是完整字幕/翻译/双语视图。
+
+## 10. 后续可做（未排期）
 
 1. 迷你播放条单行歌词（参考 SPICaMusic `MiniLyric`）；
 2. 「歌词搜索」自定义关键词/重新匹配（多来源候选手动切换已支持）；

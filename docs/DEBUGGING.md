@@ -93,6 +93,17 @@
 
 > 逐字 KaraOK（YRC/TTML）在真机尚未用逐字源验证；在线源目前是 LRC（行级时间轴），逐行高亮正常。
 
+## 2.0 桌面歌词（v0.97.0）
+
+按顺序检查 `DesktopLyrics` 日志与系统状态：
+
+1. 设置开关是否开启；开关默认关闭，且只在 API 26+ 显示。总开关/锁定/位置是设备本地 `biliaudio_settings`，不随归档恢复。
+2. `Settings.canDrawOverlays` 与 AppOps `SYSTEM_ALERT_WINDOW` 是否为 allow；拒绝或撤权后窗口会释放歌词消费者并隐藏。
+3. 窗口只在 App 后台、屏幕交互、未锁屏、同曲有当前行且 `isPlaying`（或同曲窗口已显示后暂停/缓冲）时显示。看 `window show/hide reason=...`。
+4. 无窗口时确认播放状态：`playback ended/stopped/error` 都会 hide，恢复播放后重新 show。
+5. 拖动/锁定异常看 `window update FAILED`、`window remove failed`；位置用系统安全区域（`safe=...`）保存，旋转/大字号后应重算。
+6. 锁定穿透依赖 `InputManager.getMaximumObscuringOpacityForTouch()`：日志 `threshold=... lockedAlpha=...` 的 alpha 必须不高于阈值；低于 0.1 的阈值不会被抬高。
+
 ## 2.1 自定义封面相关
 
 - 换封面流程：导入预览/专辑详情 → 换封面 → 相册选择 / 网易云搜索 / 恢复 B 站原始封面。

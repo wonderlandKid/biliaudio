@@ -4,7 +4,7 @@
 
 ## 交接方式
 
-CP1 至 CP3 已通过审查。CP4 仍需修正锁定透明度，通过后进入 CP5。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
+CP1 至 CP4 已通过审查，可以开始 CP5。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
 
 ### CP1 · 确认状态和所有权
 
@@ -694,7 +694,7 @@ API 26–29、带 PIN 的真机锁屏、OEM 差异和重试耗尽后的手动恢
 
 返工只需修正阈值读取和边界。API 31+ 用公开接口，在首次添加锁定窗口或切换到锁定时取当前值，保证 alpha 始终不高于系统阈值。补非默认阈值的实际点击或取值证据，以及 0 到 0.1 的计算测试。现有更新失败、边界位置和录屏可沿用。
 
-#### CP4 第二次返工交付（2026-12-05，待复审）
+#### CP4 第二次返工交付（2026-12-05）
 
 **交接信息**
 
@@ -732,6 +732,79 @@ API 26–29、带 PIN 的真机锁屏、OEM 差异和重试耗尽后的手动恢
 - 非默认阈值验证为取值 + 首次锁定 alpha 证据；没有再次录屏点击 0.4 alpha 下的下方应用（默认 0.8 的点击穿透已录屏验证）。
 - API 26–29、OEM 自定义阈值、物理挖孔与跨进程位置恢复留 CP5。
 
+#### CP4 第二次复审（2026-12-05）
+
+**通过，可以进入 CP5。** 核对范围为 `944d0d3..107cb91`，独立重跑全量单测，325 项通过，无失败或跳过。`git diff --check` 通过。
+
+首次添加锁定窗口及应用锁定状态时，通过公开 InputManager 接口取当前阈值。计算覆盖 0 至 0.1 的低值。交付的 API 36 日志和窗口参数显示，系统阈值设为 0.4 时实际 alpha 为 0.399。默认阈值下的跨应用点击由上一轮录屏覆盖，本轮未独立复跑设备交互。CP5 验收记录继续标注非默认阈值下的实际点击和低版本设备覆盖情况。如果输入服务无法返回有效阈值，当前会退回按 1.0 计算，触摸穿透在该异常路径没有设备验证。
+
 ### CP5 · 回归与交付
 
 对照 CP1 状态表逐项记录结果。重点实测从未打开播放页就后台播放、暂停后跳播、切换歌词来源、网络失败、进程重启、通知栏切歌，以及原播放页歌词正常。至少记录一个真实设备的跨应用行为；无法实测的组合写明。更新歌词专题、权限说明、项目状态与变更记录。执行全量单测及 assembleRelease，核验 dist 的版本化 APK 和源码 ZIP、提交与 annotated tag。审查者复核测试、安装包与已知限制，再记录最终结论。
+
+#### CP5 交付证据（2026-12-05，待审查）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `107cb91`（CP4 第二次返工通过）→ 本次版本/文档提交 → annotated tag `v0.97.0` |
+| 版本 | `versionCode 142` / `versionName 0.97.0`；release APK 使用既有 Android Debug 签名（与历史发行一致） |
+| 交付产物 | `dist/biliaudio-v0.97.0-release.apk`、`dist/biliaudio-v0.97.0-source.zip`；`dist/` 不进 git |
+| APK | 约 3.5MB；SHA-256 `c9854084aa440dc65cf16dc5f039cc2ddb931db36d4f0e06221157d7472b46b1`；签名证书 SHA-256 `cece2d5117740ee27a0b34eac5ae0ec38b44141448fb63021cce8cc04430f6b8` |
+| 设备 | AVD `biliaudio_api36`（`sdk_gphone64_x86_64`，Android 16 / API 36）；**未取得真实设备**，真机/OEM 结果按未测记录 |
+| 验证方式 | `./gradlew :app:testDebugUnitTest --rerun-tasks`、`:app:assembleRelease`、release 安装启动、`aapt`/`apksigner`、Logcat、`dumpsys window/activity/media_session`、截图 |
+
+**构建与产物**
+
+- `./gradlew :app:testDebugUnitTest --rerun-tasks`：**325 个测试，0 失败**。
+- `./gradlew :app:assembleRelease` 成功（R8 + lintVitalRelease）；release APK 安装到 API36 后显示 `versionCode=142 / versionName=0.97.0`。
+- `apksigner verify --print-certs` 通过，签名证书与历史 debug 签名一致。
+- 源码 ZIP 由 tag `v0.97.0` 通过 `git archive` 生成；产物实际写入 `dist/` 后才算交付完成。
+
+**CP1 状态表回归**
+
+| 条件/退出路径 | CP5 结果 |
+| --- | --- |
+| 默认关闭 / API 26+ | 设置「桌面歌词」默认关闭；API36 显示入口，24–25 由代码隐藏（未设备覆盖） |
+| 悬浮窗授权 | 授权 allow 后窗口可显示；AppOps 撤权时窗口移除、消费者释放、播放继续；拒绝保持关闭（CP3 证据） |
+| App 前后台 | Home/其他应用时显示；回到 App 立即隐藏；外部 Activity 计为后台（CP5 Chrome + CP3） |
+| 锁屏/息屏 | CP3 实测息屏 hide、亮屏暂停不显示、恢复播放 show；未复跑带 PIN 真锁屏 |
+| 暂停 | CP5 release 背景暂停后窗口保留（`window` 数量仍为 3） |
+| 停止/播完/错误 | CP3 实际 Media3 队列 ENDED、error→hide、重播/重试→show；CP5 未重复注入错误 |
+| 歌词可用性/来源 | 无同步行/关闭歌词时隐藏；CP5 手动切在线源（`manual select ... source=PartCc - Woye`）后由同一会话驱动；切源加载期间无可用行时窗口保持隐藏 |
+| 切歌 | CP3 队列自动切歌隐藏旧曲、恢复新曲；CP5 进程重启后恢复当前曲。通知栏切歌未单独取得成功证据（见未测项） |
+| 服务销毁/授权撤销 | CP3 `am stopservice` 清理窗口；AppOps deny 清理；本次 release 未重复停服务 |
+| 拖动/锁定/位置 | CP4 录屏与 AVD 走查通过；v0.97.0 release 继承同一代码 |
+| 原播放页歌词 | CP5 release 歌词页正常显示本地长句与第二行；桌面窗口在前台为 0（截图链接见下） |
+
+**重点回归记录**
+
+- **从未打开播放页就后台播放**：release 冷启动恢复暂停会话，从首页迷你条起播后立即 Home；窗口显示 `track=6`，未进入播放页。
+- **暂停保留**：背景播放中暂停，窗口保留同曲当前行；未自动隐藏。
+- **跳播/定位**：release 前景执行 `cmd seek index=2 target=62999ms` 后恢复播放并 Home，窗口按新位置显示（`window show track=6`）。
+- **进程重启**：force-stop 后重新启动、起播、Home；窗口按保存位置和锁定状态恢复（`window show ... locked=true alpha=0.799`）。
+- **歌曲来源切换**：本地长句导入与在线手动选源均可用；在线候选加载期间无当前行时窗口隐藏，不添加空窗口。
+- **跨应用**：窗口显示在 Chrome 浅色页上方（截图），服务保持播放；锁定穿透录屏见 CP4。
+- **原歌词页**：release 播放页歌词页正常显示本地长句和下一行。
+
+**截图**
+
+[release 背景窗口](screenshots/desktop_lyrics_v0970_background.png)、[Chrome 跨应用](screenshots/desktop_lyrics_v0970_cross_app.png)、[原歌词页](screenshots/desktop_lyrics_v0970_lyrics_page.png)。
+
+**文档更新**
+
+- `docs/CHANGELOG.md`：v0.97.0。
+- `docs/PROJECT_STATUS.md`：版本、功能矩阵、当前离线。
+- `docs/LYRICS.md`：桌面歌词数据流、授权、显示条件、交互与边界。
+- `docs/DEBUGGING.md`：桌面歌词排障顺序与 `DesktopLyrics` 状态。
+- `AGENTS.md`：当前版本与 325 单测。
+- 本计划：CP5 证据。
+
+**未测项 / 复审重点**
+
+- **没有真实设备**：真机 OEM、物理挖孔、带 PIN 锁屏、通知栏切歌、锁定时输入法焦点未验证。
+- API 26–29 legacy window context/insets 分支未在设备覆盖。
+- 通知栏切歌在 release 会话中 `media_session dispatch next` 未触发切歌，未取得独立 release 证据；CP3 的队列自动切歌/切换路径已覆盖服务接线。需要在有真实设备的验收中补测。
+- 非默认透明阈值只记录了 0.4 的取值/首次 addView alpha，没有在 0.4 下重复点击穿透录屏；默认 0.8 录屏通过。
+- release 包安装后未执行完整 UI 手工回归的每个 CP1 分支；部分分支沿用 CP3/CP4 的 AVD 证据（已在上表标注）。
