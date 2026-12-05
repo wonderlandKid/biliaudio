@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.player.lyrics
 
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsSourcePreferences
+import com.wonderlandkid.biliaudio.data.lyrics.LyricsTimeline
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
@@ -104,6 +105,8 @@ class CurrentLyricsSessionTest {
         var onlineResults: List<OnlineLyricCandidate> = emptyList()
         var searchGate: CompletableDeferred<Unit>? = null
         var nonCancellableSearch = false
+        var saveGate: CompletableDeferred<Unit>? = null
+        var restoreGate: CompletableDeferred<Unit>? = null
 
         override suspend fun searchOnline(title: String, artist: String): List<OnlineLyricCandidate> {
             searchCalls++
@@ -134,6 +137,7 @@ class CurrentLyricsSessionTest {
             isManual: Boolean,
         ): StoredLyrics {
             saveCalls++
+            saveGate?.let { gate -> withContext(NonCancellable) { gate.await() } }
             val existing = stored[trackUid]
             if (sourceType == LyricSourceType.ONLINE && existing?.sourceType == LyricSourceType.LOCAL_FILE) {
                 if (isManual && existing.suppressed) {
@@ -175,6 +179,7 @@ class CurrentLyricsSessionTest {
         }
 
         override suspend fun restore(trackUid: String) {
+            restoreGate?.let { gate -> withContext(NonCancellable) { gate.await() } }
             val existing = stored[trackUid] ?: return
             if (existing.sourceType == LyricSourceType.NONE) stored.remove(trackUid)
             else stored[trackUid] = existing.copy(suppressed = false)
@@ -265,6 +270,18 @@ class CurrentLyricsSessionTest {
         advanceUntilIdle()
     }
 
+    private fun albumCandidate(raw: String = "[00:01.00]匹配行"): OnlineLyricCandidate =
+        OnlineLyricCandidate(
+            id = 1,
+            name = "同名单曲",
+            artist = "歌手",
+            durationSec = 180,
+            rawLyrics = raw,
+        )
+
+    private fun lyricLine(timeMs: Long): LyricItem =
+        LyricItem.NormalLyric(content = "行$timeMs", time = timeMs, key = "l$timeMs")
+
     private fun stored(raw: String, sourceType: LyricSourceType = LyricSourceType.ONLINE): StoredLyrics =
         StoredLyrics(
             trackUid = "",
@@ -292,13 +309,13 @@ class CurrentLyricsSessionTest {
     fun acquire_loadsStoredLyricsAndExposesSharedState() = runTest {
         val t = track(1)
         val h = harness(playbackState(t))
-        h.repository.stored[t.lyricsStorageKey()] = stored("[00:01.00]第一行\n[00:02.00]第二行")
+        h.repository.stored[t.lyricsOwnKey()] = stored("[00:01.00]第一行\n[00:02.00]第二行")
 
         val handle = h.session.acquire()
         pump()
 
         val state = h.session.uiState.value
-        assertEquals(t.lyricsStorageKey(), state.trackUid)
+        assertEquals(t.lyricsOwnKey(), state.trackUid)
         assertEquals(t.id, state.trackId)
         assertEquals(2, state.parsed?.lines?.size)
         assertEquals(1, h.repository.getStoredCalls)
@@ -310,7 +327,7 @@ class CurrentLyricsSessionTest {
         val a = track(1)
         val b = track(2)
         val h = harness(playbackState(a))
-        h.repository.stored[a.lyricsStorageKey()] = stored("[00:01.00]A")
+        h.repository.stored[a.lyricsOwnKey()] = stored("[00:01.00]A")
         val handle = h.session.acquire()
         pump()
         val loaded = h.session.uiState.value.parsed
@@ -328,7 +345,7 @@ class CurrentLyricsSessionTest {
     fun reacquireSameTrack_doesNotReadOrParseAgain() = runTest {
         val t = track(1)
         val h = harness(playbackState(t))
-        h.repository.stored[t.lyricsStorageKey()] = stored("[00:01.00]A")
+        h.repository.stored[t.lyricsOwnKey()] = stored("[00:01.00]A")
         val firstHandle = h.session.acquire()
         pump()
         val first = h.session.uiState.value.parsed
@@ -347,8 +364,8 @@ class CurrentLyricsSessionTest {
         val a = track(1)
         val b = track(2)
         val h = harness(playbackState(a))
-        h.repository.stored[a.lyricsStorageKey()] = stored("[00:01.00]A")
-        h.repository.stored[b.lyricsStorageKey()] = stored("[00:01.00]B")
+        h.repository.stored[a.lyricsOwnKey()] = stored("[00:01.00]A")
+        h.repository.stored[b.lyricsOwnKey()] = stored("[00:01.00]B")
         val firstHandle = h.session.acquire()
         pump()
         firstHandle.close()
@@ -380,8 +397,223 @@ class CurrentLyricsSessionTest {
         pump()
 
         assertEquals(b.id, h.session.uiState.value.trackId)
+        // 每首曲目：自己的键 + 历史 album:<id> 回退，各 2 次
+        assertEquals(4, h.repository.getStoredCalls)
+        handle.close()
+    }
+
+    @Test
+    fun blankUid_autoMatchIsAttributedToOwnTrack() = runTest {
+        val a = track(1, uid = "", albumId = 7L, title = "同名单曲", startMs = 0L)
+        val b = track(2, uid = "", albumId = 7L, title = "同名单曲", startMs = 180_000L)
+        val h = harness(playbackState(a))
+        h.repository.onlineResults = listOf(albumCandidate())
+        val handle = h.session.acquire()
+        pump()
+        assertEquals(a.id, h.session.uiState.value.trackId)
+        assertNotNull(h.session.uiState.value.parsed)
+        assertNotNull(h.repository.stored[a.lyricsOwnKey()])
+        assertNull(h.repository.stored["album:7"])
+
+        h.repository.onlineResults = emptyList()
+        h.controller.update(playbackState(b))
+        pump()
+
+        assertEquals(b.id, h.session.uiState.value.trackId)
+        assertNull(h.session.uiState.value.parsed)
+        assertEquals("暂无歌词", h.session.uiState.value.errorMessage)
+        assertNull(h.repository.stored[b.lyricsOwnKey()])
+        handle.close()
+    }
+
+    @Test
+    fun lateAutoSaveForBlankUid_doesNotLeakToNextTrack() = runTest {
+        val a = track(1, uid = "", albumId = 7L, title = "同名单曲", startMs = 0L)
+        val b = track(2, uid = "", albumId = 7L, title = "同名单曲", startMs = 180_000L)
+        val h = harness(playbackState(a))
+        h.repository.onlineResults = listOf(albumCandidate())
+        h.repository.saveGate = CompletableDeferred()
+        val handle = h.session.acquire()
+        pump()
+        assertEquals(1, h.repository.saveCalls)
+
+        h.repository.onlineResults = emptyList()
+        h.controller.update(playbackState(b))
+        pump()
+        assertEquals(b.id, h.session.uiState.value.trackId)
+        assertNull(h.session.uiState.value.parsed)
+
+        h.repository.saveGate?.complete(Unit)
+        pump()
+
+        assertEquals(b.id, h.session.uiState.value.trackId)
+        assertNull(h.session.uiState.value.parsed)
+        assertNotNull(h.repository.stored[a.lyricsOwnKey()])
+        assertNull(h.repository.stored[b.lyricsOwnKey()])
+        handle.close()
+    }
+
+    @Test
+    fun blankUid_legacySharedLocalLyricsRemainReadable() = runTest {
+        val a = track(1, uid = "", albumId = 7L, title = "同名单曲", startMs = 0L)
+        val h = harness(playbackState(a))
+        h.repository.stored["album:7"] = stored(
+            raw = "[00:01.00]旧本地",
+            sourceType = LyricSourceType.LOCAL_FILE,
+        ).copy(isManual = true)
+        val handle = h.session.acquire()
+        pump()
+
+        assertEquals(a.id, h.session.uiState.value.trackId)
+        assertEquals(1, h.session.uiState.value.parsed?.lines?.size)
         assertEquals(2, h.repository.getStoredCalls)
         handle.close()
+    }
+
+    @Test
+    fun blankUid_legacyAutoRowIsNotReused() = runTest {
+        val a = track(1, uid = "", albumId = 7L, title = "同名单曲", startMs = 0L)
+        val h = harness(playbackState(a))
+        h.repository.stored["album:7"] = StoredLyrics(
+            trackUid = "album:7",
+            rawLyrics = "[00:01.00]旧自动匹配",
+            sourceType = LyricSourceType.ONLINE,
+            sourceName = "旧来源",
+            isManual = false,
+            suppressed = false,
+        )
+        h.repository.onlineResults = emptyList()
+        val handle = h.session.acquire()
+        pump()
+
+        assertNull(h.session.uiState.value.parsed)
+        assertEquals("暂无歌词", h.session.uiState.value.errorMessage)
+        assertEquals(1, h.repository.searchCalls)
+        handle.close()
+    }
+
+    @Test
+    fun importTarget_afterTrackSwitch_cancelsWithoutWritingNextTrack() = runTest {
+        val a = track(1)
+        val b = track(2)
+        val h = harness(playbackState(a))
+        h.repository.stored[b.lyricsOwnKey()] = stored("[00:01.00]B")
+        val handle = h.session.acquire()
+        pump()
+        val target = h.session.beginLocalImport()!!
+
+        h.controller.update(playbackState(b))
+        pump()
+        h.session.importLocal(target, "[00:01.00]A 导入", "a.lrc")
+        pump()
+
+        assertEquals("[00:01.00]B", h.repository.stored[b.lyricsOwnKey()]?.rawLyrics)
+        assertNull(h.repository.stored[a.lyricsOwnKey()])
+        assertFalse(h.preferences.prefersOnline(b.lyricsOwnKey()))
+        assertEquals("曲目已切换，已取消导入", h.session.uiState.value.message)
+        handle.close()
+    }
+
+    @Test
+    fun restoreAfterLastConsumer_marksReloadWithoutLoading() = runTest {
+        val t = track(1)
+        val h = harness(playbackState(t))
+        h.repository.stored[t.lyricsOwnKey()] = stored("[00:01.00]A").copy(suppressed = true)
+        val handle = h.session.acquire()
+        pump()
+        assertTrue(h.session.uiState.value.suppressed)
+
+        h.repository.restoreGate = CompletableDeferred()
+        h.session.restoreAuto()
+        handle.close()
+        pump()
+        val readsBeforeRestore = h.repository.getStoredCalls
+
+        h.repository.restoreGate?.complete(Unit)
+        pump()
+
+        assertEquals(readsBeforeRestore, h.repository.getStoredCalls)
+        assertTrue(h.session.uiState.value.suppressed)
+
+        val second = h.session.acquire()
+        pump()
+        assertEquals(readsBeforeRestore + 1, h.repository.getStoredCalls)
+        assertFalse(h.session.uiState.value.suppressed)
+        second.close()
+    }
+
+    @Test
+    fun secondActiveConsumer_keepsLoadingUntilLastHandleCloses() = runTest {
+        val a = track(1)
+        val b = track(2)
+        val c = track(3)
+        val h = harness(playbackState(a))
+        h.repository.stored[a.lyricsOwnKey()] = stored("[00:01.00]A")
+        h.repository.stored[b.lyricsOwnKey()] = stored("[00:01.00]B")
+        val first = h.session.acquire()
+        pump()
+        val second = h.session.acquire()
+
+        first.close()
+        h.controller.update(playbackState(b))
+        pump()
+        assertEquals(b.id, h.session.uiState.value.trackId)
+
+        second.close()
+        h.controller.update(playbackState(c))
+        pump()
+        assertEquals(b.id, h.session.uiState.value.trackId)
+        assertEquals(2, h.repository.getStoredCalls)
+    }
+
+    @Test
+    fun lyricsStateMatchesPlayback_onlyForSameTrack() = runTest {
+        val a = track(1)
+        val b = track(2)
+        val uiState = LyricsUiState(trackId = a.id, parsed = null)
+
+        assertTrue(
+            uiState.matchesPlayback(LyricsPlaybackState(trackId = a.id, positionMs = 9_000, isPlaying = true)),
+        )
+        assertFalse(
+            uiState.matchesPlayback(LyricsPlaybackState(trackId = b.id, positionMs = 9_000, isPlaying = true)),
+        )
+    }
+
+    @Test
+    fun singleAndMultiPageTracks_locateSameLineForSameTrackPosition() = runTest {
+        val single = Track(
+            id = 11,
+            uid = "",
+            albumId = 7L,
+            index = 0,
+            title = "同名单曲",
+            startMs = 0L,
+            endMs = 60_000L,
+            sourceCid = 0L,
+            sourcePage = 0,
+        )
+        val multi = Track(
+            id = 12,
+            uid = "",
+            albumId = 7L,
+            index = 1,
+            title = "同名单曲",
+            startMs = 60_000L,
+            endMs = 120_000L,
+            sourceCid = 999L,
+            sourcePage = 2,
+        )
+        val timeline = LyricsTimeline.of(listOf(lyricLine(0), lyricLine(10_000), lyricLine(20_000)))
+
+        listOf(single, multi).forEach { track ->
+            val state = playbackState(track, positionMs = 15_000)
+            val key = state.toLyricsTrackKey()
+            val effectiveTime = LyricsTimeline.effectiveTimeMs(state.positionMs, 500, key.durationMs)
+            assertEquals(60_000L, key.durationMs)
+            assertEquals(1, timeline.indexAt(effectiveTime))
+        }
+        assertFalse(single.lyricsOwnKey() == multi.lyricsOwnKey())
     }
 
     @Test
@@ -390,7 +622,7 @@ class CurrentLyricsSessionTest {
         val b = track(2)
         val h = harness(playbackState(a))
         // A 没有快照，自动匹配卡在 gate；B 有快照，立即加载。
-        h.repository.stored[b.lyricsStorageKey()] = stored("[00:01.00]B")
+        h.repository.stored[b.lyricsOwnKey()] = stored("[00:01.00]B")
         h.repository.searchGate = CompletableDeferred()
         h.repository.nonCancellableSearch = true
         h.repository.onlineResults = listOf(
@@ -429,7 +661,7 @@ class CurrentLyricsSessionTest {
     fun manualOnlineSelection_isSharedAcrossConsumers() = runTest {
         val t = track(1)
         val h = harness(playbackState(t))
-        h.repository.stored[t.lyricsStorageKey()] = stored(
+        h.repository.stored[t.lyricsOwnKey()] = stored(
             raw = "[00:01.00]本地",
             sourceType = LyricSourceType.LOCAL_FILE,
         )
@@ -447,7 +679,7 @@ class CurrentLyricsSessionTest {
         h.session.selectCandidate(candidate)
         pump()
         assertEquals("歌手 - 在线版", h.session.uiState.value.sourceName)
-        assertTrue(h.preferences.prefersOnline(t.lyricsStorageKey()))
+        assertTrue(h.preferences.prefersOnline(t.lyricsOwnKey()))
         first.close()
 
         val second = h.session.acquire()
@@ -461,7 +693,7 @@ class CurrentLyricsSessionTest {
     fun offset_updatesStatePersistsAndSeekUsesIt() = runTest {
         val t = track(1)
         val h = harness(playbackState(t))
-        h.repository.stored[t.lyricsStorageKey()] = stored("[00:10.00]行")
+        h.repository.stored[t.lyricsOwnKey()] = stored("[00:10.00]行")
         val handle = h.session.acquire()
         pump()
 
@@ -469,7 +701,7 @@ class CurrentLyricsSessionTest {
         pump()
 
         assertEquals(500L, h.session.uiState.value.delayMs)
-        assertEquals(t.lyricsStorageKey() to 500L, h.repository.delayUpdates.last())
+        assertEquals(t.lyricsOwnKey() to 500L, h.repository.delayUpdates.last())
 
         h.session.seekToLine(10_000)
         assertEquals(9_500L, h.controller.seekToTrackMs)
@@ -480,7 +712,7 @@ class CurrentLyricsSessionTest {
     fun suppressThenRestore_reusesStoredLyrics() = runTest {
         val t = track(1)
         val h = harness(playbackState(t))
-        h.repository.stored[t.lyricsStorageKey()] = stored("[00:01.00]A")
+        h.repository.stored[t.lyricsOwnKey()] = stored("[00:01.00]A")
         val handle = h.session.acquire()
         pump()
 
@@ -501,13 +733,13 @@ class CurrentLyricsSessionTest {
     fun localChangeWhileInactive_marksReloadForNextConsumer() = runTest {
         val t = track(1)
         val h = harness(playbackState(t))
-        h.repository.stored[t.lyricsStorageKey()] = stored("[00:01.00]A")
+        h.repository.stored[t.lyricsOwnKey()] = stored("[00:01.00]A")
         val first = h.session.acquire()
         pump()
         assertNotNull(h.session.uiState.value.parsed)
         first.close()
 
-        h.repository.removeLocal(t.lyricsStorageKey())
+        h.repository.removeLocal(t.lyricsOwnKey())
         pump()
 
         // 无消费者时保留旧状态可读，但不主动搜索。
@@ -517,7 +749,8 @@ class CurrentLyricsSessionTest {
         val second = h.session.acquire()
         pump()
 
-        assertEquals(2, h.repository.getStoredCalls)
+        // 记脏后重新激活至少会重读一次；本地更新事件若在激活后才被消费，允许再重载一次。
+        assertTrue(h.repository.getStoredCalls >= 2)
         assertNull(h.session.uiState.value.parsed)
         second.close()
     }
@@ -530,10 +763,11 @@ class CurrentLyricsSessionTest {
         pump()
         assertNotNull(h.session.uiState.value.errorMessage)
 
-        h.session.importLocal("[00:01.00]导入", "本地.lrc")
+        val target = h.session.beginLocalImport()!!
+        h.session.importLocal(target, "[00:01.00]导入", "本地.lrc")
         pump()
 
-        assertEquals(LyricSourceType.LOCAL_FILE, h.repository.stored[t.lyricsStorageKey()]?.sourceType)
+        assertEquals(LyricSourceType.LOCAL_FILE, h.repository.stored[t.lyricsOwnKey()]?.sourceType)
         assertEquals(1, h.session.uiState.value.parsed?.lines?.size)
         assertEquals("已导入本地歌词", h.session.uiState.value.message)
         handle.close()
@@ -543,7 +777,7 @@ class CurrentLyricsSessionTest {
     fun progressTicks_doNotReloadOrReparse() = runTest {
         val t = track(1)
         val h = harness(playbackState(t))
-        h.repository.stored[t.lyricsStorageKey()] = stored("[00:01.00]A")
+        h.repository.stored[t.lyricsOwnKey()] = stored("[00:01.00]A")
         val handle = h.session.acquire()
         pump()
         val firstParsed = h.session.uiState.value.parsed

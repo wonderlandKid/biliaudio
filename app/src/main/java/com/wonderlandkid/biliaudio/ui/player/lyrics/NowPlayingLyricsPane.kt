@@ -35,7 +35,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -62,13 +61,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsClock
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsTimeline
 import com.wonderlandkid.biliaudio.data.lyrics.readLocalLyricsFile
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.getSentenceContent
+import com.wonderlandkid.biliaudio.player.lyrics.LyricsImportTarget
 import com.wonderlandkid.biliaudio.player.lyrics.LyricsPlaybackState
+import com.wonderlandkid.biliaudio.player.lyrics.matchesPlayback
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
@@ -110,19 +112,21 @@ internal fun NowPlayingLyricsPane(
     val session = container.currentLyrics
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // 歌词页可见时才成为消费者：页面收起后（桌面歌词也未开启）不再为切歌发起在线匹配。
-    DisposableEffect(session) {
+    // 页面可见（STARTED）时才成为消费者：Home/锁屏/收起后停止加载，桌面歌词也未开启时不为切歌搜索。
+    LifecycleStartEffect(session) {
         val handle = session.acquire()
-        onDispose { handle.close() }
+        onStopOrDispose { handle.close() }
     }
     val state by session.uiState.collectAsStateWithLifecycle()
     val playback by session.playback.collectAsStateWithLifecycle()
+    val stateMatchesPlayback = state.matchesPlayback(playback)
+    val displayedParsed = state.parsed.takeIf { stateMatchesPlayback }
     val snackbarHostState = remember { SnackbarHostState() }
     var showSourceSheet by rememberSaveable { mutableStateOf(false) }
     var showOffsetSheet by rememberSaveable { mutableStateOf(false) }
     val lyricTimeProvider = rememberLyricTimeProvider(playback = playback, delayMs = state.delayMs)
-    val timeline = remember(state.parsed) {
-        state.parsed?.let { LyricsTimeline.of(it.lines) } ?: LyricsTimeline.Empty
+    val timeline = remember(displayedParsed) {
+        displayedParsed?.let { LyricsTimeline.of(it.lines) } ?: LyricsTimeline.Empty
     }
 
     LaunchedEffect(state.message) {
@@ -131,20 +135,32 @@ internal fun NowPlayingLyricsPane(
         session.consumeMessage()
     }
 
-    // 本地歌词导入：歌词扩展名没有统一 MIME，使用 */* 并在读取时做内容/大小校验。
+    // 本地歌词导入：发起时绑定目标曲；文件选择/读取期间切歌则取消，避免写到下一首。
+    var pendingImportTarget by remember { mutableStateOf<LyricsImportTarget?>(null) }
     val localLyricsPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        val target = pendingImportTarget
+        pendingImportTarget = null
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
         scope.launch {
             try {
                 val file = readLocalLyricsFile(context.contentResolver, uri)
-                session.importLocal(file.raw, file.name)
+                session.importLocal(target, file.raw, file.name)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 session.notify(e.message ?: "歌词导入失败")
             }
+        }
+    }
+    val startLocalImport = {
+        val target = session.beginLocalImport()
+        if (target == null) {
+            session.notify("当前没有可导入的曲目")
+        } else {
+            pendingImportTarget = target
+            localLyricsPicker.launch(arrayOf("*/*"))
         }
     }
 
@@ -165,8 +181,12 @@ internal fun NowPlayingLyricsPane(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                val parsed = state.parsed
+                val parsed = displayedParsed
                 when {
+                    playback.trackId != 0L && !stateMatchesPlayback -> {
+                        LyricsLoadingState()
+                    }
+
                     state.isLoading ||
                         (state.isSearching && parsed == null && !state.suppressed) -> {
                         LyricsLoadingState()
@@ -213,7 +233,7 @@ internal fun NowPlayingLyricsPane(
                                 ?: "可以重新搜索在线歌词，或导入本地 LRC / YRC / TTML 文件",
                             isSearching = state.isSearching,
                             onSearch = { session.searchOnline() },
-                            onImportLocal = { localLyricsPicker.launch(arrayOf("*/*")) },
+                            onImportLocal = { startLocalImport() },
                         )
                     }
                 }
@@ -252,13 +272,13 @@ internal fun NowPlayingLyricsPane(
             }
             LyricsActionSurface(
                 onClick = { showOffsetSheet = true },
-                enabled = state.parsed != null,
+                enabled = displayedParsed != null,
                 contentDescription = "歌词时间偏移",
             ) {
                 Text(
-                    text = formatLyricOffset(state.delayMs),
+                    text = formatLyricOffset(if (stateMatchesPlayback) state.delayMs else 0L),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (state.parsed != null) {
+                    color = if (displayedParsed != null) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -278,7 +298,7 @@ internal fun NowPlayingLyricsPane(
             onSearchOnline = { session.searchOnline() },
             onImportLocal = {
                 showSourceSheet = false
-                localLyricsPicker.launch(arrayOf("*/*"))
+                startLocalImport()
             },
             onSuppress = {
                 session.suppress()
@@ -575,10 +595,10 @@ private fun rememberLyricTimeProvider(
     playback: LyricsPlaybackState,
     delayMs: Long,
 ): () -> Long {
-    val clock = remember { LyricsClock() }
+    val clock = remember(playback.trackId) { LyricsClock() }
     val latestPlayback = rememberUpdatedState(playback)
     val latestDelay = rememberUpdatedState(delayMs)
-    LaunchedEffect(playback.positionMs, playback.isPlaying) {
+    LaunchedEffect(playback.trackId, playback.positionMs, playback.isPlaying) {
         clock.anchor(playback.positionMs)
     }
     return remember(clock) {

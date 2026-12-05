@@ -8,6 +8,7 @@ import com.wonderlandkid.biliaudio.data.lyrics.LyricsText
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.data.model.ParsedLyrics
+import com.wonderlandkid.biliaudio.data.model.StoredLyrics
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.repository.LyricsRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
@@ -75,6 +76,7 @@ data class LyricsPlaybackState(
  */
 internal data class LyricsTrackKey(
     val uid: String,
+    val legacyUid: String?,
     val trackId: Long,
     val startMs: Long,
     val title: String,
@@ -85,14 +87,24 @@ internal data class LyricsTrackKey(
     val isLive: Boolean get() = LyricsMatcher.isLive(title) || LyricsMatcher.isLive(albumTitle)
 }
 
-internal fun Track.lyricsStorageKey(): String = uid.ifBlank { "album:$albumId" }
+/**
+ * 本曲自己的快照键：优先 `Track.uid`；历史空 UID 曲目用 `track:<id>`，
+ * 避免同专辑多首曲目共用 `album:<id>` 导致自动匹配互相串曲。
+ */
+internal fun Track.lyricsOwnKey(): String = uid.ifBlank {
+    if (id > 0L) "track:$id" else "album:$albumId"
+}
+
+/** 旧版本空 UID 曲目的共享键；只用于兼容用户既有本地/手动歌词。 */
+internal fun Track.lyricsLegacyKey(): String? = uid.ifBlank { "album:$albumId" }
 
 /** 从播放状态生成当前歌词身份；队列项提供展示用艺术家/专辑。 */
 internal fun PlaybackState.toLyricsTrackKey(): LyricsTrackKey {
     val track = currentTrack
     val entry = queue.getOrNull(currentIndex)
     return LyricsTrackKey(
-        uid = track?.lyricsStorageKey().orEmpty(),
+        uid = track?.lyricsOwnKey().orEmpty(),
+        legacyUid = track?.lyricsLegacyKey(),
         trackId = track?.id ?: 0L,
         startMs = track?.startMs ?: 0L,
         title = track?.title.orEmpty(),
@@ -101,6 +113,19 @@ internal fun PlaybackState.toLyricsTrackKey(): LyricsTrackKey {
         durationMs = track?.durationMs?.takeIf { it > 0L } ?: trackDurationMs,
     )
 }
+
+/** 歌词状态与播放状态是否属于同一曲目（不同曲目即使位置/播放标志相同也不能配对）。 */
+internal fun LyricsUiState.matchesPlayback(playback: LyricsPlaybackState): Boolean =
+    trackId != 0L && trackId == playback.trackId
+
+/**
+ * 本地导入发起时的目标快照：文件选择/读取期间切歌时，用它判断是否还允许写入。
+ * UI 只负责持有并原样传回，不读取内部字段。
+ */
+class LyricsImportTarget internal constructor(
+    internal val key: LyricsTrackKey,
+    internal val delayMs: Long,
+)
 
 /**
  * 进程级当前曲歌词会话。
@@ -139,6 +164,7 @@ class CurrentLyricsSession(
     private var currentKey: LyricsTrackKey? = null
     private var loadedKey: LyricsTrackKey? = null
     private var needsReload = false
+    private var activeStoredUid: String? = null
 
     /** 已展示过的手动在线候选（按存储键缓存，仅本进程；与 Room 快照分离）。 */
     private val sessionCandidates = object : LinkedHashMap<String, OnlineLyricCandidate>(8, 0.75f, true) {
@@ -227,6 +253,7 @@ class CurrentLyricsSession(
         currentKey = key
         loadedKey = key
         needsReload = false
+        activeStoredUid = null
         _uiState.value = LyricsUiState(isLoading = false)
     }
 
@@ -235,6 +262,12 @@ class CurrentLyricsSession(
     // ------------------------------------------------------------------
 
     private fun load(key: LyricsTrackKey, keepMessage: Boolean = false) {
+        // 用户主动写入（导入/恢复/来源切换）可能在最后一个消费者退出后才完成：
+        // 零消费者时只记脏，不在后台重新加载或发起在线匹配。
+        if (!hasConsumers()) {
+            needsReload = true
+            return
+        }
         generation++
         val version = generation
         loadJob?.cancel()
@@ -242,6 +275,7 @@ class CurrentLyricsSession(
         currentKey = key
         loadedKey = key
         needsReload = false
+        activeStoredUid = null
         _uiState.value = LyricsUiState(
             trackUid = key.uid,
             trackId = key.trackId,
@@ -268,11 +302,32 @@ class CurrentLyricsSession(
         }
     }
 
-    private suspend fun resolveLyrics(key: LyricsTrackKey, version: Long) {
-        val stored = withContext(ioDispatcher) {
+    /**
+     * 读本曲快照：自己的键优先；空 UID 历史曲目再回退 `album:<id>`，
+     * 但该共享行只有用户资产（手动选择/本地导入/已关闭）才复用；
+     * 旧版本的自动匹配行归属不明，直接忽略，避免同专辑曲目串歌词。
+     */
+    private suspend fun readStored(key: LyricsTrackKey): Pair<StoredLyrics, String>? {
+        val own = withContext(ioDispatcher) {
             runCatching { lyricsRepository.getStored(key.uid) }.getOrNull()
         }
+        if (own != null) return own to key.uid
+        val legacyUid = key.legacyUid ?: return null
+        val legacy = withContext(ioDispatcher) {
+            runCatching { lyricsRepository.getStored(legacyUid) }.getOrNull()
+        } ?: return null
+        return if (legacy.isManual || legacy.suppressed || legacy.sourceType == LyricSourceType.LOCAL_FILE) {
+            legacy to legacyUid
+        } else {
+            null
+        }
+    }
+
+    private suspend fun resolveLyrics(key: LyricsTrackKey, version: Long) {
+        val storedEntry = readStored(key)
         if (!isCurrent(version, key)) return
+        activeStoredUid = storedEntry?.second
+        val stored = storedEntry?.first
 
         val local = stored?.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE }
         val prefersOnline = local != null && sourcePreferences.prefersOnline(key.uid)
@@ -387,6 +442,7 @@ class CurrentLyricsSession(
                     }.getOrNull()
                 }
                 if (!isCurrent(version, key)) return
+                activeStoredUid = key.uid
                 Diag.log(TAG, "auto matched uid=${key.uid} source=${matched.sourceLabel()}")
                 updateIfCurrent(version, key) {
                     it.copy(
@@ -544,6 +600,7 @@ class CurrentLyricsSession(
         val key = currentKey ?: return
         if (key.uid.isBlank()) return
         val uid = key.uid
+        val saveUid = activeStoredUid ?: uid
         val delayMs = _uiState.value.delayMs
         val version = ++generation
         loadJob?.cancel()
@@ -560,7 +617,7 @@ class CurrentLyricsSession(
                 if (!isCurrent(version, key)) return@launch
                 val saved = withContext(ioDispatcher) {
                     lyricsRepository.save(
-                        trackUid = uid,
+                        trackUid = saveUid,
                         rawLyrics = candidate.rawLyrics,
                         sourceType = LyricSourceType.ONLINE,
                         sourceName = candidate.sourceLabel(),
@@ -624,10 +681,11 @@ class CurrentLyricsSession(
     private fun applyOffset(delayMs: Long) {
         val key = currentKey ?: return
         if (key.uid.isBlank()) return
+        val storageUid = activeStoredUid ?: key.uid
         _uiState.update { it.copy(delayMs = delayMs) }
         scope.launch {
             withContext(ioDispatcher) {
-                runCatching { lyricsRepository.updateDelay(key.uid, delayMs) }
+                runCatching { lyricsRepository.updateDelay(storageUid, delayMs) }
             }
         }
     }
@@ -653,23 +711,35 @@ class CurrentLyricsSession(
     // 本地歌词 / 关闭 / 恢复
     // ------------------------------------------------------------------
 
+    /** 发起导入时绑定当前曲；返回 null 表示没有可导入的曲目。 */
+    fun beginLocalImport(): LyricsImportTarget? {
+        val key = currentKey ?: return null
+        val state = _uiState.value
+        if (key.uid.isBlank() || state.trackId != key.trackId) return null
+        return LyricsImportTarget(key, state.delayMs)
+    }
+
     /**
      * 保存已由页面读入并校验过的本地歌词文件；本地更新流会触发一次重载。
-     * 文件读取/校验（ContentResolver）留在 UI 层，共享会话不依赖 Android Context。
+     * 文件选择/读取期间已切歌时取消并提示，绝不写到下一首的键或偏移上。
      */
-    fun importLocal(raw: String, name: String) {
-        val key = currentKey ?: return
-        if (key.uid.isBlank()) return
-        val delayMs = _uiState.value.delayMs
-        if (_uiState.value.trackId != key.trackId) return
+    fun importLocal(target: LyricsImportTarget, raw: String, name: String) {
+        val key = target.key
+        if (currentKey != key || _uiState.value.trackId != key.trackId) {
+            notify("曲目已切换，已取消导入")
+            return
+        }
         scope.launch {
             try {
                 sourcePreferences.clear(key.uid)
                 sessionCandidates.remove(key.uid)
                 withContext(ioDispatcher) {
-                    lyricsRepository.save(key.uid, raw, LyricSourceType.LOCAL_FILE, name, delayMs, isManual = true)
+                    lyricsRepository.save(key.uid, raw, LyricSourceType.LOCAL_FILE, name, target.delayMs, isManual = true)
                 }
-                if (currentKey == key) _uiState.update { it.copy(message = "已导入本地歌词") }
+                if (currentKey == key) {
+                    activeStoredUid = key.uid
+                    _uiState.update { it.copy(message = "已导入本地歌词") }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -696,9 +766,10 @@ class CurrentLyricsSession(
                 message = "已关闭本曲歌词",
             )
         }
+        val storageUid = activeStoredUid ?: key.uid
         scope.launch {
             withContext(ioDispatcher) {
-                runCatching { lyricsRepository.suppress(key.uid) }
+                runCatching { lyricsRepository.suppress(storageUid) }
             }
         }
     }
@@ -720,9 +791,10 @@ class CurrentLyricsSession(
     fun restoreAuto() {
         val key = currentKey ?: return
         if (key.uid.isBlank()) return
+        val storageUid = activeStoredUid ?: key.uid
         scope.launch {
             try {
-                withContext(ioDispatcher) { lyricsRepository.restore(key.uid) }
+                withContext(ioDispatcher) { lyricsRepository.restore(storageUid) }
                 if (currentKey == key) load(key)
             } catch (e: CancellationException) {
                 throw e
@@ -773,7 +845,7 @@ class CurrentLyricsSession(
 
     private fun PlaybackState.toLyricsPlaybackState(): LyricsPlaybackState =
         LyricsPlaybackState(
-            trackUid = currentTrack?.lyricsStorageKey().orEmpty(),
+            trackUid = currentTrack?.lyricsOwnKey().orEmpty(),
             trackId = currentTrack?.id ?: 0L,
             isPlaying = isPlaying,
             isLoading = isLoading,

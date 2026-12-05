@@ -90,9 +90,11 @@ private class LyricsManagementViewModel(
     val state = attempts.flatMapLatest {
         combine(lyrics.localLyrics, albums.songs, albums.albums) { entries, songs, albumList ->
             val byTrack = songs.associateBy { it.track.uid }
+            // 空 UID 历史曲目的新歌词按 track:<id> 存，管理页也要能关联回曲目。
+            val byScopedTrack = songs.associateBy { "track:${it.track.id}" }
             val byAlbumId = albumList.associateBy { it.id }
             ManagementList(entries = entries.map { entry ->
-                val song = byTrack[entry.trackUid]
+                val song = byTrack[entry.trackUid] ?: byScopedTrack[entry.trackUid]
                 val album = song?.album ?: entry.trackUid.takeIf { it.startsWith("album:") }
                     ?.substringAfter(':')?.toLongOrNull()?.let(byAlbumId::get)
                 ManagedLyric(
