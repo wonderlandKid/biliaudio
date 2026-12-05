@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
+import com.wonderlandkid.biliaudio.player.lyrics.LyricsUiState
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
 

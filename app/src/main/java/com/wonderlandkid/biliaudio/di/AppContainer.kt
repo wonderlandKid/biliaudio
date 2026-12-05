@@ -10,11 +10,13 @@ import com.wonderlandkid.biliaudio.data.impl.AuthRepositoryImpl
 import com.wonderlandkid.biliaudio.data.impl.BiliRepositoryImpl
 import com.wonderlandkid.biliaudio.data.impl.LibraryArchiveRepositoryImpl
 import com.wonderlandkid.biliaudio.data.impl.LyricsRepositoryImpl
+import com.wonderlandkid.biliaudio.data.impl.LyricsSourcePreferencesImpl
 import com.wonderlandkid.biliaudio.data.impl.MediaStreamResolverImpl
 import com.wonderlandkid.biliaudio.data.impl.PlaybackStatsRepositoryImpl
 import com.wonderlandkid.biliaudio.data.impl.PlaylistRepositoryImpl
 import com.wonderlandkid.biliaudio.data.impl.SettingsRepositoryImpl
 import com.wonderlandkid.biliaudio.data.impl.UserDataBackupRepositoryImpl
+import com.wonderlandkid.biliaudio.data.lyrics.LyricsSourcePreferences
 import com.wonderlandkid.biliaudio.data.net.BiliApi
 import com.wonderlandkid.biliaudio.data.net.CookieStore
 import com.wonderlandkid.biliaudio.data.net.LyricsApiClient
@@ -32,6 +34,7 @@ import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.data.repository.UserDataBackupRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackEngine
+import com.wonderlandkid.biliaudio.player.lyrics.CurrentLyricsSession
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +100,9 @@ class AppContainer(context: Context) {
         api = LyricsApiClient(),
     )
 
+    /** 每曲「优先在线」偏好（设备本地，沿用 lyrics_source）。 */
+    private val lyricsSourcePreferences: LyricsSourcePreferences = LyricsSourcePreferencesImpl(appContext)
+
     /** 歌单 + 听歌统计的独立用户数据备份（与音乐库归档分离）。 */
     val userDataBackupRepository: UserDataBackupRepository = UserDataBackupRepositoryImpl(
         database = AppDatabase.getInstance(appContext),
@@ -143,6 +149,19 @@ class AppContainer(context: Context) {
 
     val playbackController: PlaybackController
         get() = playbackEngine
+
+    /**
+     * 当前曲歌词的唯一读取方（页面与桌面歌词共享）。
+     * 懒创建，只有消费者 acquire 后才跟踪播放/发起加载。
+     */
+    val currentLyrics: CurrentLyricsSession by lazy {
+        CurrentLyricsSession(
+            scope = appScope,
+            playbackController = playbackController,
+            lyricsRepository = lyricsRepository,
+            sourcePreferences = lyricsSourcePreferences,
+        )
+    }
 
     /** 应用启动时触发一次登录态校验（不阻塞启动）。 */
     fun warmUp() {

@@ -35,12 +35,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -55,16 +57,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wonderlandkid.biliaudio.data.lyrics.LyricsClock
+import com.wonderlandkid.biliaudio.data.lyrics.LyricsTimeline
+import com.wonderlandkid.biliaudio.data.lyrics.readLocalLyricsFile
 import com.wonderlandkid.biliaudio.data.model.LyricItem
-import com.wonderlandkid.biliaudio.data.model.findPlayingIndex
 import com.wonderlandkid.biliaudio.data.model.getSentenceContent
-import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.player.lyrics.LyricsPlaybackState
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
+import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
@@ -76,6 +82,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** 用户手动滚动后暂停自动滚动的时长。 */
@@ -98,32 +105,47 @@ private const val CENTER_TOLERANCE_PX = 1f
 @Composable
 internal fun NowPlayingLyricsPane(
     modifier: Modifier = Modifier,
-    viewModel: LyricsViewModel = appViewModel { container ->
-        LyricsViewModel(
-            playbackController = container.playbackController,
-            lyricsRepository = container.lyricsRepository,
-            appContext = container.appContext,
-        )
-    },
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val playback by viewModel.playback.collectAsStateWithLifecycle()
+    val container = rememberAppContainer()
+    val session = container.currentLyrics
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // 歌词页可见时才成为消费者：页面收起后（桌面歌词也未开启）不再为切歌发起在线匹配。
+    DisposableEffect(session) {
+        val handle = session.acquire()
+        onDispose { handle.close() }
+    }
+    val state by session.uiState.collectAsStateWithLifecycle()
+    val playback by session.playback.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showSourceSheet by rememberSaveable { mutableStateOf(false) }
     var showOffsetSheet by rememberSaveable { mutableStateOf(false) }
     val lyricTimeProvider = rememberLyricTimeProvider(playback = playback, delayMs = state.delayMs)
+    val timeline = remember(state.parsed) {
+        state.parsed?.let { LyricsTimeline.of(it.lines) } ?: LyricsTimeline.Empty
+    }
 
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
-        viewModel.consumeMessage()
+        session.consumeMessage()
     }
 
-    // 本地歌词导入：歌词扩展名没有统一 MIME，使用 */* 并在 ViewModel 里做内容/大小校验。
+    // 本地歌词导入：歌词扩展名没有统一 MIME，使用 */* 并在读取时做内容/大小校验。
     val localLyricsPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri != null) viewModel.importLocal(uri)
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                val file = readLocalLyricsFile(context.contentResolver, uri)
+                session.importLocal(file.raw, file.name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                session.notify(e.message ?: "歌词导入失败")
+            }
+        }
     }
 
     // 歌词来源 / 偏移调整：从头部移到右下角，做成与播放列表入口同高度的浮动按钮组，
@@ -132,7 +154,7 @@ internal fun NowPlayingLyricsPane(
         showSourceSheet = true
         // 候选列表不随歌词快照持久化：打开面板时补齐在线候选，避免误显示「暂无候选」
         if (state.candidates.isEmpty() && !state.isSearching) {
-            viewModel.searchOnline(manual = false)
+            session.searchOnline(manual = false)
         }
     }
 
@@ -164,16 +186,16 @@ internal fun NowPlayingLyricsPane(
                                 )
                             },
                             actionLabel = "恢复歌词",
-                            onAction = viewModel::restoreAuto,
+                            onAction = session::restoreAuto,
                         )
                     }
 
                     parsed != null && parsed.lines.isNotEmpty() -> {
                         if (parsed.isSynced) {
                             SyncedLyricsContent(
-                                lines = parsed.lines,
+                                timeline = timeline,
                                 currentTimeProvider = lyricTimeProvider,
-                                onSeekToLine = viewModel::seekToLine,
+                                onSeekToLine = session::seekToLine,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
@@ -190,7 +212,7 @@ internal fun NowPlayingLyricsPane(
                             description = state.searchError
                                 ?: "可以重新搜索在线歌词，或导入本地 LRC / YRC / TTML 文件",
                             isSearching = state.isSearching,
-                            onSearch = { viewModel.searchOnline() },
+                            onSearch = { session.searchOnline() },
                             onImportLocal = { localLyricsPicker.launch(arrayOf("*/*")) },
                         )
                     }
@@ -250,28 +272,28 @@ internal fun NowPlayingLyricsPane(
         LyricsSourceSheet(
             state = state,
             onSelectCandidate = { candidate ->
-                viewModel.selectCandidate(candidate)
+                session.selectCandidate(candidate)
                 showSourceSheet = false
             },
-            onSearchOnline = { viewModel.searchOnline() },
+            onSearchOnline = { session.searchOnline() },
             onImportLocal = {
                 showSourceSheet = false
                 localLyricsPicker.launch(arrayOf("*/*"))
             },
             onSuppress = {
-                viewModel.suppress()
+                session.suppress()
                 showSourceSheet = false
             },
             onUseLocal = {
-                viewModel.useLocal()
+                session.useLocal()
                 showSourceSheet = false
             },
             onUseOnline = {
-                viewModel.useOnline()
+                session.useOnline()
                 showSourceSheet = false
             },
             onRestoreAuto = {
-                viewModel.restoreAuto()
+                session.restoreAuto()
                 showSourceSheet = false
             },
             onDismiss = { showSourceSheet = false },
@@ -280,8 +302,8 @@ internal fun NowPlayingLyricsPane(
     if (showOffsetSheet) {
         LyricsOffsetSheet(
             delayMs = state.delayMs,
-            onAdjust = viewModel::adjustOffset,
-            onReset = viewModel::resetOffset,
+            onAdjust = session::adjustOffset,
+            onReset = session::resetOffset,
             onDismiss = { showOffsetSheet = false },
         )
     }
@@ -391,12 +413,12 @@ private fun LyricsEmptyState(
  */
 @Composable
 private fun SyncedLyricsContent(
-    lines: List<LyricItem>,
+    timeline: LyricsTimeline,
     currentTimeProvider: () -> Long,
     onSeekToLine: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sortedLines = remember(lines) { lines.sortedBy { it.time } }
+    val sortedLines = timeline.lines
     val listState = rememberLazyListState()
     val latestTimeProvider = rememberUpdatedState(currentTimeProvider)
     val frameTime = remember { mutableLongStateOf(currentTimeProvider()) }
@@ -410,14 +432,14 @@ private fun SyncedLyricsContent(
         }
     }
 
-    val playingIndex by remember(sortedLines) {
-        derivedStateOf { sortedLines.findPlayingIndex(frameTime.longValue) }
+    val playingIndex by remember(timeline) {
+        derivedStateOf { timeline.indexAt(frameTime.longValue) }
     }
 
     // 自动滚动状态：用户手动滚动后暂停 3s，再恢复到当前行。
     var autoScrolling by remember { mutableStateOf(false) }
     var pauseAutoScrollUntil by remember { mutableLongStateOf(0L) }
-    var initialCentered by remember(sortedLines) { mutableStateOf(false) }
+    var initialCentered by remember(timeline) { mutableStateOf(false) }
 
     LaunchedEffect(listState) {
         // 只认「滚动开始」：程序自动滚动（autoScrolling）不计入；也不能用滚动结束时刻判断，
@@ -431,10 +453,10 @@ private fun SyncedLyricsContent(
             }
     }
 
-    LaunchedEffect(listState, sortedLines) {
+    LaunchedEffect(listState, timeline) {
         snapshotFlow { playingIndex to pauseAutoScrollUntil }
             .collectLatest { (index, pauseUntil) ->
-                if (index == Int.MAX_VALUE || index !in sortedLines.indices) return@collectLatest
+                if (index < 0 || index !in sortedLines.indices) return@collectLatest
                 val waitMs = pauseUntil - SystemClock.elapsedRealtime()
                 if (waitMs > 0L) delay(waitMs)
                 autoScrolling = true
@@ -488,7 +510,7 @@ private fun SyncedLyricsContent(
                     contentType = { _, line -> if (line is LyricItem.WordsLyric) "words" else "normal" },
                 ) { index, line ->
                     val isActive = index == playingIndex
-                    val isPast = playingIndex != Int.MAX_VALUE && index < playingIndex
+                    val isPast = playingIndex >= 0 && index < playingIndex
                     LyricLineRow(
                         line = line,
                         currentTimeState = frameTime,
@@ -553,25 +575,21 @@ private fun rememberLyricTimeProvider(
     playback: LyricsPlaybackState,
     delayMs: Long,
 ): () -> Long {
-    val anchorPosition = remember { mutableLongStateOf(playback.positionMs) }
-    val anchorAt = remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    val clock = remember { LyricsClock() }
     val latestPlayback = rememberUpdatedState(playback)
     val latestDelay = rememberUpdatedState(delayMs)
     LaunchedEffect(playback.positionMs, playback.isPlaying) {
-        anchorPosition.longValue = playback.positionMs
-        anchorAt.longValue = SystemClock.elapsedRealtime()
+        clock.anchor(playback.positionMs)
     }
-    return remember {
+    return remember(clock) {
         {
             val current = latestPlayback.value
-            val basePosition = if (current.isPlaying) {
-                anchorPosition.longValue + (SystemClock.elapsedRealtime() - anchorAt.longValue)
-            } else {
-                current.positionMs
-            }
-            val shifted = basePosition + latestDelay.value
-            val duration = current.trackDurationMs
-            if (duration > 0L) shifted.coerceIn(0L, duration) else shifted.coerceAtLeast(0L)
+            clock.effectiveTimeMs(
+                positionMs = current.positionMs,
+                isPlaying = current.isPlaying,
+                delayMs = latestDelay.value,
+                durationMs = current.trackDurationMs,
+            )
         }
     }
 }

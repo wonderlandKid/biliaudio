@@ -30,7 +30,7 @@ import com.wonderlandkid.biliaudio.ui.theme.Spacing
 /**
  * 歌词偏移面板（T4 弹层，ModalBottomSheet）。
  *
- * 调整立即生效并持久化到本机歌词快照（[LyricsViewModel.adjustOffset]）。
+ * 调整立即生效并持久化到本机歌词快照（[com.wonderlandkid.biliaudio.player.lyrics.CurrentLyricsSession.adjustOffset]）。
  * 约定：正数 = 歌词提前显示；网络歌词常见需要 +0.1s ~ +0.5s 微调。
  */
 @OptIn(ExperimentalMaterial3Api::class)
