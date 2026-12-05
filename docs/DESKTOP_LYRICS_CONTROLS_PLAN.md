@@ -1,6 +1,6 @@
 # 桌面歌词双语与快捷控制计划
 
-基线 v0.97.0。CP6 已按审查意见返工（待复审），复审通过后进入 CP7。DeepSeek 每次只实施一个检查点，完成后在对应小节记录提交范围、验证命令、设备与 Android 版本、实际结果及未测项，然后停下等待 Codex 审查。通过后进入下一项。交互回归附短录屏或可核对的日志。附件只用于确认媒体卡片入口、悬浮栏和锁图标的交互意图。
+基线 v0.97.0。CP6 已通过复审；CP7 已交付（待审查），复审通过后进入 CP8。DeepSeek 每次只实施一个检查点，完成后在对应小节记录提交范围、验证命令、设备与 Android 版本、实际结果及未测项，然后停下等待 Codex 审查。通过后进入下一项。交互回归附短录屏或可核对的日志。附件只用于确认媒体卡片入口、悬浮栏和锁图标的交互意图。
 
 ## 交互约定
 
@@ -83,7 +83,7 @@
 
 本轮只读了模拟器现有日志，未在已连接真机安装或运行新版。CP6 修复后补布局日志复验，完整真机回归按 CP9 计划执行。
 
-#### CP6 返工证据（2026-12-05，待复审）
+#### CP6 返工证据（2026-12-05）
 
 **交接信息**
 
@@ -133,11 +133,69 @@
 - 双语切换计数来自 P1 guard 修复构建；最终提交额外增加了内容缓存，不增加布局请求，但未单独重跑同一计数。
 - API 26–29、横屏、RTL、超大字号（>1.4）未覆盖。
 
+#### CP6 复审结论（2026-12-05）
+
+**通过，可以进入 CP7。** 复审范围为 `d5fe998..d1c5499`。独立重跑全量单测，345 项通过，无失败或跳过。`git diff --check` 通过。
+
+- 同一行跳过重复渲染，宽度上限未变时跳过 TextView 写入。交付的 API 36 计数显示，暂停保持同一行、单语切换双语、调整字号及松手后的窗口布局均能归于稳定。复审抽查现有模拟器日志，近期记录未再出现此前连续的布局警告。
+- 中文语种信息保留到候选选择结束。新增三候选用例覆盖同一句先无标注、后标注中文的场景，播放页和桌面共用该规则。
+
+最终提交未独立重跑交互计数，真机与其余兼容性验证留到 CP9。CP7 继续按媒体卡片范围实施。
+
 ## CP7 · 控制中心媒体卡片
 
 在 `PlaybackService.kt` 为现有 Media3 会话接入一个桌面歌词自定义动作，用媒体按钮偏好和会话可用命令接到系统媒体卡片。优先使用可以保留现有播放键的自定义槽位。按钮随设备本地设置和授权变化刷新，动作到达时重新校验权限。授权流程仍从前台应用设置发起。限定为合适的系统媒体控制器，避免向其他客户端无差别开放该动作。
 
 验收在 Android 13+ 的展开媒体卡片实际点击，确认关闭→开启→关闭、锁定→解锁→关闭。覆盖通知栏上一首、播放暂停、下一首、队列首尾、通知卡重新连接、退后台和撤权。记录哪些系统版本及 OEM 实际显示按钮。系统决定卡片槽位和样式，紧凑视图、旧系统和 OEM 布局以设备实测为准，应用设置始终提供入口。 [Android 媒体卡片自定义动作](https://developer.android.com/media/implement/surfaces/mobile)
+
+#### CP7 交付证据（2026-12-05，待审查）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `d1c5499`（CP6 返工）→ `f5d0d9e`（CP7 代码/测试）→ 本文件所在 docs 提交 |
+| 改动路径 | `PlaybackService.kt`、`MainActivity.kt`、`AppNavHost.kt`；新增 `DesktopLyricsMediaButton.kt`、`res/drawable/ic_desktop_lyrics_lock.xml`、`DesktopLyricsMediaButtonTest.kt`；新增 3 张截图 |
+| 未改动 | Room/schema、归档/备份格式、设置数据模型、通知渠道；未升版本、不产出 APK/ZIP（CP9） |
+| 设备 | AVD `biliaudio_api36`（Android 16 / API 36，1080×1920）；未使用真机 |
+| 验证方式 | `./gradlew :app:testDebugUnitTest --rerun-tasks`、`assembleDebug`、API36 通知栏展开媒体卡片、AppOps 撤权/恢复、`dumpsys media_session`、Logcat、`git diff --check` |
+| 未测项 | Android 13/14、OEM SystemUI、真机、紧凑媒体卡片、蓝牙/Android Auto、进程重启后控制器重连、release/R8 与 dist（留 CP9） |
+
+**实现**
+
+- `PlaybackService` 新增 `SessionCommand("com.wonderlandkid.biliaudio.DESKTOP_LYRICS")`，通过 `MediaButtonPreferences` 的 `SLOT_OVERFLOW` 挂到系统媒体卡片：只占用额外槽位，上一首/播放暂停/下一首仍保留。自定义命令只在媒体通知控制器/System UI 控制器连接时加入 available session commands；`onCustomCommand` 到达时再次校验控制器身份。
+- 按钮状态由 `enabled`、`locked` 和 `Settings.canDrawOverlays()` 唯一决定：关闭→「开启桌面歌词」（字幕关图标）；开启未锁→「关闭桌面歌词」（字幕后图标）；锁定→「解锁桌面歌词」（小锁图标）；无授权→「桌面歌词设置」（齿轮图标）。应用内设置和执行动作后都会刷新。
+- 服务同时监听设置流和 `SYSTEM_ALERT_WINDOW` AppOps；授权变化立即更新按钮。启用动作先清 `desktopLyricsLocked` 再打开，满足「显式关闭后重新打开从开启态进入」；关闭/解锁直接写设置仓库，由既有 `DesktopLyricsController` 处理窗口。
+- 无授权时按钮动作不直接申请权限：媒体卡片自身的 session activity 指向应用设置（`MainActivity` 带 extra 的 `PendingIntent`，`AppNavHost` 收到请求后切到设置 Tab），按钮点击只给出提示。授权流程仍在设置页现有链路完成。
+- `updateNotificationCommands` 更新通知可用命令时会覆盖 `onConnect` 的结果，已保留桌面歌词自定义命令，否则平台 `PlaybackState` 不会生成 custom action。
+
+**走查记录（AVD API36）**
+
+| 场景 | 结果 |
+| --- | --- |
+| 展开媒体卡片 | API36 通知栏媒体卡片进度条右侧显示小锁/字幕/齿轮按钮；PartB 卡片同时保留上一首、播放暂停、下一首和自定义锁按钮 |
+| 关闭→开启→关闭 | 关闭态点击→`ENABLE`（设置 enabled=true、locked=false）；再点→`DISABLE`（enabled=false）；日志和 SharedPreferences 一致 |
+| 锁定→解锁→关闭 | 初始 locked=true 显示小锁，点击→`UNLOCK`（locked=false，按钮变为关闭）；再点→`DISABLE`；随后再次 `ENABLE` 验证重新开启 |
+| 授权撤销/恢复 | `appops set ... SYSTEM_ALERT_WINDOW deny` 后按钮变为齿轮、日志 `action=OPEN_SETTINGS permission=false`；恢复 allow 后回到 `DISABLE`，无崩溃 |
+| 未授权引导 | 自定义按钮点击后记录 `OPEN_SETTINGS`；受 Android BAL 限制不能后台拉起设置页。点击媒体卡片本体由 session activity 打开 App 并切到设置 Tab，设置页提示「悬浮窗权限已失效，桌面歌词已关闭」 |
+| 通知栏传输键 | `media_session dispatch pause/play/next/previous` 正常；PartB→PartC、PartC→PartB 曲目切换日志正常，自定义按钮不覆盖传输键 |
+| 队列首尾 | PartB（队列中间）同时显示下一首和自定义锁；PartC（队列末尾）按既有逻辑隐藏下一首，自定义按钮仍保留 |
+| 通知卡重连 | 反复收起/展开通知栏，媒体卡片和自定义按钮保持；`onPostConnect` 刷新到当前设置 |
+| 退后台 | Home 后媒体卡片和桌面歌词显示路径正常；关闭歌词后窗口按既有条件隐藏 |
+| 设置状态一致 | 卡片操作后偏好值与设置页开关一致；授权不足时设置页主动关闭歌词并给出提示 |
+
+**证据**
+
+- 截图：[锁定态媒体卡片（同时保留下一首）](screenshots/desktop_lyrics_cp7_media_card_lock.png)、[无授权齿轮](screenshots/desktop_lyrics_cp7_media_card_permission.png)、[媒体卡片引导到设置页](screenshots/desktop_lyrics_cp7_settings_guide.png)。
+- Logcat：`media button action=...` 覆盖 UNLOCK/DISABLE/ENABLE/OPEN_SETTINGS；`dumpsys media_session` 的 custom actions 显示「解锁桌面歌词」及对应图标；传输命令日志见上表。
+- 测试与构建：`./gradlew :app:testDebugUnitTest --rerun-tasks` **352 个测试，0 失败**（CP6 返工 345 + 7 个媒体按钮动作/控制器测试）；`./gradlew :app:assembleDebug` 成功；`git diff --check` 通过。
+
+**已知限制 / 复审重点**
+
+- 只在 AVD API36、扩展媒体卡片走查；Android 13/14、OEM SystemUI、真机和紧凑卡片未验证，系统对槽位/图标/文案的最终展示以设备为准。
+- 无授权时从自定义按钮直接拉起设置页被 Android 后台启动限制拦截；当前实现靠媒体卡片本体的 session activity 进入设置页，按钮点击只提示。评审可决定是否接受该交互，或改为额外通知入口。
+- 未验证蓝牙/Android Auto、播放服务进程重启后 SystemUI 控制器重连、通知权限关闭、多个媒体会话并存。
+- 本轮为 CP7 代码/测试交付，未升版本、未做 release/R8、未更新 `dist`、未打 tag；按计划留 CP9。
 
 ## CP8 · 悬浮歌词点击锁定与解锁
 
