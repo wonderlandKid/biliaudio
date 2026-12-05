@@ -4,7 +4,7 @@
 
 ## 交接方式
 
-CP1 和 CP2 已通过审查，可以开始 CP3。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
+CP1 和 CP2 已通过审查。CP3 需返工，复审通过后进入 CP4。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
 
 ### CP1 · 确认状态和所有权
 
@@ -416,7 +416,7 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 
 设置增加默认关闭的设备本地开关，复用现有设置行；用户主动开启时引导系统悬浮窗授权，返回后重新读取实际授权。使用播放服务管理唯一的系统悬浮窗，只在 CP1 条件满足时添加。关闭、撤权、销毁可重复清理；添加失败不影响播放。诊断日志只记状态转换。验收拒绝、授权后返回、连续开关、播放中撤权、息屏再解锁、终止服务；确认无残留窗口和重复请求。
 
-#### CP3 交付证据（2026-12-05，待审查）
+#### CP3 交付证据（2026-12-05）
 
 **交接信息**
 
@@ -472,6 +472,86 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 - 窗口在 App 前台永远隐藏（CP1 取舍）；暂停保留仅限「同曲窗口已经显示」。切歌/前台/锁屏后必须等 `isPlaying` 恢复才重新显示。
 - AppOps 监听只在播放服务存活时生效；服务未启动时由设置页在恢复时复核授权。
 - `desktopLyricsEnabled` 属于设备本地设置，不参与归档/备份。
+
+#### CP3 审查结论（2026-12-05）
+
+**需返工，暂缓 CP4。** 审查范围为 `cf1a12b..df2f8e6`。独立执行 `./gradlew --offline :app:testDebugUnitTest --rerun`，311 项通过，无失败或跳过。`git diff --check` 通过。服务持有窗口、AppOps 复核及销毁清理已接入，Room 和归档格式无差异。本轮独立验证为源码和单测，模拟器结果沿用交付记录。
+
+| 优先级 | 发现与证据 | 复验条件 |
+| --- | --- | --- |
+| P2 | **授权期间重建会丢失开启请求。** `SettingsScreen.kt:512–542` 把 `awaitingPermission` 存在设置列表行的 `remember` 中。用户打开系统授权页后若 Activity 重建，返回时即使 `canDrawOverlays` 已为 true，待处理标记也会回到 false，开关停在关闭。 | 保留待处理授权状态至一次结果消费。授权页期间重建 Activity，授予后返回应只开启一次，拒绝后保持关闭并有提示。连续触发入口时只打开一个系统授权页。 |
+| P2 | **前台 Activity 重建可被误判成退到桌面。** `AppVisibility.kt:23–33` 在最后一个 Activity STOP 时立即发出 false，旧 Activity 重建时也走这条分支。`DesktopLyricsController.kt:209–218` 收到变化就重新渲染。播放中旋转或重建主题时，只要窗口其他条件成立，就会尝试添加桌面歌词，等新 Activity START 再移除。 | 同一前台会话重建期间保持隐藏。用旋转或主题切换验证期间无 add/show，同时按 Home 后仍能显示，返回 App 后清理。 |
+| P2 | **逐行写入诊断缓冲。** `DesktopLyricsController.kt:336–339` 每次字幕文字变化都记日志，违背 CP1 R8 以及项目的诊断日志约定。 | 只记录窗口显示、隐藏、授权变化和失败等状态。验证连续切换歌词行时仍更新文字，诊断日志中无逐行记录。 |
+
+复审时请补真实播放器的队列播完、错误及重试证据。纯策略用例只验证最终布尔条件，交付记录中的模拟器测试尚未覆盖 Media3 事件接线的这三条路径。API 26–29、带 PIN 的锁屏与 OEM 差异按设备可得性标注验证结果。
+
+#### CP3 返工交付（2026-12-05，待复审）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `df2f8e6`（CP3 审查范围）→ `b222575`（返工代码/测试）→ 本文件所在的 docs 提交 |
+| 改动路径 | `SettingsScreen.kt`、`AppVisibility.kt`、`DesktopLyricsController.kt`、新增 `AppVisibilityTest.kt`；新增走查截图 `desktop_lyrics_cp3_error_recovery.png` |
+| 未改动 | 窗口显示策略、服务接线、Room/归档；仍不产出 APK/ZIP（CP5） |
+| 验证方式 | `./gradlew :app:testDebugUnitTest`、`:app:assembleDebug`、AVD API36 模拟器、Logcat、`dumpsys window`、`git diff --check` |
+| 未测项 | API 26–29、带 PIN 的真实锁屏、OEM 悬浮窗差异、重试彻底失败后的手动恢复 |
+
+**逐条返工**
+
+| 复审发现 | 处理 |
+| --- | --- |
+| P2 授权期间重建丢失开启请求 | 把 `pendingOverlayPermission` 从设置行内部 `remember` 提到 `SettingsScreen` 顶层 `rememberSaveable`；`requestOverlayPermission()` 在 pending 时直接返回，保证连续入口只打开一个系统授权页。`LifecycleResumeEffect(settings.desktopLyricsEnabled)` 在返回/重建后以 `canDrawOverlays` 为准：授予则只开启一次，拒绝则关闭并提示；权限失效同样自动关闭。 |
+| P2 前台 Activity 重建误判后台 | `AppVisibility` 在最后一个 Activity STOP 时检查 `activity.isChangingConfigurations`：配置变更造成的 STOP 保持前台，等新 Activity START；新增 `shouldReportBackground()` 纯函数与 4 个测试。 |
+| P2 逐行写诊断缓冲 | 删除 `showOrUpdate` 内的逐行 `line update` 日志；`DesktopLyrics` 只保留控制器启停、窗口 show/hide、授权变化、屏幕/锁屏、播放 end/stop/error、添加/移除失败等状态。 |
+
+**实际播放器事件证据（AVD API36）**
+
+队列播完（PartC 已导入本地 LRC，Home 后窗口可见）：
+
+```text
+15:32:03.891 [DesktopLyrics] window show track=6
+15:32:06.942 [Play] queue ENDED index=2 size=3
+15:32:06.957 [DesktopLyrics] playback ended → hide
+15:32:06.990 [DesktopLyrics] window hide reason=conditions
+# dumpsys window: 0 个 DesktopLyrics
+15:32:22.953 [DesktopLyrics] window show track=6   # 媒体键重播后恢复
+15:32:22.956 [Play] isPlaying=true index=2 pos=21ms
+```
+
+播放失败与重试（断网后 seek 到未缓冲位置，窗口已可见；Media3 自动重试成功）：
+
+```text
+15:34:57.167 [DesktopLyrics] window show track=5
+15:34:57.223 [Play] player ERROR code=2000 name=ERROR_CODE_IO_UNSPECIFIED index=1 source=ONLINE
+15:34:57.229 [DesktopLyrics] playback error ERROR_CODE_IO_UNSPECIFIED → hide
+15:34:57.234 [DesktopLyrics] window hide reason=conditions
+15:34:57.255 [Play] audio BUFFERING index=1 pos=10ms playWhenReady=true
+15:34:58.209 [DesktopLyrics] window show track=5
+15:34:58.210 [Play] audio READY index=1
+15:34:58.214 [Play] isPlaying=true index=1 pos=31ms
+```
+
+该轮错误发生在窗口可见时：controller 先收到 `playback error` 并 hide，Media3 重试成功后窗口自动恢复，`dumpsys window` 重新出现 DesktopLyrics。恢复后的窗口截图见 [恢复后的窗口](screenshots/desktop_lyrics_cp3_error_recovery.png)。
+
+**Activity 重建与诊断日志复验**
+
+- 播放中执行 `cmd uimode night yes` 触发配置变更：Logcat 无 `visibility foreground=false`、无 `DesktopLyrics window show`；Home 后窗口仍能显示，返回 App 正常清理。
+- 授权页前台期间执行 `cmd uimode night no` + 授权 allow，返回后设置由 false 变 true（`[Settings] desktop lyrics enabled=true`），待处理标记未丢失。
+- 连续切换歌词行时窗口文字更新，但 `[DesktopLyrics]` 日志没有逐行记录；仅 show/hide/错误/授权等状态。
+- 拒绝路径仍保持关闭并提示；连续触发入口被 pending 守卫拦截。
+
+**回归与构建**
+
+- `./gradlew :app:testDebugUnitTest`：**315 个测试，0 失败**（CP3 311 + 4 个 AppVisibility 测试）。
+- `./gradlew :app:assembleDebug`、`git diff --check` 通过。
+- 截图：[恢复后的窗口](screenshots/desktop_lyrics_cp3_error_recovery.png)。
+
+**已知限制 / 复审重点**
+
+- 未在 API 26–29/真机 OEM 验证；未测带 PIN 的锁屏。
+- 播放失败证据来自断网 seek 触发的 2000 错误：窗口可见时 hide、自动重试后恢复；未注入“重试彻底失败后手动恢复”的独立用例。
+- 窗口样式、拖动/锁定仍按 CP4。
 
 ### CP4 · 完成桌面交互
 
