@@ -44,6 +44,28 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
         _settings.update { it.copy(desktopLyricsEnabled = enabled) }
     }
 
+    override suspend fun setDesktopLyricsLocked(locked: Boolean) {
+        prefs.edit().putBoolean(KEY_DESKTOP_LYRICS_LOCKED, locked).apply()
+        _settings.update { it.copy(desktopLyricsLocked = locked) }
+    }
+
+    override suspend fun setDesktopLyricsPosition(xFraction: Float?, yFraction: Float?) {
+        val editor = prefs.edit()
+        if (xFraction == null || yFraction == null) {
+            editor.remove(KEY_DESKTOP_LYRICS_X).remove(KEY_DESKTOP_LYRICS_Y)
+        } else {
+            editor.putFloat(KEY_DESKTOP_LYRICS_X, xFraction.coerceIn(0f, 1f))
+            editor.putFloat(KEY_DESKTOP_LYRICS_Y, yFraction.coerceIn(0f, 1f))
+        }
+        editor.apply()
+        _settings.update {
+            it.copy(
+                desktopLyricsXFraction = xFraction?.coerceIn(0f, 1f),
+                desktopLyricsYFraction = yFraction?.coerceIn(0f, 1f),
+            )
+        }
+    }
+
     override suspend fun setDarkTheme(dark: Boolean?) {
         val editor = prefs.edit()
         when (dark) {
@@ -72,6 +94,9 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
             diagnosticLogsEnabled = diagnosticLogs,
             homeStatsMode = homeStatsMode,
             desktopLyricsEnabled = prefs.getBoolean(KEY_DESKTOP_LYRICS, false),
+            desktopLyricsLocked = prefs.getBoolean(KEY_DESKTOP_LYRICS_LOCKED, false),
+            desktopLyricsXFraction = prefs.getFloat(KEY_DESKTOP_LYRICS_X, -1f).takeIf { it in 0f..1f },
+            desktopLyricsYFraction = prefs.getFloat(KEY_DESKTOP_LYRICS_Y, -1f).takeIf { it in 0f..1f },
         )
     }
 
@@ -82,5 +107,8 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
         const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
         const val KEY_HOME_STATS_MODE = "home_stats_mode"
         const val KEY_DESKTOP_LYRICS = "desktop_lyrics_enabled"
+        const val KEY_DESKTOP_LYRICS_LOCKED = "desktop_lyrics_locked"
+        const val KEY_DESKTOP_LYRICS_X = "desktop_lyrics_x"
+        const val KEY_DESKTOP_LYRICS_Y = "desktop_lyrics_y"
     }
 }

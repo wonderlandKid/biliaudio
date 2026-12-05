@@ -144,6 +144,12 @@ interface SettingsRepository {
 
     /** 桌面歌词总开关（设备本地，不进入归档/备份）。 */
     suspend fun setDesktopLyricsEnabled(enabled: Boolean)
+
+    /** 桌面歌词锁定/触摸穿透。 */
+    suspend fun setDesktopLyricsLocked(locked: Boolean)
+
+    /** 桌面歌词位置；传 null/null = 恢复默认位置。 */
+    suspend fun setDesktopLyricsPosition(xFraction: Float?, yFraction: Float?)
 }
 
 /** 解析 B 站播放流（带缓存、按需刷新过期地址）。 */

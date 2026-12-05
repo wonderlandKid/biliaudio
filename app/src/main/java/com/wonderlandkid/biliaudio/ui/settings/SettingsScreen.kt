@@ -39,7 +39,10 @@ import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Storage
@@ -301,6 +304,17 @@ fun SettingsScreen(
                                 }
                             },
                             onRequestPermission = ::requestOverlayPermission,
+                        )
+                    }
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && settings.desktopLyricsEnabled) {
+                item(key = "desktop_lyrics_options") {
+                    SettingsPadded {
+                        DesktopLyricsOptionsCard(
+                            locked = settings.desktopLyricsLocked,
+                            onLockChange = viewModel::setDesktopLyricsLocked,
+                            onResetPosition = viewModel::resetDesktopLyricsPosition,
                         )
                     }
                 }
@@ -592,6 +606,53 @@ private fun DesktopLyricsCard(
                             else -> onRequestPermission()
                         }
                     },
+                )
+            },
+        )
+    }
+}
+
+/** 桌面歌词锁定/恢复位置（只在总开关开启时出现）。 */
+@Composable
+private fun DesktopLyricsOptionsCard(
+    locked: Boolean,
+    onLockChange: (Boolean) -> Unit,
+    onResetPosition: () -> Unit,
+) {
+    BiliGroup(contentPadding = PaddingValues(0.dp)) {
+        BiliGroupItem(
+            title = "锁定位置",
+            subtitle = if (locked) {
+                "已锁定：触摸穿透到下方应用，在设置里解锁"
+            } else {
+                "拖动歌词调整位置；锁定后点击可穿透到下方应用"
+            },
+            onClick = { onLockChange(!locked) },
+            leading = {
+                Icon(
+                    imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(BiliLayout.leadingIconSize),
+                )
+            },
+            trailing = {
+                Switch(
+                    checked = locked,
+                    onCheckedChange = onLockChange,
+                )
+            },
+        )
+        BiliGroupItem(
+            title = "恢复默认位置",
+            subtitle = "回到屏幕底部中央",
+            onClick = onResetPosition,
+            leading = {
+                Icon(
+                    imageVector = Icons.Rounded.RestartAlt,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(BiliLayout.leadingIconSize),
                 )
             },
         )

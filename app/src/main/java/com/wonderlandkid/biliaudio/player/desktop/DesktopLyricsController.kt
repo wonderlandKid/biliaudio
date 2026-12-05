@@ -3,33 +3,43 @@ package com.wonderlandkid.biliaudio.player.desktop
 import android.app.AppOpsManager
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
+import com.wonderlandkid.biliaudio.data.lyrics.LyricsTimeline
 import com.wonderlandkid.biliaudio.data.model.AppSettings
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.ParsedLyrics
 import com.wonderlandkid.biliaudio.data.model.getSentenceContent
-import com.wonderlandkid.biliaudio.data.lyrics.LyricsTimeline
+import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.player.lyrics.CurrentLyricsSession
 import com.wonderlandkid.biliaudio.player.lyrics.LyricsUiState
 import com.wonderlandkid.biliaudio.util.Diag
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,24 +52,27 @@ import kotlinx.coroutines.launch
 /**
  * 桌面歌词唯一窗口的服务端控制器（由 [com.wonderlandkid.biliaudio.player.PlaybackService] 持有）。
  *
- * 只做生命周期和系统窗口：显示条件见 [DesktopLyricsDisplayInput]；歌词内容来自
- * [CurrentLyricsSession] 的当前行。CP4 再补透明样式与拖动/锁定。
+ * 负责显示条件、窗口生命周期、拖动/位置恢复与锁定触摸穿透；歌词正文来自
+ * [CurrentLyricsSession] 的当前行。系统窗口始终单实例、主线程管理。
  */
 class DesktopLyricsController(
     private val appContext: Context,
     private val player: Player,
     private val playbackController: PlaybackController,
     private val lyricsSession: CurrentLyricsSession,
-    private val settings: StateFlow<AppSettings>,
+    private val settingsRepository: SettingsRepository,
     private val appForeground: StateFlow<Boolean>,
 ) {
 
+    private val settings: StateFlow<AppSettings> = settingsRepository.settings
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val powerManager = appContext.getSystemService(PowerManager::class.java)
     private val keyguardManager = appContext.getSystemService(KeyguardManager::class.java)
     private val appOpsManager = appContext.getSystemService(AppOpsManager::class.java)
+    private val displayManager = appContext.getSystemService(DisplayManager::class.java)
 
     private var enabled = false
+    private var locked = false
     private var permissionGranted = false
     private var foreground = false
     private var screenInteractive = true
@@ -71,13 +84,40 @@ class DesktopLyricsController(
     private var windowContext: Context? = null
     private var windowManager: WindowManager? = null
     private var windowView: TextView? = null
+    private var windowParams: WindowManager.LayoutParams? = null
     private var windowTrackId: Long? = null
     private var addFailedUntilMs = 0L
+    private var dragging = false
+    private var textFontScale = 1f
 
     private var sessionHandle: AutoCloseable? = null
     private var started = false
     private var parsedCache: ParsedLyrics? = null
     private var timelineCache: LyricsTimeline = LyricsTimeline.Empty
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Suppress("DEPRECATION")
+    private val configCallbacks = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            if (!started) return
+            textFontScale = newConfig.fontScale
+            updateTextMetrics()
+            positionWindowIfNeeded()
+        }
+
+        @Suppress("DEPRECATION")
+        override fun onLowMemory() = Unit
+    }
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (!started) return
+            positionWindowIfNeeded()
+        }
+    }
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -170,11 +210,14 @@ class DesktopLyricsController(
         }
         started = true
         // 先取同步快照，避免 collector 还没发出首个值前把前台误判成后台而闪出窗口。
-        enabled = settings.value.desktopLyricsEnabled
+        val current = settings.value
+        enabled = current.desktopLyricsEnabled
+        locked = current.desktopLyricsLocked
         permissionGranted = Settings.canDrawOverlays(appContext)
         foreground = appForeground.value
         screenInteractive = powerManager?.isInteractive ?: true
         keyguardLocked = keyguardManager?.isKeyguardLocked ?: false
+        textFontScale = appContext.resources.configuration.fontScale
 
         player.addListener(playerListener)
         runCatching {
@@ -199,10 +242,28 @@ class DesktopLyricsController(
             )
         }.onFailure { Diag.log(TAG, "watch overlay appop failed", it) }
 
+        runCatching {
+            appContext.registerComponentCallbacks(configCallbacks)
+        }.onFailure { Diag.log(TAG, "register config callbacks failed", it) }
+
+        runCatching {
+            displayManager?.registerDisplayListener(displayListener, mainHandler)
+        }.onFailure { Diag.log(TAG, "register display listener failed", it) }
+
         scope.launch {
             settings.map { it.desktopLyricsEnabled }.distinctUntilChanged().collect { value ->
                 enabled = value
                 updateSessionConsumer()
+                render()
+            }
+        }
+        scope.launch {
+            settings.collect { value ->
+                locked = value.desktopLyricsLocked
+                if (!dragging) {
+                    applyWindowLockState()
+                    positionWindowIfNeeded()
+                }
                 render()
             }
         }
@@ -224,13 +285,14 @@ class DesktopLyricsController(
             }
         }
         scope.launch {
-            lyricsSession.uiState.collect { state ->
+            lyricsSession.uiState.collect {
                 render()
             }
         }
         Diag.log(
             TAG,
-            "controller start permission=$permissionGranted interactive=$screenInteractive keyguard=$keyguardLocked",
+            "controller start permission=$permissionGranted interactive=$screenInteractive " +
+                "keyguard=$keyguardLocked locked=$locked",
         )
         updateSessionConsumer()
         render()
@@ -243,6 +305,8 @@ class DesktopLyricsController(
         player.removeListener(playerListener)
         runCatching { appContext.unregisterReceiver(screenReceiver) }
         runCatching { appOpsManager?.stopWatchingMode(appOpsListener) }
+        runCatching { appContext.unregisterComponentCallbacks(configCallbacks) }
+        runCatching { displayManager?.unregisterDisplayListener(displayListener) }
         sessionHandle?.close()
         sessionHandle = null
         removeWindow(reason = "controller stop")
@@ -353,10 +417,17 @@ class DesktopLyricsController(
             checkNotNull(context) { "window context unavailable" }
             checkNotNull(wm) { "window manager unavailable" }
             val view = createTextView(context, line.text)
-            val params = createLayoutParams(context)
+            val params = createLayoutParams()
+            view.alpha = 0f
             wm.addView(view, params)
             windowView = view
+            windowParams = params
             windowTrackId = line.trackId
+            applyWindowLockState()
+            view.post {
+                positionWindowIfNeeded()
+                view.alpha = 1f
+            }
             Diag.log(TAG, "window show track=${line.trackId}")
         } catch (error: Exception) {
             addFailedUntilMs = now + ADD_FAIL_BACKOFF_MS
@@ -367,47 +438,173 @@ class DesktopLyricsController(
     private fun removeWindow(reason: String) {
         val view = windowView ?: return
         windowView = null
+        windowParams = null
         windowTrackId = null
+        dragging = false
         runCatching { windowManager?.removeView(view) }
             .onFailure { Diag.log(TAG, "window remove failed reason=$reason", it) }
         Diag.log(TAG, "window hide reason=$reason")
     }
 
+    private fun applyWindowLockState() {
+        val view = windowView ?: return
+        val wm = windowManager ?: return
+        val params = windowParams ?: return
+        val desiredFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            if (locked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0
+        val desiredAlpha = if (locked) LOCKED_WINDOW_ALPHA else 1f
+        if (params.flags == desiredFlags && params.alpha == desiredAlpha) return
+        params.flags = desiredFlags
+        params.alpha = desiredAlpha
+        runCatching { wm.updateViewLayout(view, params) }
+            .onFailure { Diag.log(TAG, "window lock update failed", it) }
+    }
+
+    private fun positionWindowIfNeeded() {
+        val view = windowView ?: return
+        val wm = windowManager ?: return
+        val params = windowParams ?: return
+        if (dragging) return
+        val size = displaySize()
+        val density = appContext.resources.displayMetrics.density
+        view.maxWidth = (size.first - (48 * density).toInt()).coerceAtLeast(0)
+        val state = settings.value
+        val margin = (DEFAULT_BOTTOM_MARGIN_DP * density).roundToInt()
+        val point = desktopLyricsPoint(
+            screenWidth = size.first,
+            screenHeight = size.second,
+            viewWidth = view.width,
+            viewHeight = view.height,
+            savedXFraction = state.desktopLyricsXFraction,
+            savedYFraction = state.desktopLyricsYFraction,
+            bottomMarginPx = margin,
+        )
+        if (params.x == point.x && params.y == point.y) return
+        params.x = point.x
+        params.y = point.y
+        runCatching { wm.updateViewLayout(view, params) }
+            .onFailure { Diag.log(TAG, "window position update failed", it) }
+    }
+
+    private fun attachDrag(view: TextView) {
+        view.setOnTouchListener { _, event ->
+            if (locked) return@setOnTouchListener false
+            val params = windowParams ?: return@setOnTouchListener false
+            val wm = windowManager ?: return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragging = true
+                    dragStartX = params.x
+                    dragStartY = params.y
+                    dragDownRawX = event.rawX
+                    dragDownRawY = event.rawY
+                    true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val size = displaySize()
+                    val maxX = (size.first - view.width).coerceAtLeast(0)
+                    val maxY = (size.second - view.height).coerceAtLeast(0)
+                    val x = (dragStartX + (event.rawX - dragDownRawX)).roundToInt().coerceIn(0, maxX)
+                    val y = (dragStartY + (event.rawY - dragDownRawY)).roundToInt().coerceIn(0, maxY)
+                    if (params.x != x || params.y != y) {
+                        params.x = x
+                        params.y = y
+                        wm.updateViewLayout(view, params)
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    // 保持 dragging=true 直到位置落库，避免异步写入前被旧设置吸回默认位置。
+                    persistPosition(view, params) { dragging = false }
+                    true
+                }
+
+                else -> false
+            }
+        }
+    }
+
+    private fun persistPosition(
+        view: TextView,
+        params: WindowManager.LayoutParams,
+        onFinished: () -> Unit,
+    ) {
+        val size = displaySize()
+        val maxX = (size.first - view.width).coerceAtLeast(0)
+        val maxY = (size.second - view.height).coerceAtLeast(0)
+        val xFraction = if (maxX > 0) params.x.toFloat() / maxX else 0f
+        val yFraction = if (maxY > 0) params.y.toFloat() / maxY else 0f
+        scope.launch {
+            try {
+                runCatching {
+                    settingsRepository.setDesktopLyricsPosition(
+                        xFraction.coerceIn(0f, 1f),
+                        yFraction.coerceIn(0f, 1f),
+                    )
+                }.onFailure { Diag.log(TAG, "persist window position failed", it) }
+            } finally {
+                onFinished()
+            }
+        }
+    }
+
     private fun createWindowContext(): Context? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return appContext
-        val displayManager = appContext.getSystemService(DisplayManager::class.java)
         val display: Display = displayManager?.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
         return appContext.createDisplayContext(display)
             .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
     }
 
+    private fun displaySize(): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds: Rect? = windowManager?.currentWindowMetrics?.bounds
+            if (bounds != null) return bounds.width() to bounds.height()
+        }
+        val metrics = appContext.resources.displayMetrics
+        return metrics.widthPixels to metrics.heightPixels
+    }
+
     private fun createTextView(context: Context, text: String): TextView {
-        val density = context.resources.displayMetrics.density
+        val density = appContext.resources.displayMetrics.density
         return TextView(context).apply {
             this.text = text
             setTextColor(Color.WHITE)
-            textSize = 16f
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, TEXT_SIZE_SP * density * textFontScale)
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
+            setShadowLayer(5f * density, 0f, 2f * density, 0xCC000000.toInt())
             setPadding(
                 (16 * density).toInt(),
                 (10 * density).toInt(),
                 (16 * density).toInt(),
                 (10 * density).toInt(),
             )
-            maxWidth = (context.resources.displayMetrics.widthPixels - (48 * density).toInt()).coerceAtLeast(0)
+            maxWidth = (displaySize().first - (48 * density).toInt()).coerceAtLeast(0)
             background = GradientDrawable().apply {
                 cornerRadius = 14 * density
-                setColor(0xCC000000.toInt())
+                setColor(0x66000000)
             }
             contentDescription = "桌面歌词"
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                if (!dragging) positionWindowIfNeeded()
+            }
+            attachDrag(this)
         }
     }
 
-    private fun createLayoutParams(context: Context): WindowManager.LayoutParams {
-        val density = context.resources.displayMetrics.density
-        return WindowManager.LayoutParams(
+    private fun updateTextMetrics() {
+        val view = windowView ?: return
+        val density = appContext.resources.displayMetrics.density
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, TEXT_SIZE_SP * density * textFontScale)
+        view.maxWidth = (displaySize().first - (48 * density).toInt()).coerceAtLeast(0)
+    }
+
+    private fun createLayoutParams(): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -415,16 +612,25 @@ class DesktopLyricsController(
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = (120 * density).toInt()
+            gravity = Gravity.TOP or Gravity.START
+            x = 0
+            y = 0
             title = "DesktopLyrics"
         }
-    }
+
+    private var dragStartX = 0
+    private var dragStartY = 0
+    private var dragDownRawX = 0f
+    private var dragDownRawY = 0f
 
     private data class DesktopLine(val trackId: Long, val text: String)
 
     private companion object {
         const val TAG = "DesktopLyrics"
         const val ADD_FAIL_BACKOFF_MS = 5_000L
+        const val DEFAULT_BOTTOM_MARGIN_DP = 240f
+        /** Android 12+ 跨应用触摸穿透的默认遮挡阈值是 0.8；留一点余量。 */
+        const val LOCKED_WINDOW_ALPHA = 0.75f
+        const val TEXT_SIZE_SP = 18f
     }
 }

@@ -201,6 +201,11 @@ data class AppSettings(
     val homeStatsMode: HomeStatsMode = HomeStatsMode.ALBUM_LISTEN_TIME,
     /** 桌面歌词总开关（设备本地，默认关闭；不进入归档/备份） */
     val desktopLyricsEnabled: Boolean = false,
+    /** 桌面歌词锁定：触摸穿透到下方应用，设置内解锁 */
+    val desktopLyricsLocked: Boolean = false,
+    /** 桌面歌词位置（相对可用范围的 0..1；null = 默认底部居中） */
+    val desktopLyricsXFraction: Float? = null,
+    val desktopLyricsYFraction: Float? = null,
 )
 
 /**

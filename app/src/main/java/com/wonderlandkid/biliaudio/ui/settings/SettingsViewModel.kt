@@ -343,6 +343,34 @@ class SettingsViewModel(
         }
     }
 
+    fun setDesktopLyricsLocked(locked: Boolean) {
+        viewModelScope.launch {
+            try {
+                settingsRepository.setDesktopLyricsLocked(locked)
+                Diag.log("Settings", "desktop lyrics locked=$locked")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Diag.log("Settings", "save desktopLyricsLocked FAILED", t)
+                _messages.tryEmit("保存桌面歌词锁定失败：${t.message ?: "未知错误"}")
+            }
+        }
+    }
+
+    fun resetDesktopLyricsPosition() {
+        viewModelScope.launch {
+            try {
+                settingsRepository.setDesktopLyricsPosition(null, null)
+                Diag.log("Settings", "desktop lyrics position reset")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Diag.log("Settings", "reset desktopLyricsPosition FAILED", t)
+                _messages.tryEmit("恢复桌面歌词位置失败：${t.message ?: "未知错误"}")
+            }
+        }
+    }
+
     fun setAudioQuality(preference: AudioQualityPreference) {
         viewModelScope.launch {
             try {

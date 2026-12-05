@@ -338,6 +338,15 @@ class LibraryArchiveRepositoryTest {
         override suspend fun setDesktopLyricsEnabled(enabled: Boolean) {
             _settings.value = _settings.value.copy(desktopLyricsEnabled = enabled)
         }
+        override suspend fun setDesktopLyricsLocked(locked: Boolean) {
+            _settings.value = _settings.value.copy(desktopLyricsLocked = locked)
+        }
+        override suspend fun setDesktopLyricsPosition(xFraction: Float?, yFraction: Float?) {
+            _settings.value = _settings.value.copy(
+                desktopLyricsXFraction = xFraction,
+                desktopLyricsYFraction = yFraction,
+            )
+        }
     }
 
     private class FakeBiliRepository : BiliRepository {

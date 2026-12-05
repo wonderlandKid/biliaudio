@@ -172,7 +172,7 @@ class PlaybackService : MediaSessionService() {
                 player = playbackEngine.exoPlayer,
                 playbackController = playbackEngine,
                 lyricsSession = appContainer.currentLyrics,
-                settings = appContainer.settingsRepository.settings,
+                settingsRepository = appContainer.settingsRepository,
                 appForeground = (application as BiliAudioApp).appVisibility.isForeground,
             ).also { controller ->
                 desktopLyricsController = controller
