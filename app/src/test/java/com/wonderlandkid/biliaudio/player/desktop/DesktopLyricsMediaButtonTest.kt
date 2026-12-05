@@ -72,5 +72,11 @@ class DesktopLyricsMediaButtonTest {
             isDesktopLyricsControllerAllowed("com.example.remote", isMediaNotificationController = false),
         )
     }
-}
 
+    @Test
+    fun mediaButton_requiresApi26() {
+        org.junit.Assert.assertFalse(desktopLyricsMediaSupported(25))
+        org.junit.Assert.assertTrue(desktopLyricsMediaSupported(26))
+        org.junit.Assert.assertTrue(desktopLyricsMediaSupported(36))
+    }
+}

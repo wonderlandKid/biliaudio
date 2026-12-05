@@ -4,6 +4,7 @@ import android.app.AppOpsManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
@@ -31,6 +32,7 @@ import com.wonderlandkid.biliaudio.player.desktop.DesktopLyricsController
 import com.wonderlandkid.biliaudio.player.desktop.DesktopLyricsMediaAction
 import com.wonderlandkid.biliaudio.player.desktop.desktopLyricsMediaAction
 import com.wonderlandkid.biliaudio.player.desktop.desktopLyricsMediaLabel
+import com.wonderlandkid.biliaudio.player.desktop.desktopLyricsMediaSupported
 import com.wonderlandkid.biliaudio.player.desktop.isDesktopLyricsControllerAllowed
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CoroutineScope
@@ -91,7 +93,6 @@ class PlaybackService : MediaSessionService() {
     private var settingsRepository: SettingsRepository? = null
     private var appOpsManager: AppOpsManager? = null
     private var lastMediaButtonAction: DesktopLyricsMediaAction? = null
-    private var sessionActivityOpensSettings: Boolean? = null
     private val appOpsListener = AppOpsManager.OnOpChangedListener { _, _ ->
         serviceScope.launch { refreshDesktopLyricsButton() }
     }
@@ -179,7 +180,7 @@ class PlaybackService : MediaSessionService() {
                     val builder = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                         .setAvailablePlayerCommands(transportCommands)
                     // 只在系统媒体通知/系统 UI 控制器上开放自定义动作，避免向普通客户端扩散。
-                    if (isSystemMediaController(session, controller)) {
+                    if (isSystemMediaController(session, controller) && desktopLyricsMediaSupported(Build.VERSION.SDK_INT)) {
                         builder.setAvailableSessionCommands(
                             MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                                 .add(desktopLyricsCommand)
@@ -208,6 +209,9 @@ class PlaybackService : MediaSessionService() {
                 ): ListenableFuture<SessionResult> {
                     if (command.customAction != ACTION_DESKTOP_LYRICS) {
                         return super.onCustomCommand(session, controller, command, args)
+                    }
+                    if (!desktopLyricsMediaSupported(Build.VERSION.SDK_INT)) {
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
                     }
                     if (!isSystemMediaController(session, controller)) {
                         Diag.log(DIAG_TAG, "desktop lyrics button rejected package=${controller.packageName}")
@@ -287,6 +291,7 @@ class PlaybackService : MediaSessionService() {
      * 普通第三方客户端不会收到这个按钮。
      */
     private fun startDesktopLyricsMediaButton() {
+        if (!desktopLyricsMediaSupported(Build.VERSION.SDK_INT)) return
         val repo = settingsRepository ?: return
         appOpsManager = getSystemService(AppOpsManager::class.java)
         runCatching {
@@ -306,6 +311,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun refreshDesktopLyricsButton() {
+        if (!desktopLyricsMediaSupported(Build.VERSION.SDK_INT)) return
         val session = mediaSession ?: return
         val repo = settingsRepository ?: return
         val settings = repo.settings.value
@@ -315,11 +321,6 @@ class PlaybackService : MediaSessionService() {
             locked = settings.desktopLyricsLocked,
             permissionGranted = permission,
         )
-        val openSettings = action == DesktopLyricsMediaAction.OPEN_SETTINGS
-        if (sessionActivityOpensSettings != openSettings) {
-            sessionActivityOpensSettings = openSettings
-            session.setSessionActivity(buildSessionActivity(openDesktopLyricsSettings = openSettings))
-        }
         if (lastMediaButtonAction == action) return
         lastMediaButtonAction = action
         session.setMediaButtonPreferences(listOf(buildDesktopLyricsButton(action)))
@@ -369,8 +370,7 @@ class PlaybackService : MediaSessionService() {
         Diag.log(DIAG_TAG, "media button click action=$action")
         when (action) {
             DesktopLyricsMediaAction.ENABLE -> serviceScope.launch {
-                // 显式关闭后重新开启从未锁定态进入。
-                repo.setDesktopLyricsLocked(false)
+                // 仓库统一在重新开启时清除锁定，设置页和媒体卡片共用同一转换。
                 repo.setDesktopLyricsEnabled(true)
                 refreshDesktopLyricsButton()
             }
@@ -386,8 +386,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             DesktopLyricsMediaAction.OPEN_SETTINGS -> {
-                // Android 的 BAL 限制禁止后台直接拉起设置页；媒体卡片的 session activity
-                // 已切到设置入口，用户点卡片即可进入，按钮本身只做提示。
+                // 通知栏里无法直接后台拉起设置页（BAL）；只提示，用户自行打开设置。
                 Toast.makeText(this, "请到应用设置开启桌面歌词悬浮窗权限", Toast.LENGTH_SHORT).show()
                 Diag.log(DIAG_TAG, "desktop lyrics permission missing → guide via app settings")
             }
@@ -416,7 +415,11 @@ class PlaybackService : MediaSessionService() {
             .apply {
                 // 此处会覆盖 onConnect 设置的可用命令；通知控制器必须保留桌面歌词自定义命令，
                 // 否则平台 PlaybackState 不会把该按钮转成 custom action。
-                if (isSystemMediaController(session, controller)) add(desktopLyricsCommand)
+                if (isSystemMediaController(session, controller) &&
+                    desktopLyricsMediaSupported(Build.VERSION.SDK_INT)
+                ) {
+                    add(desktopLyricsCommand)
+                }
             }
             .build()
         session.setAvailableCommands(controller, sessionCommands, commands)
@@ -432,15 +435,12 @@ class PlaybackService : MediaSessionService() {
         }.getOrNull()
     }
 
-    /** 媒体通知点击后回到应用主界面；缺授权时带设置页跳转 extra。 */
-    private fun buildSessionActivity(openDesktopLyricsSettings: Boolean = false): PendingIntent {
+    /** 媒体通知点击后回到应用主界面。 */
+    private fun buildSessionActivity(): PendingIntent {
         val intent = Intent(this, MainActivity::class.java).apply {
             action = Intent.ACTION_MAIN
             addCategory(Intent.CATEGORY_LAUNCHER)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            if (openDesktopLyricsSettings) {
-                putExtra(MainActivity.EXTRA_OPEN_DESKTOP_LYRICS_SETTINGS, true)
-            }
         }
         return PendingIntent.getActivity(
             this,

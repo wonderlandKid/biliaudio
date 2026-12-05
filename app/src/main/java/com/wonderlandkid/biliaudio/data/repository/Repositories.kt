@@ -142,7 +142,10 @@ interface SettingsRepository {
     /** 发现页听歌统计预览口径。 */
     suspend fun setHomeStatsMode(mode: HomeStatsMode)
 
-    /** 桌面歌词总开关（设备本地，不进入归档/备份）。 */
+    /**
+     * 桌面歌词总开关（设备本地，不进入归档/备份）。
+     * 重新开启时同时清除锁定，设置页与媒体卡片共用这一转换。
+     */
     suspend fun setDesktopLyricsEnabled(enabled: Boolean)
 
     /** 桌面歌词锁定/触摸穿透。 */

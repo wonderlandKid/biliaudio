@@ -42,3 +42,6 @@ internal fun isDesktopLyricsControllerAllowed(
 ): Boolean = isMediaNotificationController ||
     packageName == "com.android.systemui" ||
     packageName == "android"
+
+/** 桌面歌词与悬浮窗从 Android 8.0（API 26）起支持；媒体卡片按钮遵守同一门槛。 */
+internal fun desktopLyricsMediaSupported(sdkInt: Int): Boolean = sdkInt >= 26

@@ -40,8 +40,16 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
     }
 
     override suspend fun setDesktopLyricsEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DESKTOP_LYRICS, enabled).apply()
-        _settings.update { it.copy(desktopLyricsEnabled = enabled) }
+        val editor = prefs.edit().putBoolean(KEY_DESKTOP_LYRICS, enabled)
+        if (enabled) {
+            // 显式关闭后重新开启必须从未锁定态进入；设置页和媒体卡片共用仓库这一转换。
+            editor.putBoolean(KEY_DESKTOP_LYRICS_LOCKED, false)
+        }
+        editor.apply()
+        _settings.update {
+            if (enabled) it.copy(desktopLyricsEnabled = true, desktopLyricsLocked = false)
+            else it.copy(desktopLyricsEnabled = false)
+        }
     }
 
     override suspend fun setDesktopLyricsLocked(locked: Boolean) {
