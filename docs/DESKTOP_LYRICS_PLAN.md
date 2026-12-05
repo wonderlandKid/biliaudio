@@ -4,7 +4,7 @@
 
 ## 交接方式
 
-CP1 至 CP3 已通过审查；CP4 实施完成（待审查），通过后进入 CP5。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
+CP1 至 CP3 已通过审查。CP4 需返工，复审通过后进入 CP5。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
 
 ### CP1 · 确认状态和所有权
 
@@ -567,7 +567,7 @@ API 26–29、带 PIN 的真机锁屏、OEM 差异和重试耗尽后的手动恢
 
 接入 CP2 的真实歌词，用透明背景及有对比度的文字显示当前行。拖动只响应窗口区域，位置限制在可见范围；旋转或改变显示尺寸后校正位置。设置提供锁定、解锁及恢复默认位置。验证长句、大字号、明暗壁纸，录制拖动、锁定后点击下方应用、设置解锁全过程。检查切歌及行更新不会重新添加窗口或抢焦点。
 
-#### CP4 交付证据（2026-12-05，待审查）
+#### CP4 交付证据（2026-12-05）
 
 **交接信息**
 
@@ -623,6 +623,66 @@ API 26–29、带 PIN 的真机锁屏、OEM 差异和重试耗尽后的手动恢
 - 未录屏；拖动/锁定/解锁以截图、SharedPreferences 和 `dumpsys activity` 记录。锁定穿透使用固定 alpha=0.75，若设备开发者选项把最大遮挡透明度调低需 CP5 复测。
 - 透明底为 40% 黑而不是完全无底；这是为长句/明暗壁纸可读性保留的可读底。若用户要求完全透明，CP5 再按对比度取舍。
 - 未验证锁定状态下键盘/输入法焦点、无障碍拖动和横竖屏切换动画。
+
+#### CP4 审查结论（2026-12-05）
+
+**需返工，暂缓 CP5。** 复审范围为 `33b38ea..95243df`。独立运行 `./gradlew --offline :app:testDebugUnitTest --rerun`，320 项全部通过，无失败或跳过。`git diff --check` 通过。以下来自源码核对，模拟器表现采用交付记录。
+
+| 优先级 | 发现与证据 | 复验条件 |
+| --- | --- | --- |
+| P1 | **拖动时窗口更新失败可中断应用。** `DesktopLyricsController.kt:505–515` 的 `ACTION_MOVE` 在主线程直接调用 `updateViewLayout`，缺少窗口已失效时的异常处理。另两条更新路径虽捕获异常，却在调用前改写缓存参数（第 449–487 行），因此后续可能误判锁定或位置已经应用。 | 统一处理窗口更新失败，终止当前拖动并清理失效窗口，播放继续。验证撤权或窗口失效发生于拖动过程中，并验证失败后重新创建仍正确应用锁定及保存位置。 |
+| P2 | **锁定穿透只验证了默认透明度阈值。** 同文件第 449–461、633 行固定 alpha 为 0.75。API 31+ 存在可查询的当前阈值，固定值高于系统阈值时，底下应用可能接不到点击。初次 `addView` 也应直接带上锁定参数，目前是先按可触摸窗口添加再更新。 | 首次添加就应用锁定参数，API 31+ 按系统阈值约束窗口 alpha。验证窗口首次出现后点击覆盖区，底下应用仍收到点击。 [Android InputManager](https://developer.android.com/reference/android/hardware/input/InputManager#getMaximumObscuringOpacityForTouch()) |
+| P2 | **拖动和恢复按整块显示范围换算。** 同文件第 469–484、506–542、561–568 行只取窗口 bounds 宽高，未计系统栏和挖孔 inset。现有位置单测也只覆盖整矩形。 | 拖动、保存和恢复使用与窗口布局一致的可用区域。在四个角拖到边界，换横屏与大字号后仍能看全并再次抓住窗口。至少覆盖有系统栏或挖孔的布局。 [Android WindowMetrics](https://developer.android.com/reference/android/view/WindowMetrics#getBounds()) |
+
+补一段短录屏串起拖动、锁定后点击下方应用、回设置解锁，并附设备与系统版本。API 26–29、真实 OEM 与跨进程恢复仍留 CP5 验证。
+
+#### CP4 返工交付（2026-12-05，待复审）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `95243df`（CP4 审查范围）→ `73aa0da`（返工代码/测试）→ 本文件所在的 docs 提交 |
+| 改动路径 | `DesktopLyricsController.kt`、`DesktopLyricsPosition.kt`、`DesktopLyricsPositionTest.kt`；新增 1 段交互录屏与 4 张 inset 走查截图 |
+| 未改动 | CP3 的授权/前后台/播放事件接线、Room/归档；仍不产出 APK/ZIP（CP5） |
+| 验证方式 | `./gradlew :app:testDebugUnitTest --rerun-tasks`、`:app:assembleDebug`、AVD API36、Logcat、`dumpsys window/activity/media_session`、录屏 |
+| 未测项 | API 26–29、真实 OEM、物理挖孔设备、多显示器、跨进程位置恢复、锁定时输入法焦点；release/R8 与 dist 留 CP5 |
+
+**逐条返工**
+
+| 复审发现 | 处理 |
+| --- | --- |
+| P1 拖动更新失败可中断应用 | 锁定/位置/拖动三条 `updateViewLayout` 路径统一走 `updateWindowParams()`：先复制 `LayoutParams`，更新成功后才替换缓存；异常时记录 `window update FAILED`、清理失效窗口并 5 秒退避。拖动前检查 `windowView===view`，撤权/系统回收后不再对旧 view 更新。 |
+| P2 锁定穿透依赖固定透明度 | API31+ 从系统 `config_maximumObscuringOpacityForTouch` 读取实际阈值（AVD 为 0.8），锁定 alpha 取 `threshold-0.02`（0.78）；`createLayoutParams(lockedAtAdd)` 在首次 `addView` 前就写入 `FLAG_NOT_TOUCHABLE` 与 alpha。读不到时退回 0.8，并记录阈值/alpha。 |
+| P2 位置按整块屏幕换算 | 用 `WindowManager.currentWindowMetrics.windowInsets` 的 `systemBars()+displayCutout()` 得到全局安全区域；overlay 的 `LayoutParams.x/y` 以系统 parent frame 局部坐标保存，因此位置/拖动/保存都使用“可用区域局部坐标”，避免重复加状态栏。旋转/字体/inset 变化经 Display/ComponentCallbacks/Insets 监听重算；位置纯函数新增 inset/边角测试。 |
+
+**复验证据（AVD API36）**
+
+- **窗口更新失败与撤权**：播放中从窗口内开始 4 秒拖动，1 秒后 `appops deny`。进程仍存活，MediaSession 保持 `PLAYING(3)`，窗口被清理（`dumpsys window` 0 个 DesktopLyrics），无 FATAL；授权回调后窗口恢复。失败路径本身由 `updateWindowParams` 的 `runCatching` + 清理 + 退避兜底。
+- **锁定阈值与首次添加**：控制器日志 `threshold=0.8 lockedAlpha=0.78000003`；窗口首次添加日志 `window show ... locked=true alpha=0.78000003`。锁定窗口覆盖 Gmail 图标时点击，`topResumedActivity` 变为 `com.google.android.gm/.welcome.WelcomeTourActivity`，确认首次锁定参数即可穿透。
+- **系统栏/边角**：`safe=0,63,1080,1857`。拖到左上后 frame `[0,63][519,184]`，拖到右下后 frame `[561,1736][1080,1857]`，均在 parent frame `[0,63][1080,1857]` 内；大字号 1.4 时 frame `[386,1708][1080,1857]`；横屏 parent `[0,63][1920,1017]`、窗口 frame `[1226,868][1920,1017]`。四角由同一可用区域函数夹紧。
+- **拖动/位置保存**：拖动后 SharedPreferences 保存归一化 x/y；恢复默认清空位置；大字号和旋转后按可用区域重新映射，窗口完整可见。
+- **行更新/切歌**：沿用 CP3 的单实例 `setText` 路径，窗口首次 show 后不因行更新重复 `addView`。
+
+**录屏**
+
+[CP4 交互录屏](screenshots/desktop_lyrics_cp4_interaction.mp4)（21.9 秒，3.8MB，AVD `biliaudio_api36` / Android 16 / API 36）：从桌面窗口开始拖动到 Messages 图标位置，进入设置锁定，返回桌面点击窗口区域打开 Messages，再回设置解锁。录屏包含窗口移动、锁定开关和穿透结果。
+
+**截图**
+
+[左上边界](screenshots/desktop_lyrics_cp4_inset_topleft.png)、[右下边界](screenshots/desktop_lyrics_cp4_inset_bottomright.png)、[大字号](screenshots/desktop_lyrics_cp4_inset_font.png)、[横屏](screenshots/desktop_lyrics_cp4_inset_landscape.png)。
+
+**回归与构建**
+
+- `./gradlew :app:testDebugUnitTest --rerun-tasks`：**322 个测试，0 失败**（CP4 交付 320 + 2 个新增 inset/边角测试）。
+- `assembleDebug`、`git diff --check` 通过。
+
+**已知限制 / 复审重点**
+
+- API 26–29 使用 legacy root insets + DisplayCutout 分支，未在设备上验证；物理挖孔、OEM 与多显示器留 CP5。
+- 锁定阈值读取系统资源；若 OEM 使用非标准阈值或隐藏 API，需以真机复测。
+- 跨进程位置恢复、锁定时输入法焦点与无障碍拖动未单独走查。
+- 录屏为模拟器输出，未覆盖 API 26–29/OEM。
 
 ### CP5 · 回归与交付
 
