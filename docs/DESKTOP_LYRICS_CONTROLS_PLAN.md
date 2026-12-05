@@ -1,6 +1,6 @@
 # 桌面歌词双语与快捷控制计划
 
-基线 v0.97.0。CP6 已通过复审；CP7 已交付（待审查），复审通过后进入 CP8。DeepSeek 每次只实施一个检查点，完成后在对应小节记录提交范围、验证命令、设备与 Android 版本、实际结果及未测项，然后停下等待 Codex 审查。通过后进入下一项。交互回归附短录屏或可核对的日志。附件只用于确认媒体卡片入口、悬浮栏和锁图标的交互意图。
+基线 v0.97.0。CP6 已通过复审；CP7 已按审查意见返工（待复审），复审通过后进入 CP8。DeepSeek 每次只实施一个检查点，完成后在对应小节记录提交范围、验证命令、设备与 Android 版本、实际结果及未测项，然后停下等待 Codex 审查。通过后进入下一项。交互回归附短录屏或可核对的日志。附件只用于确认媒体卡片入口、悬浮栏和锁图标的交互意图。
 
 ## 交互约定
 
@@ -148,7 +148,7 @@
 
 验收在 Android 13+ 的展开媒体卡片实际点击，确认关闭→开启→关闭、锁定→解锁→关闭。覆盖通知栏上一首、播放暂停、下一首、队列首尾、通知卡重新连接、退后台和撤权。记录哪些系统版本及 OEM 实际显示按钮。系统决定卡片槽位和样式，紧凑视图、旧系统和 OEM 布局以设备实测为准，应用设置始终提供入口。 [Android 媒体卡片自定义动作](https://developer.android.com/media/implement/surfaces/mobile)
 
-#### CP7 交付证据（2026-12-05，待审查）
+#### CP7 交付证据（2026-12-05）
 
 **交接信息**
 
@@ -196,6 +196,63 @@
 - 无授权时从自定义按钮直接拉起设置页被 Android 后台启动限制拦截；当前实现靠媒体卡片本体的 session activity 进入设置页，按钮点击只提示。评审可决定是否接受该交互，或改为额外通知入口。
 - 未验证蓝牙/Android Auto、播放服务进程重启后 SystemUI 控制器重连、通知权限关闭、多个媒体会话并存。
 - 本轮为 CP7 代码/测试交付，未升版本、未做 release/R8、未更新 `dist`、未打 tag；按计划留 CP9。
+
+#### CP7 审查结论（2026-12-05）
+
+**需返工，暂缓 CP8。** 审查范围为 `d1c5499..07dfe03`。独立重跑全量单测，352 项通过。系统媒体卡片使用额外槽位并保留传输键，核心切换与撤权有交付的 API 36 模拟器证据，本轮未独立复跑设备交互。
+
+| 优先级 | 发现与证据 | 复验条件 |
+| --- | --- | --- |
+| P1 | **普通媒体卡片点击会劫持到设置页。** `PlaybackService.kt:318–322, 388–393` 一旦未授权就替换整张卡片的 session activity。对桌面歌词保持默认关闭的用户，点歌曲卡片也会跳设置。且 `MainActivity.kt:25–30, 51–54` 的进程级计数只增不消费，`AppNavHost.kt:435–439` 在重建时会重放。 | 保留既有媒体卡片主体点击。仅在用户明确点击歌词入口时引导去设置，允许文字提示并由用户自行打开设置。若保留一次性跳转，用可消费的请求防止重建后重复跳转。 |
+| P2 | **从设置关闭再开启会恢复旧锁。** `PlaybackService.kt:370–375` 只在媒体卡片开启时清锁，`SettingsScreen.kt:170, 301–302` 的开启只写开关。已锁定的用户从设置关闭再开启，媒体卡片会直接回到锁定态，违反约定。 | 设置和媒体卡片共用一次状态转换。验收设置内关闭再开，以及混用两个入口关闭和开启，全部回到开启未锁定。撤权、锁屏等临时隐藏路径另行核对。 |
+| P2 | **API 24–25 会出现无效歌词按钮。** `PlaybackService.kt:182–188, 289–327` 注册命令及按钮时没有 API 26 门槛，`SettingsScreen.kt:292` 与悬浮控制器在该版本已隐藏或停用功能。 | 将能力门槛应用到按钮发布及命令处理。低版本保持原有媒体卡片，没有无法开启的歌词动作。代码/测试覆盖 API 25 与 26 边界。 |
+
+提交范围的 `git diff --check` 另报 `DesktopLyricsMediaButtonTest.kt:76` 文件末尾空行，随返工清理。返工保持现有按钮槽位和传输命令，实测原媒体卡片主体、歌词自定义动作及跨入口三态。
+
+#### CP7 返工证据（2026-12-05，待复审）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `07dfe03`（CP7 首次交付 + 审查结论）→ `9493d22`（P1/P2/API 门槛返工）→ 本文件所在 docs 提交 |
+| 改动路径 | `PlaybackService.kt`、`SettingsRepositoryImpl.kt`、`Repositories.kt`、`DesktopLyricsMediaButton.kt`、`DesktopLyricsMediaButtonTest.kt`；撤销 `MainActivity.kt`/`AppNavHost.kt` 的跳转请求；新增 2 张截图 |
+| 未改动 | 媒体卡片槽位、传输命令、桌面歌词窗口与归档/备份格式；未升版本、不产出 APK/ZIP（CP9） |
+| 设备 | AVD `biliaudio_api36`（Android 16 / API 36）；API 25 无设备，仅代码/测试边界；仍未使用真机 |
+| 验证方式 | `assembleDebug`、模拟器卡片主体/设置开关走查、`git diff --check`；**按用户要求本轮不跑单测，留给审查执行** |
+| 未测项 | 真机、Android 13/14/OEM、API 24–25 设备、Toast 在通知栏上的可见性、完整单测（交审查） |
+
+**P1：恢复普通媒体卡片行为**
+
+- 删除未授权时替换整张媒体卡片 `session activity` 的逻辑，媒体卡片主体恢复默认行为（仅打开 App，不跳设置）。
+- 删除 `MainActivity.kt`/`AppNavHost.kt` 的进程级设置跳转计数和 extra；不再有一次只增不消费的请求，也不会在重建时重放。
+- 未授权时只有自定义歌词按钮记录 `OPEN_SETTINGS` 并给出文字提示（Toast），用户自行打开应用设置；控件本身不后台拉起设置页（Android BAL 限制）。
+- 实测（API36）：拒绝悬浮窗权限后点媒体卡片本体，App 回到音乐库 Tab，未出现设置页跳转，也没有 `tab switch → SETTINGS` 日志；截图见证据。
+- 自定义按钮、槽位和传输命令保持不变。
+
+**P2：设置与媒体卡片共用一次状态转换**
+
+- `SettingsRepository.setDesktopLyricsEnabled(true)` 现在原子地写入 `desktopLyricsEnabled=true, desktopLyricsLocked=false`；接口 KDoc 明确重新开启即清除锁定。
+- 设置页关闭/重新打开、媒体卡片开启都调用同一仓库方法；媒体卡片不再额外分两步 `setLocked(false)` + `setEnabled(true)`。
+- 实测（API36）：设置页先关闭桌面歌词（enabled=false、locked=true），再打开，SharedPreferences 变为 `enabled=true, locked=false`，设置页锁定开关显示关闭；截图见证据。
+
+**API 26 门槛（审查中的第二项 P2）**
+
+- 新增 `desktopLyricsMediaSupported(sdkInt)`，媒体命令注册、可用会话命令、媒体按钮刷新和 `onCustomCommand` 处理全部加上 API 26 门槛；API 24–25 不发布歌词按钮，媒体卡片保持原有传输键。
+- 新增 API 25/26/36 边界测试；本轮未运行，交审查执行。
+- 同时清理 `DesktopLyricsMediaButtonTest.kt` 文件末尾空行（`git diff --check` 通过）。
+
+**证据**
+
+- 截图：[未授权点卡片主体回到音乐库，不跳设置](screenshots/desktop_lyrics_cp7_card_body_normal.png)、[设置页关闭再开启后锁定关闭](screenshots/desktop_lyrics_cp7_settings_reenabled.png)。
+- 日志：设置关闭/开启 `desktop lyrics enabled=false/true`；重新开启后 SharedPreferences `desktop_lyrics_locked=false`。
+- 构建：`./gradlew :app:assembleDebug` 成功；`git diff --check` 通过；本轮未执行单测，由审查运行 352+ 项全量测试。
+
+**未测项 / 复审重点**
+
+- API 24–25 只有代码和 JVM 边界测试，未在设备验证；API 36 无权限时自定义按钮的 Toast 可能被通知栏遮住，当前只保留提示语义。
+- 未在 CP7 返工后重新跑完整通知栏三态序列的每一条（原交付证据仍保留）；建议复审重点：点卡片主体、设置内关闭再开、无权限按钮提示、API 25 无按钮。
+- 未升版本、未做 release/R8、未更新 `dist`、未打 tag；按计划留 CP9。
 
 ## CP8 · 悬浮歌词点击锁定与解锁
 
