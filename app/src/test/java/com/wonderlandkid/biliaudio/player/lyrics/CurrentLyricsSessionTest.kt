@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.player.lyrics
 
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsSourcePreferences
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsTimeline
+import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
@@ -82,13 +83,10 @@ class CurrentLyricsSessionTest {
 
     private class FakePreferences : LyricsSourcePreferences {
         val online = mutableMapOf<String, Boolean>()
+        override fun preference(trackUid: String): Boolean? = online[trackUid]
         override fun prefersOnline(trackUid: String): Boolean = online[trackUid] ?: false
         override fun setPrefersOnline(trackUid: String, prefersOnline: Boolean) {
             online[trackUid] = prefersOnline
-        }
-
-        override fun clear(trackUid: String) {
-            online.remove(trackUid)
         }
     }
 
@@ -617,6 +615,133 @@ class CurrentLyricsSessionTest {
     }
 
     @Test
+    fun bulkImportOwnKeys_writeIndependentlyAndReplaceSingleImport() = runTest {
+        val a = track(1, uid = "", albumId = 7L, title = "A", startMs = 0L)
+        val b = track(2, uid = "", albumId = 7L, title = "B", startMs = 180_000L)
+        val h = harness(playbackState(a))
+        h.repository.importLocal(
+            listOf(
+                LocalLyricsImport(a.lyricsOwnKey(), "[00:01.00]A 旧", "a1.lrc"),
+                LocalLyricsImport(b.lyricsOwnKey(), "[00:01.00]B", "b.lrc"),
+            ),
+        )
+        val handle = h.session.acquire()
+        pump()
+        assertEquals("A 旧", (h.session.uiState.value.parsed!!.lines.single() as LyricItem.NormalLyric).content)
+
+        h.controller.update(playbackState(b))
+        pump()
+        assertEquals("B", (h.session.uiState.value.parsed!!.lines.single() as LyricItem.NormalLyric).content)
+
+        // 专辑批量导入替换 A 的单曲导入：必须写同一个 own key。
+        h.repository.importLocal(listOf(LocalLyricsImport(a.lyricsOwnKey(), "[00:01.00]A 新", "a2.lrc")))
+        h.controller.update(playbackState(a))
+        pump()
+        assertEquals("A 新", (h.session.uiState.value.parsed!!.lines.single() as LyricItem.NormalLyric).content)
+        handle.close()
+    }
+
+    @Test
+    fun manualCandidateOnLegacyManualRow_doesNotRewriteSharedRow() = runTest {
+        val a = track(1, uid = "", albumId = 7L, title = "同名单曲", startMs = 0L)
+        val b = track(2, uid = "", albumId = 7L, title = "同名单曲", startMs = 180_000L)
+        val h = harness(playbackState(a))
+        h.repository.stored["album:7"] = StoredLyrics(
+            trackUid = "album:7",
+            rawLyrics = "[00:01.00]旧手选",
+            sourceType = LyricSourceType.ONLINE,
+            sourceName = "旧来源",
+            isManual = true,
+            suppressed = false,
+        )
+        val handle = h.session.acquire()
+        pump()
+        assertEquals("旧手选", (h.session.uiState.value.parsed!!.lines.single() as LyricItem.NormalLyric).content)
+
+        h.session.selectCandidate(albumCandidate("[00:01.00]新手选"))
+        pump()
+        assertEquals("新手选", (h.session.uiState.value.parsed!!.lines.single() as LyricItem.NormalLyric).content)
+        assertEquals("[00:01.00]旧手选", h.repository.stored["album:7"]?.rawLyrics)
+        assertEquals("[00:01.00]新手选", h.repository.stored[a.lyricsOwnKey()]?.rawLyrics)
+
+        h.session.adjustOffset(500)
+        pump()
+        assertEquals(a.lyricsOwnKey() to 500L, h.repository.delayUpdates.last())
+        assertNull(h.repository.stored["album:7"]?.delayMs?.takeIf { it != 0L })
+
+        h.controller.update(playbackState(b))
+        pump()
+        assertEquals("旧手选", (h.session.uiState.value.parsed!!.lines.single() as LyricItem.NormalLyric).content)
+        handle.close()
+    }
+
+    @Test
+    fun deletingLegacyLyricsWhileInactive_marksReload() = runTest {
+        val a = track(1, uid = "", albumId = 7L, title = "同名单曲", startMs = 0L)
+        val h = harness(playbackState(a))
+        h.repository.stored["album:7"] = stored(
+            raw = "[00:01.00]旧本地",
+            sourceType = LyricSourceType.LOCAL_FILE,
+        ).copy(isManual = true)
+        h.repository.onlineResults = emptyList()
+        val first = h.session.acquire()
+        pump()
+        assertNotNull(h.session.uiState.value.parsed)
+        first.close()
+
+        h.repository.removeLocal("album:7")
+        pump()
+        assertNotNull(h.session.uiState.value.parsed)
+
+        val second = h.session.acquire()
+        pump()
+
+        assertNull(h.session.uiState.value.parsed)
+        assertEquals("暂无歌词", h.session.uiState.value.errorMessage)
+        second.close()
+    }
+
+    @Test
+    fun staleLineTapAfterSwitch_doesNotSeekNewTrack() = runTest {
+        val a = track(1)
+        val b = track(2)
+        val h = harness(playbackState(a))
+        h.repository.stored[a.lyricsOwnKey()] = stored("[00:10.00]A")
+        val handle = h.session.acquire()
+        pump()
+
+        h.controller.update(playbackState(b))
+        pump()
+        h.session.seekToLine(a.id, 10_000)
+
+        assertNull(h.controller.seekToTrackMs)
+        handle.close()
+    }
+
+    @Test
+    fun legacySourcePreference_isInheritedAndOwnPreferenceOverrides() = runTest {
+        val a = track(1, uid = "", albumId = 7L, title = "同名单曲", startMs = 0L)
+        val h = harness(playbackState(a))
+        h.repository.stored["album:7"] = stored(
+            raw = "[00:01.00]旧本地",
+            sourceType = LyricSourceType.LOCAL_FILE,
+        ).copy(isManual = true)
+        h.preferences.online["album:7"] = true
+        h.repository.onlineResults = emptyList()
+        val handle = h.session.acquire()
+        pump()
+        assertTrue(h.session.uiState.value.prefersOnline)
+
+        h.session.useLocal()
+        pump()
+
+        assertFalse(h.session.uiState.value.prefersOnline)
+        assertEquals(1, h.session.uiState.value.parsed?.lines?.size)
+        assertFalse(h.preferences.prefersOnline(a.lyricsOwnKey()))
+        handle.close()
+    }
+
+    @Test
     fun oldTrackLateMatch_doesNotOverwriteNewTrack() = runTest {
         val a = track(1)
         val b = track(2)
@@ -703,7 +828,7 @@ class CurrentLyricsSessionTest {
         assertEquals(500L, h.session.uiState.value.delayMs)
         assertEquals(t.lyricsOwnKey() to 500L, h.repository.delayUpdates.last())
 
-        h.session.seekToLine(10_000)
+        h.session.seekToLine(t.id, 10_000)
         assertEquals(9_500L, h.controller.seekToTrackMs)
         handle.close()
     }

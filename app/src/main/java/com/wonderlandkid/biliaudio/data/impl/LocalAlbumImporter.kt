@@ -11,6 +11,7 @@ import com.wonderlandkid.biliaudio.data.model.LOCAL_ALBUM_SOURCE
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
+import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
 import com.wonderlandkid.biliaudio.data.repository.LocalLyricsImport
 import com.wonderlandkid.biliaudio.data.repository.LyricsRepository
 import com.wonderlandkid.biliaudio.util.Diag
@@ -382,11 +383,11 @@ class LocalAlbumImporter(
                 val matches = byName[song.document.stem.lowercase(Locale.ROOT)].orEmpty()
                 val file = matches.firstOrNull { it.stem == song.document.stem } ?: matches.singleOrNull()
                     ?: return@mapNotNull null
-                if (lyrics.getStored(track.uid) != null) return@mapNotNull null
+                if (lyrics.getStored(track.lyricsOwnKey()) != null) return@mapNotNull null
                 val raw = resolver.openInputStream(file.uri)?.use {
                     it.bufferedReader().readText().removePrefix("\uFEFF").trim()
                 }.orEmpty()
-                raw.takeIf(String::isNotBlank)?.let { LocalLyricsImport(track.uid, it, file.name) }
+                raw.takeIf(String::isNotBlank)?.let { LocalLyricsImport(track.lyricsOwnKey(), it, file.name) }
             }
             if (entries.isNotEmpty()) lyrics.importLocal(entries)
         }

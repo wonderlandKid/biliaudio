@@ -9,14 +9,11 @@ class LyricsSourcePreferencesImpl(context: Context) : LyricsSourcePreferences {
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    override fun prefersOnline(trackUid: String): Boolean = prefs.getBoolean(trackUid, false)
+    override fun preference(trackUid: String): Boolean? =
+        if (prefs.contains(trackUid)) prefs.getBoolean(trackUid, false) else null
 
     override fun setPrefersOnline(trackUid: String, prefersOnline: Boolean) {
         prefs.edit().putBoolean(trackUid, prefersOnline).apply()
-    }
-
-    override fun clear(trackUid: String) {
-        prefs.edit().remove(trackUid).apply()
     }
 
     private companion object {

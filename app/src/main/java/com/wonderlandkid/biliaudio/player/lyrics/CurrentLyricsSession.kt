@@ -5,6 +5,8 @@ import com.wonderlandkid.biliaudio.data.lyrics.LyricsMatcher
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsParser
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsSourcePreferences
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsText
+import com.wonderlandkid.biliaudio.data.lyrics.lyricsLegacyKey
+import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.data.model.ParsedLyrics
@@ -86,17 +88,6 @@ internal data class LyricsTrackKey(
 ) {
     val isLive: Boolean get() = LyricsMatcher.isLive(title) || LyricsMatcher.isLive(albumTitle)
 }
-
-/**
- * 本曲自己的快照键：优先 `Track.uid`；历史空 UID 曲目用 `track:<id>`，
- * 避免同专辑多首曲目共用 `album:<id>` 导致自动匹配互相串曲。
- */
-internal fun Track.lyricsOwnKey(): String = uid.ifBlank {
-    if (id > 0L) "track:$id" else "album:$albumId"
-}
-
-/** 旧版本空 UID 曲目的共享键；只用于兼容用户既有本地/手动歌词。 */
-internal fun Track.lyricsLegacyKey(): String? = uid.ifBlank { "album:$albumId" }
 
 /** 从播放状态生成当前歌词身份；队列项提供展示用艺术家/专辑。 */
 internal fun PlaybackState.toLyricsTrackKey(): LyricsTrackKey {
@@ -181,7 +172,7 @@ class CurrentLyricsSession(
         scope.launch {
             lyricsRepository.localLyricsUpdates.collect { uid ->
                 val key = currentKey ?: return@collect
-                if (key.uid != uid) return@collect
+                if (uid != key.uid && uid != key.legacyUid) return@collect
                 if (hasConsumers()) load(key, keepMessage = true) else needsReload = true
             }
         }
@@ -330,7 +321,9 @@ class CurrentLyricsSession(
         val stored = storedEntry?.first
 
         val local = stored?.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE }
-        val prefersOnline = local != null && sourcePreferences.prefersOnline(key.uid)
+        val ownPreference = sourcePreferences.preference(key.uid)
+        val legacyPreference = key.legacyUid?.let(sourcePreferences::preference)
+        val prefersOnline = local != null && (ownPreference ?: legacyPreference ?: false)
         updateIfCurrent(version, key) {
             it.copy(localSourceName = local?.sourceName, prefersOnline = prefersOnline, delayMs = stored?.delayMs ?: 0L)
         }
@@ -600,7 +593,10 @@ class CurrentLyricsSession(
         val key = currentKey ?: return
         if (key.uid.isBlank()) return
         val uid = key.uid
-        val saveUid = activeStoredUid ?: uid
+        // 旧共享行里的本地原文继续保留（缓存候选 + 偏好即可）；其余历史行（尤其手选在线）
+        // 不再改写，新选择一律落到本曲自己的键。
+        val activeUid = activeStoredUid
+        val saveUid = if (_uiState.value.localSourceName != null && activeUid != null) activeUid else uid
         val delayMs = _uiState.value.delayMs
         val version = ++generation
         loadJob?.cancel()
@@ -626,6 +622,7 @@ class CurrentLyricsSession(
                     )
                 }
                 if (!isCurrent(version, key)) return@launch
+                activeStoredUid = saveUid
                 val local = saved.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE }
                 if (local != null) {
                     sessionCandidates[uid] = candidate
@@ -690,10 +687,16 @@ class CurrentLyricsSession(
         }
     }
 
-    /** 点击歌词行跳转：歌词时间先减掉偏移，再换算成曲内播放进度。 */
-    fun seekToLine(lineTimeMs: Long) {
-        val delayMs = _uiState.value.delayMs
-        val durationMs = playbackController.state.value.trackDurationMs
+    /**
+     * 点击歌词行跳转：调用方带上已渲染行的 trackId，切歌后的迟到回调不得改到下一首。
+     */
+    fun seekToLine(trackId: Long, lineTimeMs: Long) {
+        if (trackId == 0L) return
+        val state = _uiState.value
+        val playback = playbackController.state.value
+        if (state.trackId != trackId || playback.currentTrack?.id != trackId) return
+        val delayMs = state.delayMs
+        val durationMs = playback.trackDurationMs
         val target = (lineTimeMs - delayMs).coerceIn(
             minimumValue = 0L,
             maximumValue = if (durationMs > 0L) durationMs else Long.MAX_VALUE,
@@ -731,7 +734,7 @@ class CurrentLyricsSession(
         }
         scope.launch {
             try {
-                sourcePreferences.clear(key.uid)
+                sourcePreferences.setPrefersOnline(key.uid, false)
                 sessionCandidates.remove(key.uid)
                 withContext(ioDispatcher) {
                     lyricsRepository.save(key.uid, raw, LyricSourceType.LOCAL_FILE, name, target.delayMs, isManual = true)

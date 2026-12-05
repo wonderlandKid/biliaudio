@@ -215,7 +215,7 @@ internal fun NowPlayingLyricsPane(
                             SyncedLyricsContent(
                                 timeline = timeline,
                                 currentTimeProvider = lyricTimeProvider,
-                                onSeekToLine = session::seekToLine,
+                                onSeekToLine = { lineTime -> session.seekToLine(state.trackId, lineTime) },
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {

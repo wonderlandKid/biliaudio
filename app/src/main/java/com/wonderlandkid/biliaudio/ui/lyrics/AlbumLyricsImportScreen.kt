@@ -30,7 +30,9 @@ import androidx.lifecycle.viewModelScope
 import com.wonderlandkid.biliaudio.data.lyrics.readLocalLyricsFile
 import com.wonderlandkid.biliaudio.data.lyrics.LocalLyricsFile
 import com.wonderlandkid.biliaudio.data.repository.LocalLyricsImport
+import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
+import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
 import com.wonderlandkid.biliaudio.data.repository.LyricsRepository
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
@@ -49,10 +51,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class ImportTrack(val uid: String, val title: String)
+internal data class ImportTrack(val uid: String, val title: String)
 private data class FolderLyric(val uri: Uri, val name: String)
 
 private data class DraftLyric(val uri: Uri, val file: LocalLyricsFile)
+
+/** 专辑批量导入与单曲导入共用同一套曲目键；无分曲专辑保留 album:<id>。 */
+internal fun albumLyricsImportTracks(
+    tracks: List<Track>,
+    albumTitle: String,
+    albumId: Long,
+): List<ImportTrack> = tracks.sortedBy { it.index }
+    .map { ImportTrack(it.lyricsOwnKey(), it.title) }
+    .ifEmpty { listOf(ImportTrack("album:$albumId", albumTitle)) }
 
 private data class AlbumLyricsImportState(
     val album: String? = null,
@@ -88,9 +99,11 @@ private class AlbumLyricsImportViewModel(
         viewModelScope.launch {
             try {
                 val album = albums.getAlbum(albumId)
-                val tracks = if (album == null) emptyList() else albums.getTracks(albumId).sortedBy { it.index }
-                    .map { ImportTrack(it.uid.ifBlank { "album:$albumId" }, it.title) }
-                    .ifEmpty { listOf(ImportTrack("album:$albumId", album.title)) }
+                val tracks = if (album == null) {
+                    emptyList()
+                } else {
+                    albumLyricsImportTracks(albums.getTracks(albumId), album.title, albumId)
+                }
                 mutableState.value = AlbumLyricsImportState(album = album?.title, tracks = tracks, loading = false)
             } catch (error: CancellationException) {
                 throw error
