@@ -10,7 +10,9 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.PixelFormat
+import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.hardware.input.InputManager
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -23,8 +25,10 @@ import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.ImageView
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsTimeline
@@ -37,6 +41,7 @@ import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.player.lyrics.CurrentLyricsSession
 import com.wonderlandkid.biliaudio.player.lyrics.LyricsUiState
 import com.wonderlandkid.biliaudio.util.Diag
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +92,9 @@ class DesktopLyricsController(
     private var windowTrackId: Long? = null
     private var windowContent: DesktopLyricsContent? = null
     private var windowHasTranslation = false
+    private var lockView: ImageView? = null
+    private var lockParams: WindowManager.LayoutParams? = null
+    private var lockSizePx = 0
     private var cachedItem: LyricItem? = null
     private var cachedContent: DesktopLyricsContent? = null
     private var lastLineWidthLimitPx = -1
@@ -223,6 +231,7 @@ class DesktopLyricsController(
         screenInteractive = powerManager?.isInteractive ?: true
         keyguardLocked = keyguardManager?.isKeyguardLocked ?: false
         textFontScale = appContext.resources.configuration.fontScale
+        touchSlop = ViewConfiguration.get(appContext).scaledTouchSlop
 
         player.addListener(playerListener)
         runCatching {
@@ -436,6 +445,8 @@ class DesktopLyricsController(
                 render(line.content)
                 updateTextMetrics(textFontScale)
                 setLineWidthLimit(lineWidthLimitPx())
+                onCloseAction = { closeDesktopLyrics() }
+                onLockAction = { lockDesktopLyrics() }
             }
             val params = createLayoutParams(locked).apply {
                 width = view.preferredWindowWidthPx()
@@ -456,6 +467,7 @@ class DesktopLyricsController(
                 if (!dragging) positionWindowIfNeeded()
             }
             view.requestApplyInsets()
+            if (locked) ensureLockWindow() else removeLockWindow()
             view.post {
                 if (windowView === view) {
                     positionWindowIfNeeded()
@@ -479,6 +491,7 @@ class DesktopLyricsController(
     }
 
     private fun removeWindow(reason: String) {
+        removeLockWindow()
         val view = windowView ?: return
         windowView = null
         windowParams = null
@@ -511,7 +524,10 @@ class DesktopLyricsController(
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             if (locked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0
         val desiredAlpha = if (locked) lockedAlphaNow() else 1f
-        if (params.flags == desiredFlags && params.alpha == desiredAlpha) return
+        if (params.flags == desiredFlags && params.alpha == desiredAlpha) {
+            if (locked) ensureLockWindow() else removeLockWindow()
+            return
+        }
         val desired = copyWindowParams(params).apply {
             flags = desiredFlags
             alpha = desiredAlpha
@@ -519,6 +535,120 @@ class DesktopLyricsController(
         if (updateWindowParams(view, desired, "lock state")) {
             windowParams = desired
         }
+        if (locked) {
+            view.setActionsExpanded(false)
+            updateWindowWidth(view)
+            ensureLockWindow()
+        } else {
+            removeLockWindow()
+        }
+    }
+
+    private fun closeDesktopLyrics() {
+        Diag.log(TAG, "overlay close action")
+        scope.launch { runCatching { settingsRepository.setDesktopLyricsEnabled(false) } }
+    }
+
+    private fun lockDesktopLyrics() {
+        Diag.log(TAG, "overlay lock action")
+        windowView?.setActionsExpanded(false)
+        scope.launch { runCatching { settingsRepository.setDesktopLyricsLocked(true) } }
+    }
+
+    /** 锁定态的独立小锁窗口：主窗口触控穿透后，只有这块小区域接收解锁点击。 */
+    private fun ensureLockWindow() {
+        val mainView = windowView ?: return
+        val mainParams = windowParams ?: return
+        if (!locked) {
+            removeLockWindow()
+            return
+        }
+        if (lockView != null) {
+            positionLockWindowIfNeeded()
+            return
+        }
+        val context = windowContext ?: return
+        val wm = windowManager ?: return
+        val size = (LOCK_SIZE_DP * appContext.resources.displayMetrics.density).roundToInt()
+        val lock = ImageView(context).apply {
+            setImageResource(com.wonderlandkid.biliaudio.R.drawable.ic_desktop_lyrics_lock)
+            setColorFilter(Color.WHITE)
+            setPadding(size / 4, size / 4, size / 4, size / 4)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xDD000000.toInt())
+            }
+            contentDescription = "解锁桌面歌词"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                Diag.log(TAG, "lock button click → unlock")
+                scope.launch { runCatching { settingsRepository.setDesktopLyricsLocked(false) } }
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            alpha = 1f
+            title = "DesktopLyricsLock"
+        }
+        try {
+            wm.addView(lock, params)
+            lockView = lock
+            lockParams = params
+            lockSizePx = size
+            positionLockWindowIfNeeded()
+            Diag.log(TAG, "lock window show at x=${params.x} y=${params.y} main=${mainParams.x},${mainParams.y} ${mainView.width}x${mainView.height}")
+        } catch (error: Exception) {
+            Diag.log(TAG, "lock window add FAILED ${error.javaClass.simpleName}: ${error.message}", error)
+        }
+    }
+
+    private fun positionLockWindowIfNeeded() {
+        val mainView = windowView ?: return
+        val mainParams = windowParams ?: return
+        val lock = lockView ?: return
+        val params = lockParams ?: return
+        if (!locked) return
+        val safe = safeDisplayBounds()
+        val available = DesktopLyricsBounds(0, 0, safe.width, safe.height)
+        val density = appContext.resources.displayMetrics.density
+        val point = desktopLyricsLockPoint(
+            available = available,
+            mainX = mainParams.x,
+            mainY = mainParams.y,
+            mainWidth = mainView.width,
+            mainHeight = mainView.height,
+            lockSize = lockSizePx,
+            gap = (LOCK_GAP_DP * density).roundToInt(),
+        )
+        if (params.x == point.x && params.y == point.y) return
+        val desired = copyWindowParams(params).apply {
+            x = point.x
+            y = point.y
+        }
+        val wm = windowManager ?: return
+        runCatching { wm.updateViewLayout(lock, desired) }
+            .onSuccess { lockParams = desired }
+            .onFailure {
+                Diag.log(TAG, "lock window update failed", it)
+                removeLockWindow()
+            }
+    }
+
+    private fun removeLockWindow() {
+        val lock = lockView ?: return
+        lockView = null
+        lockParams = null
+        runCatching { windowManager?.removeView(lock) }
+            .onFailure { Diag.log(TAG, "lock window remove failed", it) }
+        Diag.log(TAG, "lock window hide")
     }
 
     private fun positionWindowIfNeeded() {
@@ -546,14 +676,16 @@ class DesktopLyricsController(
             savedYFraction = state.desktopLyricsYFraction,
             bottomMarginPx = margin,
         )
-        if (params.x == point.x && params.y == point.y) return
-        val desired = copyWindowParams(params).apply {
-            x = point.x
-            y = point.y
+        if (params.x != point.x || params.y != point.y) {
+            val desired = copyWindowParams(params).apply {
+                x = point.x
+                y = point.y
+            }
+            if (updateWindowParams(view, desired, "position")) {
+                windowParams = desired
+            }
         }
-        if (updateWindowParams(view, desired, "position")) {
-            windowParams = desired
-        }
+        positionLockWindowIfNeeded()
     }
 
     /**
@@ -644,7 +776,7 @@ class DesktopLyricsController(
             val params = windowParams ?: return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    dragging = true
+                    dragging = false
                     dragStartX = params.x
                     dragStartY = params.y
                     dragDownRawX = event.rawX
@@ -653,6 +785,18 @@ class DesktopLyricsController(
                 }
 
                 MotionEvent.ACTION_MOVE -> {
+                    if (!dragging) {
+                        val moved = abs(event.rawX - dragDownRawX) > touchSlop ||
+                            abs(event.rawY - dragDownRawY) > touchSlop
+                        if (!moved) return@setOnTouchListener true
+                        // 超过触摸阈值才进入拖动；轻点只展开操作区。
+                        dragging = true
+                        if (view.actionsExpanded) {
+                            view.setActionsExpanded(false)
+                            updateWindowWidth(view)
+                        }
+                        Diag.log(TAG, "drag start")
+                    }
                     // x/y 是 parent frame 内的局部坐标，拖动增量仍用全局 raw 坐标。
                     val safe = safeDisplayBounds()
                     val minX = 0
@@ -674,9 +818,26 @@ class DesktopLyricsController(
                     true
                 }
 
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    // 保持 dragging=true 直到位置落库，避免异步写入前被旧设置吸回默认位置。
-                    persistPosition(view, params) { dragging = false }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        Diag.log(TAG, "drag end")
+                        // 保持 dragging=true 直到位置落库，避免异步写入前被旧设置吸回默认位置。
+                        persistPosition(view, windowParams ?: params) { dragging = false }
+                    } else {
+                        val expanded = view.toggleActions()
+                        Diag.log(TAG, "actions expanded=$expanded")
+                        updateWindowWidth(view)
+                        positionWindowIfNeeded()
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) {
+                        persistPosition(view, windowParams ?: params) { dragging = false }
+                    } else {
+                        dragging = false
+                    }
                     true
                 }
 
@@ -781,6 +942,7 @@ class DesktopLyricsController(
     private var dragStartY = 0
     private var dragDownRawX = 0f
     private var dragDownRawY = 0f
+    private var touchSlop = 0
 
     private data class DesktopLine(val trackId: Long, val content: DesktopLyricsContent)
 
@@ -789,5 +951,7 @@ class DesktopLyricsController(
         const val ADD_FAIL_BACKOFF_MS = 5_000L
         const val DEFAULT_BOTTOM_MARGIN_DP = 240f
         const val WINDOW_HORIZONTAL_MARGIN_DP = 48f
+        const val LOCK_SIZE_DP = 44f
+        const val LOCK_GAP_DP = 8f
     }
 }

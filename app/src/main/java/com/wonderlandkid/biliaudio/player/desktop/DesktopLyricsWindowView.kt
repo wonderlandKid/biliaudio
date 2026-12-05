@@ -27,8 +27,19 @@ internal class DesktopLyricsWindowView(context: Context) : LinearLayout(context)
         setTextColor(TRANSLATION_COLOR)
         visibility = View.GONE
     }
+    private val actionsView = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+        setPadding(0, dp(6), 0, 0)
+    }
+    private val closeAction = createAction("关闭")
+    private val lockAction = createAction("锁定")
+    var onCloseAction: (() -> Unit)? = null
+    var onLockAction: (() -> Unit)? = null
 
     val hasTranslation: Boolean get() = translationView.visibility == View.VISIBLE
+    val actionsExpanded: Boolean get() = actionsView.visibility == View.VISIBLE
 
     init {
         orientation = VERTICAL
@@ -45,6 +56,29 @@ internal class DesktopLyricsWindowView(context: Context) : LinearLayout(context)
                 topMargin = dp(2)
             },
         )
+        actionsView.addView(closeAction)
+        actionsView.addView(
+            lockAction,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(8)
+            },
+        )
+        addView(actionsView)
+        closeAction.setOnClickListener { onCloseAction?.invoke() }
+        lockAction.setOnClickListener { onLockAction?.invoke() }
+    }
+
+    fun setActionsExpanded(expanded: Boolean) {
+        if (actionsView.visibility == if (expanded) View.VISIBLE else View.GONE) return
+        actionsView.visibility = if (expanded) View.VISIBLE else View.GONE
+        requestLayout()
+    }
+
+    /** 返回切换后的展开状态。 */
+    fun toggleActions(): Boolean {
+        val expanded = !actionsExpanded
+        setActionsExpanded(expanded)
+        return expanded
     }
 
     fun render(content: DesktopLyricsContent) {
@@ -105,8 +139,25 @@ internal class DesktopLyricsWindowView(context: Context) : LinearLayout(context)
             },
         )
         val horizontalPadding = paddingLeft + paddingRight
-        val desired = ceil(content).toInt() + horizontalPadding + dp(2)
+        val actionsWidth = if (actionsExpanded) ACTIONS_WIDTH_DP * density else 0f
+        val desired = maxOf(ceil(content).toInt(), ceil(actionsWidth).toInt()) +
+            horizontalPadding + dp(2)
         return desired.coerceAtMost(lineWidthLimitPx + horizontalPadding)
+    }
+
+    private fun createAction(label: String): TextView = TextView(context).apply {
+        text = label
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, ACTION_SIZE_SP * density * fontScale)
+        gravity = Gravity.CENTER
+        setPadding(dp(12), dp(5), dp(12), dp(5))
+        background = GradientDrawable().apply {
+            cornerRadius = 10 * density
+            setColor(0x33FFFFFF)
+        }
+        isClickable = true
+        isFocusable = true
+        contentDescription = label
     }
 
     private fun createLine(sizeSp: Float): TextView = TextView(context).apply {
@@ -124,5 +175,7 @@ internal class DesktopLyricsWindowView(context: Context) : LinearLayout(context)
         const val TEXT_SIZE_SP = 18f
         const val TRANSLATION_SIZE_SP = 15f
         const val TRANSLATION_COLOR = 0xE6FFFFFF.toInt()
+        const val ACTION_SIZE_SP = 14f
+        const val ACTIONS_WIDTH_DP = 132f
     }
 }

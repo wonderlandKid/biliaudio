@@ -54,3 +54,39 @@ internal fun lockedAlphaForThreshold(threshold: Float): Float {
     val safe = threshold.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
     return (safe - 0.001f).coerceAtLeast(0f)
 }
+
+/**
+ * 锁定态小锁的独立窗口位置：优先贴在歌词右侧，其次左侧、下方、上方；
+ * 都放不下时以歌词左上为基准夹在安全区域内；正常空间下小锁窗口不与歌词窗口重叠。
+ */
+internal fun desktopLyricsLockPoint(
+    available: DesktopLyricsBounds,
+    mainX: Int,
+    mainY: Int,
+    mainWidth: Int,
+    mainHeight: Int,
+    lockSize: Int,
+    gap: Int,
+): DesktopLyricsPoint {
+    val size = lockSize.coerceAtLeast(0)
+    val rightX = mainX + mainWidth + gap
+    val leftX = mainX - size - gap
+    val belowY = mainY + mainHeight + gap
+    val aboveY = mainY - size - gap
+    val candidates = listOf(
+        DesktopLyricsPoint(rightX, mainY),
+        DesktopLyricsPoint(leftX, mainY),
+        DesktopLyricsPoint(mainX, belowY),
+        DesktopLyricsPoint(mainX, aboveY),
+    )
+    candidates.firstOrNull { point ->
+        point.x >= available.left && point.x + size <= available.right &&
+            point.y >= available.top && point.y + size <= available.bottom
+    }?.let { return it }
+    val maxX = (available.right - size).coerceAtLeast(available.left)
+    val maxY = (available.bottom - size).coerceAtLeast(available.top)
+    return DesktopLyricsPoint(
+        x = mainX.coerceIn(available.left, maxX),
+        y = mainY.coerceIn(available.top, maxY),
+    )
+}
