@@ -111,6 +111,7 @@ import com.wonderlandkid.biliaudio.ui.lyrics.AlbumLyricsImportScreen
 import com.wonderlandkid.biliaudio.ui.lyrics.LyricsManagementScreen
 import com.wonderlandkid.biliaudio.ui.settings.CacheManagementScreen
 import com.wonderlandkid.biliaudio.ui.settings.DiagnosticsScreen
+import com.wonderlandkid.biliaudio.MainActivity
 import com.wonderlandkid.biliaudio.ui.settings.SettingsScreen
 import com.wonderlandkid.biliaudio.ui.stats.StatsScreen
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
@@ -427,6 +428,15 @@ fun AppNavHost() {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    // 媒体卡片在未授权时转到应用设置：MainActivity 通过计数请求切换设置 Tab。
+    val openDesktopLyricsSettings by MainActivity.openDesktopLyricsSettings.collectAsStateWithLifecycle()
+    LaunchedEffect(openDesktopLyricsSettings) {
+        if (openDesktopLyricsSettings > 0) {
+            animatePlayerTo(false, source = "desktopLyricsSettings")
+            switchTab(MainTab.SETTINGS)
         }
     }
 

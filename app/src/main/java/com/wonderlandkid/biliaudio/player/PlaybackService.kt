@@ -1,9 +1,13 @@
 package com.wonderlandkid.biliaudio.player
 
+import android.app.AppOpsManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
@@ -11,14 +15,31 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import com.wonderlandkid.biliaudio.BiliAudioApp
 import com.wonderlandkid.biliaudio.MainActivity
 import com.wonderlandkid.biliaudio.R
+import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.player.desktop.DesktopLyricsController
+import com.wonderlandkid.biliaudio.player.desktop.DesktopLyricsMediaAction
+import com.wonderlandkid.biliaudio.player.desktop.desktopLyricsMediaAction
+import com.wonderlandkid.biliaudio.player.desktop.desktopLyricsMediaLabel
+import com.wonderlandkid.biliaudio.player.desktop.isDesktopLyricsControllerAllowed
 import com.wonderlandkid.biliaudio.util.Diag
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * 后台播放服务（Media3 MediaSessionService）。
@@ -39,6 +60,8 @@ class PlaybackService : MediaSessionService() {
         private const val DIAG_TAG = "Service"
         private const val NOTIFICATION_CHANNEL_ID = "biliaudio_playback"
         private const val NOTIFICATION_ID = 0x1010
+        private const val ACTION_DESKTOP_LYRICS = "com.wonderlandkid.biliaudio.DESKTOP_LYRICS"
+        private val desktopLyricsCommand = SessionCommand(ACTION_DESKTOP_LYRICS, Bundle.EMPTY)
 
         /**
          * 确保后台播放服务已启动（可重复调用，已启动时等价于一次 onStartCommand）。
@@ -59,11 +82,19 @@ class PlaybackService : MediaSessionService() {
         .remove(Player.COMMAND_RELEASE)
         .build()
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
     private var engine: PlaybackEngine? = null
     private var desktopLyricsController: DesktopLyricsController? = null
     private var artworkBitmapLoader: DataSourceBitmapLoader? = null
     private var notificationState: Pair<MediaSession.ControllerInfo, NotificationSkipVisibility>? = null
+    private var settingsRepository: SettingsRepository? = null
+    private var appOpsManager: AppOpsManager? = null
+    private var lastMediaButtonAction: DesktopLyricsMediaAction? = null
+    private var sessionActivityOpensSettings: Boolean? = null
+    private val appOpsListener = AppOpsManager.OnOpChangedListener { _, _ ->
+        serviceScope.launch { refreshDesktopLyricsButton() }
+    }
     private val notificationListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             if (events.containsAny(
@@ -144,19 +175,46 @@ class PlaybackService : MediaSessionService() {
                 override fun onConnect(
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo,
-                ): MediaSession.ConnectionResult =
-                    MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                ): MediaSession.ConnectionResult {
+                    val builder = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                         .setAvailablePlayerCommands(transportCommands)
-                        .build()
+                    // 只在系统媒体通知/系统 UI 控制器上开放自定义动作，避免向普通客户端扩散。
+                    if (isSystemMediaController(session, controller)) {
+                        builder.setAvailableSessionCommands(
+                            MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                                .add(desktopLyricsCommand)
+                                .build(),
+                        )
+                    }
+                    return builder.build()
+                }
 
                 override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
                     if (session.isMediaNotificationController(controller)) {
                         updateNotificationCommands(session, controller)
+                        refreshDesktopLyricsButton()
                     }
                 }
 
                 override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
                     if (notificationState?.first == controller) notificationState = null
+                }
+
+                override fun onCustomCommand(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    command: SessionCommand,
+                    args: Bundle,
+                ): ListenableFuture<SessionResult> {
+                    if (command.customAction != ACTION_DESKTOP_LYRICS) {
+                        return super.onCustomCommand(session, controller, command, args)
+                    }
+                    if (!isSystemMediaController(session, controller)) {
+                        Diag.log(DIAG_TAG, "desktop lyrics button rejected package=${controller.packageName}")
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
+                    }
+                    performDesktopLyricsAction()
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
             })
             .build()
@@ -164,8 +222,12 @@ class PlaybackService : MediaSessionService() {
         // 本 App 的 UI 不创建 MediaController（只通过单例引擎控制 ExoPlayer），
         // 所以这里主动把 session 注册给服务：注册后 Media3 才会根据播放状态生成/更新
         // 媒体通知并调用 startForeground（否则 startForegroundService 会超时崩溃）。
-        mediaSession?.let { addSession(it) }
         val appContainer = (application as BiliAudioApp).container
+        settingsRepository = appContainer.settingsRepository
+        // 必须在 addSession 触发媒体通知控制器连接前设置好按钮偏好，
+        // 否则 onConnect 时平台自定义布局为空，后续不会再重新生成 custom action。
+        startDesktopLyricsMediaButton()
+        mediaSession?.let { addSession(it) }
         runCatching {
             DesktopLyricsController(
                 appContext = applicationContext,
@@ -202,6 +264,10 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         Diag.log(DIAG_TAG, "service onDestroy")
+        serviceScope.cancel()
+        runCatching { appOpsManager?.stopWatchingMode(appOpsListener) }
+        appOpsManager = null
+        settingsRepository = null
         desktopLyricsController?.stop()
         desktopLyricsController = null
         engine?.exoPlayer?.removeListener(notificationListener)
@@ -214,6 +280,118 @@ class PlaybackService : MediaSessionService() {
         artworkBitmapLoader = null
         engine = null
         super.onDestroy()
+    }
+
+    /**
+     * 媒体卡片按钮随开关/锁定/授权变化刷新。自定义命令只在系统媒体控制器连接时可用，
+     * 普通第三方客户端不会收到这个按钮。
+     */
+    private fun startDesktopLyricsMediaButton() {
+        val repo = settingsRepository ?: return
+        appOpsManager = getSystemService(AppOpsManager::class.java)
+        runCatching {
+            appOpsManager?.startWatchingMode(
+                AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW,
+                packageName,
+                appOpsListener,
+            )
+        }.onFailure { Diag.log(DIAG_TAG, "watch overlay appop for media button failed", it) }
+        serviceScope.launch {
+            repo.settings
+                .map { it.desktopLyricsEnabled to it.desktopLyricsLocked }
+                .distinctUntilChanged()
+                .collect { refreshDesktopLyricsButton() }
+        }
+        refreshDesktopLyricsButton()
+    }
+
+    private fun refreshDesktopLyricsButton() {
+        val session = mediaSession ?: return
+        val repo = settingsRepository ?: return
+        val settings = repo.settings.value
+        val permission = Settings.canDrawOverlays(this)
+        val action = desktopLyricsMediaAction(
+            enabled = settings.desktopLyricsEnabled,
+            locked = settings.desktopLyricsLocked,
+            permissionGranted = permission,
+        )
+        val openSettings = action == DesktopLyricsMediaAction.OPEN_SETTINGS
+        if (sessionActivityOpensSettings != openSettings) {
+            sessionActivityOpensSettings = openSettings
+            session.setSessionActivity(buildSessionActivity(openDesktopLyricsSettings = openSettings))
+        }
+        if (lastMediaButtonAction == action) return
+        lastMediaButtonAction = action
+        session.setMediaButtonPreferences(listOf(buildDesktopLyricsButton(action)))
+        Diag.log(
+            DIAG_TAG,
+            "media button action=$action enabled=${settings.desktopLyricsEnabled} " +
+                "locked=${settings.desktopLyricsLocked} permission=$permission",
+        )
+    }
+
+    private fun buildDesktopLyricsButton(action: DesktopLyricsMediaAction): CommandButton {
+        val builder = when (action) {
+            DesktopLyricsMediaAction.ENABLE -> CommandButton.Builder(CommandButton.ICON_SUBTITLES_OFF)
+            DesktopLyricsMediaAction.DISABLE -> CommandButton.Builder(CommandButton.ICON_SUBTITLES)
+            // 自定义 drawable 不能直接传给 Builder(int)：该参数是 media3 的 Icon 常量。
+            DesktopLyricsMediaAction.UNLOCK -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(R.drawable.ic_desktop_lyrics_lock)
+
+            DesktopLyricsMediaAction.OPEN_SETTINGS -> CommandButton.Builder(CommandButton.ICON_SETTINGS)
+        }
+        return builder
+            .setSessionCommand(desktopLyricsCommand)
+            .setDisplayName(desktopLyricsMediaLabel(action))
+            // 只占用 overflow：API 33+ 的媒体卡片会把 forward 槽位映射成下一首，
+            // 替换现有播放键；overflow 能保留完整的上一首/播放/下一首。
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build()
+    }
+
+    /** 系统媒体通知控制器（SystemUI）及 Android 系统包；其他 App 的 ControllerInfo 不放行。 */
+    private fun isSystemMediaController(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo,
+    ): Boolean = isDesktopLyricsControllerAllowed(
+        packageName = controller.packageName,
+        isMediaNotificationController = session.isMediaNotificationController(controller),
+    )
+
+    private fun performDesktopLyricsAction() {
+        val repo = settingsRepository ?: return
+        val settings = repo.settings.value
+        val action = desktopLyricsMediaAction(
+            enabled = settings.desktopLyricsEnabled,
+            locked = settings.desktopLyricsLocked,
+            permissionGranted = Settings.canDrawOverlays(this),
+        )
+        Diag.log(DIAG_TAG, "media button click action=$action")
+        when (action) {
+            DesktopLyricsMediaAction.ENABLE -> serviceScope.launch {
+                // 显式关闭后重新开启从未锁定态进入。
+                repo.setDesktopLyricsLocked(false)
+                repo.setDesktopLyricsEnabled(true)
+                refreshDesktopLyricsButton()
+            }
+
+            DesktopLyricsMediaAction.DISABLE -> serviceScope.launch {
+                repo.setDesktopLyricsEnabled(false)
+                refreshDesktopLyricsButton()
+            }
+
+            DesktopLyricsMediaAction.UNLOCK -> serviceScope.launch {
+                repo.setDesktopLyricsLocked(false)
+                refreshDesktopLyricsButton()
+            }
+
+            DesktopLyricsMediaAction.OPEN_SETTINGS -> {
+                // Android 的 BAL 限制禁止后台直接拉起设置页；媒体卡片的 session activity
+                // 已切到设置入口，用户点卡片即可进入，按钮本身只做提示。
+                Toast.makeText(this, "请到应用设置开启桌面歌词悬浮窗权限", Toast.LENGTH_SHORT).show()
+                Diag.log(DIAG_TAG, "desktop lyrics permission missing → guide via app settings")
+            }
+        }
     }
 
     private fun updateNotificationCommands(session: MediaSession, controller: MediaSession.ControllerInfo) {
@@ -234,7 +412,14 @@ class PlaybackService : MediaSessionService() {
             .removeIf(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, hideNext)
             .build()
         notificationState = state
-        session.setAvailableCommands(controller, MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS, commands)
+        val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+            .apply {
+                // 此处会覆盖 onConnect 设置的可用命令；通知控制器必须保留桌面歌词自定义命令，
+                // 否则平台 PlaybackState 不会把该按钮转成 custom action。
+                if (isSystemMediaController(session, controller)) add(desktopLyricsCommand)
+            }
+            .build()
+        session.setAvailableCommands(controller, sessionCommands, commands)
         Diag.log(DIAG_TAG, "notification skip hidePrevious=$hidePrevious hideNext=$hideNext")
     }
 
@@ -247,12 +432,15 @@ class PlaybackService : MediaSessionService() {
         }.getOrNull()
     }
 
-    /** 媒体通知点击后回到应用主界面。 */
-    private fun buildSessionActivity(): PendingIntent {
+    /** 媒体通知点击后回到应用主界面；缺授权时带设置页跳转 extra。 */
+    private fun buildSessionActivity(openDesktopLyricsSettings: Boolean = false): PendingIntent {
         val intent = Intent(this, MainActivity::class.java).apply {
             action = Intent.ACTION_MAIN
             addCategory(Intent.CATEGORY_LAUNCHER)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (openDesktopLyricsSettings) {
+                putExtra(MainActivity.EXTRA_OPEN_DESKTOP_LYRICS_SETTINGS, true)
+            }
         }
         return PendingIntent.getActivity(
             this,
