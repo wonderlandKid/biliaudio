@@ -4,7 +4,7 @@
 
 ## 交接方式
 
-CP1 已通过设计审查；CP2 实施完成（待审查），其余检查点待实施。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
+CP1 已通过设计审查；CP2 已返工（待复审），复审通过后进入 CP3。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
 
 ### CP1 · 确认状态和所有权
 
@@ -181,7 +181,7 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 
 提取两处可共享的最小歌词读取和当前行定位逻辑。后台运行独立于页面 ViewModel 生命周期。切歌立即清旧行，取消或忽略迟到结果；切换本地/在线来源、调整偏移和跳播均重新定位。相同歌词不随播放进度重复读取或解析。用同一组时间输入核对两端，覆盖首行之前、边界、末行、多 P、单 P 分曲和快切；提交回归测试及结果。
 
-#### CP2 交付证据（2026-12-05，待审查）
+#### CP2 交付证据（2026-12-05）
 
 **交接信息**
 
@@ -230,6 +230,73 @@ CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口�
 2. 完整 `LyricsTrackKey` 是否足以区分空 UID 的历史曲目；是否还需要 albumId/其他字段。
 3. 删除 `LyricsViewModel`、页面直接使用 `AppContainer.currentLyrics` 是否符合现有 UI 架构约定（页面私有 VM 仍是其他页面的默认写法）。
 4. `LyricsClock` 的插值/暂停语义是否与旧播放页一致（旧实现按 `elapsedRealtime` 插值，暂停返回状态位置）。
+
+#### CP2 审查结论（2026-12-05）
+
+**需返工，暂缓 CP3。** 审查范围为 `b414af2..34ae32f`。进程级会话和共享时钟的方向符合 CP1，Room 与归档契约无差异。以下问题集中在切歌时的曲目归属及消费者生命周期。 审查独立执行 `./gradlew --offline :app:testDebugUnitTest --rerun`，281 项通过，无失败和跳过。`git diff --check` 通过。下列竞态来自源码核对，现有测试未覆盖对应时序。
+
+| 优先级 | 发现与证据 | 复验条件 |
+| --- | --- | --- |
+| P1 | **单曲歌词可能写入下一首。** `NowPlayingLyricsPane.kt:135–146` 先异步读取文件，`CurrentLyricsSession.kt:660–670` 到读取结束才捕获 `currentKey`。A 发起导入、读文件时切到 B，保存使用 B 的键和偏移。 | 发起导入时绑定实际目标曲目。在文件选择或读取期间切歌时，按发起目标保存，或取消并提示。用可控制的文件读取延迟复验，断言 B 的快照和来源偏好都未被改写。 |
+| P1 | **同专辑空 UID 曲目会复用上一首的新匹配。** `CurrentLyricsSession.kt:143–147, 271–306, 324–337, 374–389, 572–575` 仍按 `album:<id>` 读写自动快照和缓存在线候选。A 已成功保存后切到同键的 B，即使完整身份触发重载，B 仍可直接读到 A 的歌词。写前检查与事务之间的迟到写入也未覆盖。现有空 UID 测试只断言 trackId 和读取次数。 | 保留历史存储格式和已有用户导入数据，同时给本轮自动匹配及会话候选明确曲目归属。覆盖 A 成功后切 B、A 的保存挂起后切 B，断言 B 的歌词内容和可见状态。 |
+| P2 | **歌词内容与播放时钟可跨曲配对。** `CurrentLyricsSession.kt:124–131, 204–210` 由独立订阅发布播放与歌词状态，`NowPlayingLyricsPane.kt:118–125, 193–199` 未校验两份状态对应同曲。无消费者期间切歌再重开时，缓存中仍是旧曲歌词。第 581 行的时钟锚点也未随曲目身份重置。 | 只有当前曲目与歌词身份一致时才渲染和响应点行跳播，并在曲目变化时重置时钟。复验快切、关闭期间切歌再打开，以及两曲切换瞬间位置和播放标志相同。 |
+| P2 | **最后一个消费者退出后仍可能触发加载。** `CurrentLyricsSession.kt:720–726` 的恢复写入独立于加载任务。最后一个句柄关闭后，如果恢复此时返回且 `currentKey` 仍相等，会直接调用 `load`。同时，`NowPlayingLyricsPane.kt:114–119` 的句柄按组合生命周期持有，Activity 进入后台后 StateFlow 收集虽暂停，句柄仍可能激活后台搜索。 | 保留用户主动写入，零消费者时只标记待重载。页面消费者应随可见生命周期释放。复验延迟恢复完成及从展开的歌词页按 Home 后切歌，并验证第二个活跃消费者可以继续读取。 |
+
+复审请补齐真实内容断言及覆盖范围。当前新增测试覆盖通用时间边界，尚缺同时覆盖单 P 分曲与多 P 的同输入定位验证。窗口接入仍由后续检查点交付。
+
+#### CP2 返工交付（2026-12-05，待复审）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `34ae32f`（审查范围）→ `3b6f205`（返工代码/测试）→ 本文件所在的 docs 提交 |
+| 改动路径 | `player/lyrics/CurrentLyricsSession.kt`、`ui/player/lyrics/NowPlayingLyricsPane.kt`、`ui/lyrics/LyricsManagementScreen.kt`、`player/lyrics/CurrentLyricsSessionTest.kt`；同步 `docs/LYRICS.md` |
+| 未改动 | Room/schema、归档/备份、Manifest、`PlaybackContracts.kt`、版本号；本轮仍不产出 APK/ZIP（按计划 CP5） |
+| 验证方式 | `./gradlew :app:compileDebugKotlin`、`:app:assembleDebug`、`:app:testDebugUnitTest`；AVD `biliaudio_api36`（Android 16/API36）冒烟 |
+| 未测项 | 空 UID 曲目的真实库 UI、多 P 真机、授权/窗口（CP3）、release/R8 与 dist（CP5） |
+
+**逐条返工**
+
+| 审查发现 | 处理 |
+| --- | --- |
+| P1 导入可能写到下一首 | 导入按钮在打开文件选择器前调用 `beginLocalImport()`，把当前 `LyricsTrackKey` 和当时 `delayMs` 封成 `LyricsImportTarget`；`importLocal(target, raw, name)` 先比对完整 key 与 trackId，切歌则提示「曲目已切换，已取消导入」且不写库、不清偏好。UI 不再在读完文件后才取 `currentKey`。 |
+| P1 空 UID 同专辑串自动匹配/候选 | 新增 `lyricsOwnKey()`：非空 uid 用 uid，空 uid 用 `track:<id>`；`LyricsTrackKey` 增加 `legacyUid`。自动匹配、手动在线候选、会话候选缓存、本地导入都按 own key；读取 own key 失败时才回退 `album:<id>`，且只接受 `isManual` / `LOCAL_FILE` / `suppressed` 的用户资产，旧共享自动行忽略。偏移/关闭/恢复写当前实际读取到的行（`activeStoredUid`）。管理页补 `track:<id>` 关联。 |
+| P2 歌词与播放时钟跨曲配对 | 新增 `LyricsUiState.matchesPlayback()`；播放页以 `displayedParsed`（仅 trackId 一致时）驱动同步/纯文本/空态/偏移按钮，切歌瞬间显示加载；点行跳播只在已渲染的同曲歌词上可点。`LyricsClock` 按 `playback.trackId` 重建，锚点 effect 也带 trackId。 |
+| P2 最后一个消费者退出后仍加载 / 后台搜索 | `load()` 在零消费者时只置 `needsReload` 并返回；`restoreAuto` 等用户写入保留，但完成后不触发加载。页面消费者从组合期改为 `LifecycleStartEffect`（STARTED 获取、STOP/销毁释放），Home/锁屏后不再跟踪切歌或搜索；返回时重新 acquire 并补加载。 |
+
+**复审要求补充的测试**
+
+新增 9 项，重点断言真实内容而非只看 trackId/次数：
+
+| 测试 | 断言 |
+| --- | --- |
+| `blankUid_autoMatchIsAttributedToOwnTrack` | A 自动匹配成功写 `track:1`；切 B 后 B 无歌词、不读 A 的行、`album:7` 无新写入 |
+| `lateAutoSaveForBlankUid_doesNotLeakToNextTrack` | A 保存挂起时切 B；A 的迟到写入只落在 `track:1`，B 状态与快照均无 A 内容 |
+| `blankUid_legacySharedLocalLyricsRemainReadable` | 旧 `album:7` 本地导入仍可读，兼容用户既有数据 |
+| `blankUid_legacyAutoRowIsNotReused` | 旧共享自动行被忽略，A 重新匹配而不是直接展示旧结果 |
+| `importTarget_afterTrackSwitch_cancelsWithoutWritingNextTrack` | 目标 A、当前 B 时导入取消；B 快照/偏好未改，提示正确 |
+| `restoreAfterLastConsumer_marksReloadWithoutLoading` | 延迟 restore 完成后零消费者不加载；重新 acquire 才补加载 |
+| `secondActiveConsumer_keepsLoadingUntilLastHandleCloses` | 关闭第一个句柄后第二个仍可触发加载；最后一个关闭后停止 |
+| `lyricsStateMatchesPlayback_onlyForSameTrack` | 位置/播放标志相同但 trackId 不同 → 不匹配 |
+| `singleAndMultiPageTracks_locateSameLineForSameTrackPosition` | 单 P 与多 P 曲目用相同曲内位置+偏移定位到同一行，时长取曲内时长 |
+
+- `./gradlew :app:testDebugUnitTest`：**290 个测试，0 失败**（上次 281 + 本轮 9）。
+- `./gradlew :app:compileDebugKotlin`、`:app:assembleDebug`：成功；`git diff --check` 通过。
+
+**模拟器复验**
+
+- 展开歌词页播放 PartA → 按 Home → 通知栏/媒体键连切到 PartB、PartC：后台日志没有新的 `[Lyrics] try album lyrics search`。
+- 返回 App：PartC 显示加载/「没有匹配到合适的歌词」，不残留 PartA 的行；随后出现 PartC 的歌词搜索日志。
+- 在 PartC 歌词页打开「导入本地歌词」，文件选择器期间用媒体键切到 PartB 再选择文件：页面提示「曲目已切换，已取消导入」，PartB 原有歌词与偏好未变。
+- PartA/PartB 的既有本地导入仍正常显示、切行。
+
+**已知限制 / 复审重点**
+
+- 空 UID 曲目的旧 `album:<id>` **手动在线/本地导入/已关闭**仍按历史语义在多首间共享；只有旧自动匹配行被忽略。若要求连用户资产也按曲目隔离，需要迁移策略与用户提示，本轮未做。
+- 新 `track:<id>` 键依赖 Room 自增 `Track.id`；归档恢复/重建库后 id 可能变化，歌词属设备缓存，可能需重新匹配。历史 `album:<id>` 用户资产不受影响。
+- 导入目标用 `remember` 持有；文件选择器期间进程被杀会丢失目标（结果自然取消），不做恢复。
+- `LifecycleStartEffect` 以 Activity STARTED 为准；多窗口/悬浮系统弹层仍按实际生命周期，实测覆盖在 CP5。
 
 ### CP3 · 接通授权与窗口生命周期
 

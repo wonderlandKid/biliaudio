@@ -25,11 +25,13 @@
 
 ### 1.1 当前曲共享会话（CP2 起）
 
-- `player/lyrics/CurrentLyricsSession`（`AppContainer.currentLyrics`）是进程内唯一的当前曲歌词读取方：页面通过 `acquire()/close()` 注册消费者，第一个消费者激活跟踪与加载，最后一个退出后停止跟踪但保留状态可读；
+- `player/lyrics/CurrentLyricsSession`（`AppContainer.currentLyrics`）是进程内唯一的当前曲歌词读取方：页面按可见生命周期（STARTED）通过 `acquire()/close()` 注册消费者，第一个消费者激活跟踪与加载，最后一个退出后停止跟踪但保留状态可读；Home/锁屏/收起后不会在后台为切歌发起在线匹配；
 - 页面与后续桌面歌词只订阅同一份 `uiState`/`playback`，不各自搜索/写库；来源偏好、手选在线、偏移、关闭/恢复统一由会话处理；
-- 管理页等外部本地歌词变更仍通过 `localLyricsUpdates` 通知：有消费者时立即重载，无消费者时只记脏，下次激活再补，避免后台切歌发起在线匹配；
-- 迟到结果用 generation + 完整曲目身份（存储键 + trackId + startMs + 标题/时长）校验；`trackUid` 为空回退 `album:<id>` 时不会把同专辑其他曲目认成同一首；
-- 定位统一走 `data/lyrics/LyricsTimeline`（曲内位置 + 偏移、首行前无可显示行、同时刻取最后一行）与 `LyricsClock`（250ms tick 间插值，暂停不外推）；播放页与桌面歌词使用同一套有效时间。
+- 管理页等外部本地歌词变更仍通过 `localLyricsUpdates` 通知：有消费者时立即重载，无消费者时只记脏，下次激活再补；
+- 迟到结果用 generation + 完整曲目身份（存储键 + trackId + startMs + 标题/时长）校验；空 UID 历史曲目的新自动匹配/导入写在 `track:<id>`，旧 `album:<id>` 行只回退用户资产（本地导入/手动选择/已关闭），旧共享自动行直接忽略；
+- 本地导入在发起时绑定目标曲目并携带当时的偏移；文件选择/读取期间切歌则取消并提示，不会把 A 的文件写到 B；
+- 定位统一走 `data/lyrics/LyricsTimeline`（曲内位置 + 偏移、首行前无可显示行、同时刻取最后一行）与 `LyricsClock`（250ms tick 间插值，暂停不外推）；播放页与桌面歌词使用同一套有效时间；
+- 播放页只有在 `LyricsUiState.trackId == LyricsPlaybackState.trackId` 时才渲染歌词和响应点行跳播；切歌瞬间显示加载而不是上一首的行。
 
 ## 2. 在线歌词源
 
@@ -74,7 +76,7 @@
 
 | 列 | 说明 |
 | --- | --- |
-| `trackUid` | 主键，曲目稳定 uid（与歌单/统计同源） |
+| `trackUid` | 主键：优先 `Track.uid`；空 UID 历史曲目的新写入用 `track:<id>`；旧 `album:<id>` 仅作本地/手动/关闭数据的兼容回退 |
 | `rawLyrics` | 歌词原文（不解析落库，展示时解析） |
 | `sourceType` / `sourceName` | 来源类型（ONLINE / LOCAL_FILE / NONE）与名称（用于来源面板打勾） |
 | `delayMs` | 歌词时间偏移（正数 = 歌词提前） |
@@ -83,6 +85,7 @@
 | `updatedAtMs` | 更新时间 |
 
 - 保存语义：自动匹配保存不会覆盖「手动选择」或「已关闭」；手动选择会清掉关闭状态，切换到在线时保留本地原文；
+- 空 UID 曲目的历史共享行：`album:<id>` 下旧版本的自动匹配行归属不明，读取时忽略并重新匹配；本地导入/手动在线/已关闭属于用户资产，继续复用；新自动匹配、手动在线候选与本地导入按 `track:<id>` 归属到具体曲目。
 - 无外键（曲目删除后残留的歌词不会被展示，也不影响功能）；
 - 歌词属于设备本地缓存，**不进入音乐库归档/用户数据备份**。
 
