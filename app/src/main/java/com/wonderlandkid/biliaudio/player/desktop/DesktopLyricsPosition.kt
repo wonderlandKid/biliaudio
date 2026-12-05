@@ -56,8 +56,9 @@ internal fun lockedAlphaForThreshold(threshold: Float): Float {
 }
 
 /**
- * 锁定态小锁的独立窗口位置：优先贴在歌词右侧，其次左侧、下方、上方；
- * 都放不下时以歌词左上为基准夹在安全区域内；正常空间下小锁窗口不与歌词窗口重叠。
+ * 锁定态小锁的独立窗口位置：优先右侧、左侧、下方、上方，且小锁矩形不得与
+ * 主歌词矩形相交。贴边时先在垂直于候选的方向夹紧；确实放不下返回 null，
+ * 让用户改走媒体卡片/设置解锁，避免小锁盖住应穿透的正文。
  */
 internal fun desktopLyricsLockPoint(
     available: DesktopLyricsBounds,
@@ -67,26 +68,29 @@ internal fun desktopLyricsLockPoint(
     mainHeight: Int,
     lockSize: Int,
     gap: Int,
-): DesktopLyricsPoint {
+): DesktopLyricsPoint? {
     val size = lockSize.coerceAtLeast(0)
-    val rightX = mainX + mainWidth + gap
-    val leftX = mainX - size - gap
-    val belowY = mainY + mainHeight + gap
-    val aboveY = mainY - size - gap
-    val candidates = listOf(
-        DesktopLyricsPoint(rightX, mainY),
-        DesktopLyricsPoint(leftX, mainY),
-        DesktopLyricsPoint(mainX, belowY),
-        DesktopLyricsPoint(mainX, aboveY),
-    )
-    candidates.firstOrNull { point ->
-        point.x >= available.left && point.x + size <= available.right &&
-            point.y >= available.top && point.y + size <= available.bottom
-    }?.let { return it }
     val maxX = (available.right - size).coerceAtLeast(available.left)
     val maxY = (available.bottom - size).coerceAtLeast(available.top)
-    return DesktopLyricsPoint(
-        x = mainX.coerceIn(available.left, maxX),
-        y = mainY.coerceIn(available.top, maxY),
-    )
+    fun inside(x: Int, y: Int): Boolean =
+        x >= available.left && y >= available.top && x + size <= available.right && y + size <= available.bottom
+
+    val rightX = mainX + mainWidth + gap
+    if (rightX >= available.left && rightX + size <= available.right) {
+        return DesktopLyricsPoint(rightX, mainY.coerceIn(available.top, maxY))
+    }
+    val leftX = mainX - size - gap
+    if (leftX >= available.left && leftX + size <= available.right) {
+        return DesktopLyricsPoint(leftX, mainY.coerceIn(available.top, maxY))
+    }
+    val belowY = mainY + mainHeight + gap
+    if (belowY >= available.top && belowY + size <= available.bottom) {
+        return DesktopLyricsPoint(mainX.coerceIn(available.left, maxX), belowY)
+    }
+    val aboveY = mainY - size - gap
+    if (aboveY >= available.top && aboveY + size <= available.bottom) {
+        return DesktopLyricsPoint(mainX.coerceIn(available.left, maxX), aboveY)
+    }
+    // 所有候选都放不下：不再回退到正文内，交给上层隐藏小锁。
+    return null
 }

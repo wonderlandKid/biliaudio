@@ -465,6 +465,7 @@ class DesktopLyricsController(
             }
             view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 if (!dragging) positionWindowIfNeeded()
+                if (locked) ensureLockWindow()
             }
             view.requestApplyInsets()
             if (locked) ensureLockWindow() else removeLockWindow()
@@ -567,9 +568,24 @@ class DesktopLyricsController(
             positionLockWindowIfNeeded()
             return
         }
+        // 必须等主窗口完成一次布局，才有正文实际宽高作为小锁锚点。
+        if (!mainView.isLaidOut || mainView.width <= 0 || mainView.height <= 0) return
         val context = windowContext ?: return
         val wm = windowManager ?: return
         val size = (LOCK_SIZE_DP * appContext.resources.displayMetrics.density).roundToInt()
+        val safe = safeDisplayBounds()
+        val point = desktopLyricsLockPoint(
+            available = DesktopLyricsBounds(0, 0, safe.width, safe.height),
+            mainX = mainParams.x,
+            mainY = mainParams.y,
+            mainWidth = mainView.width,
+            mainHeight = mainView.height,
+            lockSize = size,
+            gap = (LOCK_GAP_DP * appContext.resources.displayMetrics.density).roundToInt(),
+        ) ?: run {
+            Diag.log(TAG, "lock window hidden: no non-overlapping space")
+            return
+        }
         val lock = ImageView(context).apply {
             setImageResource(com.wonderlandkid.biliaudio.R.drawable.ic_desktop_lyrics_lock)
             setColorFilter(Color.WHITE)
@@ -595,6 +611,8 @@ class DesktopLyricsController(
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            x = point.x
+            y = point.y
             alpha = 1f
             title = "DesktopLyricsLock"
         }
@@ -604,7 +622,7 @@ class DesktopLyricsController(
             lockParams = params
             lockSizePx = size
             positionLockWindowIfNeeded()
-            Diag.log(TAG, "lock window show at x=${params.x} y=${params.y} main=${mainParams.x},${mainParams.y} ${mainView.width}x${mainView.height}")
+            Diag.log(TAG, "lock window show at x=${point.x} y=${point.y} main=${mainParams.x},${mainParams.y} ${mainView.width}x${mainView.height}")
         } catch (error: Exception) {
             Diag.log(TAG, "lock window add FAILED ${error.javaClass.simpleName}: ${error.message}", error)
         }
@@ -619,6 +637,7 @@ class DesktopLyricsController(
         val safe = safeDisplayBounds()
         val available = DesktopLyricsBounds(0, 0, safe.width, safe.height)
         val density = appContext.resources.displayMetrics.density
+        if (!mainView.isLaidOut || mainView.width <= 0 || mainView.height <= 0) return
         val point = desktopLyricsLockPoint(
             available = available,
             mainX = mainParams.x,
@@ -627,7 +646,11 @@ class DesktopLyricsController(
             mainHeight = mainView.height,
             lockSize = lockSizePx,
             gap = (LOCK_GAP_DP * density).roundToInt(),
-        )
+        ) ?: run {
+            removeLockWindow()
+            Diag.log(TAG, "lock window hide: no non-overlapping space")
+            return
+        }
         if (params.x == point.x && params.y == point.y) return
         val desired = copyWindowParams(params).apply {
             x = point.x
@@ -951,7 +974,7 @@ class DesktopLyricsController(
         const val ADD_FAIL_BACKOFF_MS = 5_000L
         const val DEFAULT_BOTTOM_MARGIN_DP = 240f
         const val WINDOW_HORIZONTAL_MARGIN_DP = 48f
-        const val LOCK_SIZE_DP = 44f
+        const val LOCK_SIZE_DP = 48f
         const val LOCK_GAP_DP = 8f
     }
 }
