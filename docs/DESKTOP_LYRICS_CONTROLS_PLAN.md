@@ -1,6 +1,6 @@
 # 桌面歌词双语与快捷控制计划
 
-基线 v0.97.0。CP6 已通过复审；CP7 已通过复审，可以进入 CP8。DeepSeek 每次只实施一个检查点，完成后在对应小节记录提交范围、验证命令、设备与 Android 版本、实际结果及未测项，然后停下等待 Codex 审查。通过后进入下一项。交互回归附短录屏或可核对的日志。附件只用于确认媒体卡片入口、悬浮栏和锁图标的交互意图。
+基线 v0.97.0。CP6、CP7 已通过复审；CP8 已交付（待审查），复审通过后进入 CP9。DeepSeek 每次只实施一个检查点，完成后在对应小节记录提交范围、验证命令、设备与 Android 版本、实际结果及未测项，然后停下等待 Codex 审查。通过后进入下一项。交互回归附短录屏或可核对的日志。附件只用于确认媒体卡片入口、悬浮栏和锁图标的交互意图。
 
 ## 单测分工
 
@@ -269,6 +269,53 @@ DeepSeek 在开发阶段补齐所需测试，执行编译和设备自验，交�
 复用现有窗口控制器、位置持久化和设置。开启态轻点展开操作，拖动超过触摸阈值后才进入拖动，松手后保存位置。锁定态正文沿用 `FLAG_NOT_TOUCHABLE` 与系统透明度阈值。独立的小锁触控区域贴在正文旁，范围和位置可单独测量，避免覆盖正文或形成整块隐形点击区。如采用第二个小窗口，服务统一持有并清理两个窗口，确保触控区域无重叠、无重复实例。两个入口都只解除锁定并保留开启。窗口按钮有可操作的无障碍标签，文字行更新和尺寸变化时小锁随位置更新。
 
 验收以一段录屏覆盖轻点展开、拖动、点锁、点击歌词正文下方应用、点击小锁解锁、从设置解锁。补测小锁贴边可点、横竖屏、大字号、撤权、锁屏、回应用、清理服务和进程重启。Android 12+ 在实际下方应用验证正文穿透，仅小锁命中区域接收解锁操作。 [Android 悬浮窗触摸规则](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#FLAG_NOT_TOUCHABLE)
+
+#### CP8 交付证据（2026-12-05，待审查）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `881848b`（CP7 复审通过）→ `b789cda`（CP8 代码/测试）→ 本文件所在 docs 提交 |
+| 改动路径 | `DesktopLyricsController.kt`、`DesktopLyricsPosition.kt`、`DesktopLyricsWindowView.kt`；新增 `DesktopLyricsLockPointTest.kt`、3 张截图 |
+| 未改动 | 设置/媒体卡片入口、显示条件、位置持久化格式、归档/备份格式；未升版本、不产出 APK/ZIP（CP9） |
+| 设备 | AVD `biliaudio_api36`（Android 16 / API 36，1080×1920）；未使用真机 |
+| 验证方式 | `assembleDebug`、`compileDebugUnitTestKotlin`、API36 模拟器走查、`dumpsys window`、SharedPreferences、Logcat、`git diff --check`；按新约定不执行单测，留审查方 |
+| 未测项 | 真机、点击穿透下方应用、横屏、系统大字号重新走查、锁屏/撤权/进程重启、完整录屏、review 单测 |
+
+**实现**
+
+- 主歌词窗口新增操作区：开启态轻点歌词切换「关闭」「锁定」两个按钮，带 contentDescription；拖动超过 `ViewConfiguration.scaledTouchSlop` 才开始移动，松手按既有归一化位置持久化。轻点不会误触发拖动，拖动也不会误展开操作区。
+- 锁定态主窗口继续使用 `FLAG_NOT_TOUCHABLE` 和系统遮挡透明度阈值，正文触摸穿透；新增独立 44dp 小锁窗口（`ImageView` + 无障碍「解锁桌面歌词」），完全由 `DesktopLyricsController` 持有、定位和清理，避免整块透明点击区覆盖正文。
+- 小锁优先贴在歌词右侧，其次左侧、下方、上方；空间不足时夹在安全区域内。主窗口内容/字号/位置变化时小锁随主窗口重新定位；小锁点击只清除锁定、保留开启，设置页解锁路径不变。
+- 「关闭」操作只把 `desktopLyricsEnabled` 置为 false，立即隐藏主窗口和小锁；媒体卡片与设置页的开关/锁定入口保持原契约。操作区显示时也可以关闭。
+- 新增 `desktopLyricsLockPoint` 纯函数和右/左/下/贴边夹紧测试。
+
+**走查记录（AVD API36）**
+
+| 场景 | 结果 |
+| --- | --- |
+| 锁定态显示 | 主歌词 alpha=0.799；小锁独立窗口 frame `[749,1049][865,1165]` 位于歌词右侧 |
+| 点小锁解锁 | 点击小锁中心后 `locked=false`，小锁窗口移除，主歌词恢复可触摸、alpha=1.0 |
+| 轻点展开 | 点击歌词后操作区出现「关闭」「锁定」，窗口 frame 扩为 `[322,955][758,1227]` |
+| 操作区锁定 | 点「锁定」后 `locked=true`，操作区收起，小锁窗口重新出现在正文右侧 |
+| 拖动 | 超过阈值后 frame 从 `[377,1049][702,1227]` 移到 `[63,462][293,583]`；SharedPreferences 写入 `x=0.0741`、`y=0.2385`，没有误展开操作区 |
+| 操作区关闭 | 点「关闭」后 `enabled=false`，日志 `overlay close action`，主窗口和小锁立即隐藏 |
+| 小锁定位 | 纯函数测试覆盖右侧、左侧、下方和安全区夹紧；主窗口换行/字号变化由 layout 监听重新定位 |
+
+**证据**
+
+- 截图：[锁定态主歌词 + 独立小锁](screenshots/desktop_lyrics_cp8_locked.png)、[轻点展开关闭/锁定操作区](screenshots/desktop_lyrics_cp8_actions.png)、[操作区锁定后小锁重新出现](screenshots/desktop_lyrics_cp8_locked_button.png)。
+- Logcat：`lock window show/hide`、`lock button click → unlock`、`actions expanded=true`、`drag start/end`、`overlay lock/close action`。
+- 构建：`./gradlew :app:assembleDebug` 成功；`:app:compileDebugUnitTestKotlin` 成功；`git diff --check` 通过。按新约定未执行单测；新增 5 个小锁定位测试待审查方运行。
+
+**已知限制 / 复审重点**
+
+- 未录屏；未现场复测 Android 12+ 正文点击穿透下方应用（沿用 CP4 机制，锁定态仅新增小锁窗口）。
+- 未复测横屏/系统大字号下的操作区和小锁贴边；小锁位置已有纯函数测试，但设备边缘仍建议复审。
+- 未覆盖锁屏、撤权、清理服务、进程重启后的双窗口清理；窗口移除路径已统一调用 `removeLockWindow`。
+- 真机、OEM、完整辅助功能（TalkBack 实际焦点）留 CP9。
+- 本轮未升版本、未做 release/R8、未更新 `dist`、未打 tag。
 
 ## CP9 · 回归与发版
 
