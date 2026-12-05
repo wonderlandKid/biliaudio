@@ -23,6 +23,14 @@
        → 未命中/失败 → 「暂无歌词」+ 手动选源/本地导入
 ```
 
+### 1.1 当前曲共享会话（CP2 起）
+
+- `player/lyrics/CurrentLyricsSession`（`AppContainer.currentLyrics`）是进程内唯一的当前曲歌词读取方：页面通过 `acquire()/close()` 注册消费者，第一个消费者激活跟踪与加载，最后一个退出后停止跟踪但保留状态可读；
+- 页面与后续桌面歌词只订阅同一份 `uiState`/`playback`，不各自搜索/写库；来源偏好、手选在线、偏移、关闭/恢复统一由会话处理；
+- 管理页等外部本地歌词变更仍通过 `localLyricsUpdates` 通知：有消费者时立即重载，无消费者时只记脏，下次激活再补，避免后台切歌发起在线匹配；
+- 迟到结果用 generation + 完整曲目身份（存储键 + trackId + startMs + 标题/时长）校验；`trackUid` 为空回退 `album:<id>` 时不会把同专辑其他曲目认成同一首；
+- 定位统一走 `data/lyrics/LyricsTimeline`（曲内位置 + 偏移、首行前无可显示行、同时刻取最后一行）与 `LyricsClock`（250ms tick 间插值，暂停不外推）；播放页与桌面歌词使用同一套有效时间。
+
 ## 2. 在线歌词源
 
 - 接口：SPICaMusic 参考项目同款在线歌词服务（多来源聚合，实测返回网易云等来源候选）：
@@ -118,6 +126,9 @@
 | 网络 | `data/net/LyricsApiClient.kt` | 在线歌词接口（OkHttp + kotlinx.serialization） |
 | 存储 | `data/db/LyricEntity.kt`、`LyricsDao.kt`、`AppDatabase.kt`（v6） | Room `lyrics` 表与迁移 |
 | 仓库 | `data/repository/LyricsRepository.kt`、`data/impl/LyricsRepositoryImpl.kt` | 在线搜索 + 本机快照读写语义 |
+| 会话 | `player/lyrics/CurrentLyricsSession.kt` | 当前曲歌词共享状态、单飞加载、来源/偏移/关闭动作 |
+| 定位 | `data/lyrics/LyricsTimeline.kt`、`data/lyrics/LyricsClock.kt` | 有效时间、当前行、暂停与 tick 间插值 |
+| 偏好 | `data/lyrics/LyricsSourcePreferences.kt`、`data/impl/LyricsSourcePreferencesImpl.kt` | 每曲「优先在线」（沿用 `lyrics_source`） |
 | UI | `ui/player/lyrics/NowPlayingLyricsPane.kt`、`LyricsViewModel.kt`、`LyricsSourceSheet.kt`、`LyricsOffsetSheet.kt`、`LyricLineRow.kt` | 播放页内嵌歌词 + 两个面板 |
 | 入口 | `ui/player/NowPlayingScreen.kt` | 封面页 ↔ 歌词页左右分页（HorizontalPager）；点封面或滑动切换 |
 | 容器 | `di/AppContainer.kt` | 注入 `lyricsRepository` |

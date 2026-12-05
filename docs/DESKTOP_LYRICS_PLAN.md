@@ -4,13 +4,13 @@
 
 ## 交接方式
 
-CP1 设计核对已完成（待审查），其余检查点待实施。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
+CP1 已通过设计审查；CP2 实施完成（待审查），其余检查点待实施。DeepSeek 每轮只完成一个检查点，然后停下。交接时在本文件对应小节追加起止提交、改动路径、验证命令和结果、未测项；涉及窗口的步骤附设备型号、Android 版本及录屏。唤醒审查时可直接说“按 docs/DESKTOP_LYRICS_PLAN.md 审查 CP2”。审查者对照上次通过的提交检查差异，记录通过或需返工、具体位置和复验结果；通过后再进入下一轮。所有步骤均保留现有数据层结构、归档与备份契约。
 
 ### CP1 · 确认状态和所有权
 
 只做设计核对。沿 LyricsViewModel.kt、LyricsParser.kt、PlaybackContracts.kt、PlaybackService.kt 和 AppContainer.kt 标出歌词来源、偏移、曲内时钟、服务销毁及订阅入口。交付一张显示条件表，覆盖开关、悬浮窗授权、前后台、锁屏、播放状态和歌词可用性。核对最低支持系统和目标 SDK。验收看每种退出路径是否都有明确的窗口清理者。
 
-#### CP1 交付证据（2026-12-05，待审查）
+#### CP1 交付证据（2026-12-05）
 
 > 结论先行：歌词来源、偏移、曲内时钟这三样现有链路都能提供，但还有三个直接决定 CP2/CP3 写法的缺口：①歌词状态只活在 Activity 作用域的 `LyricsViewModel` 里；②没有应用级前后台状态；③`PlaybackState` 没有「停止/播完」标志，只有 `isPlaying=false`。首版显示条件表见 §2（6 个维度），退出路径的窗口清理者见 §3，SDK 核对见 §4，需审查者拍板的点见 §5。
 
@@ -162,9 +162,74 @@ git status --short                             # 仅 docs/DESKTOP_LYRICS_PLAN.md
 
 CP1 设计核对完成，无代码改动；六个显示维度与全部退出路径已逐一落到清理者。等待审查确认 §6，尤其是 R1（停止语义）与 R2（外跳也算后台）两项。通过后进入 CP2：先提取进程级歌词读取/定位，再谈窗口。
 
+#### CP1 审查结论（2026-12-05）
+
+**通过，可以进入 CP2。** 核对范围为 `08f7625..b414af2`，交付仅含本计划。复查了歌词解析与定位、仓库通知、播放错误与结束事件、服务清理及 SDK 配置。以下结论覆盖交付证据中对应的建议，供后续检查点验收。设计审查采用源码核对和 `git diff --check`，窗口行为留到 CP3–CP5 实测。
+
+| 后续检查点 | 审查决定与验收 |
+| --- | --- |
+| CP2 · 一份当前曲歌词状态 | `LyricsRepositoryImpl.kt:78–165` 的本地更新流只覆盖本地保存、导入与删除。来源偏好、手选在线、偏移、关闭与恢复均须让页面和桌面消费者读到同一状态。共享当前曲加载，避免两个消费者各自自动匹配和写入。验证页面退出后仍可读取，以及未开启桌面歌词且页面没有订阅时无需额外发起在线匹配。保留历史曲目的存储键回退，校验迟到结果时还要核对实际当前曲，避免空 UID 曲目误认成同一首。 |
+| CP2 · 统一定位 | 沿用曲内位置加偏移与现有 `findPlayingIndex`，时长未知时沿用播放页只设下限的规则。首行前视为无可显示行，同时间戳定位到现有算法选中的最后一行。暂停时普通进度停止外推，显式跳播、来源及偏移变化仍按新输入定位。以同一有效时间验证两端，保留播放页的插值。 |
+| CP3 · 暂停和停止 | `PlaybackState` 未暴露播完字段，`PlaybackService` 已持有同一个 Media3 播放器（`PlaybackService.kt:111–163`）。由服务通过播放器事件处理 `STATE_ENDED`、停止和播放失败，队列播完或失败时隐藏，并复验重播或重试后恢复。保持 `PlaybackContracts.kt` 公共接口。暂停或暂时缓冲只保留同一曲目已显示的有效行，冷启动暂停与无可显示行时保持隐藏。切歌、回到前台或锁屏清理后，等恢复播放再显示。服务销毁时取消监听和订阅并清理窗口。 |
+| CP3 · 前后台及授权 | 首版按 Activity 可见性划分前后台。完全遮挡本应用的外部 Activity 计入后台。仍可见的多窗口及系统弹层以实际生命周期为准。复验主题重建、授权设置往返和首次加载时的可见性。只在用户操作时打开授权设置；服务活跃时通过 AppOps 授权变化信号触发复核，添加窗口前及返回应用时也执行 `canDrawOverlays()`。撤权时验证已有窗口消失并停止更新，即使播放处于暂停态。服务负责注销监听。 [Android AppOpsManager](https://developer.android.com/reference/android/app/AppOpsManager) |
+| CP3 · 系统版本与窗口 | 桌面歌词从 API 26 开始支持，24–25 不显示入口。API 30+ 使用与目标显示器关联的窗口 Context，26–29 使用兼容路径。主线程管理单实例，并在初次计算时检查屏幕是否交互和锁屏状态。设备本地总开关默认关闭。 [Android Context](https://developer.android.com/reference/android/content/Context#createWindowContext(int,%20android.os.Bundle)) |
+| CP4 · 锁定穿透 | Android 12+ 的跨应用触摸穿透取决于窗口级透明度。锁定时使用 `FLAG_NOT_TOUCHABLE`，将 `LayoutParams.alpha` 控制在系统允许的遮挡阈值内，并用其他应用实际接收点击来验收。另测解锁状态下窗口外触摸和锁定后文本对比度。 [Android WindowManager.LayoutParams](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#FLAG_NOT_TOUCHABLE) |
+
+CP2 的交付范围是共享歌词状态、定位及对应回归测试。窗口授权、系统窗口和拖动交互按 CP3、CP4 分别交付。
+
 ### CP2 · 得到与播放页一致的歌词行
 
 提取两处可共享的最小歌词读取和当前行定位逻辑。后台运行独立于页面 ViewModel 生命周期。切歌立即清旧行，取消或忽略迟到结果；切换本地/在线来源、调整偏移和跳播均重新定位。相同歌词不随播放进度重复读取或解析。用同一组时间输入核对两端，覆盖首行之前、边界、末行、多 P、单 P 分曲和快切；提交回归测试及结果。
+
+#### CP2 交付证据（2026-12-05，待审查）
+
+**交接信息**
+
+| 项 | 值 |
+| --- | --- |
+| 起止提交 | `b414af2`（CP1 通过）→ `0e8aa44`（代码/测试）→ 本文件所在的 docs 提交 |
+| 改动路径 | 新增 `player/lyrics/CurrentLyricsSession.kt`、`data/lyrics/LyricsTimeline.kt`、`LyricsClock.kt`、`LyricsSourcePreferences.kt`、`data/impl/LyricsSourcePreferencesImpl.kt`、3 个测试文件；修改 `NowPlayingLyricsPane.kt`、`LyricsSourceSheet.kt`、`LyricsOffsetSheet.kt`、`AppContainer.kt`；删除 `ui/player/lyrics/LyricsViewModel.kt`；同步 `docs/LYRICS.md` |
+| 未改动 | Room/schema、归档/备份、Manifest、`PlaybackContracts.kt`、设置字段、版本号；本轮不产出 APK/ZIP，按计划 CP5 统一发版 |
+| 验证方式 | `./gradlew :app:compileDebugKotlin`、`:app:assembleDebug`、`:app:testDebugUnitTest`；AVD `biliaudio_api36` 冒烟（Android 16/API36） |
+| 未测项 | 多 P 真机切换、授权/窗口行为（CP3）、拖动与锁定（CP4）、桌面消费者实际接入、release/R8 与 dist（CP5） |
+
+**实现要点**
+
+- **一份当前曲状态**：`AppContainer.currentLyrics` 持有进程级 `CurrentLyricsSession`，页面通过 `acquire()/close()` 注册消费者；只有会话读仓库、自动匹配、写库，页面与后续桌面歌词都只订阅 `uiState`/`playback`。
+- **按需激活**：歌词页组合时 acquire，收起/离开时 release；消费者为 0 时停止跟踪播放与加载，切歌不会发起在线匹配。已展示状态保留，重新打开仍可读取。
+- **本地变更不丢**：会话长期监听 `localLyricsUpdates`；有消费者时立即重载，无消费者时只置 `needsReload`，下次激活补加载（不在后台搜索）。
+- **迟到校验**：`generation` + 完整 `LyricsTrackKey`（存储键、trackId、startMs、标题、艺术家、专辑、时长）。`Track.uid` 为空回退 `album:<id>` 时，同专辑不同曲目不会互相覆盖。
+- **统一定位**：`LyricsTimeline` 负责 `position + delay` 夹取、首行前无可显示行、同时刻取最后一行；`LyricsClock` 负责两次 250ms tick 间插值且暂停不外推。播放页改用这两个共享实现，删除页面内的重复数学。
+- **来源/偏移/关闭/恢复**：全部移到会话；`lyrics_source` 偏好文件与键名保持不变，升级无需迁移。
+- **导入**：文件读取与格式校验仍在 UI 层（`readLocalLyricsFile`），会话只接收已校验的原文/文件名并保存，然后由本地更新流触发重载。
+- **页面壳**：`NowPlayingLyricsPane` 不再创建 `LyricsViewModel`；直接订阅 `container.currentLyrics`，并在 `DisposableEffect` 中注册消费者。
+
+**回归测试与结果**
+
+| 测试 | 数量 | 覆盖 |
+| --- | --- | --- |
+| `LyricsTimelineTest` | 10 | 排序、首行前、边界、行间、同时刻取最后一行、末行、空列表、正负偏移、已知时长双端夹取、未知时长只设下限 |
+| `LyricsClockTest` | 8 | playing 插值、偏移、时长上限、paused 不外推、paused 仍加偏移、重新 anchor、无 anchor、未知时长下限 |
+| `CurrentLyricsSessionTest` | 13 | 无消费者不加载/不搜索、加载共享状态、释放后仍可读、同曲重进不重复读取、换曲重载、空 UID 同专辑不串曲、旧曲迟到结果不覆盖、手选在线跨消费者共享偏好、偏移持久化与 seek、关闭/恢复、无消费者本地变更补加载、导入、进度 tick 不重读/不重解析 |
+
+- `./gradlew :app:testDebugUnitTest`：**281 个测试，0 失败**（基线 250 + 本轮 31）。
+- `./gradlew :app:compileDebugKotlin`、`:app:assembleDebug`：成功。
+- 模拟器冒烟：导入 3 行 LRC 后正确高亮当前行；收起并重新展开歌词页仍可读取；切到 PartB 后旧歌词立即消失并重新匹配；播放推进到第 3 行时高亮随之移动；未出现崩溃/空白页。
+
+**行为变化与已知限制**
+
+- 歌词加载从「Activity 作用域 ViewModel」改为「歌词页组合期消费者」：页面收起后（且桌面歌词未开启）不再为切歌搜索；重新展开时若曲目未变直接复用已展示状态，若期间切歌或本地歌词被改则补加载。这是 CP2 审查要求的行为，不再保留旧 VM 的后台常驻加载。
+- `sessionCandidates`（手动在线候选）仍只在本进程缓存；进程重启后回到自动匹配，维持原有行为。
+- 进程死亡后共享状态丢失，下次打开按 Room 快照/在线匹配重建；不做持久化。
+- 自动匹配的「检查当前曲 → 写库」仍存在极短的进程内窗口；写库后再次校验 key 不会更新 UI，但旧曲若与当前曲共用 `album:<id>` 存储键，理论上可能写入同一行。当前只在切歌时取消加载，未做跨协程写锁；如审查要求完全消除，可再加按存储键的写串行化。
+- 未做真机多 P、锁屏/后台（这些属于 CP3/CP5），也未跑 release/R8。
+
+**审查重点**
+
+1. 消费者绑定到歌词页组合期（而非 Activity）是否满足「页面退出后仍可读取 / 无订阅不发起匹配」。
+2. 完整 `LyricsTrackKey` 是否足以区分空 UID 的历史曲目；是否还需要 albumId/其他字段。
+3. 删除 `LyricsViewModel`、页面直接使用 `AppContainer.currentLyrics` 是否符合现有 UI 架构约定（页面私有 VM 仍是其他页面的默认写法）。
+4. `LyricsClock` 的插值/暂停语义是否与旧播放页一致（旧实现按 `elapsedRealtime` 插值，暂停返回状态位置）。
 
 ### CP3 · 接通授权与窗口生命周期
 
