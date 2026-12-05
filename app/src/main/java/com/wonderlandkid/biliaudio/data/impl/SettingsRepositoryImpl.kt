@@ -39,6 +39,11 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
         _settings.update { it.copy(homeStatsMode = mode) }
     }
 
+    override suspend fun setDesktopLyricsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DESKTOP_LYRICS, enabled).apply()
+        _settings.update { it.copy(desktopLyricsEnabled = enabled) }
+    }
+
     override suspend fun setDarkTheme(dark: Boolean?) {
         val editor = prefs.edit()
         when (dark) {
@@ -66,6 +71,7 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
             darkTheme = dark,
             diagnosticLogsEnabled = diagnosticLogs,
             homeStatsMode = homeStatsMode,
+            desktopLyricsEnabled = prefs.getBoolean(KEY_DESKTOP_LYRICS, false),
         )
     }
 
@@ -75,5 +81,6 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
         const val KEY_DARK_THEME = "dark_theme"
         const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
         const val KEY_HOME_STATS_MODE = "home_stats_mode"
+        const val KEY_DESKTOP_LYRICS = "desktop_lyrics_enabled"
     }
 }

@@ -3,6 +3,7 @@ package com.wonderlandkid.biliaudio
 import android.app.Application
 import com.wonderlandkid.biliaudio.data.net.BiliConstants
 import com.wonderlandkid.biliaudio.di.AppContainer
+import com.wonderlandkid.biliaudio.util.AppVisibility
 import com.wonderlandkid.biliaudio.util.Diag
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -16,6 +17,9 @@ class BiliAudioApp : Application(), SingletonImageLoader.Factory {
 
     lateinit var container: AppContainer
         private set
+
+    /** 进程级前台状态：桌面歌词据此在后台才显示。 */
+    val appVisibility = AppVisibility()
 
     /** 图片加载专用 OkHttp（B 站图床同样要求 UA/Referer）。 */
     val imageHttpClient: OkHttpClient by lazy {
@@ -34,6 +38,7 @@ class BiliAudioApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(appVisibility)
         container = AppContainer(this)
         container.warmUp()
         Diag.enabled = container.settingsRepository.settings.value.diagnosticLogsEnabled

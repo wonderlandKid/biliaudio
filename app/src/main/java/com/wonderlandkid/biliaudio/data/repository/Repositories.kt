@@ -141,6 +141,9 @@ interface SettingsRepository {
 
     /** 发现页听歌统计预览口径。 */
     suspend fun setHomeStatsMode(mode: HomeStatsMode)
+
+    /** 桌面歌词总开关（设备本地，不进入归档/备份）。 */
+    suspend fun setDesktopLyricsEnabled(enabled: Boolean)
 }
 
 /** 解析 B 站播放流（带缓存、按需刷新过期地址）。 */

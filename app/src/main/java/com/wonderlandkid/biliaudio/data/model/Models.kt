@@ -199,6 +199,8 @@ data class AppSettings(
     val diagnosticLogsEnabled: Boolean = true,
     /** 发现页「听歌统计」预览的默认口径（持久化，可在发现页切换） */
     val homeStatsMode: HomeStatsMode = HomeStatsMode.ALBUM_LISTEN_TIME,
+    /** 桌面歌词总开关（设备本地，默认关闭；不进入归档/备份） */
+    val desktopLyricsEnabled: Boolean = false,
 )
 
 /**

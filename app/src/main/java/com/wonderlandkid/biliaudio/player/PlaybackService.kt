@@ -17,6 +17,7 @@ import androidx.media3.session.MediaSessionService
 import com.wonderlandkid.biliaudio.BiliAudioApp
 import com.wonderlandkid.biliaudio.MainActivity
 import com.wonderlandkid.biliaudio.R
+import com.wonderlandkid.biliaudio.player.desktop.DesktopLyricsController
 import com.wonderlandkid.biliaudio.util.Diag
 
 /**
@@ -60,6 +61,7 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var engine: PlaybackEngine? = null
+    private var desktopLyricsController: DesktopLyricsController? = null
     private var artworkBitmapLoader: DataSourceBitmapLoader? = null
     private var notificationState: Pair<MediaSession.ControllerInfo, NotificationSkipVisibility>? = null
     private val notificationListener = object : Player.Listener {
@@ -163,6 +165,22 @@ class PlaybackService : MediaSessionService() {
         // 所以这里主动把 session 注册给服务：注册后 Media3 才会根据播放状态生成/更新
         // 媒体通知并调用 startForeground（否则 startForegroundService 会超时崩溃）。
         mediaSession?.let { addSession(it) }
+        val appContainer = (application as BiliAudioApp).container
+        runCatching {
+            DesktopLyricsController(
+                appContext = applicationContext,
+                player = playbackEngine.exoPlayer,
+                playbackController = playbackEngine,
+                lyricsSession = appContainer.currentLyrics,
+                settings = appContainer.settingsRepository.settings,
+                appForeground = (application as BiliAudioApp).appVisibility.isForeground,
+            ).also { controller ->
+                desktopLyricsController = controller
+                controller.start()
+            }
+        }.onFailure {
+            Diag.log(DIAG_TAG, "desktop lyrics start FAILED: ${it.javaClass.simpleName}: ${it.message}", it)
+        }
         Diag.log(DIAG_TAG, "service session created (notification/lockscreen ready)")
     }
 
@@ -184,6 +202,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         Diag.log(DIAG_TAG, "service onDestroy")
+        desktopLyricsController?.stop()
+        desktopLyricsController = null
         engine?.exoPlayer?.removeListener(notificationListener)
         engine?.pauseImmediately()
         mediaSession?.let { session ->

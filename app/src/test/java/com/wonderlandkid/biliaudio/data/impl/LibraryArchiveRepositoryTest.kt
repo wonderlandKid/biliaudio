@@ -335,6 +335,9 @@ class LibraryArchiveRepositoryTest {
         override suspend fun setHomeStatsMode(mode: HomeStatsMode) {
             _settings.value = _settings.value.copy(homeStatsMode = mode)
         }
+        override suspend fun setDesktopLyricsEnabled(enabled: Boolean) {
+            _settings.value = _settings.value.copy(desktopLyricsEnabled = enabled)
+        }
     }
 
     private class FakeBiliRepository : BiliRepository {

@@ -328,6 +328,21 @@ class SettingsViewModel(
         }
     }
 
+    /** 桌面歌词开关（设备本地；悬浮窗授权由设置页负责引导）。 */
+    fun setDesktopLyricsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                settingsRepository.setDesktopLyricsEnabled(enabled)
+                Diag.log("Settings", "desktop lyrics enabled=$enabled")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Diag.log("Settings", "save desktopLyrics FAILED", t)
+                _messages.tryEmit("保存桌面歌词设置失败：${t.message ?: "未知错误"}")
+            }
+        }
+    }
+
     fun setAudioQuality(preference: AudioQualityPreference) {
         viewModelScope.launch {
             try {

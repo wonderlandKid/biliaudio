@@ -1,7 +1,11 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
 import com.wonderlandkid.biliaudio.ui.navigation.LocalMiniPlayerContentInset
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -35,6 +39,7 @@ import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Storage
@@ -56,14 +61,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
@@ -84,6 +92,7 @@ import com.wonderlandkid.biliaudio.ui.theme.entrance
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -125,6 +134,7 @@ fun SettingsScreen(
     val lastAutoBackupAt by viewModel.lastAutoBackupAt.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val isExportingTree by viewModel.isExportingTree.collectAsStateWithLifecycle()
     val isImportingTree by viewModel.isImportingTree.collectAsStateWithLifecycle()
     val treeImportReport by viewModel.treeImportResult.collectAsStateWithLifecycle()
@@ -231,6 +241,19 @@ fun SettingsScreen(
                                     checked = preferOnline,
                                     onCheckedChange = { toggle() },
                                 )
+                            },
+                        )
+                    }
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                item(key = "desktop_lyrics") {
+                    SettingsPadded {
+                        DesktopLyricsCard(
+                            enabled = settings.desktopLyricsEnabled,
+                            onEnabledChange = viewModel::setDesktopLyricsEnabled,
+                            onMessage = { message ->
+                                scope.launch { snackbarHostState.showSnackbar(message) }
                             },
                         )
                     }
@@ -474,6 +497,94 @@ fun SettingsScreen(
 // ---------------------------------------------------------------------------
 // 组件
 // ---------------------------------------------------------------------------
+
+/**
+ * 桌面歌词开关：开启前确认悬浮窗授权；从系统设置返回或恢复时重新读取实际授权。
+ * 只在 API 26+ 展示（窗口类型从 O 开始才可用）。
+ */
+@Composable
+private fun DesktopLyricsCard(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    onMessage: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    var permissionGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var awaitingPermission by remember { mutableStateOf(false) }
+
+    fun requestPermission() {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:${context.packageName}"),
+        )
+        awaitingPermission = true
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            awaitingPermission = false
+            onMessage("无法打开悬浮窗授权页，请到系统设置手动授权")
+        }
+    }
+
+    // 从系统授权页返回、或设置页重新可见时，以实际 canDrawOverlays 为准。
+    LifecycleResumeEffect(Unit) {
+        val granted = Settings.canDrawOverlays(context)
+        permissionGranted = granted
+        if (awaitingPermission) {
+            awaitingPermission = false
+            if (granted) {
+                onEnabledChange(true)
+            } else {
+                onMessage("未授予悬浮窗权限，桌面歌词未开启")
+            }
+        } else if (enabled && !granted) {
+            onEnabledChange(false)
+            onMessage("悬浮窗权限已失效，桌面歌词已关闭")
+        }
+        onPauseOrDispose { }
+    }
+
+    val toggle: () -> Unit = {
+        when {
+            enabled && !permissionGranted -> requestPermission()
+            enabled -> onEnabledChange(false)
+            permissionGranted || Settings.canDrawOverlays(context) -> onEnabledChange(true)
+            else -> requestPermission()
+        }
+    }
+
+    BiliGroup(contentPadding = PaddingValues(0.dp)) {
+        BiliGroupItem(
+            title = "桌面歌词",
+            subtitle = when {
+                enabled && !permissionGranted -> "悬浮窗权限不可用，点此重新授权"
+                enabled -> "播放时在桌面显示当前歌词，回到应用自动隐藏"
+                else -> "默认关闭；开启需授予「显示在其他应用上层」权限"
+            },
+            onClick = toggle,
+            leading = {
+                Icon(
+                    imageVector = Icons.Rounded.Lyrics,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(BiliLayout.leadingIconSize),
+                )
+            },
+            trailing = {
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { checked ->
+                        if (!checked) {
+                            onEnabledChange(false)
+                        } else {
+                            toggle()
+                        }
+                    },
+                )
+            },
+        )
+    }
+}
 
 @Composable
 private fun SectionTitle(title: String) {
