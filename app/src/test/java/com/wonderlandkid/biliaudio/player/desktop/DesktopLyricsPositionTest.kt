@@ -28,20 +28,20 @@ class DesktopLyricsPositionTest {
     }
 
     @Test
-    fun actions_chooseAvailableSideAndClampHorizontallyWithoutMovingLyrics() {
+    fun palette_chooseAvailableSideAndClampHorizontallyWithoutMovingLyrics() {
         val inset = DesktopLyricsBounds(20, 80, 1060, 1800)
         val centered = DesktopLyricsBounds(400, 800, 600, 900)
         val bottomLeft = DesktopLyricsBounds(20, 1700, 60, 1800)
 
-        assertEquals(DesktopLyricsPoint(430, 908), desktopLyricsActionsPoint(inset, centered, 140, 70, 8))
-        assertEquals(DesktopLyricsPoint(20, 1622), desktopLyricsActionsPoint(inset, bottomLeft, 140, 70, 8))
+        assertEquals(DesktopLyricsPoint(430, 908), desktopLyricsPalettePoint(inset, centered, 140, 70, 8))
+        assertEquals(DesktopLyricsPoint(20, 1622), desktopLyricsPalettePoint(inset, bottomLeft, 140, 70, 8))
     }
 
     @Test
-    fun actions_hideWhenNeitherSideFits() {
+    fun palette_hideWhenNeitherSideFits() {
         val available = DesktopLyricsBounds(0, 0, 500, 300)
         val lyrics = DesktopLyricsBounds(20, 80, 400, 220)
-        assertNull(desktopLyricsActionsPoint(available, lyrics, 140, 80, 8))
-        assertNull(desktopLyricsActionsPoint(available, lyrics, 600, 50, 8))
+        assertNull(desktopLyricsPalettePoint(available, lyrics, 140, 80, 8))
+        assertNull(desktopLyricsPalettePoint(available, lyrics, 600, 50, 8))
     }
 }

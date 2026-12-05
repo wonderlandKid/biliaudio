@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Lyrics
@@ -127,6 +128,7 @@ fun SettingsScreen(
     val viewModel: SettingsViewModel = appViewModel { container ->
         SettingsViewModel(
             settingsRepository = container.settingsRepository,
+            desktopLyricsAppearancePreferences = container.desktopLyricsAppearance,
             authRepository = container.authRepository,
             libraryArchiveRepository = container.libraryArchiveRepository,
             userDataBackupRepository = container.userDataBackupRepository,
@@ -134,6 +136,7 @@ fun SettingsScreen(
         )
     }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val desktopLyricsAppearance by viewModel.desktopLyricsAppearance.collectAsStateWithLifecycle()
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val lastAutoBackupAt by viewModel.lastAutoBackupAt.collectAsStateWithLifecycle()
 
@@ -304,6 +307,8 @@ fun SettingsScreen(
                                 }
                             },
                             onRequestPermission = ::requestOverlayPermission,
+                            backgroundEnabled = desktopLyricsAppearance.backgroundEnabled,
+                            onBackgroundChange = viewModel::setDesktopLyricsBackgroundEnabled,
                         )
                     }
                 }
@@ -569,6 +574,8 @@ private fun DesktopLyricsCard(
     awaitingPermission: Boolean,
     onToggle: () -> Unit,
     onRequestPermission: () -> Unit,
+    backgroundEnabled: Boolean,
+    onBackgroundChange: (Boolean) -> Unit,
 ) {
     val rowClick: () -> Unit = {
         when {
@@ -607,6 +614,22 @@ private fun DesktopLyricsCard(
                         }
                     },
                 )
+            },
+        )
+        BiliGroupItem(
+            title = "黑色背景遮罩",
+            subtitle = "提高桌面歌词在浅色背景上的对比度",
+            onClick = { onBackgroundChange(!backgroundEnabled) },
+            leading = {
+                Icon(
+                    imageVector = Icons.Rounded.Layers,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(BiliLayout.leadingIconSize),
+                )
+            },
+            trailing = {
+                Switch(checked = backgroundEnabled, onCheckedChange = onBackgroundChange)
             },
         )
     }

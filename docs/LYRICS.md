@@ -138,15 +138,16 @@
 | 入口 | `ui/player/NowPlayingScreen.kt` | 封面页 ↔ 歌词页左右分页（HorizontalPager）；点封面或滑动切换 |
 | 容器 | `di/AppContainer.kt` | 注入 `lyricsRepository` |
 
-## 9. 桌面歌词（v0.98.2）
+## 9. 桌面歌词（v0.98.3）
 
 - **入口**：设置 → 播放 →「桌面歌词」，默认关闭，只在 API 26+ 显示；API 24–25 隐藏入口。总开关、锁定和归一化位置写入设备本地 `biliaudio_settings`，不进入音乐库归档/备份。
 - **授权**：Manifest 只声明 `SYSTEM_ALERT_WINDOW`，不弹运行时权限框。用户主动开启时跳系统「显示在其他应用上层」页；返回/恢复和首次添加前用 `Settings.canDrawOverlays` 复核，服务存活时通过 AppOps 的 `SYSTEM_ALERT_WINDOW` 变化触发复核；撤权会移除窗口并释放歌词消费者。拒绝授权保持关闭并提示。
-- **窗口**：`PlaybackService` 持有 `DesktopLyricsController`；控制器在主线程管理歌词窗口和展开时的独立操作区（均 `TYPE_APPLICATION_OVERLAY`）。API 30+ 使用 display/window context，26–29 使用兼容 context；服务销毁统一注销监听/广播并移除两个窗口。
+- **窗口**：`PlaybackService` 持有 `DesktopLyricsController`；控制器在主线程管理歌词窗口和展开时的独立调色盘（均 `TYPE_APPLICATION_OVERLAY`）。API 30+ 使用 display/window context，26–29 使用兼容 context；服务销毁统一注销监听/广播并移除两个窗口。
 - **歌词来源与定位**：复用 `AppContainer.currentLyrics` 的 `CurrentLyricsSession`（与播放页同一份 `uiState`/`playback`），不另起在线匹配，不写第二份缓存；当前行仍用 `LyricsTimeline` 的曲内位置+偏移、首行前无可显示行、同刻取最后一行。主行下方按同一当前行显示译文，多语种变体优先中文，缺译文收起第二行；桌面和播放页共用 `preferredTranslation()`。
 - **显示条件**：总开关开、悬浮窗授权、App 在前台时隐藏、屏幕交互、未锁屏、当前曲目有匹配且非关闭/非纯文本歌词、有当前行、同曲 `isPlaying`（或同曲窗口已显示且暂停/缓冲）。服务监听 Media3 `STATE_ENDED`、停止（IDLE 且 playWhenReady=false）、播放错误；暂停保留同曲当前行，切歌/回前台/锁屏/停止先清理，恢复播放后重新显示。无时间轴、无歌词或冷启动暂停不显示。
 - **长句滚动**：主行、译文各自保持单行。超过安全宽度时才横向滚动。逐字歌词按词时标和排版宽度推进，词间停顿时保持位置；仅有行时间戳时，在当前行与下一行之间匀速滚动，首尾短暂停留。最后一行以曲末为止，未知曲长时给该行至少 4 秒。以 Media3 曲内播放位置驱动，歌词偏移同时作用于选行和滚动。暂停、缓冲、跳转时同步到对应位置。
-- **交互**：半透明黑色圆角底、白字与阴影。轻点正文展开「关闭／锁定」，操作区优先显示在正文下方，靠近底边时显示在上方，正文位置不变。拖动超过 `ViewConfiguration.scaledTouchSlop` 才移动，按系统栏和挖孔安全区域保存归一化位置，旋转、字体和 inset 变化时重算。锁定后只保留正文窗口，使用 `FLAG_NOT_TOUCHABLE`，alpha 不高于 `InputManager.getMaximumObscuringOpacityForTouch()` 当前阈值。解锁入口是系统媒体卡片上的线条锁图标和设置中的锁定开关。媒体卡片动作占额外槽位，随设置和授权刷新。
+- **外观**：主行默认 28sp，译文约为主行字号的 82%，两行随 Android 字号缩放。轻点未锁定的正文展开调色盘，可在白色、浅蓝、薄荷绿、珊瑚粉间切换，并将字号在 20–46sp 内每档调整 2sp。调色盘优先显示在正文下方，贴底时翻到上方。正文的黑色半透明遮罩默认开启，可在「设置 → 播放」关闭。颜色、字号和遮罩写入设备本地 `desktop_lyrics_appearance`，不进入归档或备份。
+- **交互**：拖动超过 `ViewConfiguration.scaledTouchSlop` 才移动，按系统栏和挖孔安全区域保存归一化位置，旋转、字号和 inset 变化时重算。通知栏媒体卡片的歌词按钮按「关闭 → 开启 → 锁定 → 关闭」循环，使用额外槽位，随设置和授权刷新。应用设置的锁定开关可以直接解锁。锁定时只保留正文窗口，使用 `FLAG_NOT_TOUCHABLE`，alpha 不高于 `InputManager.getMaximumObscuringOpacityForTouch()` 当前阈值。
 - **诊断**：`Diag` tag `DesktopLyrics`，只记录控制器启停、窗口 show/hide、授权/屏幕/锁屏、播放 end/stop/error、添加/更新失败等状态，不记录逐行更新。
 - **已知边界**：API 26–29、真机 OEM、物理挖孔、多显示器、锁定时输入法焦点和跨进程位置恢复未在 v0.98.0 设备回归覆盖；媒体卡片槽位/样式由系统决定，Android 13 以下/OEM 需设备实测；双语只显示当前行，不是完整字幕视图。
 

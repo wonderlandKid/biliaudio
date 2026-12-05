@@ -15,6 +15,7 @@ import com.wonderlandkid.biliaudio.data.repository.AuthState
 import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
 import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.data.repository.UserDataBackupRepository
+import com.wonderlandkid.biliaudio.player.desktop.DesktopLyricsAppearancePreferences
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -35,8 +36,9 @@ import java.io.IOException
  * 所有写入都通过 [SettingsRepository] / [LibraryArchiveRepository]，
  * 状态由仓库的 StateFlow 回流，页面只负责展示与触发。
  */
-class SettingsViewModel(
+internal class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
+    private val desktopLyricsAppearancePreferences: DesktopLyricsAppearancePreferences,
     private val authRepository: AuthRepository,
     private val libraryArchiveRepository: LibraryArchiveRepository,
     private val userDataBackupRepository: UserDataBackupRepository,
@@ -44,6 +46,7 @@ class SettingsViewModel(
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
+    val desktopLyricsAppearance = desktopLyricsAppearancePreferences.appearance
     val authState: StateFlow<AuthState> = authRepository.authState
 
     /** 最近一次「覆盖全库」前的自动备份时间（毫秒），null 表示暂无。 */
@@ -355,6 +358,11 @@ class SettingsViewModel(
                 _messages.tryEmit("保存桌面歌词锁定失败：${t.message ?: "未知错误"}")
             }
         }
+    }
+
+    fun setDesktopLyricsBackgroundEnabled(enabled: Boolean) {
+        desktopLyricsAppearancePreferences.setBackgroundEnabled(enabled)
+        Diag.log("Settings", "desktop lyrics background enabled=$enabled")
     }
 
     fun resetDesktopLyricsPosition() {

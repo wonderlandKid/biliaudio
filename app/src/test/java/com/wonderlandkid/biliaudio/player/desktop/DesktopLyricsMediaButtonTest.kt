@@ -8,12 +8,13 @@ import org.junit.Test
 class DesktopLyricsMediaButtonTest {
 
     @Test
-    fun mediaActionAndLabel_followSettingsAndPermission() {
-        val states = listOf(false to false, true to false, true to true)
+    fun mediaActionAndLabel_cycleFromOffToVisibleToLocked() {
+        val states = listOf(false to false, true to false, true to true, false to true)
         val granted = listOf(
             DesktopLyricsMediaAction.ENABLE to "开启桌面歌词",
+            DesktopLyricsMediaAction.LOCK to "锁定桌面歌词",
             DesktopLyricsMediaAction.DISABLE to "关闭桌面歌词",
-            DesktopLyricsMediaAction.UNLOCK to "解锁桌面歌词",
+            DesktopLyricsMediaAction.ENABLE to "开启桌面歌词",
         )
         states.zip(granted).forEach { (state, expected) ->
             val (enabled, locked) = state

@@ -55,8 +55,8 @@ internal fun lockedAlphaForThreshold(threshold: Float): Float {
     return (safe - 0.001f).coerceAtLeast(0f)
 }
 
-/** 操作区优先放在正文下方，靠近底边时翻到上方，始终保持正文锚点不变。 */
-internal fun desktopLyricsActionsPoint(
+/** 调色盘优先放在正文下方，靠近底边时翻到上方，始终保持正文锚点不变。 */
+internal fun desktopLyricsPalettePoint(
     available: DesktopLyricsBounds,
     lyrics: DesktopLyricsBounds,
     width: Int,

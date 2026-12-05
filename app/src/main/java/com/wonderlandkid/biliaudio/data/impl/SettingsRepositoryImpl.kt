@@ -40,19 +40,16 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
     }
 
     override suspend fun setDesktopLyricsEnabled(enabled: Boolean) {
-        val editor = prefs.edit().putBoolean(KEY_DESKTOP_LYRICS, enabled)
-        if (enabled) {
-            // 显式关闭后重新开启必须从未锁定态进入；设置页和媒体卡片共用仓库这一转换。
-            editor.putBoolean(KEY_DESKTOP_LYRICS_LOCKED, false)
-        }
-        editor.apply()
-        _settings.update {
-            if (enabled) it.copy(desktopLyricsEnabled = true, desktopLyricsLocked = false)
-            else it.copy(desktopLyricsEnabled = false)
-        }
+        // 关闭或重新开启都从未锁定态开始，两项设置在同一次更新里发布。
+        prefs.edit()
+            .putBoolean(KEY_DESKTOP_LYRICS, enabled)
+            .putBoolean(KEY_DESKTOP_LYRICS_LOCKED, false)
+            .apply()
+        _settings.update { it.copy(desktopLyricsEnabled = enabled, desktopLyricsLocked = false) }
     }
 
     override suspend fun setDesktopLyricsLocked(locked: Boolean) {
+        if (!_settings.value.desktopLyricsEnabled) return
         prefs.edit().putBoolean(KEY_DESKTOP_LYRICS_LOCKED, locked).apply()
         _settings.update { it.copy(desktopLyricsLocked = locked) }
     }
@@ -96,13 +93,14 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
         val homeStatsMode = prefs.getString(KEY_HOME_STATS_MODE, null)
             ?.let { name -> runCatching { HomeStatsMode.valueOf(name) }.getOrNull() }
             ?: HomeStatsMode.ALBUM_LISTEN_TIME
+        val desktopLyricsEnabled = prefs.getBoolean(KEY_DESKTOP_LYRICS, false)
         return AppSettings(
             audioQuality = quality,
             darkTheme = dark,
             diagnosticLogsEnabled = diagnosticLogs,
             homeStatsMode = homeStatsMode,
-            desktopLyricsEnabled = prefs.getBoolean(KEY_DESKTOP_LYRICS, false),
-            desktopLyricsLocked = prefs.getBoolean(KEY_DESKTOP_LYRICS_LOCKED, false),
+            desktopLyricsEnabled = desktopLyricsEnabled,
+            desktopLyricsLocked = desktopLyricsEnabled && prefs.getBoolean(KEY_DESKTOP_LYRICS_LOCKED, false),
             desktopLyricsXFraction = prefs.getFloat(KEY_DESKTOP_LYRICS_X, -1f).takeIf { it in 0f..1f },
             desktopLyricsYFraction = prefs.getFloat(KEY_DESKTOP_LYRICS_Y, -1f).takeIf { it in 0f..1f },
         )

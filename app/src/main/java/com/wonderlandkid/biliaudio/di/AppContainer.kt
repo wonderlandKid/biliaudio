@@ -34,6 +34,7 @@ import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.data.repository.UserDataBackupRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackEngine
+import com.wonderlandkid.biliaudio.player.desktop.DesktopLyricsAppearancePreferences
 import com.wonderlandkid.biliaudio.player.lyrics.CurrentLyricsSession
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CoroutineScope
@@ -60,6 +61,7 @@ class AppContainer(context: Context) {
     private val biliApi: BiliApi = BiliApi(cookieStore)
 
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(appContext)
+    internal val desktopLyricsAppearance = DesktopLyricsAppearancePreferences(appContext)
 
     val biliRepository: BiliRepository = BiliRepositoryImpl(biliApi)
 

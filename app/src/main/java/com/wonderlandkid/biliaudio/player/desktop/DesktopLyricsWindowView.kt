@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Layout
 import android.text.StaticLayout
@@ -12,18 +13,23 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.TextView
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** 桌面歌词正文窗口。操作按钮单独布局，显隐不参与正文测量。 */
-internal class DesktopLyricsWindowView(context: Context) : LinearLayout(context) {
+/** 调色盘独立布局，显隐不参与正文测量。 */
+internal class DesktopLyricsWindowView(
+    context: Context,
+    appearance: DesktopLyricsAppearance,
+) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
-    private var fontScale = resources.configuration.fontScale
+    private val mask = GradientDrawable().apply {
+        cornerRadius = dp(14).toFloat()
+        setColor(0x66000000)
+    }
     private var lineWidthLimitPx = resources.displayMetrics.widthPixels
-    private val mainView = DesktopLyricsLineView(context, 18f, Color.WHITE)
-    private val translationView = DesktopLyricsLineView(context, 15f, 0xE6FFFFFF.toInt()).apply {
+    private val mainView = DesktopLyricsLineView(context)
+    private val translationView = DesktopLyricsLineView(context).apply {
         visibility = View.GONE
     }
 
@@ -33,7 +39,7 @@ internal class DesktopLyricsWindowView(context: Context) : LinearLayout(context)
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(16), dp(10), dp(16), dp(10))
-        background = roundedBackground(14 * density, 0x66000000)
+        background = mask
         addView(mainView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(
             translationView,
@@ -41,6 +47,7 @@ internal class DesktopLyricsWindowView(context: Context) : LinearLayout(context)
                 topMargin = dp(2)
             },
         )
+        updateAppearance(appearance)
     }
 
     fun render(content: DesktopLyricsContent, item: LyricItem, endMs: Long) {
@@ -69,12 +76,17 @@ internal class DesktopLyricsWindowView(context: Context) : LinearLayout(context)
         return mainMoving || translationMoving
     }
 
-    fun updateTextMetrics(fontScale: Float) {
-        if (this.fontScale == fontScale) return
-        this.fontScale = fontScale
-        mainView.updateTextMetrics(fontScale)
-        translationView.updateTextMetrics(fontScale)
+    fun updateAppearance(appearance: DesktopLyricsAppearance) {
+        val size = appearance.sizeSp.toFloat()
+        val color = appearance.color.argb
+        mainView.updateStyle(spToPx(size), color)
+        translationView.updateStyle(spToPx(size * 0.82f), (color and 0x00FFFFFF) or 0xE6000000.toInt())
+        // 背景透明度变化时保留正文的测量边距。
+        mask.alpha = if (appearance.backgroundEnabled) 255 else 0
     }
+
+    private fun spToPx(sp: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
 
     fun setLineWidthLimit(limitPx: Int) {
         lineWidthLimitPx = limitPx.coerceAtLeast(1)
@@ -90,15 +102,11 @@ internal class DesktopLyricsWindowView(context: Context) : LinearLayout(context)
     private fun dp(value: Int): Int = (value * density).roundToInt()
 }
 
-private class DesktopLyricsLineView(
-    context: Context,
-    private val sizeSp: Float,
-    color: Int,
-) : View(context) {
+private class DesktopLyricsLineView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = color
-        textSize = sizeSp * density * resources.configuration.fontScale
+        color = Color.WHITE
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setShadowLayer(5f * density, 0f, 2f * density, 0xCC000000.toInt())
     }
     private var text = ""
@@ -128,8 +136,13 @@ private class DesktopLyricsLineView(
         scroll = buildScrollTimeline()
     }
 
-    fun updateTextMetrics(fontScale: Float) {
-        paint.textSize = sizeSp * density * fontScale
+    fun updateStyle(sizePx: Float, color: Int) {
+        if (paint.color != color) {
+            paint.color = color
+            invalidate()
+        }
+        if (paint.textSize == sizePx) return
+        paint.textSize = sizePx
         updateLayout()
         scroll = buildScrollTimeline()
     }
@@ -198,53 +211,4 @@ private class DesktopLyricsLineView(
         }
         return DesktopLyricsScroll(startMs, endMs, cues)
     }
-}
-
-internal class DesktopLyricsActionsView(
-    context: Context,
-    onClose: () -> Unit,
-    onLock: () -> Unit,
-) : LinearLayout(context) {
-    private val density = resources.displayMetrics.density
-    private val closeAction = createAction("关闭", onClose)
-    private val lockAction = createAction("锁定", onLock)
-
-    init {
-        gravity = Gravity.CENTER
-        setPadding(dp(8), dp(4), dp(8), dp(4))
-        background = roundedBackground(dp(14).toFloat(), 0x66000000)
-        addView(closeAction)
-        addView(
-            lockAction,
-            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dp(8)
-            },
-        )
-        updateTextMetrics(resources.configuration.fontScale)
-    }
-
-    fun updateTextMetrics(fontScale: Float) {
-        val size = 14f * density * fontScale
-        closeAction.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-        lockAction.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-    }
-
-    private fun createAction(label: String, action: () -> Unit): TextView = TextView(context).apply {
-        text = label
-        setTextColor(Color.WHITE)
-        gravity = Gravity.CENTER
-        minimumWidth = dp(48)
-        minimumHeight = dp(48)
-        setPadding(dp(12), 0, dp(12), 0)
-        background = roundedBackground(dp(10).toFloat(), 0x33FFFFFF)
-        isFocusable = true
-        setOnClickListener { action() }
-    }
-
-    private fun dp(value: Int): Int = (value * density).roundToInt()
-}
-
-private fun roundedBackground(radius: Float, color: Int) = GradientDrawable().apply {
-    cornerRadius = radius
-    setColor(color)
 }

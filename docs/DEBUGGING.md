@@ -102,7 +102,7 @@
 3. 窗口只在 App 后台、屏幕交互、未锁屏、同曲有当前行且 `isPlaying`（或同曲窗口已显示后暂停/缓冲）时显示。看 `window show/hide reason=...`。
 4. 无窗口时确认播放状态：`playback ended/stopped/error` 都会 hide，恢复播放后重新 show。
 5. 拖动/锁定异常看 `window update FAILED`、`window remove failed`；位置用系统安全区域（`safe=...`）保存，旋转/大字号后应重算。
-6. 轻点歌词后核对 `actions expanded/collapsed`。操作区随屏幕边缘选择上方或下方，歌词窗口的位置应保持不变。锁定后从设置或媒体卡片解锁。
+6. 轻点未锁定的歌词后核对 `palette expanded/collapsed`。调色盘随屏幕边缘选择上方或下方，正文布局保持不变。媒体卡片按关闭、开启、锁定循环，设置里的锁定开关可以直接解锁。字号及颜色从调色盘调整，背景遮罩在设置中开关。
 7. 锁定穿透依赖 `InputManager.getMaximumObscuringOpacityForTouch()`：日志 `threshold=... lockedAlpha=...` 的 alpha 必须不高于阈值；低于 0.1 的阈值不会被抬高。长句滚动应随播放暂停、恢复和快进，遇到不同步时先检查歌词源时标和偏移。
 
 ## 2.1 自定义封面相关

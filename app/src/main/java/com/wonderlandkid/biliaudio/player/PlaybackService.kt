@@ -239,6 +239,7 @@ class PlaybackService : MediaSessionService() {
                 playbackController = playbackEngine,
                 lyricsSession = appContainer.currentLyrics,
                 settingsRepository = appContainer.settingsRepository,
+                appearancePreferences = appContainer.desktopLyricsAppearance,
                 appForeground = (application as BiliAudioApp).appVisibility.isForeground,
             ).also { controller ->
                 desktopLyricsController = controller
@@ -334,9 +335,9 @@ class PlaybackService : MediaSessionService() {
     private fun buildDesktopLyricsButton(action: DesktopLyricsMediaAction): CommandButton {
         val builder = when (action) {
             DesktopLyricsMediaAction.ENABLE -> CommandButton.Builder(CommandButton.ICON_SUBTITLES_OFF)
-            DesktopLyricsMediaAction.DISABLE -> CommandButton.Builder(CommandButton.ICON_SUBTITLES)
+            DesktopLyricsMediaAction.LOCK -> CommandButton.Builder(CommandButton.ICON_SUBTITLES)
             // 自定义 drawable 不能直接传给 Builder(int)：该参数是 media3 的 Icon 常量。
-            DesktopLyricsMediaAction.UNLOCK -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+            DesktopLyricsMediaAction.DISABLE -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setCustomIconResId(R.drawable.ic_desktop_lyrics_lock)
 
             DesktopLyricsMediaAction.OPEN_SETTINGS -> CommandButton.Builder(CommandButton.ICON_SETTINGS)
@@ -368,28 +369,18 @@ class PlaybackService : MediaSessionService() {
             permissionGranted = Settings.canDrawOverlays(this),
         )
         Diag.log(DIAG_TAG, "media button click action=$action")
-        when (action) {
-            DesktopLyricsMediaAction.ENABLE -> serviceScope.launch {
-                // 仓库统一在重新开启时清除锁定，设置页和媒体卡片共用同一转换。
-                repo.setDesktopLyricsEnabled(true)
-                refreshDesktopLyricsButton()
+        if (action == DesktopLyricsMediaAction.OPEN_SETTINGS) {
+            Toast.makeText(this, "请到应用设置开启桌面歌词悬浮窗权限", Toast.LENGTH_SHORT).show()
+            return
+        }
+        serviceScope.launch {
+            when (action) {
+                DesktopLyricsMediaAction.ENABLE -> repo.setDesktopLyricsEnabled(true)
+                DesktopLyricsMediaAction.LOCK -> repo.setDesktopLyricsLocked(true)
+                DesktopLyricsMediaAction.DISABLE -> repo.setDesktopLyricsEnabled(false)
+                DesktopLyricsMediaAction.OPEN_SETTINGS -> Unit
             }
-
-            DesktopLyricsMediaAction.DISABLE -> serviceScope.launch {
-                repo.setDesktopLyricsEnabled(false)
-                refreshDesktopLyricsButton()
-            }
-
-            DesktopLyricsMediaAction.UNLOCK -> serviceScope.launch {
-                repo.setDesktopLyricsLocked(false)
-                refreshDesktopLyricsButton()
-            }
-
-            DesktopLyricsMediaAction.OPEN_SETTINGS -> {
-                // 通知栏里无法直接后台拉起设置页（BAL）；只提示，用户自行打开设置。
-                Toast.makeText(this, "请到应用设置开启桌面歌词悬浮窗权限", Toast.LENGTH_SHORT).show()
-                Diag.log(DIAG_TAG, "desktop lyrics permission missing → guide via app settings")
-            }
+            refreshDesktopLyricsButton()
         }
     }
 

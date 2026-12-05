@@ -44,8 +44,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -54,12 +52,13 @@ import kotlinx.coroutines.launch
  * 负责显示条件、窗口生命周期、拖动/位置恢复与锁定触摸穿透；歌词正文来自
  * [CurrentLyricsSession] 的当前行。系统窗口始终单实例、主线程管理。
  */
-class DesktopLyricsController(
+internal class DesktopLyricsController(
     private val appContext: Context,
     private val player: Player,
     private val playbackController: PlaybackController,
     private val lyricsSession: CurrentLyricsSession,
     private val settingsRepository: SettingsRepository,
+    private val appearancePreferences: DesktopLyricsAppearancePreferences,
     private val appForeground: StateFlow<Boolean>,
 ) {
 
@@ -86,8 +85,8 @@ class DesktopLyricsController(
     private var windowView: DesktopLyricsWindowView? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var windowLine: DesktopLine? = null
-    private var actionsView: DesktopLyricsActionsView? = null
-    private var actionsParams: WindowManager.LayoutParams? = null
+    private var paletteView: DesktopLyricsPaletteView? = null
+    private var paletteParams: WindowManager.LayoutParams? = null
     private var scrollFramePending = false
     private val scrollFrame = Runnable {
         scrollFramePending = false
@@ -98,7 +97,6 @@ class DesktopLyricsController(
     private var lastLineWidthLimitPx = -1
     private var addFailedUntilMs = 0L
     private var dragging = false
-    private var textFontScale = 1f
 
     private var sessionHandle: AutoCloseable? = null
     private var started = false
@@ -111,9 +109,7 @@ class DesktopLyricsController(
     private val configCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
             if (!started) return
-            textFontScale = newConfig.fontScale
-            updateTextMetrics()
-            positionWindowIfNeeded()
+            refreshAppearance()
         }
 
         @Suppress("DEPRECATION")
@@ -125,8 +121,7 @@ class DesktopLyricsController(
         override fun onDisplayRemoved(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) {
             if (!started) return
-            updateTextMetrics()
-            positionWindowIfNeeded()
+            refreshAppearance()
         }
     }
 
@@ -228,7 +223,6 @@ class DesktopLyricsController(
         foreground = appForeground.value
         screenInteractive = powerManager?.isInteractive ?: true
         keyguardLocked = keyguardManager?.isKeyguardLocked ?: false
-        textFontScale = appContext.resources.configuration.fontScale
         touchSlop = ViewConfiguration.get(appContext).scaledTouchSlop
 
         player.addListener(playerListener)
@@ -263,20 +257,21 @@ class DesktopLyricsController(
         }.onFailure { Diag.log(TAG, "register display listener failed", it) }
 
         scope.launch {
-            settings.map { it.desktopLyricsEnabled }.distinctUntilChanged().collect { value ->
-                enabled = value
-                updateSessionConsumer()
-                render()
-            }
-        }
-        scope.launch {
             settings.collect { value ->
+                val enabledChanged = enabled != value.desktopLyricsEnabled
+                enabled = value.desktopLyricsEnabled
                 locked = value.desktopLyricsLocked
-                if (!dragging) {
+                if (enabledChanged) updateSessionConsumer()
+                if (enabled && !dragging) {
                     applyWindowLockState()
                     positionWindowIfNeeded()
                 }
                 render()
+            }
+        }
+        scope.launch {
+            appearancePreferences.appearance.collect {
+                refreshAppearance()
             }
         }
         scope.launch {
@@ -452,9 +447,8 @@ class DesktopLyricsController(
                 ?: context?.getSystemService(WindowManager::class.java)?.also { windowManager = it }
             checkNotNull(context) { "window context unavailable" }
             checkNotNull(wm) { "window manager unavailable" }
-            val view = DesktopLyricsWindowView(context).apply {
+            val view = DesktopLyricsWindowView(context, appearancePreferences.appearance.value).apply {
                 render(line.content, line.item, line.endMs)
-                updateTextMetrics(textFontScale)
                 setLineWidthLimit(lineWidthLimitPx())
             }
             val params = createLayoutParams(locked).apply {
@@ -516,7 +510,7 @@ class DesktopLyricsController(
     }
 
     private fun removeWindow(reason: String) {
-        removeActions()
+        removePalette()
         val view = windowView ?: return
         view.removeCallbacks(scrollFrame)
         scrollFramePending = false
@@ -545,7 +539,7 @@ class DesktopLyricsController(
     private fun applyWindowLockState() {
         val view = windowView ?: return
         val params = windowParams ?: return
-        if (locked) removeActions()
+        if (locked) removePalette()
         val flags = overlayFlags(locked)
         val alpha = if (locked) lockedAlphaNow() else 1f
         if (params.flags == flags && params.alpha == alpha) return
@@ -559,46 +553,32 @@ class DesktopLyricsController(
         }
     }
 
-    private fun toggleActions() {
-        if (actionsView != null) {
-            removeActions()
+    private fun togglePalette() {
+        if (paletteView != null) {
+            removePalette()
             return
         }
         val context = windowContext ?: return
         val wm = windowManager ?: return
-        val view = DesktopLyricsActionsView(
+        val view = DesktopLyricsPaletteView(
             context,
-            onClose = {
-                Diag.log(TAG, "overlay close action")
-                writeOverlaySetting("close") { settingsRepository.setDesktopLyricsEnabled(false) }
-            },
-            onLock = {
-                Diag.log(TAG, "overlay lock action")
-                removeActions()
-                writeOverlaySetting("lock") { settingsRepository.setDesktopLyricsLocked(true) }
-            },
+            onColorSelected = appearancePreferences::setColor,
+            onSizeDelta = appearancePreferences::adjustSize,
         )
-        view.updateTextMetrics(textFontScale)
-        val params = actionsLayout(view, createLayoutParams(lockedAtAdd = false, title = "DesktopLyricsActions"))
+        view.render(appearancePreferences.appearance.value)
+        val params = paletteLayout(view, createLayoutParams(lockedAtAdd = false, title = "DesktopLyricsPalette"))
             ?: return
         runCatching { wm.addView(view, params) }
             .onSuccess {
-                actionsView = view
-                actionsParams = params
-                Diag.log(TAG, "actions expanded")
+                paletteView = view
+                paletteParams = params
+                Diag.log(TAG, "palette expanded")
             }
-            .onFailure { Diag.log(TAG, "actions add failed", it) }
+            .onFailure { Diag.log(TAG, "palette add failed", it) }
     }
 
-    private fun writeOverlaySetting(action: String, update: suspend () -> Unit) {
-        scope.launch {
-            runCatching { update() }
-                .onFailure { Diag.log(TAG, "overlay $action failed", it) }
-        }
-    }
-
-    private fun actionsLayout(
-        actions: DesktopLyricsActionsView,
+    private fun paletteLayout(
+        palette: DesktopLyricsPaletteView,
         params: WindowManager.LayoutParams,
     ): WindowManager.LayoutParams? {
         val lyrics = windowView ?: return null
@@ -606,46 +586,45 @@ class DesktopLyricsController(
         if (lyrics.width <= 0 || lyrics.height <= 0) return null
         val safe = safeDisplayBounds()
         val available = DesktopLyricsBounds(0, 0, safe.width, safe.height)
-        actions.measure(
-            View.MeasureSpec.makeMeasureSpec(available.width, View.MeasureSpec.AT_MOST),
-            View.MeasureSpec.makeMeasureSpec(available.height, View.MeasureSpec.AT_MOST),
-        )
+        palette.adaptToWidth(available.width)
+        palette.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val lyricsBounds = DesktopLyricsBounds(
             lyricsParams.x, lyricsParams.y, lyricsParams.x + lyrics.width, lyricsParams.y + lyrics.height,
         )
-        val gap = (ACTIONS_GAP_DP * appContext.resources.displayMetrics.density).roundToInt()
-        val point = desktopLyricsActionsPoint(available, lyricsBounds, actions.measuredWidth, actions.measuredHeight, gap)
-            ?: return null
+        val gap = (PALETTE_GAP_DP * appContext.resources.displayMetrics.density).roundToInt()
+        val point = desktopLyricsPalettePoint(
+            available, lyricsBounds, palette.measuredWidth, palette.measuredHeight, gap,
+        ) ?: return null
         return copyWindowParams(params).apply {
             x = point.x
             y = point.y
-            width = actions.measuredWidth
-            height = actions.measuredHeight
+            width = palette.measuredWidth
+            height = palette.measuredHeight
         }
     }
 
-    private fun positionActionsIfNeeded() {
-        val view = actionsView ?: return
-        val params = actionsParams ?: return
-        val desired = actionsLayout(view, params) ?: return removeActions()
+    private fun positionPaletteIfNeeded() {
+        val view = paletteView ?: return
+        val params = paletteParams ?: return
+        val desired = paletteLayout(view, params) ?: return removePalette()
         if (params.x == desired.x && params.y == desired.y &&
             params.width == desired.width && params.height == desired.height
         ) return
         runCatching { windowManager?.updateViewLayout(view, desired) }
-            .onSuccess { actionsParams = desired }
+            .onSuccess { paletteParams = desired }
             .onFailure {
-                Diag.log(TAG, "actions update failed", it)
-                removeActions()
+                Diag.log(TAG, "palette update failed", it)
+                removePalette()
             }
     }
 
-    private fun removeActions() {
-        val view = actionsView ?: return
-        actionsView = null
-        actionsParams = null
+    private fun removePalette() {
+        val view = paletteView ?: return
+        paletteView = null
+        paletteParams = null
         runCatching { windowManager?.removeView(view) }
-            .onFailure { Diag.log(TAG, "actions remove failed", it) }
-        Diag.log(TAG, "actions collapsed")
+            .onFailure { Diag.log(TAG, "palette remove failed", it) }
+        Diag.log(TAG, "palette collapsed")
     }
 
     private fun positionWindowIfNeeded() {
@@ -682,7 +661,7 @@ class DesktopLyricsController(
                 windowParams = desired
             }
         }
-        positionActionsIfNeeded()
+        positionPaletteIfNeeded()
     }
 
     /**
@@ -786,9 +765,9 @@ class DesktopLyricsController(
                         val moved = abs(event.rawX - dragDownRawX) > touchSlop ||
                             abs(event.rawY - dragDownRawY) > touchSlop
                         if (!moved) return@setOnTouchListener true
-                        // 超过触摸阈值才进入拖动；轻点只展开操作区。
+                        // 超过触摸阈值才进入拖动；轻点只展开调色盘。
                         dragging = true
-                        removeActions()
+                        removePalette()
                         Diag.log(TAG, "drag start")
                     }
                     // x/y 是 parent frame 内的局部坐标，拖动增量仍用全局 raw 坐标。
@@ -818,7 +797,7 @@ class DesktopLyricsController(
                         // 保持 dragging=true 直到位置落库，避免异步写入前被旧设置吸回默认位置。
                         persistPosition(view, windowParams ?: params) { dragging = false }
                     } else {
-                        toggleActions()
+                        togglePalette()
                     }
                     true
                 }
@@ -881,14 +860,14 @@ class DesktopLyricsController(
         return metrics.widthPixels to metrics.heightPixels
     }
 
-    private fun updateTextMetrics() {
+    private fun refreshAppearance() {
         val view = windowView ?: return
-        view.updateTextMetrics(textFontScale)
-        actionsView?.updateTextMetrics(textFontScale)
-        val limit = lineWidthLimitPx(safeDisplayBounds())
-        lastLineWidthLimitPx = limit
-        view.setLineWidthLimit(limit)
+        val appearance = appearancePreferences.appearance.value
+        view.updateAppearance(appearance)
+        paletteView?.render(appearance)
+        positionWindowIfNeeded()
         updateWindowWidth(view)
+        refreshScroll()
     }
 
     private fun lineWidthLimitPx(available: DesktopLyricsBounds): Int {
@@ -954,7 +933,7 @@ class DesktopLyricsController(
         const val ADD_FAIL_BACKOFF_MS = 5_000L
         const val DEFAULT_BOTTOM_MARGIN_DP = 240f
         const val WINDOW_HORIZONTAL_MARGIN_DP = 48f
-        const val ACTIONS_GAP_DP = 4f
+        const val PALETTE_GAP_DP = 4f
         const val DEFAULT_LAST_LINE_MS = 4_000L
     }
 }
