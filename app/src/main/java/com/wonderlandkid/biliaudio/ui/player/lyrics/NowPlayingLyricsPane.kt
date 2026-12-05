@@ -70,6 +70,7 @@ import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.getSentenceContent
 import com.wonderlandkid.biliaudio.player.lyrics.LyricsImportTarget
 import com.wonderlandkid.biliaudio.player.lyrics.LyricsPlaybackState
+import com.wonderlandkid.biliaudio.player.lyrics.boundLineSeek
 import com.wonderlandkid.biliaudio.player.lyrics.matchesPlayback
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
@@ -128,6 +129,7 @@ internal fun NowPlayingLyricsPane(
     val timeline = remember(displayedParsed) {
         displayedParsed?.let { LyricsTimeline.of(it.lines) } ?: LyricsTimeline.Empty
     }
+    val boundSeekToLine = remember(session, state.trackId) { boundLineSeek(session, state.trackId) }
 
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
@@ -215,7 +217,7 @@ internal fun NowPlayingLyricsPane(
                             SyncedLyricsContent(
                                 timeline = timeline,
                                 currentTimeProvider = lyricTimeProvider,
-                                onSeekToLine = { lineTime -> session.seekToLine(state.trackId, lineTime) },
+                                onSeekToLine = boundSeekToLine,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {

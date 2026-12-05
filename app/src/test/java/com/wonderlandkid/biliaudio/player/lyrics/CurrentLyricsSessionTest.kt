@@ -676,6 +676,39 @@ class CurrentLyricsSessionTest {
     }
 
     @Test
+    fun manualCandidateOnSuppressedLegacyLocal_keepsSharedRowClosed() = runTest {
+        val a = track(1, uid = "", albumId = 7L, title = "同名单曲", startMs = 0L)
+        val b = track(2, uid = "", albumId = 7L, title = "同名单曲", startMs = 180_000L)
+        val h = harness(playbackState(a))
+        h.repository.stored["album:7"] = StoredLyrics(
+            trackUid = "album:7",
+            rawLyrics = "[00:01.00]旧本地",
+            sourceType = LyricSourceType.LOCAL_FILE,
+            sourceName = "旧本地.lrc",
+            isManual = true,
+            suppressed = true,
+        )
+        val handle = h.session.acquire()
+        pump()
+        assertTrue(h.session.uiState.value.suppressed)
+
+        h.session.selectCandidate(albumCandidate("[00:01.00]新手选"))
+        pump()
+
+        assertFalse(h.session.uiState.value.suppressed)
+        assertEquals("新手选", (h.session.uiState.value.parsed!!.lines.single() as LyricItem.NormalLyric).content)
+        assertTrue(h.repository.stored["album:7"]?.suppressed == true)
+        assertEquals("[00:01.00]旧本地", h.repository.stored["album:7"]?.rawLyrics)
+        assertEquals(LyricSourceType.LOCAL_FILE, h.repository.stored[a.lyricsOwnKey()]?.sourceType)
+
+        h.controller.update(playbackState(b))
+        pump()
+        assertTrue(h.session.uiState.value.suppressed)
+        assertNull(h.session.uiState.value.parsed)
+        handle.close()
+    }
+
+    @Test
     fun deletingLegacyLyricsWhileInactive_marksReload() = runTest {
         val a = track(1, uid = "", albumId = 7L, title = "同名单曲", startMs = 0L)
         val h = harness(playbackState(a))
@@ -710,11 +743,36 @@ class CurrentLyricsSessionTest {
         val handle = h.session.acquire()
         pump()
 
+        // 模拟旧行在 A 渲染时绑定的回调，切到 B 后再执行。
+        val staleSeek = boundLineSeek(h.session, a.id)
         h.controller.update(playbackState(b))
         pump()
-        h.session.seekToLine(a.id, 10_000)
+        staleSeek(10_000)
 
         assertNull(h.controller.seekToTrackMs)
+        handle.close()
+    }
+
+    @Test
+    fun ownKeyLocalFromBulkImport_doesNotInheritLegacyAlbumPreference() = runTest {
+        val a = track(1, uid = "", albumId = 7L, title = "同名单曲", startMs = 0L)
+        val h = harness(playbackState(a))
+        h.repository.stored["album:7"] = stored(
+            raw = "[00:01.00]旧本地",
+            sourceType = LyricSourceType.LOCAL_FILE,
+        ).copy(isManual = true)
+        h.preferences.online["album:7"] = true
+        h.repository.onlineResults = emptyList()
+        h.repository.importLocal(
+            listOf(LocalLyricsImport(a.lyricsOwnKey(), "[00:01.00]新本地", "new.lrc")),
+        )
+
+        val handle = h.session.acquire()
+        pump()
+
+        assertFalse(h.session.uiState.value.prefersOnline)
+        assertNotNull(h.session.uiState.value.parsed)
+        assertEquals("新本地", (h.session.uiState.value.parsed!!.lines.single() as LyricItem.NormalLyric).content)
         handle.close()
     }
 

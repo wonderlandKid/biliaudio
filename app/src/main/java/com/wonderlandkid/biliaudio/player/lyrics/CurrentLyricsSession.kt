@@ -156,6 +156,7 @@ class CurrentLyricsSession(
     private var loadedKey: LyricsTrackKey? = null
     private var needsReload = false
     private var activeStoredUid: String? = null
+    private var skipNextLocalUpdateUid: String? = null
 
     /** 已展示过的手动在线候选（按存储键缓存，仅本进程；与 Room 快照分离）。 */
     private val sessionCandidates = object : LinkedHashMap<String, OnlineLyricCandidate>(8, 0.75f, true) {
@@ -171,6 +172,12 @@ class CurrentLyricsSession(
         // 无消费者时只记脏，不发起加载或在线匹配；下次 acquire 再补。
         scope.launch {
             lyricsRepository.localLyricsUpdates.collect { uid ->
+                if (uid == skipNextLocalUpdateUid) {
+                    // 手选在线时把共享本地行复制到 own key 会触发一次本地更新；
+                    // 该事件由 selectCandidate 自己消费，不能抢先重载成旧本地歌词。
+                    skipNextLocalUpdateUid = null
+                    return@collect
+                }
                 val key = currentKey ?: return@collect
                 if (uid != key.uid && uid != key.legacyUid) return@collect
                 if (hasConsumers()) load(key, keepMessage = true) else needsReload = true
@@ -322,7 +329,11 @@ class CurrentLyricsSession(
 
         val local = stored?.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE }
         val ownPreference = sourcePreferences.preference(key.uid)
-        val legacyPreference = key.legacyUid?.let(sourcePreferences::preference)
+        // 旧 album 偏好只服务于「当前读到的就是旧共享行」；
+        // 本曲自己的本地行（例如批量导入）不能继承旧专辑的在线优先值。
+        val legacyPreference = key.legacyUid
+            ?.takeIf { activeStoredUid == it }
+            ?.let(sourcePreferences::preference)
         val prefersOnline = local != null && (ownPreference ?: legacyPreference ?: false)
         updateIfCurrent(version, key) {
             it.copy(localSourceName = local?.sourceName, prefersOnline = prefersOnline, delayMs = stored?.delayMs ?: 0L)
@@ -593,10 +604,6 @@ class CurrentLyricsSession(
         val key = currentKey ?: return
         if (key.uid.isBlank()) return
         val uid = key.uid
-        // 旧共享行里的本地原文继续保留（缓存候选 + 偏好即可）；其余历史行（尤其手选在线）
-        // 不再改写，新选择一律落到本曲自己的键。
-        val activeUid = activeStoredUid
-        val saveUid = if (_uiState.value.localSourceName != null && activeUid != null) activeUid else uid
         val delayMs = _uiState.value.delayMs
         val version = ++generation
         loadJob?.cancel()
@@ -611,18 +618,43 @@ class CurrentLyricsSession(
                     return@launch
                 }
                 if (!isCurrent(version, key)) return@launch
+
+                // 当前读的是旧共享本地行时，先把本地原文复制到本曲 own key，
+                // 再记录在线偏好/候选；绝不 resume 旧共享行，避免解除其他曲目的关闭状态。
+                val activeUid = activeStoredUid
+                val sharedLocal = activeUid
+                    ?.takeIf { it != uid }
+                    ?.let { storageUid ->
+                        withContext(ioDispatcher) {
+                            runCatching { lyricsRepository.getStored(storageUid) }.getOrNull()
+                        }
+                    }
+                    ?.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE && it.rawLyrics.isNotBlank() }
+
+                if (sharedLocal != null) skipNextLocalUpdateUid = uid
                 val saved = withContext(ioDispatcher) {
-                    lyricsRepository.save(
-                        trackUid = saveUid,
-                        rawLyrics = candidate.rawLyrics,
-                        sourceType = LyricSourceType.ONLINE,
-                        sourceName = candidate.sourceLabel(),
-                        delayMs = delayMs,
-                        isManual = true,
-                    )
+                    if (sharedLocal != null) {
+                        lyricsRepository.save(
+                            trackUid = uid,
+                            rawLyrics = sharedLocal.rawLyrics,
+                            sourceType = LyricSourceType.LOCAL_FILE,
+                            sourceName = sharedLocal.sourceName,
+                            delayMs = sharedLocal.delayMs,
+                            isManual = true,
+                        )
+                    } else {
+                        lyricsRepository.save(
+                            trackUid = uid,
+                            rawLyrics = candidate.rawLyrics,
+                            sourceType = LyricSourceType.ONLINE,
+                            sourceName = candidate.sourceLabel(),
+                            delayMs = delayMs,
+                            isManual = true,
+                        )
+                    }
                 }
                 if (!isCurrent(version, key)) return@launch
-                activeStoredUid = saveUid
+                activeStoredUid = uid
                 val local = saved.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE }
                 if (local != null) {
                     sessionCandidates[uid] = candidate
@@ -647,8 +679,10 @@ class CurrentLyricsSession(
                     )
                 }
             } catch (e: CancellationException) {
+                skipNextLocalUpdateUid = null
                 throw e
             } catch (e: Exception) {
+                skipNextLocalUpdateUid = null
                 Diag.log(TAG, "select candidate failed", e)
                 updateIfCurrent(version, key) {
                     it.copy(isLoading = false, isSearching = false, message = "歌词保存失败，请重试")
@@ -864,6 +898,10 @@ class CurrentLyricsSession(
         private const val MAX_OFFSET_MS = 30_000L
     }
 }
+
+/** 在渲染歌词行时绑定曲目 ID；迟到的点击闭包不会读取最新会话状态。 */
+internal fun boundLineSeek(session: CurrentLyricsSession, trackId: Long): (Long) -> Unit =
+    { lineTimeMs -> session.seekToLine(trackId, lineTimeMs) }
 
 /** 来源面板/顶栏展示用的候选名称。 */
 internal fun OnlineLyricCandidate.sourceLabel(): String =
