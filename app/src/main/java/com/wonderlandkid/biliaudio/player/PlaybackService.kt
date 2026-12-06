@@ -126,13 +126,15 @@ class PlaybackService : MediaSessionService() {
         Diag.log(DIAG_TAG, "service onCreate engine=ok")
 
         // 通知渠道（中文名用 App 名）+ 固定通知 id
-        setMediaNotificationProvider(
-            DefaultMediaNotificationProvider.Builder(this)
-                .setChannelId(NOTIFICATION_CHANNEL_ID)
-                .setChannelName(R.string.app_name)
-                .setNotificationId(NOTIFICATION_ID)
-                .build(),
-        )
+        val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
+            .setChannelId(NOTIFICATION_CHANNEL_ID)
+            .setChannelName(R.string.app_name)
+            .setNotificationId(NOTIFICATION_ID)
+            .build()
+            // Media3 默认小图标是圆形播放符号，部分 ROM 会把它画在媒体卡片封面右下角，
+            // 看起来像封面自带角标；换成音符，明确是应用通知图标。
+            .apply { setSmallIcon(R.drawable.ic_stat_music_note) }
+        setMediaNotificationProvider(notificationProvider)
         // 播放器空闲时也展示通知：保证 startForegroundService 后能立刻前台化，避免超时崩溃
         setShowNotificationForIdlePlayer(MediaSessionService.SHOW_NOTIFICATION_FOR_IDLE_PLAYER_ALWAYS)
 
