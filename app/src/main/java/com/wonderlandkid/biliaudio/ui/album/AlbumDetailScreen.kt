@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -83,6 +84,7 @@ import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.SectionHeader
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
+import com.wonderlandkid.biliaudio.ui.components.TrackTrimDialog
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
@@ -129,6 +131,7 @@ fun AlbumDetailScreen(
     var showRemoveCacheDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showEditInfo by rememberSaveable { mutableStateOf(false) }
+    var showTrimDialog by rememberSaveable { mutableStateOf(false) }
     // 「换封面」共享组件（相册 / 网易云 / 恢复 B 站）
     var showCoverPicker by remember { mutableStateOf(false) }
     // 封面大图欣赏
@@ -193,6 +196,11 @@ fun AlbumDetailScreen(
                     menuExpanded = false
                     viewModel.dismissSaveInfoError()
                     showEditInfo = true
+                },
+                isApplyingAlbumTrim = state.isApplyingAlbumTrim,
+                onTrim = {
+                    menuExpanded = false
+                    showTrimDialog = true
                 },
                 onExport = {
                     menuExpanded = false
@@ -281,6 +289,23 @@ fun AlbumDetailScreen(
             },
         )
     }
+    if (showTrimDialog && albumForDialog != null) {
+        val trackCount = state.tracks.size
+        TrackTrimDialog(
+            title = "整张专辑音量微调",
+            description = if (trackCount > 0) {
+                "影响《${albumForDialog.title}》的 $trackCount 首曲目，会覆盖这张专辑现有的逐曲音量微调；以后仍可单曲单独修改。"
+            } else {
+                "影响《${albumForDialog.title}》整张专辑（未分割，按一首播放），会覆盖这张专辑现有的音量微调；以后仍可单曲单独修改。"
+            },
+            confirmLabel = "应用到整张专辑",
+            onDismiss = { showTrimDialog = false },
+            onApply = { level ->
+                showTrimDialog = false
+                viewModel.applyAlbumTrackTrim(level)
+            },
+        )
+    }
     if (showDeleteDialog && albumForDialog != null) {
         BiliDestructiveConfirmation(
             title = "删除专辑？",
@@ -355,6 +380,8 @@ private fun RowScope.AlbumDetailActions(
     onRefresh: () -> Unit,
     onRestoreLocalAccess: () -> Unit,
     onEditInfo: () -> Unit,
+    isApplyingAlbumTrim: Boolean,
+    onTrim: () -> Unit,
     onExport: () -> Unit,
     onToggleCache: () -> Unit,
     onUpgradeCache: () -> Unit,
@@ -378,6 +405,14 @@ private fun RowScope.AlbumDetailActions(
             leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
             enabled = menuEnabled && !isRefreshing && !isSavingInfo,
             onClick = onEditInfo,
+        )
+        DropdownMenuItem(
+            text = { Text("整张专辑音量微调") },
+            leadingIcon = {
+                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null)
+            },
+            enabled = menuEnabled && !isApplyingAlbumTrim,
+            onClick = onTrim,
         )
         HorizontalDivider()
         if (isLocalAlbum) {

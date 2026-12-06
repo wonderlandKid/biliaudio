@@ -18,6 +18,7 @@ import com.wonderlandkid.biliaudio.data.repository.CacheDownloadProgress
 import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
 import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
+import com.wonderlandkid.biliaudio.player.TrackTrim
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
@@ -56,6 +57,8 @@ data class AlbumDetailUiState(
     val isExporting: Boolean = false,
     /** 正在保存/应用新的自定义封面 */
     val isApplyingCover: Boolean = false,
+    /** 正在批量写入本专辑的逐曲音量微调 */
+    val isApplyingAlbumTrim: Boolean = false,
     /** 本专辑已缓存的音频分 P 汇总（cids 为空 = 未缓存） */
     val cachedAudio: CachedAlbumAudio = CachedAlbumAudio(albumId = 0L, bvid = ""),
     /** 本专辑音频共需要缓存多少个分 P（多 P = 分 P 数；单视频 = 1） */
@@ -542,6 +545,32 @@ class AlbumDetailViewModel(
             .filter { cid -> cid > 0L }
             .distinct()
         return distinctCids.size.coerceAtLeast(1)
+    }
+
+    /** 把当前专辑所有现有曲目批量设为同一音量微调档位；未分割专辑写虚拟曲目键。 */
+    fun applyAlbumTrackTrim(level: Int) {
+        if (_uiState.value.isApplyingAlbumTrim) return
+        _uiState.update { it.copy(isApplyingAlbumTrim = true) }
+        viewModelScope.launch {
+            try {
+                val count = playbackController.setAlbumTrackTrim(albumId, level)
+                val title = _uiState.value.album?.title.orEmpty()
+                val label = TrackTrim.gainLabel(level)
+                val message = if (_uiState.value.tracks.isEmpty()) {
+                    if (count == 0) "这张专辑还没有可调音量微调的曲目" else "已将《$title》整张专辑的音量微调设为 $label"
+                } else {
+                    "已将《$title》的 $count 首曲目音量微调设为 $label"
+                }
+                _uiState.update { it.copy(isApplyingAlbumTrim = false, message = message) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Diag.log("Play", "album track trim failed album=$albumId type=${error.javaClass.simpleName}")
+                _uiState.update {
+                    it.copy(isApplyingAlbumTrim = false, message = "未能设置音量微调，请重试")
+                }
+            }
+        }
     }
 
     /** Snackbar 展示过后清空一次性提示。 */

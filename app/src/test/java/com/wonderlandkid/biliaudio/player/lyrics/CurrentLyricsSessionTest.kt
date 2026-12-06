@@ -220,6 +220,7 @@ class CurrentLyricsSessionTest {
         override fun updateQueuedAlbumInfo(albumId: Long, title: String, artist: String) = Unit
         override fun setTrackTrim(uid: String, level: Int) = Unit
         override suspend fun setLibraryTrackTrim(level: Int): Int = 0
+        override suspend fun setAlbumTrackTrim(albumId: Long, level: Int): Int = 0
         override fun switchAudioSource(source: PlaybackAudioSource) = Unit
         override fun togglePlayPause() = Unit
         override fun play() = Unit

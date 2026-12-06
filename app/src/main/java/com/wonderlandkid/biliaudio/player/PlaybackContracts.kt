@@ -104,6 +104,9 @@ interface PlaybackController {
     /** 一次性设置音乐库现有曲目的相对音量档位，返回覆盖的曲目数。 */
     suspend fun setLibraryTrackTrim(level: Int): Int
 
+    /** 一次性设置指定专辑现有曲目的相对音量档位，返回覆盖项数（未分割专辑 1 项）。 */
+    suspend fun setAlbumTrackTrim(albumId: Long, level: Int): Int
+
     fun switchAudioSource(source: PlaybackAudioSource) {}
     fun togglePlayPause()
     fun play()

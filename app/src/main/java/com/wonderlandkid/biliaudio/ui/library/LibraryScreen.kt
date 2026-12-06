@@ -27,12 +27,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,14 +42,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
-import com.wonderlandkid.biliaudio.player.TrackTrim
+import com.wonderlandkid.biliaudio.ui.components.TrackTrimDialog
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
 import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
@@ -70,7 +65,6 @@ import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.ui.theme.entrance
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * 音乐库页（v0.6.0 改版）：
@@ -128,7 +122,10 @@ fun LibraryScreen(
         )
     }
     if (showLibraryTrim) {
-        LibraryTrackTrimDialog(
+        TrackTrimDialog(
+            title = "全库音量微调",
+            description = "将覆盖全部现有曲目的音量微调，包括搜索结果之外的专辑。",
+            confirmLabel = "应用到全部专辑",
             onDismiss = { showLibraryTrim = false },
             onApply = { level ->
                 showLibraryTrim = false
@@ -233,34 +230,6 @@ private fun LibraryContent(
             }
         }
     }
-}
-
-@Composable
-private fun LibraryTrackTrimDialog(onDismiss: () -> Unit, onApply: (Int) -> Unit) {
-    val slider = remember {
-        val limit = TrackTrim.MaxLevel.toFloat()
-        SliderState(value = 0f, steps = TrackTrim.MaxLevel * 2 - 1, trackRange = -limit..limit)
-    }
-    val gainLabel = TrackTrim.gainLabel(slider.value.roundToInt())
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("全库音量微调") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text("将覆盖全部现有曲目的音量微调，包括搜索结果之外的专辑。")
-                Text(gainLabel, style = MaterialTheme.typography.titleMedium)
-                Slider(
-                    state = slider,
-                    onValueChange = { slider.value = it },
-                    modifier = Modifier.semantics { stateDescription = gainLabel },
-                )
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-        confirmButton = {
-            TextButton(onClick = { onApply(slider.value.roundToInt()) }) { Text("应用到全部专辑") }
-        },
-    )
 }
 
 // ---------------------------------------------------------------------------

@@ -327,6 +327,23 @@ class PlaybackEngine private constructor(
         return keys.size
     }
 
+    override suspend fun setAlbumTrackTrim(albumId: Long, level: Int): Int {
+        val keys = withContext(Dispatchers.IO) {
+            TrackTrim.albumKeys(albumId, albumRepository.getTracks(albumId))
+        }
+        val selected = level.coerceIn(-TrackTrim.MaxLevel, TrackTrim.MaxLevel)
+        val editor = trimPreferences.edit()
+        for (key in keys) {
+            if (selected == 0) editor.remove(key) else editor.putInt(key, selected)
+        }
+        editor.apply()
+
+        val current = queueEntries.getOrNull(player.currentMediaItemIndex)
+        if (current?.albumId == albumId && pendingRestore == null) applyCurrentTrim()
+        Diag.log(TAG, "album track trim album=$albumId count=${keys.size} level=$selected")
+        return keys.size
+    }
+
     private fun applyCurrentTrim() {
         val entry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
         applyTrimLevel(trimPreferences.getInt(statsUidOf(entry), 0))
