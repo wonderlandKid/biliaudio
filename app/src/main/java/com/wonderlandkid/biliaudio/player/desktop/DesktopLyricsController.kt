@@ -97,7 +97,9 @@ internal class DesktopLyricsController(
     private var lastLineWidthLimitPx = -1
     private var addFailedUntilMs = 0L
     private var dragging = false
-    /** 键盘弹出时已取消当前拖动，吞掉本手势剩余的 MOVE/UP/CANCEL，避免误触调色盘或落库。 */
+    /** 已接收 ACTION_DOWN、尚未收到 UP/CANCEL 的触摸序列。 */
+    private var touchDown = false
+    /** 键盘弹出时已取消当前手势，吞掉本序列剩余的 MOVE/UP/CANCEL，避免误触调色盘或落库。 */
     private var dragCancelledByIme = false
 
     private var sessionHandle: AutoCloseable? = null
@@ -397,11 +399,14 @@ internal class DesktopLyricsController(
         if (bottom == imeBottomPx) return false
         imeBottomPx = bottom
         Diag.log(TAG, "ime inset bottom=$bottom")
-        if (bottom > 0 && dragging) {
-            // 键盘在拖动中途出现：结束手势，后续尾事件只消费不处理，再从保存位置重算避让。
+        if (bottom > 0 && (touchDown || dragging)) {
+            // 键盘在手势中途出现：从 DOWN 起取消整段触摸序列，后续事件只消费不处理，
+            // 再从保存位置重算避让。未跨过拖动阈值的按压也不能在松手时打开调色盘。
+            val wasDragging = dragging
             dragging = false
+            touchDown = false
             dragCancelledByIme = true
-            Diag.log(TAG, "drag cancelled by ime")
+            Diag.log(TAG, if (wasDragging) "drag cancelled by ime" else "press cancelled by ime")
         }
         return true
     }
@@ -577,6 +582,7 @@ internal class DesktopLyricsController(
         windowLine = null
         lastLineWidthLimitPx = -1
         dragging = false
+        touchDown = false
         dragCancelledByIme = false
         runCatching { windowManager?.removeView(view) }
             .onFailure { Diag.log(TAG, "window remove failed reason=$reason", it) }
@@ -815,12 +821,14 @@ internal class DesktopLyricsController(
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 if (imeBottomPx > 0) return@setOnTouchListener false
                 dragCancelledByIme = false
+                touchDown = true
             }
             if (dragCancelledByIme) {
                 if (event.actionMasked == MotionEvent.ACTION_UP ||
                     event.actionMasked == MotionEvent.ACTION_CANCEL
                 ) {
                     dragCancelledByIme = false
+                    touchDown = false
                 }
                 return@setOnTouchListener true
             }
@@ -867,6 +875,7 @@ internal class DesktopLyricsController(
                 }
 
                 MotionEvent.ACTION_UP -> {
+                    touchDown = false
                     if (dragging) {
                         Diag.log(TAG, "drag end")
                         // 保持 dragging=true 直到位置落库，避免异步写入前被旧设置吸回默认位置。
@@ -878,6 +887,7 @@ internal class DesktopLyricsController(
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
+                    touchDown = false
                     if (dragging) {
                         persistPosition(view, windowParams ?: params) { dragging = false }
                     } else {
