@@ -962,13 +962,13 @@ class PlaybackEngine private constructor(
 
     /**
      * 队列替换/模式切换后重建 Media3 的随机遍历顺序：
-     * 已洗牌队列用顺序遍历，普通队列用新的默认随机序。
+     * 已洗牌队列用内置顺序遍历（正确处理删除区间），普通队列用新的默认随机序。
      */
     private fun applyQueueShuffleOrder(itemCount: Int) {
         if (!player.shuffleModeEnabled) return
         player.setShuffleOrder(
             if (queuePreShuffled) {
-                SequentialShuffleOrder(itemCount)
+                ShuffleOrder.UnshuffledShuffleOrder(itemCount)
             } else {
                 ShuffleOrder.DefaultShuffleOrder(itemCount)
             },
