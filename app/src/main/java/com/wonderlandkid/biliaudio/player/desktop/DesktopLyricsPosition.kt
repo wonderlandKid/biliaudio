@@ -49,6 +49,14 @@ internal fun desktopLyricsPoint(
     )
 }
 
+/** 键盘可见时把词窗临时抬到键盘上方：已不重叠保持原位，空间不足贴顶。 */
+internal fun desktopLyricsYWithIme(pointY: Int, viewHeight: Int, imeTopPx: Int?): Int =
+    if (imeTopPx != null && pointY + viewHeight > imeTopPx) {
+        (imeTopPx - viewHeight).coerceAtLeast(0)
+    } else {
+        pointY
+    }
+
 /** 留 0.001 余量，确保窗口 alpha 严格不高于系统遮挡阈值；阈值可为 0。 */
 internal fun lockedAlphaForThreshold(threshold: Float): Float {
     val safe = threshold.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f

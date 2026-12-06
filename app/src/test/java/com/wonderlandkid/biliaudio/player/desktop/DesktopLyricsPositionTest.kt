@@ -44,4 +44,12 @@ class DesktopLyricsPositionTest {
         assertNull(desktopLyricsPalettePoint(available, lyrics, 140, 80, 8))
         assertNull(desktopLyricsPalettePoint(available, lyrics, 600, 50, 8))
     }
+
+    @Test
+    fun imeClamp_onlyMovesLyricsThatWouldOverlapKeyboard() {
+        assertEquals(1400, desktopLyricsYWithIme(1400, 100, null))
+        assertEquals(400, desktopLyricsYWithIme(400, 100, imeTopPx = 900))
+        assertEquals(800, desktopLyricsYWithIme(900, 100, imeTopPx = 900))
+        assertEquals(0, desktopLyricsYWithIme(900, 120, imeTopPx = 100))
+    }
 }

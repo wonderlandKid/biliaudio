@@ -102,6 +102,15 @@ internal class DesktopLyricsController(
     private var started = false
     private var parsedCache: ParsedLyrics? = null
     private var timelineCache: LyricsTimeline = LyricsTimeline.Empty
+    /** 输入法可见高度（display 坐标，0 = 未显示）；用于临时把词窗抬到键盘上方。 */
+    private var imeBottomPx = 0
+    private val imePollRunnable = object : Runnable {
+        override fun run() {
+            if (!started || windowView == null) return
+            if (refreshImeInset()) positionWindowIfNeeded()
+            mainHandler.postDelayed(this, IME_POLL_INTERVAL_MS)
+        }
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -375,6 +384,38 @@ internal class DesktopLyricsController(
         showOrUpdate(shown, lyricTimeMs)
     }
 
+    /**
+     * overlay 窗口收不到 IME inset 的常规分发，但 WindowMetrics 的全局 inset 能看到输入法高度。
+     * 用低频轮询取得键盘顶边，键盘打开/关闭各重算一次位置；不写入设置。
+     */
+    private fun refreshImeInset(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val bottom = windowManager?.currentWindowMetrics?.windowInsets
+            ?.getInsets(WindowInsets.Type.ime())?.bottom?.coerceAtLeast(0) ?: 0
+        if (bottom == imeBottomPx) return false
+        imeBottomPx = bottom
+        Diag.log(TAG, "ime inset bottom=$bottom")
+        return true
+    }
+
+    private fun startImePolling() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        mainHandler.removeCallbacks(imePollRunnable)
+        mainHandler.post(imePollRunnable)
+    }
+
+    private fun stopImePolling() {
+        mainHandler.removeCallbacks(imePollRunnable)
+    }
+
+    /** 键盘顶边在 overlay 局部坐标中的位置；无输入法时 null。 */
+    private fun imeTopLocalPx(): Int? {
+        if (imeBottomPx <= 0) return null
+        val safe = safeDisplayBounds()
+        val keyboardTop = (displaySize().second - imeBottomPx).coerceAtLeast(0)
+        return (keyboardTop - safe.top).coerceAtLeast(0)
+    }
+
     private fun currentLine(playback: PlaybackState, lyrics: LyricsUiState, timeMs: Long): DesktopLine? {
         val track = playback.currentTrack ?: return null
         if (lyrics.trackId != track.id || lyrics.suppressed) return null
@@ -465,6 +506,8 @@ internal class DesktopLyricsController(
             windowParams = params
             windowLine = line
             attachDrag(view)
+            refreshImeInset()
+            startImePolling()
             view.setOnApplyWindowInsetsListener { _, insets ->
                 positionWindowIfNeeded()
                 insets
@@ -515,6 +558,8 @@ internal class DesktopLyricsController(
     }
 
     private fun removeWindow(reason: String) {
+        stopImePolling()
+        imeBottomPx = 0
         removePalette()
         val view = windowView ?: return
         view.removeCallbacks(scrollFrame)
@@ -590,7 +635,9 @@ internal class DesktopLyricsController(
         val lyricsParams = windowParams ?: return null
         if (lyrics.width <= 0 || lyrics.height <= 0) return null
         val safe = safeDisplayBounds()
-        val available = DesktopLyricsBounds(0, 0, safe.width, safe.height)
+        val imeTop = imeTopLocalPx()
+        val availableBottom = if (imeTop != null) minOf(safe.height, imeTop) else safe.height
+        val available = DesktopLyricsBounds(0, 0, safe.width, availableBottom)
         palette.adaptToWidth(available.width)
         palette.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val lyricsBounds = DesktopLyricsBounds(
@@ -657,10 +704,12 @@ internal class DesktopLyricsController(
             savedYFraction = state.desktopLyricsYFraction,
             bottomMarginPx = margin,
         )
-        if (params.x != point.x || params.y != point.y) {
+        // 键盘打开时临时抬到键盘上方；普通/恢复位置始终由保存的归一化坐标重算，不持久化临时位置。
+        val targetY = desktopLyricsYWithIme(point.y, view.height, imeTopLocalPx())
+        if (params.x != point.x || params.y != targetY) {
             val desired = copyWindowParams(params).apply {
                 x = point.x
-                y = point.y
+                y = targetY
             }
             if (updateWindowParams(view, desired, "position")) {
                 windowParams = desired
@@ -753,7 +802,7 @@ internal class DesktopLyricsController(
 
     private fun attachDrag(view: View) {
         view.setOnTouchListener { _, event ->
-            if (locked || windowView !== view) return@setOnTouchListener false
+            if (locked || windowView !== view || imeBottomPx > 0) return@setOnTouchListener false
             val params = windowParams ?: return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -827,6 +876,12 @@ internal class DesktopLyricsController(
         onFinished: () -> Unit,
     ) {
         if (windowView !== view) {
+            onFinished()
+            return
+        }
+        if (imeBottomPx > 0) {
+            // 键盘期间的临时位置不写入用户位置。
+            Diag.log(TAG, "position not persisted while ime visible")
             onFinished()
             return
         }
@@ -936,6 +991,7 @@ internal class DesktopLyricsController(
     private companion object {
         const val TAG = "DesktopLyrics"
         const val ADD_FAIL_BACKOFF_MS = 5_000L
+        const val IME_POLL_INTERVAL_MS = 150L
         const val DEFAULT_BOTTOM_MARGIN_DP = 240f
         const val WINDOW_HORIZONTAL_MARGIN_DP = 48f
         const val PALETTE_GAP_DP = 4f
