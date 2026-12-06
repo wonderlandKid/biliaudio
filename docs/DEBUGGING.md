@@ -19,7 +19,7 @@
 | `App` | 启动（版本/设备）、前后台切换、通知权限结果、旧数据清理 |
 | `Api` | B 站接口请求（path、HTTP、耗时、重试）；搜索 WBI 失败降级 / 疑似风控结论 |
 | `Resolver` | 播放流解析：缓存命中、音频清晰度/码率、CDN host、耗时；登录态变化清缓存 |
-| `Play` | 播放引擎（原 tag `PlaybackEngine` 已统一为 `Play`）：播放/暂停/上下首/seek/跳队列/播放模式、队列与裁剪映射、BUFFERING/READY/ENDED、playWhenReady（音频焦点丢失/耳机拔出）、错误重试、准备失败；**上次会话恢复**（`session RESTORE/RESUME/SKIP/FAILED`） |
+| `Play` | 播放引擎（原 tag `PlaybackEngine` 已统一为 `Play`）：播放/暂停/上下首/seek/跳队列/播放模式、队列与裁剪映射、BUFFERING/READY/ENDED、playWhenReady（音频焦点丢失/耳机拔出）、错误重试、准备失败；**上次会话恢复**（`session RESTORE/RESUME/SKIP/FAILED`）；`startQueue … preShuffled/ids` 记录新队列类型与顺序；FLAC 输入缓冲/降级使用 `flac input buffer`、`audio codec FLAC buffer too small; recover standard quality` |
 | `Album` | 专辑名称和艺术家的保存成功或失败 |
 | `Service` | 后台播放服务：onCreate/MediaSession 建立/taskRemoved/onDestroy/拉起失败 |
 | `Auth` | 启动登录态、refresh 结果（含网络失败保留缓存）、扫码阶段（WAITING/SCANNED/EXPIRED/SUCCESS）、退出登录；只记状态与布尔值 |
@@ -29,9 +29,9 @@
 | `Theme` | 全局主题种子色（封面取色/取色失败） |
 | `Settings` | 设置持久化失败、归档/用户数据导入导出失败 |
 | `Stats` | 听歌统计落库失败 |
-| `Lyrics` | 歌词：自动匹配（`auto matched`）、在线搜索失败、解析失败、手动选源/本地导入、关闭/恢复。专辑导入用 `album folder ready` 查看授权后的曲序，用 `album import confirmed` 确认保存 |
+| `Lyrics` | 歌词：自动匹配（`auto matched`）、在线搜索失败、解析失败、手动选源/本地导入、关闭/恢复；位置离散事件使用 `clock reanchor seq/pos`，只在序号变化时记录。专辑导入用 `album folder ready` 查看授权后的曲序，用 `album import confirmed` 确认保存 |
 | `LyricsApi` | 在线歌词接口请求（HTTP 失败/解析异常，失败静默返回空列表） |
-| `DesktopLyrics` | 桌面歌词窗口：控制器启停、悬浮窗授权/AppOps 变化、屏幕/锁屏、show/hide 原因、添加失败退避、锁定/位置更新失败、播放 end/stop/error |
+| `DesktopLyrics` | 桌面歌词窗口：控制器启停、悬浮窗授权/AppOps 变化、屏幕/锁屏、show/hide 原因、添加失败退避、锁定/位置更新失败、播放 end/stop/error；键盘避让记录 `ime inset bottom=…`、`press/drag cancelled by ime` |
 | `Cover` | 自定义封面：网易云搜索、图片下载/保存、DB 更新（albumId/path） |
 | `Import` | 专辑导入（BV/批量/文本/本地文件夹）输入、条目数、耗时、失败原因；本地艺术家目录逐张结果；分割点文本解析统计 |
 | `Archive` | 归档导入/导出（模式、条目统计、自动备份路径） |
@@ -212,3 +212,10 @@ JAVA_HOME=/opt/android-studio/jbr ./gradlew clean :app:assembleDebug :app:testDe
 # 确认 BUILD SUCCESSFUL、tests 全绿
 # 检查 git status 无未跟踪构建物/密钥；dist/ 不提交
 ```
+
+### 1.8 v0.99.0 新增排查点
+
+- **桌面歌词被键盘盖住/不恢复**：看 `[DesktopLyrics] ime inset bottom=…` 是否在 0 与键盘高度间变化；出现 `press cancelled by ime` 或 `drag cancelled by ime` 表示手势被取消。键盘关闭后应回到保存位置；若不动，检查 window metrics 是否被 ROM 限制或窗口更新失败。
+- **控制中心封面角标**：确认角标是否为圆形播放/音符小图标，还是桌面歌词按钮（字幕/锁）。媒体通知小图标见 `dumpsys notification` 的 `icon=Icon(...)` 与 APK 资源表；v0.99.0 应为 `ic_stat_music_note`，不是 `media3_icon_circular_play`。
+- **艺术家随机播放顺序**：`[Play] playShuffledSongs` 后看 `startQueue … preShuffled=true ids=…`；随机模式下下一首应按该 ids 顺序前进。普通专辑/歌单入口应显示 `preShuffled=false` 并恢复默认随机序。
+- **Hi-Res 卡在开头**：看 `[Play] flac input buffer x->y` 是否提升到 1 MiB；仍报输入缓冲不足时看是否出现一次 `codec recovery prepare standard quality` 与 `Resolver … forceStd=true`，并确认不会重复恢复。
