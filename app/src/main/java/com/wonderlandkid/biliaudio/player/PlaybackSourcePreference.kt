@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.player
 
 import android.content.Context
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.decoder.DecoderInputBuffer
 
 internal object PlaybackSourcePreference {
@@ -66,3 +67,7 @@ internal fun isCurrentAudioCodecEvent(
 /** FLAC 输入缓冲恢复已经是明确尝试：该媒体项再失败时直接展示错误，不再走通用源切换。 */
 internal fun flacRecoveryShouldStopRetry(recoveredMediaId: String?, currentMediaId: String?): Boolean =
     recoveredMediaId != null && recoveredMediaId == currentMediaId
+
+/** 同一曲内的真实 Seek（含系统媒体会话）应取消待执行的 FLAC 恢复；过渡/循环调整不取消。 */
+internal fun shouldCancelFlacRecoveryOnPositionDiscontinuity(reason: Int): Boolean =
+    reason == Player.DISCONTINUITY_REASON_SEEK

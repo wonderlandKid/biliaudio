@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.player
 
+import androidx.media3.common.Player
 import androidx.media3.decoder.DecoderInputBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -95,5 +96,21 @@ class FlacInputBufferRecoveryTest {
         assertTrue(flacRecoveryShouldStopRetry("biliaudio:track:2", "biliaudio:track:2"))
         assertFalse(flacRecoveryShouldStopRetry(null, "biliaudio:track:2"))
         assertFalse(flacRecoveryShouldStopRetry("biliaudio:track:2", "biliaudio:track:3"))
+    }
+
+    @Test
+    fun `只有同一曲内真实 Seek 的 discontinuity 才取消待执行恢复`() {
+        assertTrue(
+            shouldCancelFlacRecoveryOnPositionDiscontinuity(Player.DISCONTINUITY_REASON_SEEK),
+        )
+        assertFalse(
+            shouldCancelFlacRecoveryOnPositionDiscontinuity(Player.DISCONTINUITY_REASON_AUTO_TRANSITION),
+        )
+        assertFalse(
+            shouldCancelFlacRecoveryOnPositionDiscontinuity(Player.DISCONTINUITY_REASON_REMOVE),
+        )
+        assertFalse(
+            shouldCancelFlacRecoveryOnPositionDiscontinuity(Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT),
+        )
     }
 }

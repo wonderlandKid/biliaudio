@@ -172,6 +172,7 @@ class PlaybackEngine private constructor(
     /** 待执行的 FLAC 输入缓冲恢复；同曲 seek、切歌或换源时取消。 */
     private var flacRecoveryJob: Job? = null
     private var flacRecoveryToken = 0L
+    private var flacRecoveryExecuting = false
 
     private val audioDataSourceFactory: DataSource.Factory = ResolvingDataSource.Factory(
         DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory(httpClient)),
@@ -1172,6 +1173,7 @@ class PlaybackEngine private constructor(
 
     /** 取消尚未执行的 FLAC 恢复，并释放该媒体项的恢复额度（同一媒体项仍可重新恢复一次）。 */
     private fun invalidateFlacRecovery(reason: String) {
+        if (flacRecoveryExecuting) return
         val job = flacRecoveryJob
         if (job == null || !job.isActive) return
         flacRecoveryToken++
@@ -1180,6 +1182,9 @@ class PlaybackEngine private constructor(
         recoveredFromFlacBufferForCurrentItem = false
         Diag.log(TAG, "flac recovery cancelled: $reason")
     }
+
+    /** 供系统媒体会话入口（ForwardingPlayer 的 seek/stop）复用同一取消边界。 */
+    internal fun cancelPendingFlacRecovery(reason: String) = invalidateFlacRecovery(reason)
 
     /**
      * FLAC 输入缓冲不足的错误由 Media3 静默处理（跳过样本 + 刷新解码器），不会进入
@@ -1221,6 +1226,7 @@ class PlaybackEngine private constructor(
                     Diag.log(TAG, "codec recovery skipped: item/source changed")
                     return@launch
                 }
+                flacRecoveryExecuting = true
                 // 以真正执行恢复时的位置和播放意图为准（错误回调后可能又播放/暂停了几百毫秒）。
                 val position = player.currentPosition
                 val wasPlaying = player.playWhenReady
@@ -1237,6 +1243,7 @@ class PlaybackEngine private constructor(
                 player.prepare()
                 Diag.log(TAG, "codec recovery prepare standard quality index=$index mediaId=$mediaId")
             } finally {
+                flacRecoveryExecuting = false
                 if (flacRecoveryToken == token) flacRecoveryJob = null
             }
         }
@@ -1448,6 +1455,10 @@ class PlaybackEngine private constructor(
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
+            // 系统媒体会话或其它宿主的 Seek 也会走到这里：同一曲内跳转也要让待执行恢复失效。
+            if (shouldCancelFlacRecoveryOnPositionDiscontinuity(reason)) {
+                invalidateFlacRecovery("position discontinuity")
+            }
             publishProgress()
         }
     }

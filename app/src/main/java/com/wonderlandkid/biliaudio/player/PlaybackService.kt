@@ -155,6 +155,29 @@ class PlaybackService : MediaSessionService() {
                 if (playWhenReady) play() else pause()
             }
 
+            // 系统媒体会话的 Seek/Stop 也走引擎的取消边界，避免待执行的 FLAC 恢复在新位置或停止后重启。
+            override fun seekTo(positionMs: Long) {
+                playbackEngine.cancelPendingFlacRecovery("media session seek")
+                Diag.log(DIAG_TAG, "session seek index=$currentMediaItemIndex target=${positionMs}ms")
+                playbackEngine.seekToTrackPosition(positionMs)
+            }
+
+            override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+                if (mediaItemIndex == currentMediaItemIndex) {
+                    seekTo(positionMs)
+                } else {
+                    playbackEngine.cancelPendingFlacRecovery("media session seek item")
+                    Diag.log(DIAG_TAG, "session seek item=$mediaItemIndex target=${positionMs}ms")
+                    super.seekTo(mediaItemIndex, positionMs)
+                }
+            }
+
+            override fun stop() {
+                playbackEngine.cancelPendingFlacRecovery("media session stop")
+                Diag.log(DIAG_TAG, "session stop index=$currentMediaItemIndex")
+                super.stop()
+            }
+
             // 传统媒体会话的上一首/下一首也应直接切换曲目。
             override fun seekToPrevious() = seekToPreviousMediaItem()
             override fun seekToNext() = seekToNextMediaItem()
