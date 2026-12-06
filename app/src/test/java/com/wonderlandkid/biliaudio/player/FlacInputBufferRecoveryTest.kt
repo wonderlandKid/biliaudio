@@ -82,9 +82,12 @@ class FlacInputBufferRecoveryTest {
         // 旧媒体期迟到错误：窗口或媒体期已不一致
         assertFalse(isCurrentAudioCodecEvent(1, 2, "period-a", "period-b"))
         assertFalse(isCurrentAudioCodecEvent(2, 1, "period-a", "period-a"))
+        // 同一窗口但媒体期不同：换源后的旧来源错误
+        assertFalse(isCurrentAudioCodecEvent(2, 2, "period-a", "period-b"))
+        // 无法确认当前媒体期时不再仅凭窗口号放行
         assertFalse(isCurrentAudioCodecEvent(2, 2, null, "period-a"))
-        // 拿不到当前媒体期时至少要求窗口一致
-        assertTrue(isCurrentAudioCodecEvent(2, 2, "period-a", null))
+        assertFalse(isCurrentAudioCodecEvent(2, 2, "period-a", null))
+        assertFalse(isCurrentAudioCodecEvent(2, 2, null, null))
     }
 
     @Test

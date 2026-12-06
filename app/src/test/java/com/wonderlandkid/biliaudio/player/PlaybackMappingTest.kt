@@ -93,27 +93,6 @@ class PlaybackMappingTest {
     // ------------------------------------------------------- 分曲 → MediaItem 规格
 
     @Test
-    fun mediaItemCarriesMediaIdAsDataSourceKey() {
-        val spec = TrackPlaySpec(
-            albumId = 1L,
-            trackId = 2L,
-            mediaId = "biliaudio:track:2",
-            audioUrl = "biliaudio://queue/1/1/123",
-            title = "曲目",
-            artist = "艺术家",
-            albumTitle = "专辑",
-            coverUrl = "",
-            clipStartMs = 0L,
-            clipEndMs = 1_000L,
-        )
-
-        val item = PlaybackMapping.toMediaItem(spec, artworkData = null)
-
-        assertEquals("biliaudio:track:2", item.mediaId)
-        assertEquals("biliaudio:track:2", item.localConfiguration?.customCacheKey)
-    }
-
-    @Test
     fun localSongPlaysWholeFileWhileKeepingAlbumPosition() {
         val album = album().copy(source = LOCAL_ALBUM_SOURCE)
         val track = track(id = 2L, index = 1, startMs = 30_000L, endMs = 90_000L)

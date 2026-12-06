@@ -31,6 +31,7 @@ import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
 import com.wonderlandkid.biliaudio.data.repository.PlaybackStatsRepository
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -167,6 +168,10 @@ class PlaybackEngine private constructor(
     private var sourceAttemptGeneration = 0L
 
     @Volatile private var itemAudioOverride: ItemAudioOverride? = null
+
+    /** 待执行的 FLAC 输入缓冲恢复；同曲 seek、切歌或换源时取消。 */
+    private var flacRecoveryJob: Job? = null
+    private var flacRecoveryToken = 0L
 
     private val audioDataSourceFactory: DataSource.Factory = ResolvingDataSource.Factory(
         DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory(httpClient)),
@@ -497,9 +502,14 @@ class PlaybackEngine private constructor(
         }
         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition(0)
         if (player.playbackState == Player.STATE_IDLE) {
+            val currentMediaId = player.currentMediaItem?.mediaId
+            // 同一曲目恢复后的 AAC 覆盖要保留到切曲或显式换源，避免重播又打开已知坏 FLAC。
+            val keepFlacRecovery = itemAudioOverride?.mediaId == currentMediaId
             retriedForCurrentItem = false
-            recoveredFromFlacBufferForCurrentItem = false
-            itemAudioOverride = null
+            if (!keepFlacRecovery) {
+                recoveredFromFlacBufferForCurrentItem = false
+                itemAudioOverride = null
+            }
             _state.update { it.copy(error = null) }
             player.prepare()
         }
@@ -531,6 +541,7 @@ class PlaybackEngine private constructor(
             resumeRestoredSession { next() }
             return
         }
+        invalidateFlacRecovery("next")
         Diag.log(
             TAG,
             "cmd next index=${player.currentMediaItemIndex} pos=${player.currentPosition}ms " +
@@ -564,6 +575,7 @@ class PlaybackEngine private constructor(
             resumeRestoredSession { previous() }
             return
         }
+        invalidateFlacRecovery("previous")
         Diag.log(
             TAG,
             "cmd previous index=${player.currentMediaItemIndex} pos=${player.currentPosition}ms",
@@ -600,6 +612,7 @@ class PlaybackEngine private constructor(
             resumeRestoredSession(autoPlay = false) { seekToTrackPosition(positionMs) }
             return
         }
+        invalidateFlacRecovery("seek track")
         val entry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
         val target = positionMs.coerceIn(0L, entry.durationMs.coerceAtLeast(0L))
         Diag.log(
@@ -617,6 +630,7 @@ class PlaybackEngine private constructor(
             resumeRestoredSession(autoPlay = false) { seekToAlbumPosition(albumPositionMs) }
             return
         }
+        invalidateFlacRecovery("seek album")
         Diag.log(TAG, "cmd seek album position=${albumPositionMs}ms")
         val currentEntry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
         val albumDuration = currentEntry.albumDurationMs.coerceAtLeast(currentEntry.durationMs)
@@ -653,6 +667,7 @@ class PlaybackEngine private constructor(
             resumeRestoredSession { jumpToQueueIndex(index) }
             return
         }
+        invalidateFlacRecovery("jump queue")
         Diag.log(
             TAG,
             "cmd jump queueIndex=$index size=${queueEntries.size} " +
@@ -716,6 +731,7 @@ class PlaybackEngine private constructor(
         val items = List(player.mediaItemCount) { player.getMediaItemAt(it) }
         val position = player.currentPosition
         val wasPlaying = player.playWhenReady
+        invalidateFlacRecovery("source switch")
         audio.requested = source
         audio.retrySource = null
         audio.opened = null
@@ -842,6 +858,7 @@ class PlaybackEngine private constructor(
         queueEntries = entries
         queueSources = sources
         pendingRestore = null
+        invalidateFlacRecovery("queue changed")
         retriedForCurrentItem = false
         recoveredFromFlacBufferForCurrentItem = false
         sourceAttemptGeneration++
@@ -1153,6 +1170,17 @@ class PlaybackEngine private constructor(
 
     // ------------------------------------------------------------------ 错误与重试
 
+    /** 取消尚未执行的 FLAC 恢复，并释放该媒体项的恢复额度（同一媒体项仍可重新恢复一次）。 */
+    private fun invalidateFlacRecovery(reason: String) {
+        val job = flacRecoveryJob
+        if (job == null || !job.isActive) return
+        flacRecoveryToken++
+        flacRecoveryJob = null
+        job.cancel()
+        recoveredFromFlacBufferForCurrentItem = false
+        Diag.log(TAG, "flac recovery cancelled: $reason")
+    }
+
     /**
      * FLAC 输入缓冲不足的错误由 Media3 静默处理（跳过样本 + 刷新解码器），不会进入
      * [onPlaybackError]；因此在这里按错误所属媒体项做一次普通音质恢复。
@@ -1182,31 +1210,38 @@ class PlaybackEngine private constructor(
             TAG,
             "audio codec FLAC buffer too small; recover standard quality index=$index mediaId=$mediaId",
         )
-        scope.launch {
-            yield()
-            if (generation != queueGeneration || attempt != sourceAttemptGeneration ||
-                player.currentMediaItemIndex != index ||
-                player.currentMediaItem?.mediaId != mediaId
-            ) {
-                Diag.log(TAG, "codec recovery skipped: item/source changed")
-                return@launch
+        val token = ++flacRecoveryToken
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                yield()
+                if (generation != queueGeneration || attempt != sourceAttemptGeneration ||
+                    player.currentMediaItemIndex != index ||
+                    player.currentMediaItem?.mediaId != mediaId
+                ) {
+                    Diag.log(TAG, "codec recovery skipped: item/source changed")
+                    return@launch
+                }
+                // 以真正执行恢复时的位置和播放意图为准（错误回调后可能又播放/暂停了几百毫秒）。
+                val position = player.currentPosition
+                val wasPlaying = player.playWhenReady
+                val items = List(player.mediaItemCount) { player.getMediaItemAt(it) }
+                itemAudioOverride = ItemAudioOverride(
+                    mediaId = mediaId,
+                    forceOnline = true,
+                    forceStandardQuality = true,
+                )
+                player.stop()
+                player.setMediaItems(items, index, position)
+                player.playWhenReady = wasPlaying
+                _state.update { it.copy(isLoading = true, error = null) }
+                player.prepare()
+                Diag.log(TAG, "codec recovery prepare standard quality index=$index mediaId=$mediaId")
+            } finally {
+                if (flacRecoveryToken == token) flacRecoveryJob = null
             }
-            // 以真正执行恢复时的位置和播放意图为准（错误回调后可能又播放/暂停了几百毫秒）。
-            val position = player.currentPosition
-            val wasPlaying = player.playWhenReady
-            val items = List(player.mediaItemCount) { player.getMediaItemAt(it) }
-            itemAudioOverride = ItemAudioOverride(
-                mediaId = mediaId,
-                forceOnline = true,
-                forceStandardQuality = true,
-            )
-            player.stop()
-            player.setMediaItems(items, index, position)
-            player.playWhenReady = wasPlaying
-            _state.update { it.copy(isLoading = true, error = null) }
-            player.prepare()
-            Diag.log(TAG, "codec recovery prepare standard quality index=$index mediaId=$mediaId")
         }
+        flacRecoveryJob = job
+        job.start()
     }
 
     private fun onPlaybackError(error: PlaybackException) {

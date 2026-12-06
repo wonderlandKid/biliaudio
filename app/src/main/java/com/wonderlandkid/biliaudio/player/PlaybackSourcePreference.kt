@@ -61,7 +61,7 @@ internal fun isCurrentAudioCodecEvent(
     currentMediaPeriod: Any?,
 ): Boolean = eventWindowIndex == currentWindowIndex &&
     eventMediaPeriod != null &&
-    (currentMediaPeriod == null || eventMediaPeriod == currentMediaPeriod)
+    eventMediaPeriod == currentMediaPeriod
 
 /** FLAC 输入缓冲恢复已经是明确尝试：该媒体项再失败时直接展示错误，不再走通用源切换。 */
 internal fun flacRecoveryShouldStopRetry(recoveredMediaId: String?, currentMediaId: String?): Boolean =
