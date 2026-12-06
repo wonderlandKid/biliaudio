@@ -103,7 +103,11 @@ class LibraryAndPlaybackTest {
             val directory = isolatedDirectory()
             val onlineFixture = File(directory, "online.wav").apply { writeBytes(silentWave()) }
             val resolver = object : MediaStreamResolver {
-                override suspend fun resolve(album: Album, forceRefresh: Boolean): ResolvedStreams {
+                override suspend fun resolve(
+                    album: Album,
+                    forceRefresh: Boolean,
+                    forceStandardQuality: Boolean,
+                ): ResolvedStreams {
                     if (album.cid != first.cid) throw IOException("fixture: later source is offline")
                     return ResolvedStreams(Uri.fromFile(onlineFixture).toString(), 30280, "192K", Long.MAX_VALUE, emptyMap())
                 }
@@ -164,7 +168,11 @@ class LibraryAndPlaybackTest {
         val directory = isolatedDirectory()
         val resolverStarted = CompletableDeferred<Unit>()
         val resolver = object : MediaStreamResolver {
-            override suspend fun resolve(album: Album, forceRefresh: Boolean): ResolvedStreams {
+            override suspend fun resolve(
+                album: Album,
+                forceRefresh: Boolean,
+                forceStandardQuality: Boolean,
+            ): ResolvedStreams {
                 resolverStarted.complete(Unit)
                 awaitCancellation()
             }

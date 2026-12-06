@@ -157,7 +157,15 @@ interface SettingsRepository {
 
 /** 解析 B 站播放流（带缓存、按需刷新过期地址）。 */
 interface MediaStreamResolver {
-    suspend fun resolve(album: Album, forceRefresh: Boolean = false): ResolvedStreams
+    /**
+     * @param forceStandardQuality 为 true 时忽略全局音质偏好，只取普通 DASH/AAC（当前媒体项的
+     *   一次性恢复用，避免重新选中同一 Hi-Res 音轨）。
+     */
+    suspend fun resolve(
+        album: Album,
+        forceRefresh: Boolean = false,
+        forceStandardQuality: Boolean = false,
+    ): ResolvedStreams
 
     suspend fun resolveForHiResUpgrade(album: Album): ResolvedStreams = resolve(album, forceRefresh = true)
     fun invalidate(albumId: Long)

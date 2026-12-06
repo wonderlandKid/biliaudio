@@ -39,8 +39,17 @@ class MediaStreamResolverImpl(
     @Volatile
     private var lastCookieSnapshot: String = biliApi.cookieSnapshot()
 
-    override suspend fun resolve(album: Album, forceRefresh: Boolean): ResolvedStreams {
-        return resolveWithPreference(album, forceRefresh, settingsRepository.settings.value.audioQuality)
+    override suspend fun resolve(
+        album: Album,
+        forceRefresh: Boolean,
+        forceStandardQuality: Boolean,
+    ): ResolvedStreams {
+        val configured = if (forceStandardQuality) {
+            AudioQualityPreference.AUTO
+        } else {
+            settingsRepository.settings.value.audioQuality
+        }
+        return resolveWithPreference(album, forceRefresh, configured, forceStandardQuality)
     }
 
     override suspend fun resolveForHiResUpgrade(album: Album): ResolvedStreams {
@@ -52,6 +61,7 @@ class MediaStreamResolverImpl(
         album: Album,
         forceRefresh: Boolean,
         configured: AudioQualityPreference,
+        forceStandardQuality: Boolean = false,
     ): ResolvedStreams {
         dropCacheIfSessionChanged()
         val preference = if (configured == AudioQualityPreference.HI_RES && !supportsFlac) {
@@ -72,7 +82,11 @@ class MediaStreamResolverImpl(
         }
 
         val startMs = System.currentTimeMillis()
-        Diag.log(TAG, "resolve START album=${album.id} bvid=${album.bvid} cid=${album.cid} force=$forceRefresh")
+        Diag.log(
+            TAG,
+            "resolve START album=${album.id} bvid=${album.bvid} cid=${album.cid} " +
+                "force=$forceRefresh forceStd=$forceStandardQuality",
+        )
         val audio = resolveAudio(album, forceRefresh, preference)
             ?: throw BiliApiException("未获取到可用的音频流（视频可能已失效或需要大会员）")
 

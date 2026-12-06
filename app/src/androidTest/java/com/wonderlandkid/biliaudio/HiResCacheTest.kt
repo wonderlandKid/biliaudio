@@ -55,7 +55,11 @@ class HiResCacheTest {
         }
         val stalled = CompletableDeferred<Unit>()
         val resolver = object : MediaStreamResolver {
-            override suspend fun resolve(album: Album, forceRefresh: Boolean) = ResolvedStreams(
+            override suspend fun resolve(
+                album: Album,
+                forceRefresh: Boolean,
+                forceStandardQuality: Boolean,
+            ) = ResolvedStreams(
                 audioUrl = "https://example.invalid/stalled",
                 audioQualityId = 30280,
                 audioQualityLabel = "192K",
@@ -135,7 +139,11 @@ class HiResCacheTest {
             var status = 200
             val oldBytes = byteArrayOf(10, 20, 30)
             val resolver = object : MediaStreamResolver {
-                override suspend fun resolve(album: Album, forceRefresh: Boolean) = ResolvedStreams(
+                override suspend fun resolve(
+                    album: Album,
+                    forceRefresh: Boolean,
+                    forceStandardQuality: Boolean,
+                ) = ResolvedStreams(
                     audioUrl = "https://example.invalid/audio",
                     audioQualityId = qualityId,
                     audioQualityLabel = StreamSelector.qualityLabel(qualityId),
