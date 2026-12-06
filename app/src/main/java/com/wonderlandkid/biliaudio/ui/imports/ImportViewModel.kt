@@ -56,14 +56,19 @@ enum class ImportTab(val label: String) {
  * BV 和搜索各自保存一份草稿，复核页按入口读取。
  */
 data class VideoImportState(
+    /** 草稿身份：每次新建/重置草稿自增，异步预览响应只回填到发起时的同一草稿。 */
+    val draftId: Long = 0L,
     /** 原始输入（BV 号 / 视频链接 / 搜索结果 bvid） */
     val input: String = "",
     val isParsing: Boolean = false,
     val info: BiliVideoInfo? = null,
-    /** 可编辑的专辑名，解析成功后默认填视频标题 */
+    /** 可编辑的专辑名，解析成功后默认填视频标题；用户改过（含删空）后由草稿拥有 */
     val albumTitle: String = "",
     /** 可编辑的艺术家，解析成功后默认填 UP 主 */
     val artist: String = "",
+    /** 用户是否手动编辑过对应字段（含手动删空）；编辑过则晚到的远端元信息不再覆盖 */
+    val titleEdited: Boolean = false,
+    val artistEdited: Boolean = false,
     /** 导入方式：整段单视频 / 多 P（每个 P 一首） */
     val importMode: ImportMode = ImportMode.SINGLE_VIDEO,
     val parseError: String? = null,
@@ -114,6 +119,37 @@ data class VideoImportState(
     val isMultiPageMode: Boolean
         get() = importMode == ImportMode.MULTI_PAGE && (info?.pages?.size ?: 0) > 1
 }
+
+/**
+ * 一次预览请求的身份。响应只有在「草稿仍然是发起时的草稿」且「没有更新的请求」时才允许回填，
+ * 避免切换 BV / 刷新预览后旧响应覆盖当前草稿。
+ */
+internal data class PreviewRequest(val draftId: Long, val requestId: Long)
+
+/** 为 BV / 搜索各持有一份的预览请求序列（纯状态，便于单测乱序回填）。 */
+internal class PreviewRequestTracker {
+    private var nextDraftId = 0L
+    private var latestRequestId = 0L
+
+    fun newDraftId(): Long = ++nextDraftId
+
+    fun begin(draftId: Long): PreviewRequest = PreviewRequest(draftId, ++latestRequestId)
+
+    fun isCurrent(request: PreviewRequest, draft: VideoImportState): Boolean =
+        request.requestId == latestRequestId && request.draftId == draft.draftId
+}
+
+/** 预览成功：远端标题/艺术家只初始化当前草稿中用户没编辑过的字段。 */
+internal fun VideoImportState.withPreviewInfo(info: BiliVideoInfo): VideoImportState = copy(
+    isParsing = false,
+    info = info,
+    albumTitle = if (titleEdited) albumTitle else info.title,
+    artist = if (artistEdited) artist else info.ownerName,
+    importMode = if (info.pages.size > 1) ImportMode.MULTI_PAGE else ImportMode.SINGLE_VIDEO,
+)
+
+internal fun VideoImportState.withPreviewError(message: String): VideoImportState =
+    copy(isParsing = false, parseError = message)
 
 /**
  * 「归档 / 批量导入」Tab 状态。
@@ -189,6 +225,9 @@ class ImportViewModel(
     val uiState: StateFlow<ImportUiState> = _uiState.asStateFlow()
     private var bvPreviewJob: Job? = null
     private var searchPreviewJob: Job? = null
+    /** BV / 搜索草稿互不影响，各自维护草稿身份与请求序列。 */
+    private val bvPreviewRequests = PreviewRequestTracker()
+    private val searchPreviewRequests = PreviewRequestTracker()
 
     /** 一次性提示（Snackbar 用），避免把瞬时事件塞进持久状态。 */
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -241,7 +280,8 @@ class ImportViewModel(
     fun updateBvInput(text: String) {
         if (_uiState.value.bv.input == text) return
         bvPreviewJob?.cancel()
-        _uiState.update { it.copy(bv = VideoImportState(input = text)) }
+        val fresh = VideoImportState(input = text, draftId = bvPreviewRequests.newDraftId())
+        _uiState.update { it.copy(bv = fresh) }
     }
 
     fun openBvReview(): Boolean {
@@ -252,11 +292,11 @@ class ImportViewModel(
     }
 
     fun updateBvAlbumTitle(text: String) {
-        _uiState.update { it.copy(bv = it.bv.copy(albumTitle = text)) }
+        _uiState.update { it.copy(bv = it.bv.copy(albumTitle = text, titleEdited = true)) }
     }
 
     fun updateBvArtist(text: String) {
-        _uiState.update { it.copy(bv = it.bv.copy(artist = text)) }
+        _uiState.update { it.copy(bv = it.bv.copy(artist = text, artistEdited = true)) }
     }
 
     /** 切换整段/多 P 导入方式。 */
@@ -302,29 +342,26 @@ class ImportViewModel(
                 ),
             )
         }
+        val request = bvPreviewRequests.begin(draft.draftId)
         bvPreviewJob = viewModelScope.launch {
             try {
                 val info = withContext(Dispatchers.IO) { biliRepository.previewVideo(input) }
-                _uiState.update {
-                    it.copy(
-                        bv = it.bv.copy(
-                            isParsing = false,
-                            info = info,
-                            albumTitle = info.title,
-                            artist = info.ownerName,
-                            importMode = if (info.pages.size > 1) {
-                                ImportMode.MULTI_PAGE
-                            } else {
-                                ImportMode.SINGLE_VIDEO
-                            },
-                        ),
-                    )
+                val current = _uiState.value.bv
+                if (bvPreviewRequests.isCurrent(request, current)) {
+                    if (current.titleEdited || current.artistEdited) {
+                        Diag.log("Import", "preview keeps edited fields draft=${request.draftId}")
+                    }
+                    _uiState.update { it.copy(bv = it.bv.withPreviewInfo(info)) }
+                } else {
+                    Diag.log("Import", "ignore stale bv preview")
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                _uiState.update {
-                    it.copy(bv = it.bv.copy(isParsing = false, parseError = friendlyError(t)))
+                if (bvPreviewRequests.isCurrent(request, _uiState.value.bv)) {
+                    _uiState.update { it.copy(bv = it.bv.withPreviewError(friendlyError(t))) }
+                } else {
+                    Diag.log("Import", "ignore stale bv preview error")
                 }
             }
         }
@@ -399,7 +436,8 @@ class ImportViewModel(
     /** 清空 BV Tab 的输入与预览（成功卡片上的「再导入一个」）。 */
     fun resetBvImport() {
         bvPreviewJob?.cancel()
-        _uiState.update { it.copy(bv = VideoImportState()) }
+        val fresh = VideoImportState(draftId = bvPreviewRequests.newDraftId())
+        _uiState.update { it.copy(bv = fresh) }
     }
 
     // ------------------------------------------------------------------
@@ -620,7 +658,8 @@ class ImportViewModel(
     fun openSearchPreview(item: BiliVideoSearchItem) {
         if (_uiState.value.searchPreview?.input == item.bvid) return
         searchPreviewJob?.cancel()
-        _uiState.update { it.copy(searchPreview = VideoImportState(input = item.bvid)) }
+        val fresh = VideoImportState(input = item.bvid, draftId = searchPreviewRequests.newDraftId())
+        _uiState.update { it.copy(searchPreview = fresh) }
         retrySearchPreview()
     }
 
@@ -630,32 +669,38 @@ class ImportViewModel(
         updateSearchPreview {
             it.copy(isParsing = true, parseError = null, info = null, importedAlbumId = null)
         }
+        val request = searchPreviewRequests.begin(draft.draftId)
         searchPreviewJob = viewModelScope.launch {
             try {
                 val info = withContext(Dispatchers.IO) { biliRepository.previewVideo(draft.input) }
-                updateSearchPreview {
-                    it.copy(
-                        isParsing = false,
-                        info = info,
-                        albumTitle = info.title,
-                        artist = info.ownerName,
-                        importMode = if (info.pages.size > 1) ImportMode.MULTI_PAGE else ImportMode.SINGLE_VIDEO,
-                    )
+                val current = _uiState.value.searchPreview
+                if (current != null && searchPreviewRequests.isCurrent(request, current)) {
+                    if (current.titleEdited || current.artistEdited) {
+                        Diag.log("Import", "search preview keeps edited fields draft=${request.draftId}")
+                    }
+                    updateSearchPreview { it.withPreviewInfo(info) }
+                } else {
+                    Diag.log("Import", "ignore stale search preview")
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                updateSearchPreview { it.copy(isParsing = false, parseError = friendlyError(t)) }
+                val current = _uiState.value.searchPreview
+                if (current != null && searchPreviewRequests.isCurrent(request, current)) {
+                    updateSearchPreview { it.withPreviewError(friendlyError(t)) }
+                } else {
+                    Diag.log("Import", "ignore stale search preview error")
+                }
             }
         }
     }
 
     fun updateSearchPreviewTitle(text: String) {
-        updateSearchPreview { it.copy(albumTitle = text) }
+        updateSearchPreview { it.copy(albumTitle = text, titleEdited = true) }
     }
 
     fun updateSearchPreviewArtist(text: String) {
-        updateSearchPreview { it.copy(artist = text) }
+        updateSearchPreview { it.copy(artist = text, artistEdited = true) }
     }
 
     fun updateSearchPreviewImportMode(mode: ImportMode) {

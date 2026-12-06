@@ -81,6 +81,7 @@ internal fun ImportReviewScreen(
                 )
                 draft.info != null -> VideoPreviewCard(
                     state = draft,
+                    draftKey = "${source.name}:${draft.draftId}",
                     onAlbumTitleChange = if (fromBv) viewModel::updateBvAlbumTitle else viewModel::updateSearchPreviewTitle,
                     onArtistChange = if (fromBv) viewModel::updateBvArtist else viewModel::updateSearchPreviewArtist,
                     onSplitTextChange = if (fromBv) viewModel::updateBvSplitText else viewModel::updateSearchPreviewSplitText,

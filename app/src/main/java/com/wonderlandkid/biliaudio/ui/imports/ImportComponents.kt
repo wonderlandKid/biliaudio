@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -222,6 +223,8 @@ fun CodeBlock(
 @Composable
 fun VideoPreviewCard(
     state: VideoImportState,
+    /** 草稿身份（BV / 搜索 + draftId）；变化时文本域按新草稿重新初始化 */
+    draftKey: Any,
     onAlbumTitleChange: (String) -> Unit,
     onArtistChange: (String) -> Unit,
     onSplitTextChange: (String) -> Unit,
@@ -234,6 +237,11 @@ fun VideoPreviewCard(
     modifier: Modifier = Modifier,
 ) {
     val info = state.info ?: return
+    // 文本域自己保存 TextFieldValue（含选区与输入法组合文本），避免把每次按键经异步 ViewModel
+    // 回写；该反馈若晚一帧，IME 的删除/组字可能与旧文本竞态，已删除内容会回弹（见 CP1 计划）。
+    // 草稿身份变化时才用草稿值重新初始化，导入提交仍以 ViewModel 中同步后的最新文本为准。
+    var titleField by remember(draftKey) { mutableStateOf(TextFieldValue(state.albumTitle)) }
+    var artistField by remember(draftKey) { mutableStateOf(TextFieldValue(state.artist)) }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
@@ -322,8 +330,11 @@ fun VideoPreviewCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedTextField(
-                value = state.albumTitle,
-                onValueChange = onAlbumTitleChange,
+                value = titleField,
+                onValueChange = { value ->
+                    titleField = value
+                    onAlbumTitleChange(value.text)
+                },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("专辑名") },
                 singleLine = true,
@@ -334,8 +345,11 @@ fun VideoPreviewCard(
                 ),
             )
             OutlinedTextField(
-                value = state.artist,
-                onValueChange = onArtistChange,
+                value = artistField,
+                onValueChange = { value ->
+                    artistField = value
+                    onArtistChange(value.text)
+                },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("艺术家") },
                 singleLine = true,
