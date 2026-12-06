@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -19,6 +20,7 @@ import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.flow.first
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -30,19 +32,26 @@ internal fun PlayerGlow(isMoving: Boolean, opacity: Float, modifier: Modifier = 
     val colors = MaterialTheme.colorScheme
 
     LaunchedEffect(isMoving) {
-        val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+        val motionScale = coroutineContext[MotionDurationScale]
         if (!isMoving) {
             Diag.log(DiagTag.SURFACE, "glow paused phase=${(phase * 1000).roundToInt()}")
             return@LaunchedEffect
         }
-        if (scale == 0f) {
-            Diag.log(DiagTag.SURFACE, "glow static animations=off")
-            return@LaunchedEffect
-        }
         Diag.log(DiagTag.SURFACE, "glow resume phase=${(phase * 1000).roundToInt()}")
         var previous = withFrameNanos { it }
-        val startedAt = previous
+        var startedAt = previous
         while (true) {
+            val scale = motionScale?.scaleFactor ?: 1f
+            // 系统动画比例可能在播放状态不变时切换：0 时停止调度帧，等比例恢复后从当前相位续跑。
+            if (scale <= 0f) {
+                Diag.log(DiagTag.SURFACE, "glow static animations=off phase=${(phase * 1000).roundToInt()}")
+                if (motionScale == null) return@LaunchedEffect
+                snapshotFlow { motionScale.scaleFactor }.first { it > 0f }
+                Diag.log(DiagTag.SURFACE, "glow resume animations=on phase=${(phase * 1000).roundToInt()}")
+                previous = withFrameNanos { it }
+                startedAt = previous
+                continue
+            }
             withFrameNanos { now ->
                 val frameMs = (now - previous) / 1_000_000f
                 previous = now
