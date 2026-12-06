@@ -1235,6 +1235,15 @@ class PlaybackEngine private constructor(
                     publishProgress()
                     if (!itemReadyLogged) {
                         itemReadyLogged = true
+                        // 解码器实际输出格式：用于区分「解封装/解码失败」与网络/地址问题。
+                        player.audioFormat?.let { format ->
+                            Diag.log(
+                                TAG,
+                                "audio format mime=${format.sampleMimeType ?: "?"} " +
+                                    "codecs=${format.codecs ?: "?"} rate=${format.sampleRate} " +
+                                    "ch=${format.channelCount} bitrate=${format.bitrate}",
+                            )
+                        }
                         Diag.log(
                             TAG,
                             "audio READY index=${player.currentMediaItemIndex} " +

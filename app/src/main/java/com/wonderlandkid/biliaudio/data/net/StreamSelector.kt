@@ -15,6 +15,9 @@ object StreamSelector {
         val url: String,
         val qualityId: Int,
         val label: String,
+        /** 接口声明的 codecs / mimeType，仅用于诊断日志（可能为空）。 */
+        val codecs: String = "",
+        val mimeType: String? = null,
     )
 
     /** 音质 id → 展示文案。 */
@@ -37,7 +40,13 @@ object StreamSelector {
                 return@mapNotNull null
             }
             val url = media.url ?: media.backupUrls.firstOrNull() ?: return@mapNotNull null
-            AudioChoice(url = url, qualityId = media.id, label = qualityLabel(media.id))
+            AudioChoice(
+                url = url,
+                qualityId = media.id,
+                label = qualityLabel(media.id),
+                codecs = media.codecs,
+                mimeType = media.mimeType,
+            )
         }
         if (candidates.isEmpty()) return null
         // 按偏好从高到低尝试；AUTO 取最高可用

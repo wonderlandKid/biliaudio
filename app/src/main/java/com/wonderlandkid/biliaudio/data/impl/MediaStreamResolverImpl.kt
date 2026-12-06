@@ -55,8 +55,12 @@ class MediaStreamResolverImpl(
     ): ResolvedStreams {
         dropCacheIfSessionChanged()
         val preference = if (configured == AudioQualityPreference.HI_RES && !supportsFlac) {
+            Diag.log(TAG, "hiRes decoder unsupported; fallback AUTO")
             AudioQualityPreference.AUTO
         } else {
+            if (configured == AudioQualityPreference.HI_RES) {
+                Diag.log(TAG, "hiRes decoder supported")
+            }
             configured
         }
         if (!forceRefresh && album.id > 0L) {
@@ -86,7 +90,8 @@ class MediaStreamResolverImpl(
         Diag.log(
             TAG,
             "resolve DONE in ${System.currentTimeMillis() - startMs}ms " +
-                "audio=${audio.qualityId}(QLabel ${audio.label})",
+                "audio=${audio.qualityId}(${audio.label}) codecs=${audio.codecs.ifBlank { "?" }} " +
+                "mime=${audio.mimeType ?: "?"}",
         )
         return streams
     }
@@ -106,8 +111,16 @@ class MediaStreamResolverImpl(
                 null
             }
             enhanced?.let { dash ->
-                val selected = StreamSelector.selectAudio(listOfNotNull(dash.flac?.audio) + dash.audio, preference)
+                val flac = dash.flac?.audio
+                Diag.log(
+                    TAG,
+                    "hiRes offered audioId=${flac?.id} " +
+                        "codecs=${flac?.codecs?.ifBlank { "?" } ?: "?"} " +
+                        "mime=${flac?.mimeType ?: "?"}",
+                )
+                val selected = StreamSelector.selectAudio(listOfNotNull(flac) + dash.audio, preference)
                 if (selected != null) return selected
+                Diag.log(TAG, "hiRes no FLAC selected; fallback standard DASH")
             }
         }
         val dash = biliApi.playurl(album.bvid, album.cid, forceRefresh).dash
