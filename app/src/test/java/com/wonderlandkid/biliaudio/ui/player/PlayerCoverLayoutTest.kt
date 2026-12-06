@@ -34,4 +34,63 @@ class PlayerCoverLayoutTest {
         assertEquals(48, 320 - cover.right)
         assertEquals(cover.width, cover.height)
     }
+
+    @Test
+    fun `expanded heading keeps two lines with normal gaps on a tall viewport`() {
+        val plan = headingPlan(viewportHeightPx = 1920)
+
+        assertEquals(2, plan.titleLines)
+        assertEquals(22, plan.headingGapPx)
+        assertEquals(88, plan.bottomGapPx)
+    }
+
+    @Test
+    fun `expanded heading compresses gaps before dropping a title line`() {
+        val plan = headingPlan(viewportHeightPx = 1185)
+
+        assertEquals(2, plan.titleLines)
+        assertEquals(11, plan.headingGapPx)
+        assertEquals(22, plan.bottomGapPx)
+    }
+
+    @Test
+    fun `expanded heading falls back to one line on a landscape viewport`() {
+        val plan = headingPlan(viewportHeightPx = 1080)
+
+        assertEquals(1, plan.titleLines)
+        assertEquals(11, plan.headingGapPx)
+        assertEquals(22, plan.bottomGapPx)
+    }
+
+    @Test
+    fun `expanded heading falls back to one line for large fonts in landscape`() {
+        val plan = headingPlan(
+            viewportHeightPx = 1080,
+            twoLineHeightPx = 555,
+            oneLineHeightPx = 335,
+            estimatedSeekAreaPx = 231,
+        )
+
+        assertEquals(1, plan.titleLines)
+    }
+
+    private fun headingPlan(
+        viewportHeightPx: Int,
+        twoLineHeightPx: Int = 280,
+        oneLineHeightPx: Int = 170,
+        estimatedSeekAreaPx: Int = 187,
+    ) = expandedHeadingPlan(
+        viewportHeightPx = viewportHeightPx,
+        headingY = 88,
+        twoLineHeightPx = twoLineHeightPx,
+        oneLineHeightPx = oneLineHeightPx,
+        controlsHeightPx = 220,
+        bottomInsetPx = 0,
+        estimatedSeekAreaPx = estimatedSeekAreaPx,
+        minCoverSidePx = 330,
+        headingGapPx = 22,
+        tightHeadingGapPx = 11,
+        bottomGapPx = 88,
+        tightBottomGapPx = 22,
+    )
 }

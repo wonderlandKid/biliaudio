@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.stateDescription
@@ -85,7 +86,10 @@ private const val LYRICS_PAGE = 1
 private const val HEADING_SWITCH = 0.42f
 private const val LYRICS_MINI_MEDIA_END = 0.16f
 
-private enum class PlayerSlot { CompactHeading, ExpandedHeading, Pager, Controls, More }
+/** 全屏标题与封面同时可读的最小封面边长；低于它时压缩布局或降为单行标题。 */
+private val ExpandedCoverMinSide = 120.dp
+
+private enum class PlayerSlot { CompactHeading, ExpandedHeadingSlot, ExpandedHeading, Pager, Controls, More }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -297,6 +301,13 @@ private fun NowPlayingBody(
         scope.launch { pagerState.animateScrollToPage(COVER_PAGE) }
     }
 
+    // 全屏标题槽的估算读数需在 composition 中取，measure 阶段不能再读主题/密度。
+    val density = LocalDensity.current
+    val estimatedSeekAreaPx = with(density) {
+        (40.dp + Spacing.xs + MaterialTheme.typography.labelSmall.lineHeight.toDp() + Spacing.sm)
+            .roundToPx()
+    }
+
     SubcomposeLayout(Modifier.fillMaxSize().clipToBounds()) { constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
@@ -305,15 +316,41 @@ private fun NowPlayingBody(
         }
         val fullPadding = Spacing.lg.roundToPx()
         val fullHeadingY = (statusBarInset + Spacing.sm).roundToPx()
-        // 全屏标题始终用最终约束测量，封面终点与文字淡入解耦。
-        val fullHeading = subcompose(PlayerSlot.ExpandedHeading) {
-            NowPlayingHeading(title, artist, album, expanded = true)
-        }.single().measure(
-            Constraints(
-                maxWidth = (targetSize.width - 2 * fullPadding - 48.dp.roundToPx()).coerceAtLeast(0),
-                maxHeight = (targetSize.height - fullHeadingY).coerceAtLeast(0),
-            ),
+        val headingConstraints = Constraints(
+            maxWidth = (targetSize.width - 2 * fullPadding - 48.dp.roundToPx()).coerceAtLeast(0),
+            maxHeight = (targetSize.height - fullHeadingY).coerceAtLeast(0),
         )
+        // 固定标题槽：用两行/一行模板测量，封面终点只跟视口与字号有关，不随曲名行数变化。
+        val slotProbes = subcompose(PlayerSlot.ExpandedHeadingSlot) {
+            NowPlayingHeading("M\nM", "M", "", expanded = true, maxTitleLines = 2)
+            NowPlayingHeading("M", "M", "", expanded = true, maxTitleLines = 1)
+        }
+        val twoLineSlot = slotProbes[0].measure(headingConstraints)
+        val oneLineSlot = slotProbes[1].measure(headingConstraints)
+        val headingPlan = expandedHeadingPlan(
+            viewportHeightPx = targetSize.height,
+            headingY = fullHeadingY,
+            twoLineHeightPx = twoLineSlot.height,
+            oneLineHeightPx = oneLineSlot.height,
+            controlsHeightPx = ExpandedPlayControlSize.roundToPx(),
+            bottomInsetPx = bottomInset.roundToPx(),
+            estimatedSeekAreaPx = estimatedSeekAreaPx,
+            minCoverSidePx = ExpandedCoverMinSide.roundToPx(),
+            headingGapPx = Spacing.sm.roundToPx(),
+            tightHeadingGapPx = Spacing.xs.roundToPx(),
+            bottomGapPx = Spacing.xxl.roundToPx(),
+            tightBottomGapPx = Spacing.sm.roundToPx(),
+        )
+        val headingSlotHeight = if (headingPlan.titleLines == 2) twoLineSlot.height else oneLineSlot.height
+        val fullHeading = subcompose(PlayerSlot.ExpandedHeading) {
+            NowPlayingHeading(
+                title = title,
+                artist = artist,
+                album = album,
+                expanded = true,
+                maxTitleLines = headingPlan.titleLines,
+            )
+        }.single().measure(headingConstraints)
         val compactStart = (Spacing.sm + BiliLayout.listCoverSize + Spacing.md).roundToPx()
         val compactEnd = Spacing.sm.roundToPx() + 3 * CompactControlSize.roundToPx() + Spacing.md.roundToPx()
         val heading = if (useExpandedHeading) fullHeading else {
@@ -331,11 +368,12 @@ private fun NowPlayingBody(
         val headingY = if (useExpandedHeading) fullHeadingY else {
             ((compactContentSize.height.roundToPx() - heading.height) / 2).coerceAtLeast(0)
         }
-        val targetContentTop = (fullHeadingY + fullHeading.height + Spacing.sm.roundToPx())
+        val targetContentTop = (fullHeadingY + headingSlotHeight + headingPlan.headingGapPx)
             .coerceAtMost(targetSize.height)
         val targetViewportHeight = targetSize.height - targetContentTop
         val targetControlsHeight = ExpandedPlayControlSize.roundToPx().coerceAtMost(targetViewportHeight)
-        val targetControlsY = (targetSize.height - targetControlsHeight - (bottomInset + Spacing.xxl).roundToPx())
+        val targetControlsY = (targetSize.height - targetControlsHeight -
+            bottomInset.roundToPx() - headingPlan.bottomGapPx)
             .coerceAtLeast(targetContentTop)
         val lyricMiniControls = !expanded && pagerState.currentPage == LYRICS_PAGE
         val controlProgress = if (lyricMiniControls) 0f else progress
@@ -453,6 +491,7 @@ private fun NowPlayingHeading(
     artist: String,
     album: String,
     expanded: Boolean,
+    maxTitleLines: Int = 2,
 ) {
     val typography = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
@@ -467,7 +506,7 @@ private fun NowPlayingHeading(
             text = title,
             style = if (expanded) typography.headlineLarge else typography.titleMedium,
             color = colors.onSurface,
-            maxLines = if (expanded) 2 else 1,
+            maxLines = if (expanded) maxTitleLines else 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (expanded) Spacer(Modifier.height(Spacing.xxs))
