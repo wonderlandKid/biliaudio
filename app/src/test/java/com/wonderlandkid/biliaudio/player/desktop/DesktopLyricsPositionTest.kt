@@ -10,21 +10,36 @@ class DesktopLyricsPositionTest {
         val inset = DesktopLyricsBounds(20, 80, 1060, 1800)
         assertEquals(
             DesktopLyricsPoint(340, 1400),
-            desktopLyricsPoint(inset, 400, 100, null, null, bottomMarginPx = 300),
+            desktopLyricsPoint(inset, 400, 100, 160, null, null, bottomMarginPx = 300),
         )
     }
 
     @Test
     fun savedFractions_mapOntoRotatedAreaAndClampAtEdges() {
         val landscape = DesktopLyricsBounds(20, 80, 1920, 1080)
-        assertEquals(DesktopLyricsPoint(770, 80), desktopLyricsPoint(landscape, 400, 100, 0.5f, 0f, 300))
-        assertEquals(DesktopLyricsPoint(1520, 980), desktopLyricsPoint(landscape, 400, 100, 1f, 1f, 300))
+        assertEquals(DesktopLyricsPoint(770, 80), desktopLyricsPoint(landscape, 400, 100, 160, 0.5f, 0f, 300))
+        assertEquals(DesktopLyricsPoint(1520, 920), desktopLyricsPoint(landscape, 400, 100, 160, 1f, 1f, 300))
     }
 
     @Test
     fun oversizedLyrics_clampToAvailableTopLeft() {
         val inset = DesktopLyricsBounds(20, 80, 300, 400)
-        assertEquals(DesktopLyricsPoint(20, 80), desktopLyricsPoint(inset, 500, 600, 0.8f, 0.9f, 100))
+        assertEquals(DesktopLyricsPoint(20, 80), desktopLyricsPoint(inset, 500, 600, 660, 0.8f, 0.9f, 100))
+    }
+
+    @Test
+    fun newLineSizes_keepSavedHorizontalCenterAndMainLineTop() {
+        val screen = DesktopLyricsBounds(0, 0, 1000, 1800)
+        val fullWidth = desktopLyricsPoint(screen, 1000, 100, 160, 0.5f, 0.8f, 300)
+        val shorterWithTranslation = desktopLyricsPoint(screen, 200, 100, 160, 0.5f, 0.8f, 300)
+        assertEquals(500, fullWidth.x + 500)
+        assertEquals(500, shorterWithTranslation.x + 100)
+        assertEquals(fullWidth.y, shorterWithTranslation.y)
+
+        val offCenterNarrow = desktopLyricsPoint(screen, 200, 100, 160, 0.65f, 0.8f, 300)
+        val offCenterWide = desktopLyricsPoint(screen, 450, 100, 160, 0.65f, 0.8f, 300)
+        assertEquals(650, offCenterNarrow.x + 100)
+        assertEquals(650, offCenterWide.x + 225)
     }
 
     @Test

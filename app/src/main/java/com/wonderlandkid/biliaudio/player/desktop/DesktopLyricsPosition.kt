@@ -16,38 +16,35 @@ internal data class DesktopLyricsBounds(
 }
 
 /**
- * 计算窗口左上角：有保存的归一化位置就按新可用区域映射，否则默认可用区域底部居中；
- * 最后夹在可用区域内（视图比可用区域大时贴左上）。
+ * 横向位置以可用区域内的中心为锚。纵向预留译文空间，保持主行位置稳定。
  */
 internal fun desktopLyricsPoint(
     available: DesktopLyricsBounds,
     viewWidth: Int,
-    viewHeight: Int,
+    mainOnlyHeight: Int,
+    heightWithTranslation: Int,
     savedXFraction: Float?,
     savedYFraction: Float?,
     bottomMarginPx: Int,
 ): DesktopLyricsPoint {
-    val minX = available.left
-    val maxX = (available.right - viewWidth).coerceAtLeast(minX)
     val minY = available.top
-    val maxY = (available.bottom - viewHeight).coerceAtLeast(minY)
-    val rangeX = maxX - minX
+    val maxY = (available.bottom - heightWithTranslation).coerceAtLeast(minY)
     val rangeY = maxY - minY
-    val x = if (savedXFraction != null) {
-        minX + (savedXFraction.coerceIn(0f, 1f) * rangeX).roundToInt()
-    } else {
-        minX + rangeX / 2
-    }
+    val centerX = available.left + (savedXFraction ?: 0.5f).coerceIn(0f, 1f) * available.width
     val y = if (savedYFraction != null) {
         minY + (savedYFraction.coerceIn(0f, 1f) * rangeY).roundToInt()
     } else {
-        (maxY - bottomMarginPx).coerceAtLeast(minY)
+        available.bottom - mainOnlyHeight - bottomMarginPx
     }
     return DesktopLyricsPoint(
-        x = x.coerceIn(minX, maxX),
+        x = desktopLyricsLeftForCenter(available, viewWidth, centerX),
         y = y.coerceIn(minY, maxY),
     )
 }
+
+internal fun desktopLyricsLeftForCenter(available: DesktopLyricsBounds, width: Int, centerX: Float): Int =
+    (centerX - width / 2f).roundToInt()
+        .coerceIn(available.left, (available.right - width).coerceAtLeast(available.left))
 
 /** 键盘可见时把词窗临时抬到键盘上方：已不重叠保持原位，空间不足贴顶。 */
 internal fun desktopLyricsYWithIme(pointY: Int, viewHeight: Int, imeTopPx: Int?): Int =

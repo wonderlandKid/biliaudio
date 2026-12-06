@@ -1,17 +1,19 @@
 package com.wonderlandkid.biliaudio.player.desktop
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * 桌面歌词切行首帧：新行必须用自己的滚动时间轴，不能沿用上一行的 fraction。
- */
 @RunWith(AndroidJUnit4::class)
 class DesktopLyricsLineSwitchTest {
 
@@ -26,7 +28,7 @@ class DesktopLyricsLineSwitchTest {
                 ApplicationProvider.getApplicationContext(),
                 DesktopLyricsAppearance(),
             )
-            view.setLineWidthLimit(80)
+            view.setWindowWidth(80)
             val repeatedText = "A".repeat(80)
             val lineA = LyricItem.NormalLyric(
                 content = repeatedText,
@@ -72,5 +74,82 @@ class DesktopLyricsLineSwitchTest {
         }
         assertTrue("same-text switch fraction=$afterSwitch", afterSwitch > 0.05f && afterSwitch < 0.3f)
         assertTrue("mid-line fraction=$midLine", midLine > 0.2f && midLine < 0.8f)
+    }
+
+    @Test
+    fun maskModes_andWidthLimit_keepMainLineStable() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val appearance = DesktopLyricsAppearance()
+            val view = DesktopLyricsWindowView(ApplicationProvider.getApplicationContext(), appearance)
+            val limit = (240 * view.resources.displayMetrics.density).toInt()
+            view.setWindowWidth(limit)
+            render(view, main = "Hi")
+            val singleWidth = view.preferredWindowWidthPx()
+            val main = view.getChildAt(0)
+            val mainTop = main.top
+            val mainHeight = main.height
+            assertEquals(view.heightWithMainOnly, view.height)
+            assertFalse(view.updateScroll(3_000L))
+
+            val longTranslation = "这是一句很长的翻译。".repeat(12)
+            render(view, main = "Hi", translation = longTranslation)
+            assertEquals(limit, view.width)
+            assertEquals(view.preferredHeight, view.height)
+            assertEquals(mainTop, main.top)
+            assertEquals(mainHeight, main.height)
+            assertTrue(view.updateScroll(3_000L))
+            assertEquals(0x66, maskAlpha(view, view.width / 2, view.height - view.paddingBottom / 2))
+
+            view.updateAppearance(appearance.copy(backgroundCoversTranslation = false))
+            render(view, main = "Hi", translation = longTranslation)
+            assertEquals(view.heightWithMainOnly, view.getChildAt(1).top)
+            assertEquals(mainTop, main.top)
+            assertEquals(0, maskAlpha(view, view.width / 2, view.height - view.paddingBottom / 2))
+            assertEquals(0, maskAlpha(view, view.paddingLeft, view.paddingTop))
+            assertEquals(0x66, maskAlpha(view, view.width / 2, view.paddingTop / 2))
+
+            view.updateAppearance(appearance.copy(fixedBackgroundWidth = true, backgroundCoversTranslation = false))
+            render(view, main = "Hi")
+            assertEquals(limit, view.width)
+            assertEquals(mainTop, main.top)
+            assertEquals(0x66, maskAlpha(view, view.paddingLeft, view.paddingTop / 2))
+
+            view.updateAppearance(appearance.copy(backgroundEnabled = false, fixedBackgroundWidth = true))
+            render(view, main = "Hi")
+            assertEquals(singleWidth, view.width)
+            assertEquals(0, maskAlpha(view, view.width / 2, view.paddingTop / 2))
+
+            render(view, main = "Long original lyrics ".repeat(24))
+            assertEquals(limit, view.width)
+            assertEquals(mainHeight, main.height)
+            assertTrue(view.updateScroll(4_000L))
+            assertTrue(view.mainScrollFractionForTest() > 0f)
+            assertFalse(view.updateScroll(5_000L))
+            assertEquals(1f, view.mainScrollFractionForTest(), 0f)
+        }
+    }
+
+    private fun render(view: DesktopLyricsWindowView, main: String, translation: String? = null) {
+        view.render(
+            DesktopLyricsContent(main, translation),
+            LyricItem.NormalLyric(content = main, time = 1_000L, key = "width"),
+            endMs = 5_000L,
+            timeMs = 1_000L,
+        )
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(view.preferredWindowWidthPx(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.UNSPECIFIED,
+        )
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+    }
+
+    private fun maskAlpha(view: DesktopLyricsWindowView, x: Int, y: Int): Int {
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        return try {
+            view.draw(Canvas(bitmap))
+            Color.alpha(bitmap.getPixel(x, y))
+        } finally {
+            bitmap.recycle()
+        }
     }
 }

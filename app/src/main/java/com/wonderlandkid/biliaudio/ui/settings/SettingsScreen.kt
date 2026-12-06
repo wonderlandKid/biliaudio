@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -82,6 +84,7 @@ import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.repository.AuthState
 import com.wonderlandkid.biliaudio.player.PlaybackSourcePreference
+import com.wonderlandkid.biliaudio.player.desktop.DesktopLyricsAppearance
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupHeader
@@ -307,8 +310,10 @@ fun SettingsScreen(
                                 }
                             },
                             onRequestPermission = ::requestOverlayPermission,
-                            backgroundEnabled = desktopLyricsAppearance.backgroundEnabled,
+                            appearance = desktopLyricsAppearance,
                             onBackgroundChange = viewModel::setDesktopLyricsBackgroundEnabled,
+                            onFixedBackgroundWidthChange = viewModel::setDesktopLyricsFixedBackgroundWidth,
+                            onBackgroundCoversTranslationChange = viewModel::setDesktopLyricsBackgroundCoversTranslation,
                         )
                     }
                 }
@@ -574,8 +579,10 @@ private fun DesktopLyricsCard(
     awaitingPermission: Boolean,
     onToggle: () -> Unit,
     onRequestPermission: () -> Unit,
-    backgroundEnabled: Boolean,
+    appearance: DesktopLyricsAppearance,
     onBackgroundChange: (Boolean) -> Unit,
+    onFixedBackgroundWidthChange: (Boolean) -> Unit,
+    onBackgroundCoversTranslationChange: (Boolean) -> Unit,
 ) {
     val rowClick: () -> Unit = {
         when {
@@ -619,7 +626,7 @@ private fun DesktopLyricsCard(
         BiliGroupItem(
             title = "黑色背景遮罩",
             subtitle = "提高桌面歌词在浅色背景上的对比度",
-            onClick = { onBackgroundChange(!backgroundEnabled) },
+            onClick = { onBackgroundChange(!appearance.backgroundEnabled) },
             leading = {
                 Icon(
                     imageVector = Icons.Rounded.Layers,
@@ -629,7 +636,53 @@ private fun DesktopLyricsCard(
                 )
             },
             trailing = {
-                Switch(checked = backgroundEnabled, onCheckedChange = onBackgroundChange)
+                Switch(checked = appearance.backgroundEnabled, onCheckedChange = onBackgroundChange)
+            },
+        )
+        BiliGroupItem(
+            title = "固定遮罩宽度",
+            subtitle = if (appearance.fixedBackgroundWidth) {
+                "保持调色盘滑杆设定的宽度"
+            } else {
+                "随歌词长度收缩，可在调色盘调整宽度上限"
+            },
+            enabled = appearance.backgroundEnabled,
+            onClick = { onFixedBackgroundWidthChange(!appearance.fixedBackgroundWidth) },
+            leading = {
+                Icon(
+                    imageVector = Icons.Rounded.AspectRatio,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(BiliLayout.leadingIconSize),
+                )
+            },
+            trailing = {
+                Switch(
+                    checked = appearance.fixedBackgroundWidth,
+                    onCheckedChange = onFixedBackgroundWidthChange,
+                    enabled = appearance.backgroundEnabled,
+                )
+            },
+        )
+        BiliGroupItem(
+            title = "遮罩覆盖译文",
+            subtitle = if (appearance.backgroundCoversTranslation) "同时覆盖主歌词与译文" else "只覆盖主歌词",
+            enabled = appearance.backgroundEnabled,
+            onClick = { onBackgroundCoversTranslationChange(!appearance.backgroundCoversTranslation) },
+            leading = {
+                Icon(
+                    imageVector = Icons.Rounded.Translate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(BiliLayout.leadingIconSize),
+                )
+            },
+            trailing = {
+                Switch(
+                    checked = appearance.backgroundCoversTranslation,
+                    onCheckedChange = onBackgroundCoversTranslationChange,
+                    enabled = appearance.backgroundEnabled,
+                )
             },
         )
     }

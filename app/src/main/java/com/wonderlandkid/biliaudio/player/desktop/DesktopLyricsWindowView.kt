@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -23,17 +22,33 @@ internal class DesktopLyricsWindowView(
     appearance: DesktopLyricsAppearance,
 ) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
-    private val mask = GradientDrawable().apply {
-        cornerRadius = dp(14).toFloat()
-        setColor(0x66000000)
+    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 }
+    private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xDFFFFFFF.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = dp(2).toFloat()
     }
-    private var lineWidthLimitPx = resources.displayMetrics.widthPixels
+    private val maskRadius = dp(14).toFloat()
+    private val translationSpacing = dp(2)
+    private var windowWidthLimitPx = resources.displayMetrics.widthPixels.coerceAtLeast(1)
+    private var showWidthGuide = false
+    private var appearance = appearance
     private val mainView = DesktopLyricsLineView(context)
     private val translationView = DesktopLyricsLineView(context).apply {
         visibility = View.GONE
     }
 
     val hasTranslation: Boolean get() = translationView.visibility == View.VISIBLE
+    val heightWithMainOnly: Int get() = paddingTop + mainView.lineHeight + paddingBottom
+    val reservedHeight: Int get() = heightWithMainOnly + paddingBottom + translationView.lineHeight
+    val preferredHeight: Int
+        get() = heightWithMainOnly + if (hasTranslation) translationMargin + translationView.lineHeight else 0
+    private val translationMargin: Int
+        get() = if (appearance.backgroundEnabled && !appearance.backgroundCoversTranslation) {
+            paddingBottom
+        } else {
+            translationSpacing
+        }
 
     /** 仅测试用：主行当前横向滚动比例，用于验证切行首帧不继承上一行。 */
     internal fun mainScrollFractionForTest(): Float = mainView.scrollFractionForTest()
@@ -45,12 +60,12 @@ internal class DesktopLyricsWindowView(
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(16), dp(10), dp(16), dp(10))
-        background = mask
+        setWillNotDraw(false)
         addView(mainView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(
             translationView,
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(2)
+                topMargin = translationSpacing
             },
         )
         updateAppearance(appearance)
@@ -69,6 +84,7 @@ internal class DesktopLyricsWindowView(
             translationView.setLine(translation, item.time, endMs, translatedWords, timeMs)
         }
         translationView.visibility = if (translation != null) View.VISIBLE else View.GONE
+        invalidate()
         contentDescription = if (translation == null) {
             "桌面歌词：${content.main}"
         } else {
@@ -83,27 +99,62 @@ internal class DesktopLyricsWindowView(
     }
 
     fun updateAppearance(appearance: DesktopLyricsAppearance) {
+        this.appearance = appearance
+        val translationParams = translationView.layoutParams as LayoutParams
+        if (translationParams.topMargin != translationMargin) {
+            translationParams.topMargin = translationMargin
+            translationView.layoutParams = translationParams
+        }
         val size = appearance.sizeSp.toFloat()
         val color = appearance.color.argb
         mainView.updateStyle(spToPx(size), color)
         translationView.updateStyle(spToPx(size * 0.82f), (color and 0x00FFFFFF) or 0xE6000000.toInt())
-        // 背景透明度变化时保留正文的测量边距。
-        mask.alpha = if (appearance.backgroundEnabled) 255 else 0
+        invalidate()
     }
 
     private fun spToPx(sp: Float): Float =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
 
-    fun setLineWidthLimit(limitPx: Int) {
-        lineWidthLimitPx = limitPx.coerceAtLeast(1)
+    fun setWindowWidth(limitPx: Int, showGuide: Boolean = false) {
+        val width = limitPx.coerceAtLeast(1)
+        if (windowWidthLimitPx == width && showWidthGuide == showGuide) return
+        windowWidthLimitPx = width
+        showWidthGuide = showGuide
+        invalidate()
     }
 
     // 首次 addView 前确定宽度，避免系统窗口按过窄的临时约束测量。
     fun preferredWindowWidthPx(): Int {
+        if (showWidthGuide || appearance.backgroundEnabled && appearance.fixedBackgroundWidth) {
+            return windowWidthLimitPx
+        }
         val translationWidth = if (hasTranslation) translationView.textWidth else 0
-        return maxOf(mainView.textWidth, translationWidth)
-            .coerceIn(1, lineWidthLimitPx) + paddingLeft + paddingRight
+        return widthForText(maxOf(mainView.textWidth, translationWidth))
     }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (appearance.backgroundEnabled) drawMask(canvas)
+        if (showWidthGuide) {
+            val inset = guidePaint.strokeWidth / 2f
+            canvas.drawRoundRect(
+                inset, inset, width - inset, height - inset, maskRadius, maskRadius, guidePaint,
+            )
+        }
+    }
+
+    private fun drawMask(canvas: Canvas) {
+        val coversTranslation = hasTranslation && appearance.backgroundCoversTranslation
+        val textWidth = if (coversTranslation) maxOf(mainView.textWidth, translationView.textWidth)
+            else mainView.textWidth
+        val maskWidth = if (appearance.fixedBackgroundWidth) width else minOf(width, widthForText(textWidth))
+        val maskHeight = if (coversTranslation) height else heightWithMainOnly
+        val left = (width - maskWidth) / 2f
+        canvas.drawRoundRect(left, 0f, left + maskWidth, maskHeight.toFloat(), maskRadius, maskRadius, maskPaint)
+    }
+
+    private fun widthForText(textWidth: Int): Int =
+        (textWidth + paddingLeft + paddingRight).coerceIn(1, windowWidthLimitPx)
 
     private fun dp(value: Int): Int = (value * density).roundToInt()
 }
@@ -126,6 +177,8 @@ private class DesktopLyricsLineView(context: Context) : View(context) {
     private var redrawCount = 0
 
     val textWidth: Int get() = textLayout.width
+    var lineHeight = paint.fontMetricsInt.run { bottom - top }
+        private set
 
     fun scrollFractionForTest(): Float = fraction
 
@@ -162,12 +215,14 @@ private class DesktopLyricsLineView(context: Context) : View(context) {
         }
         if (paint.textSize == sizePx) return
         paint.textSize = sizePx
+        lineHeight = paint.fontMetricsInt.run { bottom - top }
         updateLayout()
         scroll = buildScrollTimeline()
         fraction = scroll.fractionAt(lastTimeMs)
     }
 
     fun updateScroll(timeMs: Long): Boolean {
+        lastTimeMs = timeMs
         if (width <= 0 || textWidth <= width) return false
         val next = scroll.fractionAt(timeMs)
         if (next != fraction) {
@@ -180,7 +235,7 @@ private class DesktopLyricsLineView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(
             resolveSize(textWidth, widthMeasureSpec),
-            resolveSize(textLayout.height, heightMeasureSpec),
+            resolveSize(lineHeight, heightMeasureSpec),
         )
     }
 
@@ -190,7 +245,7 @@ private class DesktopLyricsLineView(context: Context) : View(context) {
         val reveal = if (textLayout.getParagraphDirection(0) < 0) 1f - fraction else fraction
         canvas.save()
         canvas.clipRect(0, 0, width, height)
-        canvas.translate(-overflow * reveal, 0f)
+        canvas.translate(-overflow * reveal, (height - textLayout.height) / 2f)
         textLayout.draw(canvas)
         canvas.restore()
     }

@@ -365,6 +365,16 @@ internal class SettingsViewModel(
         Diag.log("Settings", "desktop lyrics background enabled=$enabled")
     }
 
+    fun setDesktopLyricsFixedBackgroundWidth(fixed: Boolean) {
+        desktopLyricsAppearancePreferences.setFixedBackgroundWidth(fixed)
+        Diag.log("Settings", "desktop lyrics fixed background width=$fixed")
+    }
+
+    fun setDesktopLyricsBackgroundCoversTranslation(covers: Boolean) {
+        desktopLyricsAppearancePreferences.setBackgroundCoversTranslation(covers)
+        Diag.log("Settings", "desktop lyrics background covers translation=$covers")
+    }
+
     fun resetDesktopLyricsPosition() {
         viewModelScope.launch {
             try {

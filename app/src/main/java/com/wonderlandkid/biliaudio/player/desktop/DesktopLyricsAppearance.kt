@@ -16,6 +16,9 @@ internal data class DesktopLyricsAppearance(
     val color: DesktopLyricsColor = DesktopLyricsColor.WHITE,
     val sizeSp: Int = DEFAULT_SIZE_SP,
     val backgroundEnabled: Boolean = true,
+    val widthPercent: Int = MAX_WIDTH_PERCENT,
+    val fixedBackgroundWidth: Boolean = false,
+    val backgroundCoversTranslation: Boolean = true,
 ) {
     val canDecreaseSize: Boolean get() = sizeSp > MIN_SIZE_SP
     val canIncreaseSize: Boolean get() = sizeSp < MAX_SIZE_SP
@@ -25,6 +28,8 @@ internal data class DesktopLyricsAppearance(
         const val MIN_SIZE_SP = 20
         const val MAX_SIZE_SP = 46
         const val SIZE_STEP_SP = 2
+        const val MIN_WIDTH_PERCENT = 30
+        const val MAX_WIDTH_PERCENT = 100
     }
 }
 
@@ -40,6 +45,10 @@ internal class DesktopLyricsAppearancePreferences(context: Context) {
             sizeSp = prefs.getInt(KEY_SIZE, DesktopLyricsAppearance.DEFAULT_SIZE_SP)
                 .coerceIn(DesktopLyricsAppearance.MIN_SIZE_SP, DesktopLyricsAppearance.MAX_SIZE_SP),
             backgroundEnabled = prefs.getBoolean(KEY_BACKGROUND, true),
+            widthPercent = prefs.getInt(KEY_WIDTH, DesktopLyricsAppearance.MAX_WIDTH_PERCENT)
+                .coerceIn(DesktopLyricsAppearance.MIN_WIDTH_PERCENT, DesktopLyricsAppearance.MAX_WIDTH_PERCENT),
+            fixedBackgroundWidth = prefs.getBoolean(KEY_FIXED_BACKGROUND_WIDTH, false),
+            backgroundCoversTranslation = prefs.getBoolean(KEY_BACKGROUND_COVERS_TRANSLATION, true),
         ),
     )
     val appearance = state.asStateFlow()
@@ -57,12 +66,25 @@ internal class DesktopLyricsAppearancePreferences(context: Context) {
     @MainThread
     fun setBackgroundEnabled(enabled: Boolean) = save(state.value.copy(backgroundEnabled = enabled))
 
+    @MainThread
+    fun setWidthPercent(percent: Int) = save(state.value.copy(widthPercent = percent))
+
+    @MainThread
+    fun setFixedBackgroundWidth(fixed: Boolean) = save(state.value.copy(fixedBackgroundWidth = fixed))
+
+    @MainThread
+    fun setBackgroundCoversTranslation(covers: Boolean) =
+        save(state.value.copy(backgroundCoversTranslation = covers))
+
     private fun save(value: DesktopLyricsAppearance) {
         if (value == state.value) return
         prefs.edit()
             .putString(KEY_COLOR, value.color.name)
             .putInt(KEY_SIZE, value.sizeSp)
             .putBoolean(KEY_BACKGROUND, value.backgroundEnabled)
+            .putInt(KEY_WIDTH, value.widthPercent)
+            .putBoolean(KEY_FIXED_BACKGROUND_WIDTH, value.fixedBackgroundWidth)
+            .putBoolean(KEY_BACKGROUND_COVERS_TRANSLATION, value.backgroundCoversTranslation)
             .apply()
         state.value = value
     }
@@ -71,5 +93,8 @@ internal class DesktopLyricsAppearancePreferences(context: Context) {
         const val KEY_COLOR = "color"
         const val KEY_SIZE = "font_size_sp"
         const val KEY_BACKGROUND = "background_enabled"
+        const val KEY_WIDTH = "width_percent"
+        const val KEY_FIXED_BACKGROUND_WIDTH = "fixed_background_width"
+        const val KEY_BACKGROUND_COVERS_TRANSLATION = "background_covers_translation"
     }
 }
