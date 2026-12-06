@@ -70,6 +70,8 @@ data class LyricsPlaybackState(
     val isLoading: Boolean = false,
     val positionMs: Long = 0L,
     val trackDurationMs: Long = 0L,
+    /** 与播放位置一起发布的离散事件序号；变化时歌词时钟允许直接回退重锚。 */
+    val positionDiscontinuitySeq: Long = 0L,
 )
 
 /**
@@ -888,6 +890,7 @@ class CurrentLyricsSession(
             isLoading = isLoading,
             positionMs = positionMs,
             trackDurationMs = trackDurationMs,
+            positionDiscontinuitySeq = positionDiscontinuitySeq,
         )
 
     companion object {

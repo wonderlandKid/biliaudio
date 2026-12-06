@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.data.lyrics
 
+import com.wonderlandkid.biliaudio.data.model.LyricItem
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -14,7 +15,8 @@ class LyricsClockTest {
         isPlaying: Boolean = true,
         delayMs: Long = 0L,
         durationMs: Long = 10_000L,
-    ): Long = effectiveTimeMs(positionMs, isPlaying, delayMs, durationMs)
+        seq: Long = 0L,
+    ): Long = effectiveTimeMs(positionMs, isPlaying, delayMs, durationMs, seq)
 
     @Test
     fun playing_extrapolatesBetweenTicks() {
@@ -28,7 +30,7 @@ class LyricsClockTest {
     @Test
     fun playing_appliesOffsetAfterExtrapolation() {
         val clock = clock()
-        assertEquals(500L, clock.time(500, delayMs = 200))
+        assertEquals(700L, clock.time(500, delayMs = 200))
         now = 1_400
 
         assertEquals(1_100L, clock.time(500, delayMs = 200))
@@ -107,12 +109,33 @@ class LyricsClockTest {
     @Test
     fun largeBackwardJump_isTreatedAsSeekAndMayMoveBack() {
         val clock = clock()
-        assertEquals(10_000L, clock.time(10_000))
+        assertEquals(10_000L, clock.time(10_000, durationMs = 60_000))
         now = 1_250
-        assertEquals(10_250L, clock.time(10_250))
+        assertEquals(10_250L, clock.time(10_250, durationMs = 60_000))
 
         now = 1_300
-        assertEquals(3_000L, clock.time(3_000))
+        assertEquals(3_000L, clock.time(3_000, durationMs = 60_000))
+    }
+
+    @Test
+    fun explicitDiscontinuity_reattachesSmallBackwardSeek() {
+        val clock = clock()
+        assertEquals(1_000L, clock.time(1_000))
+        now = 1_250
+        assertEquals(1_250L, clock.time(1_250))
+
+        // 小幅主动回跳：仅靠 300ms 阈值会继续停在 1250；离散事件序号变化后允许回退。
+        now = 1_251
+        assertEquals(1_050L, clock.time(1_050, seq = 1))
+    }
+
+    @Test
+    fun explicitDiscontinuity_loopToStartIsNotHeldByFloor() {
+        val clock = clock()
+        assertEquals(9_900L, clock.time(9_900))
+        now = 1_250
+
+        assertEquals(0L, clock.time(0, seq = 1))
     }
 
     @Test
@@ -135,5 +158,22 @@ class LyricsClockTest {
         now = 1_500
 
         assertEquals(5_350L, clock.time(5_350))
+    }
+
+    @Test
+    fun explicitSmallBackwardSeek_crossesLineBoundary() {
+        val timeline = LyricsTimeline.of(
+            listOf(
+                LyricItem.NormalLyric(content = "第一句", time = 0L, key = "a"),
+                LyricItem.NormalLyric(content = "第二句", time = 1_100L, key = "b"),
+            ),
+        )
+        val clock = clock()
+        assertEquals(1_250L, clock.time(1_250))
+        assertEquals(1, timeline.indexAt(1_250))
+
+        now = 1_251
+        assertEquals(1_050L, clock.time(1_050, seq = 1))
+        assertEquals(0, timeline.indexAt(1_050))
     }
 }

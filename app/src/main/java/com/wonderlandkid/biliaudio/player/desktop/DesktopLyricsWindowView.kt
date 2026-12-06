@@ -38,6 +38,9 @@ internal class DesktopLyricsWindowView(
     /** 仅测试用：主行当前横向滚动比例，用于验证切行首帧不继承上一行。 */
     internal fun mainScrollFractionForTest(): Float = mainView.scrollFractionForTest()
 
+    /** 仅测试用：主行切行后的重绘请求次数，用于验证同文异时行也会刷新画面。 */
+    internal fun mainRedrawCountForTest(): Int = mainView.redrawCountForTest()
+
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -120,10 +123,13 @@ private class DesktopLyricsLineView(context: Context) : View(context) {
     private var scroll = DesktopLyricsScroll(0L, 0L, emptyList())
     private var fraction = 0f
     private var lastTimeMs = 0L
+    private var redrawCount = 0
 
     val textWidth: Int get() = textLayout.width
 
     fun scrollFractionForTest(): Float = fraction
+
+    fun redrawCountForTest(): Int = redrawCount
 
     fun setLine(
         text: String,
@@ -144,6 +150,9 @@ private class DesktopLyricsLineView(context: Context) : View(context) {
         scroll = buildScrollTimeline()
         // 切行首帧就落到新行自己的横向位置，不沿用上一行残留的 fraction。
         fraction = scroll.fractionAt(timeMs)
+        // 同文异时的下一句尺寸不变时 updateWindowWidth/updateScroll 可能都不触发重绘，显式刷新一帧。
+        redrawCount++
+        invalidate()
     }
 
     fun updateStyle(sizePx: Float, color: Int) {

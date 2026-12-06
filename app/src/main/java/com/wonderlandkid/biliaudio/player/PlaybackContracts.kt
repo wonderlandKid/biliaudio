@@ -71,6 +71,8 @@ data class PlaybackState(
     val shuffle: Boolean = false,
     val error: String? = null,
     val audioSource: PlaybackAudioSource? = null,
+    /** 播放器位置离散事件序号（seek、循环回起点等）；供歌词时钟区分主动跳转与采样抖动。 */
+    val positionDiscontinuitySeq: Long = 0L,
 ) {
     /** 由 shuffle/repeat 组合推导的统一播放模式（UI 用）。 */
     val playbackMode: PlaybackMode

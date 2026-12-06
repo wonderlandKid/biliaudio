@@ -22,6 +22,7 @@ class LyricsClock(private val nowMs: () -> Long = { SystemClock.elapsedRealtime(
     private var lastPositionMs: Long? = null
     private var lastPlaying = false
     private var lastDelayMs = 0L
+    private var lastDiscontinuitySeq = 0L
 
     /** 当前播放轨迹内已显示到的最晚时间；离散事件时清空。 */
     private var displayFloorMs: Long? = null
@@ -31,11 +32,14 @@ class LyricsClock(private val nowMs: () -> Long = { SystemClock.elapsedRealtime(
         isPlaying: Boolean,
         delayMs: Long,
         durationMs: Long,
+        positionDiscontinuitySeq: Long = 0L,
     ): Long {
         val now = nowMs()
+        val discontinuityChanged = positionDiscontinuitySeq != lastDiscontinuitySeq
         val changed = lastPositionMs != positionMs ||
             lastPlaying != isPlaying ||
             lastDelayMs != delayMs ||
+            discontinuityChanged ||
             !hasAnchor
         if (changed) {
             val elapsed = if (hasAnchor) (now - anchorAtMs).coerceAtLeast(0L) else 0L
@@ -43,7 +47,7 @@ class LyricsClock(private val nowMs: () -> Long = { SystemClock.elapsedRealtime(
             val backwardMs = expected - positionMs
             val isSeek = abs(backwardMs) > CONTINUOUS_BACKTRACK_TOLERANCE_MS
             val isDiscrete = !isPlaying || !lastPlaying || delayMs != lastDelayMs ||
-                !hasAnchor || isSeek
+                !hasAnchor || isSeek || discontinuityChanged
             if (isDiscrete) displayFloorMs = null
             anchorPositionMs = positionMs
             anchorAtMs = now
@@ -51,6 +55,7 @@ class LyricsClock(private val nowMs: () -> Long = { SystemClock.elapsedRealtime(
             lastPositionMs = positionMs
             lastPlaying = isPlaying
             lastDelayMs = delayMs
+            lastDiscontinuitySeq = positionDiscontinuitySeq
         }
 
         val basePositionMs = if (isPlaying && hasAnchor) {

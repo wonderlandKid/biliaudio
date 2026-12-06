@@ -73,6 +73,7 @@ import com.wonderlandkid.biliaudio.player.lyrics.LyricsPlaybackState
 import com.wonderlandkid.biliaudio.player.lyrics.boundLineSeek
 import com.wonderlandkid.biliaudio.player.lyrics.matchesPlayback
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
+import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
@@ -133,6 +134,14 @@ internal fun NowPlayingLyricsPane(
         delayMs = state.delayMs,
         resetKey = timeline,
     )
+    // 离散事件（seek/循环等）低频记录，便于排查歌词定位；普通进度 tick 不记录。
+    LaunchedEffect(playback.trackId, playback.positionDiscontinuitySeq) {
+        if (playback.positionDiscontinuitySeq == 0L) return@LaunchedEffect
+        Diag.log(
+            "Lyrics",
+            "clock reanchor seq=${playback.positionDiscontinuitySeq} pos=${playback.positionMs}",
+        )
+    }
     val boundSeekToLine = remember(session, state.trackId) { boundLineSeek(session, state.trackId) }
 
     LaunchedEffect(state.message) {
@@ -613,6 +622,7 @@ private fun rememberLyricTimeProvider(
                 isPlaying = current.isPlaying,
                 delayMs = latestDelay.value,
                 durationMs = current.trackDurationMs,
+                positionDiscontinuitySeq = current.positionDiscontinuitySeq,
             )
         }
     }

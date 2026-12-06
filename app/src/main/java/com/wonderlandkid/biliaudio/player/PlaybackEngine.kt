@@ -291,6 +291,9 @@ class PlaybackEngine private constructor(
     /** 当前曲目是否已记录过 BUFFERING（避免缓冲抖动刷屏）。 */
     private var itemBufferingLogged = false
 
+    /** 播放器位置离散事件（seek/循环等）序号，随播放状态一起发布给歌词时钟。 */
+    private var positionDiscontinuitySeq = 0L
+
     /** 前台播放服务是否已拉起过（避免重复日志）。 */
     private var serviceStartLogged = false
 
@@ -1135,6 +1138,7 @@ class PlaybackEngine private constructor(
                 albumPositionMs = PlaybackMapping.trackPositionToAlbumPosition(entry.track, position),
                 albumDurationMs = entry.albumDurationMs,
                 audioSource = currentAudioSource(),
+                positionDiscontinuitySeq = positionDiscontinuitySeq,
             )
         }
     }
@@ -1154,6 +1158,7 @@ class PlaybackEngine private constructor(
                 trackDurationMs = entry.durationMs,
                 albumPositionMs = PlaybackMapping.trackPositionToAlbumPosition(entry.track, position),
                 albumDurationMs = entry.albumDurationMs,
+                positionDiscontinuitySeq = positionDiscontinuitySeq,
             )
         }
     }
@@ -1483,6 +1488,7 @@ class PlaybackEngine private constructor(
             if (shouldCancelFlacRecoveryOnPositionDiscontinuity(reason)) {
                 invalidateFlacRecovery("position discontinuity")
             }
+            positionDiscontinuitySeq++
             publishProgress()
         }
     }

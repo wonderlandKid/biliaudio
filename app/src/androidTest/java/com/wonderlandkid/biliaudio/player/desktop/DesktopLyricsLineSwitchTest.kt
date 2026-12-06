@@ -27,31 +27,35 @@ class DesktopLyricsLineSwitchTest {
                 DesktopLyricsAppearance(),
             )
             view.setLineWidthLimit(80)
+            val repeatedText = "A".repeat(80)
             val lineA = LyricItem.NormalLyric(
-                content = "A".repeat(80),
+                content = repeatedText,
                 time = 1_000L,
                 key = "a",
             )
             view.render(
-                DesktopLyricsContent(main = "A".repeat(80), translation = null),
+                DesktopLyricsContent(main = repeatedText, translation = null),
                 lineA,
                 endMs = 5_000L,
                 timeMs = 4_800L,
             )
             assertTrue(view.mainScrollFractionForTest() > 0.5f)
+            val redrawsBeforeSwitch = view.mainRedrawCountForTest()
 
+            // 同文、异时的下一句：文字布局尺寸不变，仍必须按新行时间轴重绘。
             val lineB = LyricItem.NormalLyric(
-                content = "B".repeat(80),
+                content = repeatedText,
                 time = 5_000L,
                 key = "b",
             )
             view.render(
-                DesktopLyricsContent(main = "B".repeat(80), translation = null),
+                DesktopLyricsContent(main = repeatedText, translation = null),
                 lineB,
                 endMs = 9_000L,
-                timeMs = 5_000L,
+                timeMs = 6_000L,
             )
             afterSwitch = view.mainScrollFractionForTest()
+            assertTrue(view.mainRedrawCountForTest() > redrawsBeforeSwitch)
 
             val lineC = LyricItem.NormalLyric(
                 content = "C".repeat(80),
@@ -66,7 +70,7 @@ class DesktopLyricsLineSwitchTest {
             )
             midLine = view.mainScrollFractionForTest()
         }
-        assertEquals(0f, afterSwitch, 0.001f)
+        assertTrue("same-text switch fraction=$afterSwitch", afterSwitch > 0.05f && afterSwitch < 0.3f)
         assertTrue("mid-line fraction=$midLine", midLine > 0.2f && midLine < 0.8f)
     }
 }
