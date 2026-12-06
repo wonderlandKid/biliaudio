@@ -99,6 +99,14 @@ interface PlaybackController {
     /** 播放任意歌曲列表（如搜索结果），跨专辑时会逐张解析。 */
     fun playSongs(songs: List<TrackWithAlbum>, startIndex: Int)
 
+    /**
+     * 播放调用方已经洗好的歌曲列表（歌手页「随机播放」）。
+     * 随机模式下按传入顺序遍历，避免 Media3 二次洗牌；普通队列仍使用默认随机策略。
+     */
+    fun playShuffledSongs(songs: List<TrackWithAlbum>, startIndex: Int = 0) {
+        playSongs(songs, startIndex)
+    }
+
     fun updateQueuedAlbumInfo(albumId: Long, title: String, artist: String)
 
     fun setTrackTrim(uid: String, level: Int)

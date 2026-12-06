@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 /** 艺术家详情 UI 状态。 */
 @Immutable
@@ -112,4 +113,24 @@ class ArtistDetailViewModel(
     fun playSong(song: TrackWithAlbum) {
         playbackController.playTrack(albumId = song.album.id, trackId = song.track.id)
     }
+
+    /** 随机播放当前艺术家的全部歌曲：去重后一次性洗牌，从第一首开播。 */
+    fun playRandomSongs() {
+        val queue = randomArtistQueue(_uiState.value.songs)
+        if (queue.isEmpty()) return
+        playbackController.playShuffledSongs(queue, startIndex = 0)
+    }
 }
+
+/**
+ * 歌手页随机队列：按稳定曲目 uid 去重，再一次性洗牌。
+ *
+ * 同名但属于不同专辑的曲目 uid 不同，会保留；只有真正重复的曲目项会被去掉。
+ */
+internal fun randomArtistQueue(
+    songs: List<TrackWithAlbum>,
+    random: Random = Random.Default,
+): List<TrackWithAlbum> =
+    songs
+        .distinctBy { song -> song.track.uid.ifBlank { song.track.id.toString() } }
+        .shuffled(random)

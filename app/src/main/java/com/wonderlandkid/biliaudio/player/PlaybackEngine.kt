@@ -19,6 +19,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ShuffleOrder
 import com.wonderlandkid.biliaudio.data.impl.LocalAudioIndex
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.isLocal
@@ -71,6 +72,8 @@ class PlaybackEngine private constructor(
 
     companion object {
         private const val TAG = "Play"
+        /** 诊断日志里最多展示的队列 id 数，避免长队列单行刷屏。 */
+        private const val QUEUE_LOG_ID_LIMIT = 24
 
         /** 上一首：曲内进度超过该值先回到本曲开头（音乐播放器通用交互）。 */
         private const val PREVIOUS_RESTART_THRESHOLD_MS = 4_000L
@@ -260,6 +263,8 @@ class PlaybackEngine private constructor(
 
     /** 与 player 媒体项一一对应的队列（用于进度换算 / 队列面板 / 重试）。 */
     private var queueEntries: List<QueueEntry> = emptyList()
+    /** 当前队列是否由调用方预先洗牌；随机模式下用顺序遍历，避免 Media3 再洗一次。 */
+    private var queuePreShuffled = false
 
     private var restoreJob: Job? = null
     private var operationJob: Job? = null
@@ -489,6 +494,26 @@ class PlaybackEngine private constructor(
                 albums = songs.associate { it.album.id to it.album },
                 startIndex = safeStartIndex,
                 startPositionMs = 0L,
+            )
+        }
+    }
+
+    override fun playShuffledSongs(songs: List<TrackWithAlbum>, startIndex: Int) {
+        launchOperation {
+            Diag.log(
+                TAG,
+                "playShuffledSongs songs=${songs.size} startIndex=$startIndex " +
+                    "albums=${songs.map { it.album.id }.distinct().size}",
+            )
+            require(songs.isNotEmpty()) { "没有可播放的歌曲" }
+            val safeStartIndex = startIndex.coerceIn(0, songs.lastIndex)
+            val entries = PlaybackMapping.buildQueueEntries(songs)
+            startQueue(
+                entries = entries,
+                albums = songs.associate { it.album.id to it.album },
+                startIndex = safeStartIndex,
+                startPositionMs = 0L,
+                preShuffled = true,
             )
         }
     }
@@ -749,6 +774,7 @@ class PlaybackEngine private constructor(
         }
         if (queueEntries.getOrNull(player.currentMediaItemIndex)?.isLocalAlbum == true) return
         val index = player.currentMediaItemIndex
+        val shuffleOrder = player.shuffleOrder
         val audio = player.currentMediaItem?.localConfiguration?.uri?.let(queueSources::get) ?: return
         if (source == PlaybackAudioSource.LOCAL && audioCacheRepository.getCached(audio.album) == null) {
             _state.update { it.copy(error = "当前分 P 还没有本地缓存") }
@@ -770,6 +796,7 @@ class PlaybackEngine private constructor(
         Diag.log(TAG, "audio source requested index=$index source=$source")
         player.stop()
         player.setMediaItems(items, index, position)
+        player.setShuffleOrder(shuffleOrder)
         player.playWhenReady = wasPlaying
         _state.update { it.copy(audioSource = null, isLoading = true, error = null) }
         player.prepare()
@@ -854,6 +881,7 @@ class PlaybackEngine private constructor(
         startIndex: Int,
         startPositionMs: Long,
         autoPlay: Boolean = true,
+        preShuffled: Boolean = false,
     ) {
         val generation = ++queueGeneration
         val sources = mutableMapOf<Uri, AudioSource>()
@@ -897,7 +925,9 @@ class PlaybackEngine private constructor(
         itemBufferingLogged = false
         resetFade()
         if (!autoPlay) player.pause()
+        queuePreShuffled = preShuffled
         player.setMediaItems(items, safeIndex, safePosition)
+        applyQueueShuffleOrder(items.size)
         player.prepare()
         if (autoPlay) {
             player.play()
@@ -922,12 +952,33 @@ class PlaybackEngine private constructor(
         Diag.log(
             TAG,
             "startQueue album=${entry.albumId} tracks=${entries.size} startIndex=$safeIndex " +
-                "startPos=${safePosition}ms albumMs=${entry.albumDurationMs} clips=${clipSummary(specs)}",
+                "startPos=${safePosition}ms albumMs=${entry.albumDurationMs} clips=${clipSummary(specs)} " +
+                "preShuffled=$preShuffled ids=${queueIdSummary(entries)}",
         )
         recordPlayed(entry)
         if (autoPlay) ensureServiceStarted()
         persistSession()
     }
+
+    /**
+     * 队列替换/模式切换后重建 Media3 的随机遍历顺序：
+     * 已洗牌队列用顺序遍历，普通队列用新的默认随机序。
+     */
+    private fun applyQueueShuffleOrder(itemCount: Int) {
+        if (!player.shuffleModeEnabled) return
+        player.setShuffleOrder(
+            if (queuePreShuffled) {
+                SequentialShuffleOrder(itemCount)
+            } else {
+                ShuffleOrder.DefaultShuffleOrder(itemCount)
+            },
+        )
+    }
+
+    /** 队列起始日志只带稳定 id；超长队列截断，避免诊断环形缓冲被单行占满。 */
+    private fun queueIdSummary(entries: List<QueueEntry>): String =
+        entries.take(QUEUE_LOG_ID_LIMIT).joinToString(",") { it.track.id.toString() } +
+            if (entries.size > QUEUE_LOG_ID_LIMIT) ",…(${entries.size})" else ""
 
     // ------------------------------------------------------------------ 上次会话恢复
 
@@ -1477,6 +1528,7 @@ class PlaybackEngine private constructor(
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             _state.update { it.copy(shuffle = shuffleModeEnabled) }
+            applyQueueShuffleOrder(player.mediaItemCount)
         }
 
         override fun onPositionDiscontinuity(

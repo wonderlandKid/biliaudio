@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.library
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,13 +15,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +78,7 @@ fun ArtistDetailScreen(
     },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var songsExpanded by rememberSaveable(artistName) { mutableStateOf(false) }
 
     BiliDetailScaffold(
         onBack = onBack,
@@ -85,6 +96,9 @@ fun ArtistDetailScreen(
 
             else -> ArtistDetailContent(
                 state = state,
+                songsExpanded = songsExpanded,
+                onToggleSongs = { songsExpanded = !songsExpanded },
+                onPlayRandom = viewModel::playRandomSongs,
                 onOpenAlbum = onOpenAlbum,
                 onPlaySong = viewModel::playSong,
                 modifier = Modifier.padding(innerPadding),
@@ -96,6 +110,9 @@ fun ArtistDetailScreen(
 @Composable
 private fun ArtistDetailContent(
     state: ArtistDetailUiState,
+    songsExpanded: Boolean,
+    onToggleSongs: () -> Unit,
+    onPlayRandom: () -> Unit,
     onOpenAlbum: (Long) -> Unit,
     onPlaySong: (TrackWithAlbum) -> Unit,
     modifier: Modifier = Modifier,
@@ -133,40 +150,102 @@ private fun ArtistDetailContent(
             }
         }
         item(key = "songsHeader") {
-            SectionHeader(title = "歌曲", subtitle = "${state.songs.size} 首")
+            ArtistSongsHeader(
+                count = state.songs.size,
+                expanded = songsExpanded,
+                onToggle = onToggleSongs,
+                onShuffle = onPlayRandom,
+            )
         }
-        if (state.songs.isEmpty()) {
-            item(key = "songsEmpty") {
-                EmptyState(
-                    title = "还没有歌曲",
-                    description = "该艺术家的专辑尚未分割或暂无可播放曲目",
-                )
-            }
-        } else {
-            itemsIndexed(
-                items = state.songs,
-                key = { _, song -> song.track.id },
-                contentType = { _, _ -> "song" },
-            ) { index, song ->
-                TrackRow(
-                    title = song.track.title,
-                    subtitle = "${song.album.title} · ${TimeUtils.formatDuration(song.track.durationMs)}",
-                    durationMs = null,
-                    onClick = { onPlaySong(song) },
-                    index = index,
-                    isCurrent = song.track.id == state.currentTrackId,
-                    isPlaying = state.isPlaying,
-                    leading = {
-                        CoverImage(
-                            url = song.album.coverModel(),
-                            modifier = Modifier.size(48.dp),
-                            cornerRadius = 12.dp,
-                        )
-                    },
-                )
+        if (songsExpanded) {
+            if (state.songs.isEmpty()) {
+                item(key = "songsEmpty") {
+                    EmptyState(
+                        title = "还没有歌曲",
+                        description = "该艺术家的专辑尚未分割或暂无可播放曲目",
+                    )
+                }
+            } else {
+                itemsIndexed(
+                    items = state.songs,
+                    key = { _, song -> song.track.id },
+                    contentType = { _, _ -> "song" },
+                ) { index, song ->
+                    TrackRow(
+                        title = song.track.title,
+                        subtitle = "${song.album.title} · ${TimeUtils.formatDuration(song.track.durationMs)}",
+                        durationMs = null,
+                        onClick = { onPlaySong(song) },
+                        index = index,
+                        isCurrent = song.track.id == state.currentTrackId,
+                        isPlaying = state.isPlaying,
+                        leading = {
+                            CoverImage(
+                                url = song.album.coverModel(),
+                                modifier = Modifier.size(48.dp),
+                                cornerRadius = 12.dp,
+                            )
+                        },
+                    )
+                }
             }
         }
         item(key = "bottomSpace") { Spacer(Modifier.height(Spacing.xl)) }
+    }
+}
+
+/** 歌曲区块头：标题行可展开/收起，右侧独立随机播放。 */
+@Composable
+private fun ArtistSongsHeader(
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onShuffle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clickable(
+                    onClickLabel = if (expanded) "收起歌曲" else "展开歌曲",
+                    onClick = onToggle,
+                )
+                .padding(vertical = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "歌曲",
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "$count 首 · ${if (expanded) "已展开" else "已折叠"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = onShuffle, enabled = count > 0) {
+            Icon(
+                imageVector = Icons.Rounded.Shuffle,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.size(Spacing.xs))
+            Text("随机播放")
+        }
     }
 }
 
