@@ -328,20 +328,27 @@ class PlaybackEngine private constructor(
     }
 
     override suspend fun setAlbumTrackTrim(albumId: Long, level: Int): Int {
-        val keys = withContext(Dispatchers.IO) {
+        val albumKeys = withContext(Dispatchers.IO) {
             TrackTrim.albumKeys(albumId, albumRepository.getTracks(albumId))
         }
         val selected = level.coerceIn(-TrackTrim.MaxLevel, TrackTrim.MaxLevel)
+        val current = queueEntries.getOrNull(player.currentMediaItemIndex)
+        // 队列可能还是保存分割点前的条目：同时写当前有效播放键，否则 applyCurrentTrim 读不到新档位。
+        val effectiveKey = current?.takeIf { it.albumId == albumId }?.let(::statsUidOf)
+        val keys = TrackTrim.keysForAlbumBatch(albumKeys, effectiveKey)
         val editor = trimPreferences.edit()
         for (key in keys) {
             if (selected == 0) editor.remove(key) else editor.putInt(key, selected)
         }
         editor.apply()
 
-        val current = queueEntries.getOrNull(player.currentMediaItemIndex)
-        if (current?.albumId == albumId && pendingRestore == null) applyCurrentTrim()
-        Diag.log(TAG, "album track trim album=$albumId count=${keys.size} level=$selected")
-        return keys.size
+        if (effectiveKey != null && pendingRestore == null) applyCurrentTrim()
+        Diag.log(
+            TAG,
+            "album track trim album=$albumId count=${albumKeys.size} level=$selected " +
+                "staleCurrentKey=${effectiveKey != null && effectiveKey !in albumKeys}",
+        )
+        return albumKeys.size
     }
 
     private fun applyCurrentTrim() {

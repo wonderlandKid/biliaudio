@@ -39,4 +39,16 @@ class TrackTrimTest {
         assertEquals(setOf("album:9"), TrackTrim.albumKeys(9, emptyList()))
         assertEquals(setOf("song-a", "album:1"), TrackTrim.albumKeys(1, listOf(track, blankUid)))
     }
+
+    @Test
+    fun albumBatchKeysIncludeStaleCurrentPlaybackKey() {
+        val albumKeys = setOf("track-a", "track-b")
+
+        assertEquals(
+            setOf("track-a", "track-b", "album:7"),
+            TrackTrim.keysForAlbumBatch(albumKeys, "album:7"),
+        )
+        assertEquals(albumKeys, TrackTrim.keysForAlbumBatch(albumKeys, "track-a"))
+        assertEquals(albumKeys, TrackTrim.keysForAlbumBatch(albumKeys, null))
+    }
 }

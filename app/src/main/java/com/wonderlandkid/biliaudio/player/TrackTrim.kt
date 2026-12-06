@@ -19,6 +19,13 @@ internal object TrackTrim {
         tracks.mapTo(mutableSetOf()) { track -> track.uid.ifBlank { "album:$albumId" } }
     }
 
+    /**
+     * 批量写专辑档位的键集：专辑现有曲目键 + 当前有效播放键。
+     * 队列可能仍持有保存分割点前的旧 UID（如未分割专辑刚保存分割点），只写新键会让当前增益读不到新值。
+     */
+    fun keysForAlbumBatch(albumKeys: Set<String>, effectiveKey: String?): Set<String> =
+        if (effectiveKey.isNullOrEmpty()) albumKeys else albumKeys + effectiveKey
+
     fun libraryKeys(albums: List<Album>, songs: List<TrackWithAlbum>): Set<String> = buildSet {
         val songsByAlbum = songs.groupBy { it.album.id }
         for (album in albums) {
