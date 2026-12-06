@@ -125,10 +125,14 @@ internal fun NowPlayingLyricsPane(
     val snackbarHostState = remember { SnackbarHostState() }
     var showSourceSheet by rememberSaveable { mutableStateOf(false) }
     var showOffsetSheet by rememberSaveable { mutableStateOf(false) }
-    val lyricTimeProvider = rememberLyricTimeProvider(playback = playback, delayMs = state.delayMs)
     val timeline = remember(displayedParsed) {
         displayedParsed?.let { LyricsTimeline.of(it.lines) } ?: LyricsTimeline.Empty
     }
+    val lyricTimeProvider = rememberLyricTimeProvider(
+        playback = playback,
+        delayMs = state.delayMs,
+        resetKey = timeline,
+    )
     val boundSeekToLine = remember(session, state.trackId) { boundLineSeek(session, state.trackId) }
 
     LaunchedEffect(state.message) {
@@ -596,13 +600,11 @@ private fun PlainLyricsContent(
 private fun rememberLyricTimeProvider(
     playback: LyricsPlaybackState,
     delayMs: Long,
+    resetKey: Any?,
 ): () -> Long {
-    val clock = remember(playback.trackId) { LyricsClock() }
+    val clock = remember(playback.trackId, resetKey) { LyricsClock() }
     val latestPlayback = rememberUpdatedState(playback)
     val latestDelay = rememberUpdatedState(delayMs)
-    LaunchedEffect(playback.trackId, playback.positionMs, playback.isPlaying) {
-        clock.anchor(playback.positionMs)
-    }
     return remember(clock) {
         {
             val current = latestPlayback.value

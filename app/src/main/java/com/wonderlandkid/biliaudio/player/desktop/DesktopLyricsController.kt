@@ -343,7 +343,14 @@ internal class DesktopLyricsController(
         }
         val playback: PlaybackState = playbackController.state.value
         val lyrics: LyricsUiState = lyricsSession.uiState.value
-        val line = currentLine(playback, lyrics)
+        // 行选择与首帧横向位置用同一个媒体时刻，避免低频状态与实时位置各取一次。
+        val positionMs = player.currentPosition
+        val lyricTimeMs = LyricsTimeline.effectiveTimeMs(
+            positionMs = positionMs,
+            delayMs = lyrics.delayMs,
+            durationMs = playback.trackDurationMs,
+        )
+        val line = currentLine(playback, lyrics, lyricTimeMs)
         val input = DesktopLyricsDisplayInput(
             enabled = enabled,
             permissionGranted = permissionGranted,
@@ -365,21 +372,16 @@ internal class DesktopLyricsController(
             return
         }
         val shown = line ?: return removeWindow(reason = "no line")
-        showOrUpdate(shown)
+        showOrUpdate(shown, lyricTimeMs)
     }
 
-    private fun currentLine(playback: PlaybackState, lyrics: LyricsUiState): DesktopLine? {
+    private fun currentLine(playback: PlaybackState, lyrics: LyricsUiState, timeMs: Long): DesktopLine? {
         val track = playback.currentTrack ?: return null
         if (lyrics.trackId != track.id || lyrics.suppressed) return null
         val parsed = lyrics.parsed ?: return null
         if (!parsed.isSynced || parsed.lines.isEmpty()) return null
         val timeline = timelineFor(parsed)
-        val time = LyricsTimeline.effectiveTimeMs(
-            positionMs = playback.positionMs,
-            delayMs = lyrics.delayMs,
-            durationMs = playback.trackDurationMs,
-        )
-        val index = timeline.indexAt(time)
+        val index = timeline.indexAt(timeMs)
         val item = timeline.lines.getOrNull(index) ?: return null
         val content = contentFor(item) ?: return null
         val nextTime = timeline.lines.getOrNull(index + 1)?.time
@@ -412,7 +414,7 @@ internal class DesktopLyricsController(
         return timelineCache
     }
 
-    private fun showOrUpdate(line: DesktopLine) {
+    private fun showOrUpdate(line: DesktopLine, timeMs: Long) {
         val now = SystemClock.elapsedRealtime()
         if (now < addFailedUntilMs) return
         val existing = windowView
@@ -423,14 +425,17 @@ internal class DesktopLyricsController(
             }
             if (windowLine != line) {
                 val wasBilingual = existing.hasTranslation
-                existing.render(line.content, line.item, line.endMs)
+                // 切行首帧：新行与选行所用的时间样本一起渲染，横向进度不继承上一行。
+                existing.render(line.content, line.item, line.endMs, timeMs)
                 windowLine = line
                 updateWindowWidth(existing)
                 if (wasBilingual != existing.hasTranslation) {
                     Diag.log(TAG, "window bilingual=${existing.hasTranslation} track=${line.trackId}")
                 }
+                refreshScroll(timeMs)
+            } else {
+                refreshScroll()
             }
-            refreshScroll()
             return
         }
 
@@ -448,7 +453,7 @@ internal class DesktopLyricsController(
             checkNotNull(context) { "window context unavailable" }
             checkNotNull(wm) { "window manager unavailable" }
             val view = DesktopLyricsWindowView(context, appearancePreferences.appearance.value).apply {
-                render(line.content, line.item, line.endMs)
+                render(line.content, line.item, line.endMs, timeMs)
                 setLineWidthLimit(lineWidthLimitPx())
             }
             val params = createLayoutParams(locked).apply {
@@ -491,10 +496,10 @@ internal class DesktopLyricsController(
         }
     }
 
-    private fun refreshScroll() {
+    private fun refreshScroll(timeMs: Long? = null) {
         val view = windowView ?: return
         val playback = playbackController.state.value
-        val time = LyricsTimeline.effectiveTimeMs(
+        val time = timeMs ?: LyricsTimeline.effectiveTimeMs(
             player.currentPosition,
             lyricsSession.uiState.value.delayMs,
             playback.trackDurationMs,

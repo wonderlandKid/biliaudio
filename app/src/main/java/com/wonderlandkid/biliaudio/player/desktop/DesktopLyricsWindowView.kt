@@ -35,6 +35,9 @@ internal class DesktopLyricsWindowView(
 
     val hasTranslation: Boolean get() = translationView.visibility == View.VISIBLE
 
+    /** 仅测试用：主行当前横向滚动比例，用于验证切行首帧不继承上一行。 */
+    internal fun mainScrollFractionForTest(): Float = mainView.scrollFractionForTest()
+
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -50,9 +53,9 @@ internal class DesktopLyricsWindowView(
         updateAppearance(appearance)
     }
 
-    fun render(content: DesktopLyricsContent, item: LyricItem, endMs: Long) {
+    fun render(content: DesktopLyricsContent, item: LyricItem, endMs: Long, timeMs: Long) {
         val wordLine = item as? LyricItem.WordsLyric
-        mainView.setLine(content.main, item.time, endMs, wordLine?.words.orEmpty())
+        mainView.setLine(content.main, item.time, endMs, wordLine?.words.orEmpty(), timeMs)
         val translation = content.translation
         if (translation != null) {
             val translatedWords = wordLine?.let {
@@ -60,7 +63,7 @@ internal class DesktopLyricsWindowView(
                     variant.content.trim() == translation && variant.words.isNotEmpty()
                 }?.words
             }.orEmpty()
-            translationView.setLine(translation, item.time, endMs, translatedWords)
+            translationView.setLine(translation, item.time, endMs, translatedWords, timeMs)
         }
         translationView.visibility = if (translation != null) View.VISIBLE else View.GONE
         contentDescription = if (translation == null) {
@@ -116,14 +119,18 @@ private class DesktopLyricsLineView(context: Context) : View(context) {
     private var words = emptyList<LyricItem.WordsLyric.WordWithTiming>()
     private var scroll = DesktopLyricsScroll(0L, 0L, emptyList())
     private var fraction = 0f
+    private var lastTimeMs = 0L
 
     val textWidth: Int get() = textLayout.width
+
+    fun scrollFractionForTest(): Float = fraction
 
     fun setLine(
         text: String,
         startMs: Long,
         endMs: Long,
         words: List<LyricItem.WordsLyric.WordWithTiming>,
+        timeMs: Long,
     ) {
         this.startMs = startMs
         this.endMs = endMs
@@ -133,7 +140,10 @@ private class DesktopLyricsLineView(context: Context) : View(context) {
             this.text = singleLine
             updateLayout()
         }
+        lastTimeMs = timeMs
         scroll = buildScrollTimeline()
+        // 切行首帧就落到新行自己的横向位置，不沿用上一行残留的 fraction。
+        fraction = scroll.fractionAt(timeMs)
     }
 
     fun updateStyle(sizePx: Float, color: Int) {
@@ -145,6 +155,7 @@ private class DesktopLyricsLineView(context: Context) : View(context) {
         paint.textSize = sizePx
         updateLayout()
         scroll = buildScrollTimeline()
+        fraction = scroll.fractionAt(lastTimeMs)
     }
 
     fun updateScroll(timeMs: Long): Boolean {

@@ -9,74 +9,131 @@ class LyricsClockTest {
 
     private fun clock() = LyricsClock(nowMs = { now })
 
+    private fun LyricsClock.time(
+        positionMs: Long,
+        isPlaying: Boolean = true,
+        delayMs: Long = 0L,
+        durationMs: Long = 10_000L,
+    ): Long = effectiveTimeMs(positionMs, isPlaying, delayMs, durationMs)
+
     @Test
     fun playing_extrapolatesBetweenTicks() {
         val clock = clock()
-        clock.anchor(positionMs = 500)
-
+        assertEquals(500L, clock.time(500))
         now = 1_400
 
-        assertEquals(900L, clock.effectiveTimeMs(500, isPlaying = true, delayMs = 0, durationMs = 10_000))
+        assertEquals(900L, clock.time(500))
     }
 
     @Test
     fun playing_appliesOffsetAfterExtrapolation() {
         val clock = clock()
-        clock.anchor(positionMs = 500)
+        assertEquals(500L, clock.time(500, delayMs = 200))
         now = 1_400
 
-        assertEquals(1_100L, clock.effectiveTimeMs(500, isPlaying = true, delayMs = 200, durationMs = 10_000))
+        assertEquals(1_100L, clock.time(500, delayMs = 200))
     }
 
     @Test
     fun playing_clampsToKnownDuration() {
         val clock = clock()
-        clock.anchor(positionMs = 9_800)
+        assertEquals(9_800L, clock.time(9_800))
         now = 1_400
 
-        assertEquals(10_000L, clock.effectiveTimeMs(9_800, isPlaying = true, delayMs = 0, durationMs = 10_000))
+        assertEquals(10_000L, clock.time(9_800))
     }
 
     @Test
     fun paused_usesExactPositionWithoutExtrapolation() {
         val clock = clock()
-        clock.anchor(positionMs = 500)
+        assertEquals(500L, clock.time(500, isPlaying = false))
         now = 1_400
 
-        assertEquals(500L, clock.effectiveTimeMs(500, isPlaying = false, delayMs = 0, durationMs = 10_000))
+        assertEquals(500L, clock.time(500, isPlaying = false))
     }
 
     @Test
     fun paused_stillAppliesOffset() {
         val clock = clock()
-        clock.anchor(positionMs = 500)
 
-        assertEquals(300L, clock.effectiveTimeMs(500, isPlaying = false, delayMs = -200, durationMs = 10_000))
+        assertEquals(300L, clock.time(500, isPlaying = false, delayMs = -200))
     }
 
     @Test
-    fun anchor_resetsExtrapolationBaseline() {
+    fun positionUpdate_reanchorsExtrapolationBaseline() {
         val clock = clock()
-        clock.anchor(positionMs = 500)
+        assertEquals(500L, clock.time(500))
         now = 1_900
-        clock.anchor(positionMs = 1_400)
+        assertEquals(1_400L, clock.time(1_400))
         now = 2_000
 
-        assertEquals(1_500L, clock.effectiveTimeMs(1_400, isPlaying = true, delayMs = 0, durationMs = 10_000))
+        assertEquals(1_500L, clock.time(1_400))
     }
 
     @Test
-    fun playingWithoutAnchor_usesPosition() {
+    fun firstCall_usesPositionAsBaseline() {
         val clock = clock()
 
-        assertEquals(500L, clock.effectiveTimeMs(500, isPlaying = true, delayMs = 0, durationMs = 10_000))
+        assertEquals(500L, clock.time(500))
     }
 
     @Test
     fun unknownDuration_onlyClampsLowerBound() {
         val clock = clock()
-        clock.anchor(positionMs = 100)
 
-        assertEquals(0L, clock.effectiveTimeMs(100, isPlaying = false, delayMs = -500, durationMs = 0))
+        assertEquals(0L, clock.time(100, isPlaying = false, delayMs = -500, durationMs = 0))
+    }
+
+    @Test
+    fun continuousSmallBacktrack_holdsDisplayedTimeAndCatchesUp() {
+        val clock = clock()
+        assertEquals(1_000L, clock.time(1_000))
+
+        // 下一帧仍用旧锚点外推，届时显示 1350。
+        now = 1_350
+        assertEquals(1_350L, clock.time(1_000))
+
+        // 250ms tick 姗姗来迟，采样位置比外推值少 151ms：不倒退，保持 1350。
+        now = 1_351
+        assertEquals(1_350L, clock.time(1_200))
+        now = 1_400
+        assertEquals(1_350L, clock.time(1_200))
+
+        // 真正播放位置追上后继续前进。
+        now = 1_600
+        assertEquals(1_500L, clock.time(1_500))
+    }
+
+    @Test
+    fun largeBackwardJump_isTreatedAsSeekAndMayMoveBack() {
+        val clock = clock()
+        assertEquals(10_000L, clock.time(10_000))
+        now = 1_250
+        assertEquals(10_250L, clock.time(10_250))
+
+        now = 1_300
+        assertEquals(3_000L, clock.time(3_000))
+    }
+
+    @Test
+    fun offsetChange_reanchorsImmediately() {
+        val clock = clock()
+        assertEquals(3_000L, clock.time(3_000))
+        now = 1_250
+
+        assertEquals(2_250L, clock.time(3_250, delayMs = -1_000))
+    }
+
+    @Test
+    fun pauseAndResume_doNotHoldPreviousDisplayedTime() {
+        val clock = clock()
+        assertEquals(5_000L, clock.time(5_000))
+        now = 1_200
+        assertEquals(5_100L, clock.time(5_100, isPlaying = false))
+        now = 1_250
+        assertEquals(5_100L, clock.time(5_100))
+        now = 1_500
+
+        assertEquals(5_350L, clock.time(5_350))
     }
 }
