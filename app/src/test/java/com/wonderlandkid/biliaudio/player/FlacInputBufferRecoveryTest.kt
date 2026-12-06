@@ -75,4 +75,22 @@ class FlacInputBufferRecoveryTest {
             ),
         )
     }
+
+    @Test
+    fun `codec 错误只在属于当前媒体期时触发恢复`() {
+        assertTrue(isCurrentAudioCodecEvent(2, 2, "period-a", "period-a"))
+        // 旧媒体期迟到错误：窗口或媒体期已不一致
+        assertFalse(isCurrentAudioCodecEvent(1, 2, "period-a", "period-b"))
+        assertFalse(isCurrentAudioCodecEvent(2, 1, "period-a", "period-a"))
+        assertFalse(isCurrentAudioCodecEvent(2, 2, null, "period-a"))
+        // 拿不到当前媒体期时至少要求窗口一致
+        assertTrue(isCurrentAudioCodecEvent(2, 2, "period-a", null))
+    }
+
+    @Test
+    fun `FLAC 恢复尝试失败后停止通用重试`() {
+        assertTrue(flacRecoveryShouldStopRetry("biliaudio:track:2", "biliaudio:track:2"))
+        assertFalse(flacRecoveryShouldStopRetry(null, "biliaudio:track:2"))
+        assertFalse(flacRecoveryShouldStopRetry("biliaudio:track:2", "biliaudio:track:3"))
+    }
 }

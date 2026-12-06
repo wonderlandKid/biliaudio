@@ -112,6 +112,8 @@ internal object PlaybackMapping {
         }
         return MediaItem.Builder()
             .setMediaId(spec.mediaId)
+            // 供 ResolvingDataSource 通过 DataSpec.key 识别当前媒体项（FLAC 输入缓冲恢复用）。
+            .setCustomCacheKey(spec.mediaId)
             .setUri(spec.audioUrl)
             .setMediaMetadata(metadataBuilder.build())
             .apply {

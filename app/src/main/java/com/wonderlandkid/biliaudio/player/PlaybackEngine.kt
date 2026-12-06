@@ -147,13 +147,26 @@ class PlaybackEngine private constructor(
         @Volatile var opened: PlaybackAudioSource? = null
         /** 当前来源已解析出的音轨是否为 Hi-Res FLAC（含缓存元数据）。 */
         @Volatile var openedIsFlac: Boolean = false
-        /** 本来源生命周期内是否强制普通音质（FLAC 输入缓冲兼容失败后的一次恢复）。 */
-        @Volatile var forceStandardQuality: Boolean = false
     }
+
+    /**
+     * 单个媒体项的音频来源覆盖：FLAC 输入缓冲恢复后，只让该媒体项改走在线普通音质，
+     * 不影响同一分 P 的其他分曲；手动换源或切歌后清除。
+     */
+    private data class ItemAudioOverride(
+        val mediaId: String,
+        val forceOnline: Boolean,
+        val forceStandardQuality: Boolean,
+    )
 
     // Media3 加载线程只读已提交的队列来源；实际流地址在打开媒体时解析。
     @Volatile private var queueSources: Map<Uri, AudioSource> = emptyMap()
     private var queueGeneration = 0L
+
+    /** 每重建一次播放来源（新队列/手动换源）自增，用于拒绝延迟执行的 codec 恢复。 */
+    private var sourceAttemptGeneration = 0L
+
+    @Volatile private var itemAudioOverride: ItemAudioOverride? = null
 
     private val audioDataSourceFactory: DataSource.Factory = ResolvingDataSource.Factory(
         DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory(httpClient)),
@@ -173,8 +186,13 @@ class PlaybackEngine private constructor(
                     return dataSpec.withUri(uri)
                 }
                 try {
-                    val preferred = source.retrySource ?: source.requested
-                        ?: if (preferOnlinePlayback()) PlaybackAudioSource.ONLINE else PlaybackAudioSource.LOCAL
+                    // toMediaItem 把 mediaId 写入 customCacheKey，Media3 会把它传给 DataSpec.key。
+                    val override = itemAudioOverride?.takeIf { it.mediaId == dataSpec.key }
+                    val preferred = when {
+                        override?.forceOnline == true -> PlaybackAudioSource.ONLINE
+                        else -> source.retrySource ?: source.requested
+                            ?: if (preferOnlinePlayback()) PlaybackAudioSource.ONLINE else PlaybackAudioSource.LOCAL
+                    }
                     source.opened = null
                     if (preferred == PlaybackAudioSource.LOCAL) {
                         audioCacheRepository.getCached(source.album)?.let { cached ->
@@ -187,7 +205,7 @@ class PlaybackEngine private constructor(
                         streamResolver.resolve(
                             source.album,
                             forceRefresh = source.refresh.getAndSet(false),
-                            forceStandardQuality = source.forceStandardQuality,
+                            forceStandardQuality = override?.forceStandardQuality == true,
                         )
                     }
                     if (stream.audioUrl.isBlank()) throw IOException(PlayerErrorMessages.AUDIO_STREAM_UNAVAILABLE)
@@ -358,7 +376,18 @@ class PlaybackEngine private constructor(
      */
     private inner class AudioCodecEvents : AnalyticsListener {
         override fun onAudioCodecError(eventTime: AnalyticsListener.EventTime, audioCodecError: Exception) {
-            onFlacCodecError(audioCodecError)
+            // 先核对错误属于哪个媒体期，避免 Media3 异步投递的旧错误作用到刚切换的曲目。
+            if (!isCurrentAudioCodecEvent(
+                    eventWindowIndex = eventTime.windowIndex,
+                    currentWindowIndex = eventTime.currentWindowIndex,
+                    eventMediaPeriod = eventTime.mediaPeriodId,
+                    currentMediaPeriod = eventTime.currentMediaPeriodId,
+                )
+            ) {
+                Diag.log(TAG, "ignore stale audio codec error window=${eventTime.windowIndex}/${eventTime.currentWindowIndex}")
+                return
+            }
+            onFlacCodecError(eventTime, audioCodecError)
         }
     }
 
@@ -470,6 +499,7 @@ class PlaybackEngine private constructor(
         if (player.playbackState == Player.STATE_IDLE) {
             retriedForCurrentItem = false
             recoveredFromFlacBufferForCurrentItem = false
+            itemAudioOverride = null
             _state.update { it.copy(error = null) }
             player.prepare()
         }
@@ -691,6 +721,8 @@ class PlaybackEngine private constructor(
         audio.opened = null
         retriedForCurrentItem = false
         recoveredFromFlacBufferForCurrentItem = false
+        sourceAttemptGeneration++
+        itemAudioOverride = null
         Diag.log(TAG, "audio source requested index=$index source=$source")
         player.stop()
         player.setMediaItems(items, index, position)
@@ -812,6 +844,8 @@ class PlaybackEngine private constructor(
         pendingRestore = null
         retriedForCurrentItem = false
         recoveredFromFlacBufferForCurrentItem = false
+        sourceAttemptGeneration++
+        itemAudioOverride = null
         lastRecordedTrackId = null
         itemStartedAtMs = System.currentTimeMillis()
         itemReadyLogged = false
@@ -1121,10 +1155,15 @@ class PlaybackEngine private constructor(
 
     /**
      * FLAC 输入缓冲不足的错误由 Media3 静默处理（跳过样本 + 刷新解码器），不会进入
-     * [onPlaybackError]；因此在这里按当前媒体项做一次普通音质恢复。
+     * [onPlaybackError]；因此在这里按错误所属媒体项做一次普通音质恢复。
      */
-    private fun onFlacCodecError(error: Exception) {
-        val source = player.currentMediaItem?.localConfiguration?.uri?.let(queueSources::get) ?: return
+    private fun onFlacCodecError(eventTime: AnalyticsListener.EventTime, error: Exception) {
+        val index = eventTime.windowIndex
+        if (index != player.currentMediaItemIndex || index !in 0 until player.mediaItemCount) return
+        val mediaItem = player.getMediaItemAt(index)
+        val mediaId = mediaItem.mediaId
+        if (itemAudioOverride?.mediaId == mediaId) return
+        val source = mediaItem.localConfiguration?.uri?.let(queueSources::get) ?: return
         val currentInputIsFlac = source.openedIsFlac ||
             player.audioFormat?.sampleMimeType == MimeTypes.AUDIO_FLAC
         if (!shouldRecoverFromFlacCodecError(
@@ -1138,34 +1177,35 @@ class PlaybackEngine private constructor(
         }
         recoveredFromFlacBufferForCurrentItem = true
         val generation = queueGeneration
-        val index = player.currentMediaItemIndex
-        val mediaId = player.currentMediaItem?.mediaId
+        val attempt = sourceAttemptGeneration
         Diag.log(
             TAG,
-            "audio codec FLAC buffer too small; recover standard quality index=$index " +
-                "pos=${player.currentPosition}ms",
+            "audio codec FLAC buffer too small; recover standard quality index=$index mediaId=$mediaId",
         )
         scope.launch {
             yield()
-            if (generation != queueGeneration || player.currentMediaItemIndex != index ||
+            if (generation != queueGeneration || attempt != sourceAttemptGeneration ||
+                player.currentMediaItemIndex != index ||
                 player.currentMediaItem?.mediaId != mediaId
             ) {
-                Diag.log(TAG, "codec recovery skipped: item changed")
+                Diag.log(TAG, "codec recovery skipped: item/source changed")
                 return@launch
             }
             // 以真正执行恢复时的位置和播放意图为准（错误回调后可能又播放/暂停了几百毫秒）。
             val position = player.currentPosition
             val wasPlaying = player.playWhenReady
             val items = List(player.mediaItemCount) { player.getMediaItemAt(it) }
-            source.forceStandardQuality = true
-            source.retrySource = PlaybackAudioSource.ONLINE
-            source.opened = null
+            itemAudioOverride = ItemAudioOverride(
+                mediaId = mediaId,
+                forceOnline = true,
+                forceStandardQuality = true,
+            )
             player.stop()
             player.setMediaItems(items, index, position)
             player.playWhenReady = wasPlaying
             _state.update { it.copy(isLoading = true, error = null) }
             player.prepare()
-            Diag.log(TAG, "codec recovery prepare standard quality index=$index")
+            Diag.log(TAG, "codec recovery prepare standard quality index=$index mediaId=$mediaId")
         }
     }
 
@@ -1190,6 +1230,20 @@ class PlaybackEngine private constructor(
                 val frames = cause.stackTrace.take(4).joinToString(" <- ")
                 Diag.log(TAG, "runtime cause=${cause.javaClass.name} at $frames")
             }
+        }
+        // FLAC 输入缓冲恢复已经是一次明确的普通音质尝试；它再失败就结束本次恢复并展示错误，
+        // 不再走通用源切换（可能重新打开同一 P 的坏缓存）。
+        val currentMediaId = player.currentMediaItem?.mediaId
+        if (flacRecoveryShouldStopRetry(itemAudioOverride?.mediaId, currentMediaId)) {
+            Diag.log(TAG, "FLAC recovery attempt failed; stop retry code=${error.errorCodeName}")
+            _state.update {
+                it.copy(
+                    isLoading = false,
+                    isPlaying = false,
+                    error = PlayerErrorMessages.forPlaybackErrorCode(error.errorCode),
+                )
+            }
+            return
         }
         if (!retriedForCurrentItem && source != null) {
             retriedForCurrentItem = true
@@ -1235,6 +1289,7 @@ class PlaybackEngine private constructor(
             statsLastTickMs = 0L
             retriedForCurrentItem = false
             recoveredFromFlacBufferForCurrentItem = false
+            if (itemAudioOverride?.mediaId != mediaItem?.mediaId) itemAudioOverride = null
             itemStartedAtMs = System.currentTimeMillis()
             itemReadyLogged = false
             itemBufferingLogged = false

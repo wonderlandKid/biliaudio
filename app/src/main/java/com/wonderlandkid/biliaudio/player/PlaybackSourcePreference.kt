@@ -47,3 +47,22 @@ internal fun shouldRecoverFromFlacCodecError(
     currentInputIsFlac &&
     !isLocalAlbum &&
     isFlacInputBufferTooSmall(error)
+
+/**
+ * 音频 codec 错误是否属于当前播放的媒体期/窗口。
+ *
+ * Media3 的 analytics 回调可能在切歌后异步到达；旧媒体期的错误不能触发新曲目的恢复。
+ * 参数直接取 `AnalyticsListener.EventTime` 的对应字段，便于单测乱序与切歌场景。
+ */
+internal fun isCurrentAudioCodecEvent(
+    eventWindowIndex: Int,
+    currentWindowIndex: Int,
+    eventMediaPeriod: Any?,
+    currentMediaPeriod: Any?,
+): Boolean = eventWindowIndex == currentWindowIndex &&
+    eventMediaPeriod != null &&
+    (currentMediaPeriod == null || eventMediaPeriod == currentMediaPeriod)
+
+/** FLAC 输入缓冲恢复已经是明确尝试：该媒体项再失败时直接展示错误，不再走通用源切换。 */
+internal fun flacRecoveryShouldStopRetry(recoveredMediaId: String?, currentMediaId: String?): Boolean =
+    recoveredMediaId != null && recoveredMediaId == currentMediaId
