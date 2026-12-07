@@ -117,8 +117,8 @@ internal fun PlayerSurfaceLayer(
         val shape = RoundedCornerShape(lerp(Dimens.cardCorner, 0.dp, playerProgress))
         val colors = MaterialTheme.colorScheme
         val opaque = smoothStep(0f, 0.025f, playerProgress)
-        val surfaceTop = lerp(colors.surface, colors.primaryContainer, 0.95f)
-        val surfaceMiddle = lerp(colors.surface, colors.primaryContainer, 0.45f)
+        val surfaceTop = lerp(colors.surface, colors.primary, 0.11f)
+        val surfaceMiddle = lerp(colors.surface, colors.primary, 0.055f)
 
         if (!compact) {
             Box(

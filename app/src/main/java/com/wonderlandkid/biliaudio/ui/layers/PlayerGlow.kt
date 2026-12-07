@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.util.Diag
@@ -69,8 +70,8 @@ internal fun PlayerGlow(isMoving: Boolean, opacity: Float, modifier: Modifier = 
         modifier.drawWithCache {
             val radius = size.maxDimension * 0.63f
             if (radius <= 0f) return@drawWithCache onDrawBehind {}
-            val primary = colors.primary.copy(alpha = 0.27f)
-            val tertiary = colors.tertiary.copy(alpha = 0.29f)
+            val primary = lerp(colors.surface, colors.primary, 0.50f).copy(alpha = 0.27f)
+            val tertiary = lerp(colors.surface, colors.tertiary, 0.50f).copy(alpha = 0.29f)
             val first = Brush.radialGradient(listOf(primary, primary.copy(alpha = 0f)), Offset.Zero, radius)
             val second = Brush.radialGradient(listOf(tertiary, tertiary.copy(alpha = 0f)), Offset.Zero, radius)
             onDrawBehind {

@@ -39,7 +39,7 @@ fun BiliAudioTheme(
         style = if (seedColor.red == seedColor.green && seedColor.green == seedColor.blue) {
             PaletteStyle.Monochrome
         } else {
-            PaletteStyle.Vibrant
+            PaletteStyle.TonalSpot
         },
     )
 

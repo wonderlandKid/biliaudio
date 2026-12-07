@@ -37,9 +37,9 @@ import com.wonderlandkid.biliaudio.ui.theme.Spacing
 /** 空歌词行（纯音乐分行）的占位文案。 */
 internal const val EMPTY_LINE_PLACEHOLDER = "· · ·"
 
-private const val UPCOMING_LINE_ALPHA = 0.48f
-private const val UNSUNG_WORD_ALPHA = 0.54f
-private const val PAST_LINE_ALPHA = 0.68f
+private const val UPCOMING_LINE_ALPHA = 0.80f
+private const val UNSUNG_WORD_ALPHA = 0.82f
+private const val PAST_LINE_ALPHA = 0.90f
 
 @Composable
 internal fun LyricLineRow(
@@ -127,8 +127,8 @@ private fun TranslationLine(
     Text(
         text = text,
         style = style.copy(fontWeight = FontWeight.Medium),
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-            alpha = if (isActive) 0.85f else 0.55f,
+        color = MaterialTheme.colorScheme.onSurface.copy(
+            alpha = if (isActive) PAST_LINE_ALPHA else UPCOMING_LINE_ALPHA,
         ),
         textAlign = TextAlign.Start,
         overflow = TextOverflow.Ellipsis,
