@@ -169,6 +169,28 @@ class LrcParserTest {
   }
 
   @Test
+  fun parse_expandsRepeatedLineTagsWithoutLosingTranslationsOrWordTiming() {
+    val lyric = "[01:43.70][00:03.10] [00:03.100]Repeated cue\r\n" +
+      "[00:03.10]译文\r\n[00:05.10]Other line\r\n[00:07.20]Word [00:07.50]clock[00:08.10]"
+
+    val parsed = LyricsParser.parse(lyric)
+    assertTrue(parsed.isSynced)
+    val timeline = LyricsTimeline.of(parsed.lines)
+    assertEquals(listOf(3_100L, 5_100L, 7_200L, 103_700L), timeline.lines.map { it.time })
+
+    val first = timeline.lines[timeline.indexAt(3_500L)] as LyricItem.NormalLyric
+    val repeated = timeline.lines[timeline.indexAt(103_700L)] as LyricItem.NormalLyric
+    assertEquals("Repeated cue", first.content)
+    assertEquals(first.content, repeated.content)
+    assertEquals("译文", first.translation)
+    assertNull(repeated.translation)
+
+    val inlineWords = timeline.lines[2] as LyricItem.WordsLyric
+    assertEquals(listOf(7_200L, 7_500L), inlineWords.words.map { it.startTime })
+    assertEquals(8_100L, inlineWords.endTime)
+  }
+
+  @Test
   fun timeTagToTime_acceptsMissingAndVariableLengthMilliseconds() {
     assertEquals(64_000L, LrcParser.timeTagToTime("[01:04]"))
     assertEquals(64_100L, LrcParser.timeTagToTime("[01:04.1]"))

@@ -1,6 +1,5 @@
 package com.wonderlandkid.biliaudio.ui.player.lyrics
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -63,7 +62,6 @@ internal fun LyricLineRow(
     val textColor = colors.onSurface.copy(alpha = if (isActive) 1f else INACTIVE_LINE_ALPHA)
     val highlight = if (isActive) {
         Modifier
-            .background(colors.primary.copy(alpha = 0.08f), MaterialTheme.shapes.medium)
             .drawBehind {
                 val markerWidth = 3.dp.toPx()
                 val inset = Spacing.xs.toPx()

@@ -59,6 +59,8 @@
 | LRC | `[mm:ss]` / `[mm:ss.xx]` 时间标签 | `LrcParser`（含增强型 `<mm:ss.xx>` 逐字、同时间戳翻译合并、逐字错位降级） | 视源而定 |
 | 纯文本 | 无时间标签 | 内置纯文本兜底（每行一句，`isSynced = false`） | 否 |
 
+普通 LRC 的同一句可以有多个前置时间标签。应用会在每个时间点显示同一句，并按整首歌的时间排序。
+
 - 解析结果统一为 `ParsedLyrics(lines: List<LyricItem>, isSynced, parseError)`；
 - `LyricItem.NormalLyric` = 整行歌词（可带翻译）；`LyricItem.WordsLyric` = 逐字歌词
   （`WordWithTiming` 每个词有 start/end）；
@@ -103,7 +105,7 @@
 歌词渲染（Apple Music 手感，扁平 Material 3、无毛玻璃）：
 
 - 封面页和歌词页共用主题渐变与流光，横滑切换时保持同一背景。
-- 同步歌词左对齐。当前行有淡色高亮底和起始侧标记。逐行歌词的当前主行使用 SemiBold 600。逐字歌词的未唱正文及其他句正文使用 Regular 400，已唱部分以完整前景色加粗绘制。当前行译文用 SemiBold 600，其余译文用 Medium 500。次要文字使用 80% 前景色。
+- 同步歌词左对齐。当前行用起始侧标记定位。逐行歌词的当前主行使用 SemiBold 600。逐字歌词的未唱正文及其他句正文使用 Regular 400，已唱部分以完整前景色加粗绘制。当前行译文用 SemiBold 600，其余译文用 Medium 500。次要文字使用 80% 前景色。
 - v0.36 播放进度条为波浪式（歌词页隐藏）；
 - 逐字歌词随播放时间填充每个有时间戳的字词，填充宽度根据布局后的实际字形区域计算，换行和混合阅读方向分别处理。翻译行小一号展示；
 - 自动滚动到当前行：**520ms Emphasized 长缓出**（`BiliMotion.LyricsScrollMs`），切行快速重定向不跳变；

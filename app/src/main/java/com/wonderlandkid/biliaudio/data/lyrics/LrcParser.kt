@@ -116,6 +116,21 @@ object LrcParser {
       .findAll(lyricLine)
       .toList()
 
+    // 连续的前置时间标签表示同一句重复出现。正文中的方括号仍按逐字标签处理。
+    if (findResult.size > 1 && findResult.first().range.first == 0 &&
+      findResult.zipWithNext().all { (first, next) ->
+        lyricLine.substring(first.range.last + 1, next.range.first).isBlank()
+      }
+    ) {
+      val content = lyricLine.substring(findResult.last().range.last + 1)
+      if (!REGEX_TIME_EX.containsMatchIn(content)) {
+        if (content.isBlank()) return emptyList()
+        return findResult.map { timeTagToTime(it.value) }.distinct().map { time ->
+          LyricItem.NormalLyric(content = content, time = time, key = "$time")
+        }
+      }
+    }
+
     // 增强型LRC（[行时间]<逐字时间>...）中[..]标签定义整句时间，
     // <..>标签仅用于逐字高亮；整句时间必须取行标签，
     // 才能与共享同一行时间标签的翻译行配对

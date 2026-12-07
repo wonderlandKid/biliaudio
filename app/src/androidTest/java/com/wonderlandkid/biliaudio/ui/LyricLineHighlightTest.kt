@@ -79,14 +79,14 @@ class LyricLineHighlightTest {
             }
             compose.onNodeWithTag("first").assert(current)
             compose.onNodeWithTag("second").assert(inactive)
-            assertMarkerColor("first", colors.primary.toArgb())
-            assertMarkerColor("second", colors.surface.toArgb())
+            assertRowDecoration("first", colors.primary.toArgb(), colors.surface.toArgb())
+            assertRowDecoration("second", colors.surface.toArgb(), colors.surface.toArgb())
 
             compose.runOnIdle { activeLine.intValue = 1 }
             compose.onNodeWithTag("first").assert(inactive)
             compose.onNodeWithTag("second").assert(current)
-            assertMarkerColor("first", colors.surface.toArgb())
-            assertMarkerColor("second", colors.primary.toArgb())
+            assertRowDecoration("first", colors.surface.toArgb(), colors.surface.toArgb())
+            assertRowDecoration("second", colors.primary.toArgb(), colors.surface.toArgb())
         }
     }
 
@@ -155,9 +155,11 @@ class LyricLineHighlightTest {
         return changed
     }
 
-    private fun assertMarkerColor(tag: String, expected: Int) {
+    private fun assertRowDecoration(tag: String, marker: Int, background: Int) {
         val row = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
         val markerCenter = (row.width * 5.5f / 176f).roundToInt()
-        assertEquals(expected, row[markerCenter, row.height / 2].toArgb())
+        val middle = row.height / 2
+        assertEquals(marker, row[markerCenter, middle].toArgb())
+        assertEquals(background, row[row.width - markerCenter - 1, middle].toArgb())
     }
 }
