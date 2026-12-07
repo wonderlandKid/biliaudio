@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -26,6 +27,7 @@ import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.ui.player.lyrics.LyricLineRow
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -86,6 +88,71 @@ class LyricLineHighlightTest {
             assertMarkerColor("first", colors.surface.toArgb())
             assertMarkerColor("second", colors.primary.toArgb())
         }
+    }
+
+    @Test
+    fun sungStrokeFillsOnlyTheWordInProgressWithoutMovingWrappedLines() {
+        val frameTime = mutableStateOf(0L)
+        val dark = mutableStateOf(false)
+        val line = LyricItem.WordsLyric(
+            words = listOf(
+                LyricItem.WordsLyric.WordWithTiming("MMMM", 0L, 1_000L),
+                LyricItem.WordsLyric.WordWithTiming("Wider", 2_000L, 3_000L),
+            ),
+            translation = listOf(LyricItem.WordsLyric.Translation("译文位置保持稳定", "zh")),
+            startTime = 0L,
+            endTime = 3_000L,
+            key = "wrapped",
+            content = "MMMM Wider lyrics wrap onto several rows",
+        )
+
+        compose.setContent {
+            val colors = if (dark.value) darkColorScheme() else lightColorScheme()
+            MaterialTheme(colorScheme = colors) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
+                    Column(Modifier.width(176.dp).background(colors.surface)) {
+                        LyricLineRow(
+                            line = line,
+                            currentTimeState = frameTime,
+                            isActive = true,
+                            onClick = {},
+                            modifier = Modifier.testTag(line.key),
+                        )
+                    }
+                }
+            }
+        }
+
+        val row = compose.onNodeWithTag(line.key)
+        for (isDark in listOf(false, true)) {
+            compose.runOnIdle {
+                dark.value = isDark
+                frameTime.value = 0L
+            }
+            val before = row.captureToImage().toPixelMap()
+
+            compose.runOnIdle { frameTime.value = 500L }
+            val halfway = row.captureToImage().toPixelMap()
+            val changedHalfway = changedPixels(before, halfway)
+            assertTrue(changedHalfway > 0)
+
+            compose.runOnIdle { frameTime.value = 1_000L }
+            val after = row.captureToImage().toPixelMap()
+            assertTrue(changedPixels(before, after) > changedHalfway)
+            assertEquals(0, changedPixels(before, after, startY = before.height / 2))
+        }
+    }
+
+    private fun changedPixels(before: PixelMap, after: PixelMap, startY: Int = 0): Int {
+        assertEquals(before.width, after.width)
+        assertEquals(before.height, after.height)
+        var changed = 0
+        for (y in startY until before.height) {
+            for (x in 0 until before.width) {
+                if (before[x, y] != after[x, y]) changed++
+            }
+        }
+        return changed
     }
 
     private fun assertMarkerColor(tag: String, expected: Int) {

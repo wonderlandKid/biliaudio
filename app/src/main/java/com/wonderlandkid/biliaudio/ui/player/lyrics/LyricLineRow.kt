@@ -21,11 +21,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -46,7 +46,6 @@ import com.wonderlandkid.biliaudio.ui.theme.Spacing
 internal const val EMPTY_LINE_PLACEHOLDER = "· · ·"
 
 private const val INACTIVE_LINE_ALPHA = 0.80f
-private const val UNSUNG_WORD_ALPHA = 0.82f
 
 @Composable
 internal fun LyricLineRow(
@@ -57,8 +56,9 @@ internal fun LyricLineRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val hasWordTiming = line is LyricItem.WordsLyric && line.words.isNotEmpty()
     val mainStyle = MaterialTheme.typography.titleLarge.copy(
-        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+        fontWeight = if (isActive && !hasWordTiming) FontWeight.SemiBold else FontWeight.Normal,
     )
     val textColor = colors.onSurface.copy(alpha = if (isActive) 1f else INACTIVE_LINE_ALPHA)
     val highlight = if (isActive) {
@@ -90,7 +90,7 @@ internal fun LyricLineRow(
         horizontalAlignment = Alignment.Start,
     ) {
         if (isActive && currentTimeState != null && line is LyricItem.WordsLyric && line.words.isNotEmpty()) {
-            FillingLyricText(line = line, time = currentTimeState, style = mainStyle, color = textColor)
+            FillingLyricText(line = line, time = currentTimeState, style = mainStyle, color = colors.onSurface)
         } else {
             val text = when (line) {
                 is LyricItem.NormalLyric -> line.content
@@ -131,19 +131,19 @@ private fun FillingLyricText(
     Text(
         text = text,
         style = style,
-        color = color.copy(alpha = UNSUNG_WORD_ALPHA),
+        color = color.copy(alpha = INACTIVE_LINE_ALPHA),
         textAlign = TextAlign.Start,
         onTextLayout = { layoutState.value = it },
         modifier = Modifier.drawWithCache {
             val layout = layoutState.value
             val words = layout?.let { measureLyricWords(text, line.words, it) }.orEmpty()
             val filled = Path()
-            val edgeWidth = 2.dp.toPx()
+            val sungStroke = Stroke(width = 0.9.dp.toPx(), join = StrokeJoin.Round)
             onDrawWithContent {
                 drawContent()
                 if (layout == null || words.isEmpty()) return@onDrawWithContent
 
-                // 字形位置只在排版变化时计算。时间只驱动绘制，换行和字重保持稳定。
+                // 已唱笔画复用同一套字形与换行。播放时间只改变裁切区域。
                 val now = time.value
                 filled.reset()
                 for (word in words) {
@@ -156,32 +156,21 @@ private fun FillingLyricText(
                             remaining -= bounds.width
                             continue
                         }
-                        val edge = minOf(edgeWidth, remaining, bounds.width - remaining)
-                        val solidWidth = remaining - edge
-                        val softWidth = 2 * edge
-                        if (run.rightToLeft) {
-                            val solidLeft = bounds.right - solidWidth
-                            val softLeft = solidLeft - softWidth
-                            filled.addRect(Rect(solidLeft, bounds.top, bounds.right, bounds.bottom))
-                            if (softWidth > 0f) {
-                                clipRect(softLeft, bounds.top, solidLeft, bounds.bottom) {
-                                    drawText(layout, Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color), softLeft, solidLeft))
-                                }
-                            }
+                        val sungBounds = if (run.rightToLeft) {
+                            Rect(bounds.right - remaining, bounds.top, bounds.right, bounds.bottom)
                         } else {
-                            val solidRight = bounds.left + solidWidth
-                            val softRight = solidRight + softWidth
-                            filled.addRect(Rect(bounds.left, bounds.top, solidRight, bounds.bottom))
-                            if (softWidth > 0f) {
-                                clipRect(solidRight, bounds.top, softRight, bounds.bottom) {
-                                    drawText(layout, Brush.horizontalGradient(listOf(color, color.copy(alpha = 0f)), solidRight, softRight))
-                                }
-                            }
+                            Rect(bounds.left, bounds.top, bounds.left + remaining, bounds.bottom)
                         }
+                        filled.addRect(sungBounds)
                         break
                     }
                 }
-                if (!filled.isEmpty) clipPath(filled) { drawText(layout, color = color) }
+                if (!filled.isEmpty) {
+                    clipPath(filled) {
+                        drawText(layout, color = color)
+                        drawText(layout, color = color, drawStyle = sungStroke)
+                    }
+                }
             }
         },
     )
