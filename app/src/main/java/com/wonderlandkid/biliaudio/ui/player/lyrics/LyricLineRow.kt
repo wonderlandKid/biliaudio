@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.player.lyrics
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -14,13 +15,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
@@ -28,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.lyrics.preferredTranslation
 import com.wonderlandkid.biliaudio.data.model.LyricItem
@@ -37,102 +45,78 @@ import com.wonderlandkid.biliaudio.ui.theme.Spacing
 /** 空歌词行（纯音乐分行）的占位文案。 */
 internal const val EMPTY_LINE_PLACEHOLDER = "· · ·"
 
-private const val UPCOMING_LINE_ALPHA = 0.80f
+private const val INACTIVE_LINE_ALPHA = 0.80f
 private const val UNSUNG_WORD_ALPHA = 0.82f
-private const val PAST_LINE_ALPHA = 0.90f
 
 @Composable
 internal fun LyricLineRow(
     line: LyricItem,
     currentTimeState: State<Long>?,
     isActive: Boolean,
-    isPast: Boolean,
-    isSynced: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val mainStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
-    val mainColor = colorScheme.onSurface.copy(
-        alpha = when {
-            !isSynced || isActive -> 1f
-            isPast -> PAST_LINE_ALPHA
-            else -> UPCOMING_LINE_ALPHA
-        },
+    val colors = MaterialTheme.colorScheme
+    val mainStyle = MaterialTheme.typography.titleLarge.copy(
+        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
     )
+    val textColor = colors.onSurface.copy(alpha = if (isActive) 1f else INACTIVE_LINE_ALPHA)
+    val highlight = if (isActive) {
+        Modifier
+            .background(colors.primary.copy(alpha = 0.08f), MaterialTheme.shapes.medium)
+            .drawBehind {
+                val markerWidth = 3.dp.toPx()
+                val inset = Spacing.xs.toPx()
+                val top = Spacing.sm.toPx()
+                val left = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset - markerWidth
+                drawRoundRect(
+                    color = colors.primary,
+                    topLeft = Offset(left, top),
+                    size = Size(markerWidth, (size.height - 2 * top).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius(markerWidth / 2),
+                )
+            }
+            .semantics { stateDescription = "当前歌词" }
+    } else {
+        Modifier
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = isSynced, onClick = onClick)
+            .then(highlight)
+            .clickable(onClick = onClick)
             .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         horizontalAlignment = Alignment.Start,
     ) {
-        when (line) {
-            is LyricItem.NormalLyric -> {
-                Text(
-                    text = line.content.ifBlank { EMPTY_LINE_PLACEHOLDER },
-                    style = mainStyle,
-                    color = mainColor,
-                    textAlign = TextAlign.Start,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                line.preferredTranslation()?.let { translation ->
-                    TranslationLine(
-                        text = translation,
-                        isActive = isActive,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+        if (isActive && currentTimeState != null && line is LyricItem.WordsLyric && line.words.isNotEmpty()) {
+            FillingLyricText(line = line, time = currentTimeState, style = mainStyle, color = textColor)
+        } else {
+            val text = when (line) {
+                is LyricItem.NormalLyric -> line.content
+                is LyricItem.WordsLyric -> line.getSentenceContent()
             }
-
-            is LyricItem.WordsLyric -> {
-                if (isActive && isSynced && currentTimeState != null && line.words.isNotEmpty()) {
-                    FillingLyricText(
-                        line = line,
-                        time = currentTimeState,
-                        style = mainStyle,
-                        color = colorScheme.onSurface,
-                    )
-                } else {
-                    Text(
-                        text = line.getSentenceContent().ifBlank { EMPTY_LINE_PLACEHOLDER },
-                        style = mainStyle,
-                        color = mainColor,
-                        textAlign = TextAlign.Start,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val translation = line.preferredTranslation()
-                if (translation != null) {
-                    TranslationLine(
-                        text = translation,
-                        isActive = isActive,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
+            Text(
+                text = text.ifBlank { EMPTY_LINE_PLACEHOLDER },
+                style = mainStyle,
+                color = textColor,
+                textAlign = TextAlign.Start,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        line.preferredTranslation()?.let { translation ->
+            Spacer(Modifier.height(Spacing.xxs))
+            Text(
+                text = translation,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                color = textColor,
+                textAlign = TextAlign.Start,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
-}
-
-/** 翻译行：主行下方小一号、低对比度。 */
-@Composable
-private fun TranslationLine(
-    text: String,
-    isActive: Boolean,
-    style: TextStyle,
-) {
-    Spacer(Modifier.height(Spacing.xxs))
-    Text(
-        text = text,
-        style = style.copy(fontWeight = FontWeight.Medium),
-        color = MaterialTheme.colorScheme.onSurface.copy(
-            alpha = if (isActive) PAST_LINE_ALPHA else UPCOMING_LINE_ALPHA,
-        ),
-        textAlign = TextAlign.Start,
-        overflow = TextOverflow.Ellipsis,
-    )
 }
 
 @Composable

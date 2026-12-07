@@ -544,14 +544,10 @@ private fun SyncedLyricsContent(
                     key = { index, line -> "$index:${line.key}" },
                     contentType = { _, line -> if (line is LyricItem.WordsLyric) "words" else "normal" },
                 ) { index, line ->
-                    val isActive = index == playingIndex
-                    val isPast = playingIndex >= 0 && index < playingIndex
                     LyricLineRow(
                         line = line,
                         currentTimeState = frameTime,
-                        isActive = isActive,
-                        isPast = isPast,
-                        isSynced = true,
+                        isActive = index == playingIndex,
                         onClick = { onSeekToLine(line.time) },
                     )
                 }
