@@ -38,6 +38,58 @@ class LyricsApiClientTest {
         assertEquals(listOf(-2L), candidates.map { it.id })
     }
 
+    @Test
+    fun netEaseSearch_fetchesTimedLyricsOverHttpsAndSkipsInstrumentals() = runBlocking {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val url = request.url
+            assertEquals("https", url.scheme)
+            assertEquals("music.163.com", url.host)
+            assertEquals("https://music.163.com", request.header("Referer"))
+            val payload = when (url.encodedPath) {
+                "/api/search/get" -> {
+                    assertEquals("A & B", url.queryParameter("s"))
+                    assertEquals("1", url.queryParameter("type"))
+                    """{"code":200,"result":{"songs":[
+                        {"id":1,"name":"A & B","artists":[{"name":"Artist"}],"album":{"name":"Album"},"duration":123450},
+                        {"id":2,"name":"Instrumental"}
+                    ]}}"""
+                }
+                "/api/song/lyric" -> {
+                    assertEquals("-1", url.queryParameter("lv"))
+                    assertEquals("1", url.queryParameter("tv"))
+                    when (url.queryParameter("id")) {
+                        "1" -> """{"code":200,"lrc":{"lyric":"[00:01.2][00:04.20]Hello"},"tlyric":{"lyric":"[00:01.200][00:04.2]你好"}}"""
+                        "2" -> """{"code":200,"pureMusic":true,"lrc":{"lyric":"[00:01]纯音乐，请欣赏"}}"""
+                        else -> error("Unexpected song ID")
+                    }
+                }
+                else -> error("Unexpected URL path")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(payload.toResponseBody()).build()
+        }.build()
+
+        val song = LyricsApiClient(client).search(" A & B ").single()
+
+        assertEquals(1L, song.id)
+        assertEquals("Artist", song.artist)
+        assertEquals("Album", song.album)
+        assertEquals(123, song.durationSec)
+        assertEquals("[0:01.200]Hello\n[0:01.200]你好\n[0:04.200]Hello\n[0:04.200]你好\n", song.rawLyrics)
+        assertEquals(2, com.wonderlandkid.biliaudio.data.lyrics.LyricsParser.parse(song.rawLyrics).lines.size)
+    }
+
+    @Test
+    fun netEaseLrc_ignoresOrphanTranslationsAndCreditOnlyInstrumental() {
+        assertNull(NetEaseLrc.merge("[00:00]作曲：甲\n[00:01]纯音乐，请欣赏", ""))
+        assertNull(NetEaseLrc.merge("""{"t":0}""", "[00:01]Translation"))
+        assertEquals(
+            "[0:00.000]Main\n[0:00.000]译文\n",
+            NetEaseLrc.merge("[00:00]作词：甲\n[00:00]Main", "[00:00]译文\n[00:01]孤立"),
+        )
+    }
+
     private fun apiWithResponse(verifyUrl: (HttpUrl) -> Unit): LyricsApiClient {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()

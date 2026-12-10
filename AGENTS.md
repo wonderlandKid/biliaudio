@@ -5,7 +5,7 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.99.5**（修复 LRC 多时间戳漏行；M3 Expressive 后续见 docs/M3_EXPRESSIVE_PLAN.md）
+- **版本：v0.100.0**（在线歌词直连网易云 HTTPS；M3 Expressive 后续见 docs/M3_EXPRESSIVE_PLAN.md）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
@@ -75,7 +75,7 @@ scripts/screenshot.sh home 8
    当前行有起始侧标记。普通歌词的当前主行用 SemiBold 600，次要正文用 Regular 400；逐字歌词在同一套排版内加粗已唱部分；
    逐字歌词依照实际排版的字形与词内时间推进。内容左对齐，配合上下渐隐遮罩；来源/偏移在歌词页右下角；
    支持来源选择、本地导入、时间偏移、逐行/逐字高亮。
-   歌词是设备本地缓存，**不进入归档/备份**；在线接口是 HTTP，仅通过 `network_security_config` 放行该域名；
+   歌词是设备本地缓存，**不进入归档/备份**；在线歌词直连网易云 HTTPS，必要时补查 LRCLIB；
    详见 [docs/LYRICS.md](docs/LYRICS.md)。
 7. **问题排查 / 维测日志**：先看 `Diag` 诊断日志（设置 → 诊断与维护 → 诊断日志；Logcat tag `BiliDiag`；
    v0.58.0 起默认开启），再按 docs/DEBUGGING.md 的流程判断。
@@ -192,7 +192,7 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.99.5 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.100.0 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |
@@ -204,7 +204,7 @@ scripts/screenshot.sh home 8
 | [docs/MOTION.md](docs/MOTION.md) | **动效时长/曲线总表、跟手例外、调参入口（新增动效前必读）** |
 | [docs/PLAYLISTS_STATS.md](docs/PLAYLISTS_STATS.md) | **歌单与听歌统计：信息架构、Room v4、记录规则、边界** |
 | [docs/OFFLINE_CACHE.md](docs/OFFLINE_CACHE.md) | **专辑音频离线缓存：按分 P 缓存、多 P 专辑、缓存管理、边界** |
-| [docs/LYRICS.md](docs/LYRICS.md) | **在线歌词（SPICaMusic 方案）：数据流、格式解析、自动匹配、Room 缓存、歌词页边界** |
+| [docs/LYRICS.md](docs/LYRICS.md) | **在线歌词：数据流、格式解析、自动匹配、Room 缓存、歌词页边界** |
 | [docs/IMPORT_FORMATS.md](docs/IMPORT_FORMATS.md) | 批量导入与分割点文本格式（三种粘贴格式） |
 | [docs/samples/](docs/samples/) | 归档示例、分割点文本真实样例 |
 | [docs/screenshots/](docs/screenshots/) | 模拟器/真机走查截图 |

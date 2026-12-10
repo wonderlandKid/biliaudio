@@ -37,16 +37,10 @@
 
 ## 2. 在线歌词源
 
-- 接口：SPICaMusic 参考项目同款在线歌词服务（多来源聚合，实测返回网易云等来源候选）：
-  `GET http://106.54.25.152:4141/api/lyrics?title=<曲名>&artist=<歌手>`
-- 响应：`{code, message, data: [{id, name, artist, album, albumArt, duration(秒), lyrics(原文)}]}`
-- BiliAudio **只传曲名**、不传艺术家：曲名来自用户对 B 站视频的分曲标题，而专辑艺术家是 UP 主，
-  直接传会大量搜不到（实测传 UP 主名会返回无关结果）；
-- [LRCLIB](https://lrclib.net/docs#search-for-lyrics-records) 支持 `track_name` 与 `album_name` 双字段搜索。补搜仅保留有时间轴的对应版本，并与主源候选合并；
-- 接口是 **HTTP 明文**：Manifest 保持 `usesCleartextTraffic="false"`，仅通过
-  `res/xml/network_security_config.xml` 放行 `106.54.25.152` 一个域名；
-- 网络失败/非 200/JSON 异常统一返回空列表（记录 `Diag` tag `LyricsApi`），不阻塞播放；
-- 在线服务是第三方服务，可能失效/变更：失效时自动匹配显示「暂无歌词」，用户仍可本地导入。
+- 首选网易云网站 HTTPS 接口。先用 `/api/search/get` 按曲名查歌曲 ID，再用 `/api/song/lyric` 按 ID 取同步原文和译文。每次搜索最多取五首候选，纯音乐和无同步正文的响应跳过。
+- B 站专辑艺术家可能是 UP 主，自动查询只发送曲名。结果仍按现有曲名、时长、专辑和现场版本规则匹配，必要时通过 [LRCLIB](https://lrclib.net/docs#search-for-lyrics-records) 补搜。
+- 网易云译文按毫秒与原文配对写入现有 LRC 快照。网易云网站接口可能调整，取词失败在 `LyricsApi` 记录，不阻塞播放，仍可使用本地导入。
+- 旧第三方歌词服务的 HTTP 明文例外已移除。已保存的歌词继续从本机快照读取。
 
 ## 3. 格式解析（`data/lyrics/LyricsParser.kt`）
 

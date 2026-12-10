@@ -72,12 +72,12 @@
     诊断日志 `Play` 的 `local audio ERROR` 记录专辑 ID、队列位置和错误码。
 12. **播放渐变与流光**：手动暂停时查看 `[Play] pause fade` 及随后 `playWhenReady=false`，展开播放页时查看 `[Surface] glow moving`。
 
-## 2. 歌词相关（v0.27.0，SPICaMusic 方案）
+## 2. 歌词相关
 
 按 `BiliDiag` 里 `[Lyrics]` / `[LyricsApi]` 日志判读：
 
 1. **自动匹配不到歌词**：看 `[Lyrics] auto matched uid=... source=...` 是否出现；
-   - 没有 `auto matched` → 看 `[LyricsApi] 搜索失败/异常`（接口不可达/超时）或候选为空（曲名清洗后搜不到）；
+   - 没有 `auto matched` → 看 `[LyricsApi] 网易云搜索/取词`（接口不可达/超时）或候选为空（曲名清洗后搜不到）；
    - `[Lyrics] try album lyrics search` 表示已用曲名和专辑补搜；查看 `[LyricsApi] LRCLIB album search` 的 HTTP 错误或异常类型。
    - 有候选但 `没有匹配到合适的歌词` → 标题/时长相似度低于阈值（宁缺毋滥），
      在歌词页右上角「歌词来源」面板手动选择，或导入本地歌词；

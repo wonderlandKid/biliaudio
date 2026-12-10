@@ -1,9 +1,13 @@
-# 项目现状与交接（v0.99.5）
+# 项目现状与交接（v0.100.0）
 
-> 最后更新：2026-12-08 · 开发版本 v0.99.5。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-10 · 开发版本 v0.100.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话
+
+v0.100.0 在线歌词通过网易云网站 HTTPS 接口查询同步歌词和译文，保留 LRCLIB 补查与本机歌词快照。
+
+改动的 Kotlin 源码通过离线编译，4 项接口测试及 37 项匹配与解析测试通过。发版时已用真实 HTTPS 请求复核网易云搜索与取词接口。Release APK 已构建并交付 `dist/`；全量 Gradle 单测由审查方执行。
 
 新用户从 [使用指南](../README_real.md) 开始。v0.99.5 去掉当前歌词的整句背景，修复 LRC 同句多时间戳只保留末次的问题。
 
