@@ -1,8 +1,8 @@
 package com.wonderlandkid.biliaudio.ui.layers
 
-import android.graphics.Bitmap
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Paint
-import android.graphics.RectF
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -20,6 +20,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
@@ -27,11 +29,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
+import com.wonderlandkid.biliaudio.ui.theme.CoverAppearance
+import com.wonderlandkid.biliaudio.ui.theme.CoverGlowPalette
 import com.wonderlandkid.biliaudio.ui.theme.LocalCoverAppearance
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.first
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -39,9 +44,8 @@ import kotlin.math.sin
 internal fun PlayerGlow(isMoving: Boolean, opacity: Float, modifier: Modifier = Modifier) {
     var phase by remember { mutableFloatStateOf(0f) }
     val cover = LocalCoverAppearance.current
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val moving = isMoving && opacity > 0f && cover.lightTexture != null &&
+    val moving = isMoving && opacity > 0f && cover.lightGlow != null &&
         lifecycle.isAtLeast(Lifecycle.State.STARTED)
 
     LaunchedEffect(moving) {
@@ -78,36 +82,84 @@ internal fun PlayerGlow(isMoving: Boolean, opacity: Float, modifier: Modifier = 
         }
     }
 
-    if (opacity <= 0f) return
+    CoverGlowBackground(cover, opacity, modifier, phase = { phase })
+}
 
+@Composable
+internal fun CoverGlowBackground(
+    cover: CoverAppearance?,
+    opacity: Float,
+    modifier: Modifier = Modifier,
+    fadeEdges: Boolean = false,
+    phase: () -> Float = { 0f },
+) {
+    if (opacity <= 0f) return
+    val surface = MaterialTheme.colorScheme.surface
+    val dark = surface.luminance() < 0.5f
     Crossfade(
         targetState = cover,
         modifier = modifier,
         animationSpec = tween(BiliMotion.PaletteTransitionMs, easing = BiliMotion.EmphasizedDecelerate),
         label = "cover glow",
     ) { appearance ->
-        val texture = if (dark) appearance.darkTexture else appearance.lightTexture
+        val palette = if (dark) appearance?.darkGlow else appearance?.lightGlow
         Box(
             Modifier.fillMaxSize().then(
-                if (texture == null) Modifier else Modifier.glowTexture(texture, opacity) { phase },
+                if (palette == null) Modifier else Modifier.glowFields(
+                    palette, opacity, surface.takeIf { fadeEdges }, phase,
+                ),
             ),
         )
     }
 }
 
-private fun Modifier.glowTexture(bitmap: Bitmap, opacity: Float, phase: () -> Float): Modifier =
-    drawWithCache {
-        val bounds = RectF()
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = (opacity * 255).roundToInt() }
-        onDrawBehind {
-            val angle = phase() * (2 * PI).toFloat()
-            val dx = size.width * (0.016f * sin(7 * angle) + 0.009f * sin(4 * angle + 0.7f))
-            val dy = size.height * (0.014f * sin(5 * angle + 1.2f) + 0.008f * sin(9 * angle))
-            // 缩放下限覆盖最大位移，整个背景漂移时四边也不会露底。
-            val scale = 1.075f + 0.012f * sin(6 * angle + 0.5f)
-            val overhangX = size.width * (scale - 1f) / 2
-            val overhangY = size.height * (scale - 1f) / 2
-            bounds.set(dx - overhangX, dy - overhangY, size.width + dx + overhangX, size.height + dy + overhangY)
-            drawIntoCanvas { canvas -> canvas.nativeCanvas.drawBitmap(bitmap, null, bounds, paint) }
+private fun Modifier.glowFields(
+    palette: CoverGlowPalette,
+    opacity: Float,
+    edgeColor: Color?,
+    phase: () -> Float,
+): Modifier = drawWithCache {
+    val radii = listOf(0.90f, 0.88f, 0.76f)
+    val paints = palette.fields.mapIndexed { i, color ->
+        Paint().apply {
+            shader = RadialGradient(
+                0f, 0f, radii[i], intArrayOf(color, color and 0x00ffffff),
+                floatArrayOf(0.03f, 1f), Shader.TileMode.CLAMP,
+            )
+            alpha = ((if (i == 2) 0.70f else 0.94f) * opacity * 255).roundToInt()
         }
     }
+    val fade = edgeColor?.let {
+        Brush.verticalGradient(
+            0f to it, 0.14f to it.copy(alpha = 0f), 0.82f to it.copy(alpha = 0f), 1f to it,
+        )
+    }
+    onDrawBehind {
+        drawRect(Color(palette.base), alpha = opacity)
+        val angle = phase() * (2 * PI).toFloat()
+        drawIntoCanvas { canvas ->
+            val native = canvas.nativeCanvas
+            native.save()
+            native.scale(size.width, size.height)
+            // 色场彼此穿过，且每层用不同的路径，不会将整片背景作为贴图平移。
+            for (i in paints.indices) {
+                val x = when (i) {
+                    0 -> 0.50f - 0.43f * cos(angle)
+                    1 -> 0.50f + 0.40f * cos(angle + 0.35f)
+                    else -> 0.48f + 0.24f * sin(2 * angle + 0.2f)
+                }
+                val y = when (i) {
+                    0 -> 0.42f + 0.26f * sin(angle + 0.35f)
+                    1 -> 0.59f - 0.27f * sin(angle + 0.15f)
+                    else -> 0.74f - 0.43f * sin(angle - 0.4f)
+                }
+                native.save()
+                native.translate(x, y)
+                native.drawCircle(0f, 0f, radii[i], paints[i])
+                native.restore()
+            }
+            native.restore()
+        }
+        if (fade != null) drawRect(fade)
+    }
+}

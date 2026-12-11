@@ -62,7 +62,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +84,8 @@ import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.SectionHeader
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
 import com.wonderlandkid.biliaudio.ui.components.TrackTrimDialog
+import com.wonderlandkid.biliaudio.ui.layers.CoverGlowBackground
+import com.wonderlandkid.biliaudio.ui.theme.rememberAlbumCoverAppearance
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
@@ -662,80 +663,73 @@ private fun AlbumHero(
     onOpenCover: () -> Unit,
     parallax: Float,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            // v0.65.1：hero 衬底改「两端透明」的柔光渐变——
-            // 直接从 0.45 透明度起跳会在顶栏下方形成一条硬边，上下都要淡入淡出才不突兀。
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.30f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
-                    1f to Color.Transparent,
-                ),
-            )
-            .padding(horizontal = Spacing.xl, vertical = Spacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.82f)
-                .aspectRatio(1f)
-                // 视差时封面会放大并下移，必须裁在圆角容器内，否则会溢出压到标题。
-                .clip(RoundedCornerShape(Dimens.heroCorner))
-                .clickable(onClick = onOpenCover),
+    val cover = rememberAlbumCoverAppearance(album.coverModel())
+    Box(Modifier.fillMaxWidth()) {
+        CoverGlowBackground(cover, opacity = 1f, modifier = Modifier.matchParentSize(), fadeEdges = true)
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = Spacing.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CoverImage(
-                // 支持用户自定义本地封面（album.coverModel() 优先本地 File，回退 B 站 URL）
-                url = album.coverModel(),
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        // v0.75.0：滚动视差——放大 18% 抵消下移，保证上下都不露空隙。
-                        val scale = 1f + 0.18f * parallax
-                        scaleX = scale
-                        scaleY = scale
-                        translationY = size.height * 0.05f * parallax
-                    },
-                cornerRadius = Dimens.heroCorner,
-            )
-        }
-        Spacer(Modifier.height(Spacing.xl))
-        Text(
-            text = album.title,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(Spacing.xs))
-        Text(
-            text = album.artist,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(Spacing.md))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MetadataChip(text = if (album.isLocal) "本地专辑" else album.bvid)
-            if (isMultiPage) {
-                MetadataChip(text = "${album.pageCount} 个分 P")
-            } else if (album.pageCount > 1) {
-                MetadataChip(text = "P${album.page}/${album.pageCount}")
+                    .fillMaxWidth(0.82f)
+                    .aspectRatio(1f)
+                    // 视差时封面会放大并下移，必须裁在圆角容器内，否则会溢出压到标题。
+                    .clip(RoundedCornerShape(Dimens.heroCorner))
+                    .clickable(onClick = onOpenCover),
+            ) {
+                CoverImage(
+                    // 支持用户自定义本地封面（album.coverModel() 优先本地 File，回退 B 站 URL）
+                    url = album.coverModel(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            // v0.75.0：滚动视差——放大 18% 抵消下移，保证上下都不露空隙。
+                            val scale = 1f + 0.18f * parallax
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = size.height * 0.05f * parallax
+                        },
+                    cornerRadius = Dimens.heroCorner,
+                )
             }
-            MetadataChip(
-                text = if (trackCount == 0) {
-                    "未分割 · ${TimeUtils.formatDuration(album.durationMs)}"
-                } else {
-                    "$trackCount 首 · ${TimeUtils.formatDuration(album.durationMs)}"
-                },
+            Spacer(Modifier.height(Spacing.xl))
+            Text(
+                text = album.title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = album.artist,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(Spacing.md))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MetadataChip(text = if (album.isLocal) "本地专辑" else album.bvid)
+                if (isMultiPage) {
+                    MetadataChip(text = "${album.pageCount} 个分 P")
+                } else if (album.pageCount > 1) {
+                    MetadataChip(text = "P${album.page}/${album.pageCount}")
+                }
+                MetadataChip(
+                    text = if (trackCount == 0) {
+                        "未分割 · ${TimeUtils.formatDuration(album.durationMs)}"
+                    } else {
+                        "$trackCount 首 · ${TimeUtils.formatDuration(album.durationMs)}"
+                    },
+                )
+            }
         }
     }
 }

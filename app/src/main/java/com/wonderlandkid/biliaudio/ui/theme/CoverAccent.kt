@@ -1,7 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.theme
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,8 +32,8 @@ private val assetsByCover = LruCache<CoverKey, CoverAppearance>(24)
 private data class CoverKey(val model: Any, val modifiedAt: Long)
 internal data class CoverAppearance(
     val seed: Color,
-    val lightTexture: Bitmap? = null,
-    val darkTexture: Bitmap? = null,
+    val lightGlow: CoverGlowPalette? = null,
+    val darkGlow: CoverGlowPalette? = null,
 )
 
 internal val LocalCoverAppearance = compositionLocalOf { CoverAppearance(BiliPink) }
@@ -50,18 +49,12 @@ internal fun rememberCoverAppearance(cover: Any?, hasTrack: Boolean, fallback: C
     LaunchedEffect(cover, hasTrack) {
         if (!hasTrack) return@LaunchedEffect
         val key = cover?.let { CoverKey(it, (it as? File)?.lastModified() ?: 0L) }
-        val assets = if (key == null) null else assetsByCover.get(key) ?: try {
-            loadCoverAppearance(context, key)?.also { assetsByCover.put(key, it) }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            null
-        }
+        val assets = key?.let { cachedCoverAppearance(context, it) }
         ensureActive()
         if (assets == null) {
             if (key != null) Diag.log("Theme", "cover appearance unavailable")
             // 升级或冷启动遇到离线封面时仍可用上次的控件色。
-            val coldStartSeed = appearance.seed.takeIf { key != null && appearance.lightTexture == null }
+            val coldStartSeed = appearance.seed.takeIf { key != null && appearance.lightGlow == null }
             appearance = CoverAppearance(coldStartSeed ?: fallback)
             return@LaunchedEffect
         }
@@ -74,6 +67,27 @@ internal fun rememberCoverAppearance(cover: Any?, hasTrack: Boolean, fallback: C
     }
     return appearance
 }
+
+/** 浏览中的封面只用于当前专辑，不覆盖正在播放的全局主题。 */
+@Composable
+internal fun rememberAlbumCoverAppearance(cover: Any?): CoverAppearance? {
+    val context = LocalContext.current.applicationContext
+    var appearance by remember(cover) { mutableStateOf<CoverAppearance?>(null) }
+    LaunchedEffect(cover) {
+        val key = cover?.let { CoverKey(it, (it as? File)?.lastModified() ?: 0L) }
+        appearance = key?.let { cachedCoverAppearance(context, it) }
+    }
+    return appearance
+}
+
+private suspend fun cachedCoverAppearance(context: Context, key: CoverKey): CoverAppearance? =
+    assetsByCover.get(key) ?: try {
+        loadCoverAppearance(context, key)?.also { assetsByCover.put(key, it) }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
 
 private suspend fun loadCoverAppearance(context: Context, key: CoverKey): CoverAppearance? {
     val request = ImageRequest.Builder(context)
@@ -91,9 +105,6 @@ private suspend fun loadCoverAppearance(context: Context, key: CoverKey): CoverA
         val pixels = IntArray(COVER_SAMPLE_SIZE * COVER_SAMPLE_SIZE)
         bitmap.getPixels(pixels, 0, COVER_SAMPLE_SIZE, 0, 0, COVER_SAMPLE_SIZE, COVER_SAMPLE_SIZE)
         val colors = coverColorsFromPixels(pixels) ?: return@withContext null
-        fun texture(dark: Boolean): Bitmap = Bitmap.createBitmap(
-            coverGlowPixels(colors, dark), COVER_GLOW_SIZE, COVER_GLOW_SIZE, Bitmap.Config.ARGB_8888,
-        )
-        CoverAppearance(Color(colors.seed), lightTexture = texture(false), darkTexture = texture(true))
+        CoverAppearance(Color(colors.seed), coverGlowPalette(colors, false), coverGlowPalette(colors, true))
     }
 }

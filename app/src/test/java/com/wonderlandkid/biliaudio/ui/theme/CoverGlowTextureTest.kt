@@ -8,7 +8,6 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.materialkolor.hct.Hct
 import kotlin.math.abs
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,12 +33,10 @@ class CoverGlowTextureTest {
         assertEquals(red, first.seed)
         assertEquals(listOf(blue, gold), first.accents)
         for (dark in listOf(false, true)) {
-            val texture = coverGlowPixels(first, dark)
-            assertArrayEquals(texture, coverGlowPixels(rearranged, dark))
-            val left = texture[COVER_GLOW_SIZE * (COVER_GLOW_SIZE / 2)]
-            val right = texture[COVER_GLOW_SIZE * (COVER_GLOW_SIZE / 2 + 1) - 1]
-            assertTrue(hueDistance(left, blue) < 35)
-            assertTrue(hueDistance(right, gold) < 35)
+            val palette = coverGlowPalette(first, dark)
+            assertEquals(palette, coverGlowPalette(rearranged, dark))
+            assertTrue(hueDistance(palette.fields[0], blue) < 15.0)
+            assertTrue(hueDistance(palette.fields[1], gold) < 15.0)
         }
     }
 
@@ -53,7 +50,19 @@ class CoverGlowTextureTest {
                 else -> orange
             }
         }
-        assertEquals(CoverColors(orange), coverColorsFromPixels(artwork))
+        val colors = requireNotNull(coverColorsFromPixels(artwork))
+        assertEquals(orange, colors.seed)
+        assertTrue(colors.accents.isEmpty())
+    }
+
+    @Test
+    fun monochromeArtworkUsesItsLightAndDarkRange() {
+        val cover = IntArray(100) { if (it < 50) 0xff111111.toInt() else 0xffcccccc.toInt() }
+        val colors = requireNotNull(coverColorsFromPixels(cover))
+        assertEquals(NEUTRAL_COVER_SEED, colors.seed)
+        assertTrue(colors.accents.isEmpty())
+        val tones = coverGlowPalette(colors, false).fields.map { Hct.fromInt(it).tone }
+        assertTrue(tones.max() - tones.min() > 9.0)
     }
 
     @Test
@@ -66,7 +75,8 @@ class CoverGlowTextureTest {
 
             for ((colors, scheme) in sampleColors.zip(listOf(redScheme, orangeScheme))) {
                 assertTrue(contrast(scheme.primary, scheme.onPrimary) >= 4.5f)
-                for (pixel in coverGlowPixels(colors, dark)) {
+                val palette = coverGlowPalette(colors, dark)
+                for (pixel in palette.fields + palette.base) {
                     val backdrop = Color(pixel)
                     val inactive = scheme.onSurface.copy(alpha = 0.8f).compositeOver(backdrop)
                     assertTrue(contrast(inactive, backdrop) >= 4.5f)

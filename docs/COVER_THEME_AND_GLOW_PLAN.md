@@ -48,3 +48,10 @@
 ## v0.101.1 背景柔化
 
 v0.101.0 的模糊位图还保留了《Dark Fantasy》中心小画的轮廓。改用同一次取色得到的主色和少量辅色绘制背景，位置不随封面内容分布。保留红橙控件色。背景运动参考 Folia Major「莫奈」的整体漂移，应用内使用平滑、长周期的小幅平移和缩放，暂停时冻结相位。 [Folia 莫奈背景](https://github.com/chthollyphile/folia-major/blob/main/src/components/visualizer/backgrounds/monet/MonetBackgroundLayer.tsx)
+
+
+## v0.101.3 多色交汇与封面预览
+
+- 控件种子仍选取占比足够的主色，背景另外选取最多两种辅色。近灰封面保留原有灰阶控件和色板，背景可以带出有足够面积的淡色。明暗分布决定缺少辅色时的色调层次。
+- 径向渐变按独立轨迹移动，柔软边缘互相叠色。歌词与全屏播放继续共用背景和相位，暂停时冻结。专辑的静态详情预览复用同一配色与初始构图，两端淡入页面底色。
+- 参考多点渐变的做法，使用 Android Canvas 实现现有 UI 内的有限色场。 [AMLL 网格渐变](https://github.com/amll-dev/applemusic-like-lyrics/blob/main/packages/docs/src/content/docs/en/guides/component/background.md)
