@@ -131,7 +131,11 @@ private fun Modifier.glowFields(
     }
     val fade = edgeColor?.let {
         Brush.verticalGradient(
-            0f to it, 0.14f to it.copy(alpha = 0f), 0.82f to it.copy(alpha = 0f), 1f to it,
+            0f to it,
+            0.14f to it.copy(alpha = 0f),
+            0.63f to it.copy(alpha = 0f),
+            0.82f to it.copy(alpha = 0.5f),
+            1f to it,
         )
     }
     onDrawBehind {
@@ -140,6 +144,8 @@ private fun Modifier.glowFields(
         drawIntoCanvas { canvas ->
             val native = canvas.nativeCanvas
             native.save()
+            // 色团半径可超过背景边缘，裁剪后才不会绕过预览淡出画进曲目区。
+            native.clipRect(0f, 0f, size.width, size.height)
             native.scale(size.width, size.height)
             // 色场彼此穿过，且每层用不同的路径，不会将整片背景作为贴图平移。
             for (i in paints.indices) {
