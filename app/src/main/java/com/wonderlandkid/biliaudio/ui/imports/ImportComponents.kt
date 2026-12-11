@@ -882,14 +882,20 @@ fun ArchiveItemResultRow(
     val isFailed = result.action == ArchiveItemAction.FAILED
     val isSkipped = result.action == ArchiveItemAction.SKIPPED
     val container = when {
-        isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-        isSkipped -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+        isFailed -> MaterialTheme.colorScheme.errorContainer
+        isSkipped -> MaterialTheme.colorScheme.surfaceVariant
+        else -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val foreground = when {
+        isFailed -> MaterialTheme.colorScheme.onErrorContainer
+        isSkipped -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = container,
+        contentColor = foreground,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md),
@@ -903,11 +909,7 @@ fun ArchiveItemResultRow(
                     else -> Icons.Rounded.CheckCircle
                 },
                 contentDescription = null,
-                tint = when {
-                    isFailed -> MaterialTheme.colorScheme.error
-                    isSkipped -> MaterialTheme.colorScheme.onSurfaceVariant
-                    else -> MaterialTheme.colorScheme.primary
-                },
+                tint = foreground,
                 modifier = Modifier
                     .padding(top = 1.dp)
                     .size(18.dp),
@@ -927,7 +929,7 @@ fun ArchiveItemResultRow(
                     Text(
                         text = result.albumKey,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = foreground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -936,11 +938,7 @@ fun ArchiveItemResultRow(
                     Text(
                         text = result.message,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isFailed) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        color = foreground,
                     )
                 }
             }
@@ -957,7 +955,7 @@ fun ArchiveParseErrorRow(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+        color = MaterialTheme.colorScheme.errorContainer,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
@@ -967,7 +965,7 @@ fun ArchiveParseErrorRow(
             Icon(
                 imageVector = Icons.Rounded.ErrorOutline,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier
                     .padding(top = 1.dp)
                     .size(16.dp),

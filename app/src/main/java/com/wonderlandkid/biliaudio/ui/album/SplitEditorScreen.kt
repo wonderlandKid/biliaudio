@@ -503,7 +503,7 @@ private fun SegmentRow(
                     text = "${formatSplitTime(draft.startMs)} → ${formatSplitTime(endMs)}" +
                         "   ·   ${TimeUtils.formatDuration(endMs - draft.startMs)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isCurrent) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -512,7 +512,7 @@ private fun SegmentRow(
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = "从此处试听",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (isCurrent) contentColor else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -520,7 +520,7 @@ private fun SegmentRow(
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = "删除",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isCurrent) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }

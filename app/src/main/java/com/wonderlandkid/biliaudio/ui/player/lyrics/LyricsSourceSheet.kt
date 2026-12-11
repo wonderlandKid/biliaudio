@@ -236,6 +236,8 @@ private fun SourceRow(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val secondaryColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -243,7 +245,7 @@ private fun SourceRow(
             .clip(RoundedCornerShape(percent = 50))
             .background(
                 if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                    MaterialTheme.colorScheme.primaryContainer
                 } else {
                     Color.Transparent
                 },
@@ -275,11 +277,7 @@ private fun SourceRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color = if (selected || !enabled) secondaryColor else colors.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -287,7 +285,7 @@ private fun SourceRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = secondaryColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -298,7 +296,7 @@ private fun SourceRow(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = "当前使用的歌词",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = secondaryColor,
                 modifier = Modifier.size(20.dp),
             )
         }

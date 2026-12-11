@@ -24,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,6 +89,7 @@ fun BiliGroupItem(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val rowModifier = modifier
         .fillMaxWidth()
@@ -118,7 +121,7 @@ fun BiliGroupItem(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = subtitleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -141,9 +144,12 @@ fun BiliNavigationRow(
     icon: ImageVector? = null,
     leading: (@Composable RowScope.() -> Unit)? = null,
     detail: String? = null,
+    foregroundColor: Color = Color.Unspecified,
 ) {
+    val secondaryColor = foregroundColor.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant }
     BiliGroupItem(
         title = title,
+        subtitleColor = secondaryColor,
         subtitle = subtitle,
         modifier = modifier.heightIn(min = BiliLayout.navigationRowMinHeight),
         onClick = onClick,
@@ -152,20 +158,20 @@ fun BiliNavigationRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = foregroundColor.takeOrElse { MaterialTheme.colorScheme.primary },
                     modifier = Modifier.size(BiliLayout.leadingIconSize),
                 )
             }
         } else null,
         trailing = {
             detail?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(it, style = MaterialTheme.typography.bodySmall, color = secondaryColor)
                 Spacer(Modifier.width(Spacing.xs))
             }
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = secondaryColor,
                 modifier = Modifier.size(BiliLayout.navigationArrowSize),
             )
         },

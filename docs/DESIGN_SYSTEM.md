@@ -1,5 +1,7 @@
 # 页面 / 组件设计系统清单（v0.24.0）
 
+带强调底色的入口、选中行和状态卡片使用与容器配对的前景角色。发现页登录入口通过 `BiliNavigationRow.foregroundColor` 将图标、副标题、辅助文本和箭头统一到 `onPrimaryContainer`，标题继承外层 Surface。全局主题换色按实际容器颜色维持文本对比度。
+
 > 目标：先选“页面种类”，再选“组件种类”，最后只填内容；不再每个页面自己决定卡片/留白/字号。
 > 本文是 UI 的**唯一组件目录**；新增页面先查这里，找不到合适组件再新增，不能页面内手写同类实现。
 > 一致性由 `app/src/test/java/com/wonderlandkid/biliaudio/ui/UiArchitectureConsistencyTest.kt` 做源码级守卫

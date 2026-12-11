@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import com.materialkolor.PaletteStyle
 import com.materialkolor.rememberDynamicColorScheme
 
@@ -33,7 +34,7 @@ fun BiliAudioTheme(
     seedColor: Color = BiliPink,
     content: @Composable () -> Unit,
 ) {
-    val target = rememberDynamicColorScheme(
+    val palette = rememberDynamicColorScheme(
         seedColor = seedColor,
         isDark = darkTheme,
         style = if (seedColor.red == seedColor.green && seedColor.green == seedColor.blue) {
@@ -43,6 +44,7 @@ fun BiliAudioTheme(
         },
     )
 
+    val target = remember(palette) { palette.withReadableContainers() }
     val transition = remember(darkTheme) { Animatable(1f) }
     var fromScheme by remember(darkTheme) { mutableStateOf(target) }
     var toScheme by remember(darkTheme) { mutableStateOf(target) }
@@ -57,7 +59,7 @@ fun BiliAudioTheme(
 
     val scheme =
         if (transition.value >= 1f) toScheme
-        else lerpColorScheme(fromScheme, toScheme, transition.value)
+        else lerpColorScheme(fromScheme, toScheme, transition.value).withReadableContainers()
 
     MaterialExpressiveTheme(
         colorScheme = scheme,
@@ -107,3 +109,27 @@ private fun lerpColorScheme(a: ColorScheme, b: ColorScheme, t: Float): ColorSche
     surfaceContainerLow = lerp(a.surfaceContainerLow, b.surfaceContainerLow, t),
     surfaceContainerLowest = lerp(a.surfaceContainerLowest, b.surfaceContainerLowest, t),
 )
+
+// Fidelity 的容器在同一主题中也可能从浅变深，颜色插值时前景需要按实际背景重新校验。
+internal fun ColorScheme.withReadableContainers(): ColorScheme {
+    val primaryText = readableContainerForeground(onPrimaryContainer, primaryContainer)
+    val secondaryText = readableContainerForeground(onSecondaryContainer, secondaryContainer)
+    val tertiaryText = readableContainerForeground(onTertiaryContainer, tertiaryContainer)
+    val errorText = readableContainerForeground(onErrorContainer, errorContainer)
+    if (primaryText == onPrimaryContainer && secondaryText == onSecondaryContainer &&
+        tertiaryText == onTertiaryContainer && errorText == onErrorContainer
+    ) return this
+    return copy(
+        onPrimaryContainer = primaryText,
+        onSecondaryContainer = secondaryText,
+        onTertiaryContainer = tertiaryText,
+        onErrorContainer = errorText,
+    )
+}
+
+private fun readableContainerForeground(foreground: Color, container: Color): Color {
+    val backgroundLight = container.luminance() + 0.05f
+    val textLight = foreground.luminance() + 0.05f
+    if (maxOf(backgroundLight, textLight) / minOf(backgroundLight, textLight) >= 4.5f) return foreground
+    return if (backgroundLight / 0.05f >= 1.05f / backgroundLight) Color.Black else Color.White
+}

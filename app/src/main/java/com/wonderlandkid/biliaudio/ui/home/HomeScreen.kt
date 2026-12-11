@@ -447,6 +447,7 @@ private fun LoginBanner(onOpenLogin: () -> Unit) {
             title = "去登录",
             subtitle = "登录 B 站账号可使用更高音质",
             icon = Icons.AutoMirrored.Rounded.Login,
+            foregroundColor = MaterialTheme.colorScheme.onPrimaryContainer,
             onClick = onOpenLogin,
         )
     }
