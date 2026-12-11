@@ -164,12 +164,12 @@ internal fun PlayerSurfaceLayer(
                                 onDrawBehind { drawRect(brush, alpha = opaque) }
                             },
                     )
-                    PlayerGlow(
-                        isMoving = isPlaying && expanded,
-                        opacity = smoothStep(0.8f, 1f, playerProgress),
-                        modifier = Modifier.matchParentSize(),
-                    )
                 }
+                PlayerGlow(
+                    isMoving = isPlaying && expanded,
+                    opacity = smoothStep(0.8f, 1f, playerProgress),
+                    modifier = Modifier.matchParentSize(),
+                )
 
                 BackHandler(enabled = !compact) { onClose() }
                 NowPlayingScreen(

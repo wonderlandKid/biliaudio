@@ -70,7 +70,7 @@
 11. **本地专辑无法播放**：授权或音频引用出错时，在「专辑详情 → 更多 → 重新授权原文件夹」选择原专辑目录或艺术家目录，再按播放重试。找不到原文件时，检查文件是否移动或改名；解码失败时，检查音频是否损坏或格式是否受支持。移到新目录的专辑可按新目录导入。
     艺术家目录批量导入后，结果会列出未导入的专辑和原因；可单独选择失败的专辑目录重试。日志 `[Import] local folder imported=...` 汇总成功/跳过/失败数量。
     诊断日志 `Play` 的 `local audio ERROR` 记录专辑 ID、队列位置和错误码。
-12. **播放渐变与流光**：手动暂停时查看 `[Play] pause fade` 及随后 `playWhenReady=false`，展开播放页时查看 `[Surface] glow moving`。
+12. **播放渐变与流光**：手动暂停时查看 `[Play] pause fade` 及随后 `playWhenReady=false`，检查 `[Surface] glow resume/paused`、`glow static animations=off` 及相位。若背景始终显示占位色，查看 `[Theme] cover appearance unavailable`；成功加载后有 `cover appearance updated neutral=...`。
 
 ## 2. 歌词相关
 

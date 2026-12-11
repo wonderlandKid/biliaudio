@@ -10,7 +10,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -25,7 +24,8 @@ import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.theme.BiliPink
 import com.wonderlandkid.biliaudio.ui.theme.rememberBiliPressIndication
-import com.wonderlandkid.biliaudio.ui.theme.rememberCoverAccentColor
+import com.wonderlandkid.biliaudio.ui.theme.LocalCoverAppearance
+import com.wonderlandkid.biliaudio.ui.theme.rememberCoverAppearance
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -71,10 +71,14 @@ fun AppTheme(content: @Composable () -> Unit) {
     }
     // v0.71.0：色板过渡交给 BiliAudioTheme（两个色板逐 role 插值）。
     // 直接动画种子色会让 materialkolor 每帧重算整套色板，中途经过刺眼颜色并闪烁。
-    val coverSeed = rememberCoverAccentColor(coverState.second, coverState.first, BiliPink)
+    val coverAppearance = rememberCoverAppearance(coverState.second, coverState.first, BiliPink)
 
-    com.wonderlandkid.biliaudio.ui.theme.BiliAudioTheme(darkTheme = dark, seedColor = coverSeed) {
+    com.wonderlandkid.biliaudio.ui.theme.BiliAudioTheme(darkTheme = dark, seedColor = coverAppearance.seed) {
         // Material 3 控件使用各自的 ripple，LocalIndication 只接管普通 clickable 等控件。
-        CompositionLocalProvider(LocalIndication provides rememberBiliPressIndication(), content = content)
+        CompositionLocalProvider(
+            LocalIndication provides rememberBiliPressIndication(),
+            LocalCoverAppearance provides coverAppearance,
+            content = content,
+        )
     }
 }

@@ -18,18 +18,18 @@ internal fun coverSeedFromPixels(pixels: IntArray): Int? {
         .map { (argb, population) -> CoverSwatch(Hct.fromInt(argb), population) }
         .filter { it.color.chroma >= 18.0 && it.color.tone in 14.0..94.0 }
 
-    // 只让有足够封面面积支撑的色相主导主题。临近色相合计面积，保留代表色本身。
-    val dominant = swatches
-        .map { candidate ->
-            val population = swatches.sumOf { neighbor ->
-                val delta = abs(candidate.color.hue - neighbor.color.hue)
-                if (minOf(delta, 360.0 - delta) <= NEIGHBOR_HUE_DEGREES) neighbor.population else 0
-            }
-            candidate to population
-        }
-        .maxWithOrNull(compareBy({ it.second }, { it.first.population }))
+    // 用同色系的总面积选组，再取组内面积最大的原色，避免小色块因处在色相交界而变成种子。
+    val dominantGroup = swatches
+        .map { candidate -> swatches.filter { candidate.isNearHue(it) } }
+        .maxByOrNull { group -> group.sumOf(CoverSwatch::population) }
         ?: return NEUTRAL_COVER_SEED
-    val (swatch, population) = dominant
-    if (population < opaquePixels.size * MIN_COLOR_COVERAGE) return NEUTRAL_COVER_SEED
-    return Hct.from(swatch.color.hue, swatch.color.chroma.coerceAtMost(38.0), 52.0).toInt()
+    if (dominantGroup.sumOf(CoverSwatch::population) < opaquePixels.size * MIN_COLOR_COVERAGE) {
+        return NEUTRAL_COVER_SEED
+    }
+    return dominantGroup.maxBy(CoverSwatch::population).color.toInt()
+}
+
+private fun CoverSwatch.isNearHue(other: CoverSwatch): Boolean {
+    val delta = abs(color.hue - other.color.hue)
+    return minOf(delta, 360.0 - delta) <= NEIGHBOR_HUE_DEGREES
 }

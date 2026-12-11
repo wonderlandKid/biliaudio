@@ -1,9 +1,15 @@
 package com.wonderlandkid.biliaudio.ui.layers
 
+import android.graphics.Bitmap
+import android.graphics.Paint
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -13,12 +19,14 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
+import com.wonderlandkid.biliaudio.ui.theme.LocalCoverAppearance
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.first
@@ -30,11 +38,15 @@ import kotlin.math.sin
 @Composable
 internal fun PlayerGlow(isMoving: Boolean, opacity: Float, modifier: Modifier = Modifier) {
     var phase by remember { mutableFloatStateOf(0f) }
-    val colors = MaterialTheme.colorScheme
+    val cover = LocalCoverAppearance.current
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val moving = isMoving && opacity > 0f && cover.lightTexture != null &&
+        lifecycle.isAtLeast(Lifecycle.State.STARTED)
 
-    LaunchedEffect(isMoving) {
+    LaunchedEffect(moving) {
         val motionScale = coroutineContext[MotionDurationScale]
-        if (!isMoving) {
+        if (!moving) {
             Diag.log(DiagTag.SURFACE, "glow paused phase=${(phase * 1000).roundToInt()}")
             return@LaunchedEffect
         }
@@ -66,26 +78,49 @@ internal fun PlayerGlow(isMoving: Boolean, opacity: Float, modifier: Modifier = 
         }
     }
 
-    Box(
-        modifier.drawWithCache {
-            val radius = size.maxDimension * 0.63f
-            if (radius <= 0f) return@drawWithCache onDrawBehind {}
-            val primary = lerp(colors.surface, colors.primary, 0.50f).copy(alpha = 0.27f)
-            val tertiary = lerp(colors.surface, colors.tertiary, 0.50f).copy(alpha = 0.29f)
-            val first = Brush.radialGradient(listOf(primary, primary.copy(alpha = 0f)), Offset.Zero, radius)
-            val second = Brush.radialGradient(listOf(tertiary, tertiary.copy(alpha = 0f)), Offset.Zero, radius)
-            onDrawBehind {
-                if (opacity <= 0f) return@onDrawBehind
-                val angle = phase * (2 * PI).toFloat()
-                translate(
-                    size.width * (0.29f + 0.39f * cos(angle)),
-                    size.height * (0.24f + 0.23f * sin(angle)),
-                ) { drawCircle(first, radius, Offset.Zero, alpha = opacity) }
-                translate(
-                    size.width * (0.74f - 0.38f * sin(angle)),
-                    size.height * (0.72f + 0.21f * cos(angle)),
-                ) { drawCircle(second, radius, Offset.Zero, alpha = opacity) }
-            }
-        },
-    )
+    if (opacity <= 0f) return
+
+    Crossfade(
+        targetState = cover,
+        modifier = modifier,
+        animationSpec = tween(BiliMotion.PaletteTransitionMs, easing = BiliMotion.EmphasizedDecelerate),
+        label = "cover glow",
+    ) { appearance ->
+        val texture = if (dark) appearance.darkTexture else appearance.lightTexture
+        Box(
+            Modifier.fillMaxSize().then(
+                if (texture == null) Modifier else Modifier.glowTexture(texture, opacity) { phase },
+            ),
+        )
+    }
 }
+
+private const val MESH_SIZE = 8
+
+private fun Modifier.glowTexture(bitmap: Bitmap, opacity: Float, phase: () -> Float): Modifier =
+    drawWithCache {
+        val vertices = FloatArray((MESH_SIZE + 1) * (MESH_SIZE + 1) * 2)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = (opacity * 255).roundToInt() }
+
+        onDrawBehind {
+            val angle = phase() * (2 * PI).toFloat()
+            var index = 0
+            for (row in 0..MESH_SIZE) {
+                val y = row.toFloat() / MESH_SIZE
+                for (column in 0..MESH_SIZE) {
+                    val x = column.toFloat() / MESH_SIZE
+                    // 固定四边，让流光在图内形变，避免露出边缘。
+                    val envelope = if (row in 1 until MESH_SIZE && column in 1 until MESH_SIZE) {
+                        sin(x * PI).toFloat() * sin(y * PI).toFloat()
+                    } else {
+                        0f
+                    }
+                    vertices[index++] = size.width * (x + envelope * 0.10f * cos(angle + y * 4f))
+                    vertices[index++] = size.height * (y + envelope * 0.07f * sin(angle + x * 4f))
+                }
+            }
+            drawIntoCanvas { canvas ->
+                canvas.nativeCanvas.drawBitmapMesh(bitmap, MESH_SIZE, MESH_SIZE, vertices, 0, null, 0, paint)
+            }
+        }
+    }

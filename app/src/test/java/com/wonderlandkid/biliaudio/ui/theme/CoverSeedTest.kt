@@ -37,18 +37,30 @@ class CoverSeedTest {
         val hueDifference = abs(seed.hue - Hct.fromInt(pixels.first()).hue)
 
         assertTrue(minOf(hueDifference, 360.0 - hueDifference) < 20.0)
-        assertTrue(seed.chroma in 20.0..40.0)
+        assertTrue(seed.chroma > 65.0)
     }
 
     @Test
-    fun fullColorCoverKeepsItsHueWithModerateChroma() {
-        val blue = 0xFF0855E5.toInt()
-        val seed = Hct.fromInt(requireNotNull(coverSeedFromPixels(IntArray(256) { blue })))
-        val original = Hct.fromInt(blue)
+    fun solidRedAndOrangeKeepTheirOriginalColorAsTheSeed() {
+        for (argb in listOf(0xFFDB3F4A.toInt(), 0xFFE37C3A.toInt())) {
+            assertEquals(argb, coverSeedFromPixels(IntArray(256) { argb }))
+        }
+    }
 
-        assertTrue(abs(seed.hue - original.hue) < 5.0)
-        assertTrue(seed.chroma in 20.0..40.0)
-        assertTrue(seed.chroma < original.chroma)
+    @Test
+    fun smallBridgeBetweenTwoHueClustersDoesNotBecomeTheSeed() {
+        val red = Hct.from(15.0, 75.0, 48.0).toInt()
+        val brown = Hct.from(35.0, 28.0, 42.0).toInt()
+        val orange = Hct.from(58.0, 55.0, 58.0).toInt()
+        val pixels = IntArray(1_000) { index ->
+            when {
+                index < 840 -> red
+                index < 910 -> brown
+                else -> orange
+            }
+        }
+
+        assertEquals(red, coverSeedFromPixels(pixels))
     }
 
     @Test

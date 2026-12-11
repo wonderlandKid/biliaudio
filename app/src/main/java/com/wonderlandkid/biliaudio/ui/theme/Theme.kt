@@ -39,13 +39,13 @@ fun BiliAudioTheme(
         style = if (seedColor.red == seedColor.green && seedColor.green == seedColor.blue) {
             PaletteStyle.Monochrome
         } else {
-            PaletteStyle.TonalSpot
+            PaletteStyle.Fidelity
         },
     )
 
-    val transition = remember { Animatable(1f) }
-    var fromScheme by remember { mutableStateOf(target) }
-    var toScheme by remember { mutableStateOf(target) }
+    val transition = remember(darkTheme) { Animatable(1f) }
+    var fromScheme by remember(darkTheme) { mutableStateOf(target) }
+    var toScheme by remember(darkTheme) { mutableStateOf(target) }
 
     LaunchedEffect(target) {
         if (target == toScheme) return@LaunchedEffect
