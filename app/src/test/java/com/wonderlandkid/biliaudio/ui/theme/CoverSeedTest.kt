@@ -20,7 +20,7 @@ class CoverSeedTest {
             }
         }
 
-        assertEquals(NEUTRAL_COVER_SEED, coverSeedFromPixels(pixels))
+        assertEquals(NEUTRAL_COVER_SEED, seed(pixels))
     }
 
     @Test
@@ -33,7 +33,7 @@ class CoverSeedTest {
                 else -> 0xFF353535.toInt()
             }
         }
-        val seed = Hct.fromInt(requireNotNull(coverSeedFromPixels(pixels)))
+        val seed = Hct.fromInt(requireNotNull(seed(pixels)))
         val hueDifference = abs(seed.hue - Hct.fromInt(pixels.first()).hue)
 
         assertTrue(minOf(hueDifference, 360.0 - hueDifference) < 20.0)
@@ -43,7 +43,7 @@ class CoverSeedTest {
     @Test
     fun solidRedAndOrangeKeepTheirOriginalColorAsTheSeed() {
         for (argb in listOf(0xFFDB3F4A.toInt(), 0xFFE37C3A.toInt())) {
-            assertEquals(argb, coverSeedFromPixels(IntArray(256) { argb }))
+            assertEquals(argb, seed(IntArray(256) { argb }))
         }
     }
 
@@ -60,17 +60,18 @@ class CoverSeedTest {
             }
         }
 
-        assertEquals(red, coverSeedFromPixels(pixels))
+        assertEquals(red, seed(pixels))
     }
 
     @Test
     fun transparentPixelsDoNotCountTowardColorCoverage() {
-        assertNull(coverSeedFromPixels(IntArray(16) { 0x0000FF00 }))
-        val seed = coverSeedFromPixels(IntArray(256) { index ->
+        assertNull(seed(IntArray(16) { 0x0000FF00 }))
+        val seed = seed(IntArray(256) { index ->
             if (index < 24) 0xFF0855E5.toInt() else 0x0000FF00
         })
 
         assertNotNull(seed)
         assertTrue(Hct.fromInt(requireNotNull(seed)).chroma > 20.0)
     }
+    private fun seed(pixels: IntArray): Int? = coverColorsFromPixels(pixels)?.seed
 }

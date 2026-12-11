@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.ui.layers
 
 import android.graphics.Bitmap
 import android.graphics.Paint
+import android.graphics.RectF
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -31,7 +32,6 @@ import com.wonderlandkid.biliaudio.util.Diag
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.first
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -69,11 +69,11 @@ internal fun PlayerGlow(isMoving: Boolean, opacity: Float, modifier: Modifier = 
                 val frameMs = (now - previous) / 1_000_000f
                 previous = now
                 val elapsedMs = (now - startedAt) / 1_000_000f
-                // 续播只加速角速度，相位不从 0 重置；暂停时协程直接结束，光斑停在当前帧。
+                // 续播从旧位置平缓起步，暂停时结束协程并保留当前取样相位。
                 val ramp = BiliMotion.Emphasized.transform(
                     (elapsedMs / (BiliMotion.PlayerGlowStartMs * scale)).coerceIn(0f, 1f),
                 )
-                phase = (phase + frameMs * ramp / (BiliMotion.PlayerGlowOrbitMs * scale)) % 1f
+                phase = (phase + frameMs * ramp / (BiliMotion.PlayerGlowDriftLoopMs * scale)) % 1f
             }
         }
     }
@@ -95,32 +95,19 @@ internal fun PlayerGlow(isMoving: Boolean, opacity: Float, modifier: Modifier = 
     }
 }
 
-private const val MESH_SIZE = 8
-
 private fun Modifier.glowTexture(bitmap: Bitmap, opacity: Float, phase: () -> Float): Modifier =
     drawWithCache {
-        val vertices = FloatArray((MESH_SIZE + 1) * (MESH_SIZE + 1) * 2)
+        val bounds = RectF()
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = (opacity * 255).roundToInt() }
-
         onDrawBehind {
             val angle = phase() * (2 * PI).toFloat()
-            var index = 0
-            for (row in 0..MESH_SIZE) {
-                val y = row.toFloat() / MESH_SIZE
-                for (column in 0..MESH_SIZE) {
-                    val x = column.toFloat() / MESH_SIZE
-                    // 固定四边，让流光在图内形变，避免露出边缘。
-                    val envelope = if (row in 1 until MESH_SIZE && column in 1 until MESH_SIZE) {
-                        sin(x * PI).toFloat() * sin(y * PI).toFloat()
-                    } else {
-                        0f
-                    }
-                    vertices[index++] = size.width * (x + envelope * 0.10f * cos(angle + y * 4f))
-                    vertices[index++] = size.height * (y + envelope * 0.07f * sin(angle + x * 4f))
-                }
-            }
-            drawIntoCanvas { canvas ->
-                canvas.nativeCanvas.drawBitmapMesh(bitmap, MESH_SIZE, MESH_SIZE, vertices, 0, null, 0, paint)
-            }
+            val dx = size.width * (0.016f * sin(7 * angle) + 0.009f * sin(4 * angle + 0.7f))
+            val dy = size.height * (0.014f * sin(5 * angle + 1.2f) + 0.008f * sin(9 * angle))
+            // 缩放下限覆盖最大位移，整个背景漂移时四边也不会露底。
+            val scale = 1.075f + 0.012f * sin(6 * angle + 0.5f)
+            val overhangX = size.width * (scale - 1f) / 2
+            val overhangY = size.height * (scale - 1f) / 2
+            bounds.set(dx - overhangX, dy - overhangY, size.width + dx + overhangX, size.height + dy + overhangY)
+            drawIntoCanvas { canvas -> canvas.nativeCanvas.drawBitmap(bitmap, null, bounds, paint) }
         }
     }

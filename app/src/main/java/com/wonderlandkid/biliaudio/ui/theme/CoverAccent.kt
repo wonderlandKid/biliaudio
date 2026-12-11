@@ -90,13 +90,10 @@ private suspend fun loadCoverAppearance(context: Context, key: CoverKey): CoverA
         val bitmap = image.asDrawable(context.resources).toBitmap(COVER_SAMPLE_SIZE, COVER_SAMPLE_SIZE)
         val pixels = IntArray(COVER_SAMPLE_SIZE * COVER_SAMPLE_SIZE)
         bitmap.getPixels(pixels, 0, COVER_SAMPLE_SIZE, 0, 0, COVER_SAMPLE_SIZE, COVER_SAMPLE_SIZE)
-        val seed = coverSeedFromPixels(pixels) ?: return@withContext null
-        val texturePixels = softenedCoverPixels(pixels, COVER_SAMPLE_SIZE)
-        val size = COVER_SAMPLE_SIZE / 2
-        fun texture(dark: Boolean): Bitmap {
-            val colors = IntArray(texturePixels.size) { index -> coverGlowColor(texturePixels[index], dark) }
-            return Bitmap.createBitmap(colors, size, size, Bitmap.Config.ARGB_8888)
-        }
-        CoverAppearance(Color(seed), lightTexture = texture(false), darkTexture = texture(true))
+        val colors = coverColorsFromPixels(pixels) ?: return@withContext null
+        fun texture(dark: Boolean): Bitmap = Bitmap.createBitmap(
+            coverGlowPixels(colors, dark), COVER_GLOW_SIZE, COVER_GLOW_SIZE, Bitmap.Config.ARGB_8888,
+        )
+        CoverAppearance(Color(colors.seed), lightTexture = texture(false), darkTexture = texture(true))
     }
 }

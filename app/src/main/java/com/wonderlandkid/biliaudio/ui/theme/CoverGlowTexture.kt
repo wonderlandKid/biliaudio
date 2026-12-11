@@ -1,67 +1,48 @@
 package com.wonderlandkid.biliaudio.ui.theme
 
 import com.materialkolor.hct.Hct
+import kotlin.math.exp
+import kotlin.math.roundToInt
 
-/** 先缩图再分轴柔化，保留色块位置。小封面像素和边缘透明区域合成到中性灰。 */
-internal fun softenedCoverPixels(source: IntArray, sourceSize: Int): IntArray {
-    val size = sourceSize / 2
-    val pixels = IntArray(size * size) { index ->
-        val x = index % size * 2
-        val y = index / size * 2
-        val top = y * sourceSize + x
-        val bottom = top + sourceSize
-        val left = mixPixels(opaqueCoverPixel(source[top]), opaqueCoverPixel(source[bottom]))
-        val right = mixPixels(opaqueCoverPixel(source[top + 1]), opaqueCoverPixel(source[bottom + 1]))
-        mixPixels(left, right)
-    }
-    val horizontal = blurCoverAxis(pixels, size, horizontal = true)
-    return blurCoverAxis(horizontal, size, horizontal = false)
-}
+internal const val COVER_GLOW_SIZE = 32
 
-private val blurWeights = intArrayOf(1, 4, 6, 4, 1)
-
-private fun blurCoverAxis(pixels: IntArray, size: Int, horizontal: Boolean): IntArray =
-    IntArray(pixels.size) { index ->
-        val x = index % size
-        val y = index / size
-        var red = 0
-        var green = 0
-        var blue = 0
-        for ((offset, weight) in blurWeights.withIndex()) {
-            val delta = offset - blurWeights.size / 2
-            val sampleX = if (horizontal) (x + delta).coerceIn(0, size - 1) else x
-            val sampleY = if (horizontal) y else (y + delta).coerceIn(0, size - 1)
-            val color = pixels[sampleY * size + sampleX]
-            red += channel(color, 16) * weight
-            green += channel(color, 8) * weight
-            blue += channel(color, 0) * weight
-        }
-        rgb((red + 8) / 16, (green + 8) / 16, (blue + 8) / 16)
+internal fun coverGlowPixels(colors: CoverColors, dark: Boolean): IntArray {
+    val seed = Hct.fromInt(colors.seed)
+    val neutral = colors.seed == NEUTRAL_COVER_SEED
+    val baseChroma = if (neutral) 0.0 else (seed.chroma * 0.32).coerceAtMost(24.0)
+    val baseTone = if (dark) 19.0 else 91.0
+    val soft = Hct.from(seed.hue, baseChroma * 0.42, baseTone + 3.0).toInt()
+    val rich = Hct.from(seed.hue, baseChroma, baseTone - 3.0).toInt()
+    val accents = colors.accents.map { argb ->
+        val color = Hct.fromInt(argb)
+        Hct.from(color.hue, (color.chroma * 0.88).coerceAtMost(32.0), baseTone).toInt()
     }
 
-private fun mixPixels(a: Int, b: Int): Int = rgb(
-    (channel(a, 16) + channel(b, 16) + 1) / 2,
-    (channel(a, 8) + channel(b, 8) + 1) / 2,
-    (channel(a, 0) + channel(b, 0) + 1) / 2,
-)
-
-private fun opaqueCoverPixel(argb: Int): Int {
-    val alpha = argb ushr 24
-    if (alpha == 255) return argb
-    fun overGray(shift: Int): Int = (channel(argb, shift) * alpha + 119 * (255 - alpha) + 127) / 255
-    return rgb(overGray(16), overGray(8), overGray(0))
+    return IntArray(COVER_GLOW_SIZE * COVER_GLOW_SIZE) { index ->
+        val x = (index % COVER_GLOW_SIZE).toDouble() / (COVER_GLOW_SIZE - 1)
+        val y = (index / COVER_GLOW_SIZE).toDouble() / (COVER_GLOW_SIZE - 1)
+        val base = mix(soft, rich, 0.28 * x + 0.72 * y)
+        // 宽色带的位置固定于背景，不继承封面主体、文字和角标的轮廓。
+        val first = accents.getOrNull(0)?.let {
+            mix(base, it, 0.80 * colorField(x, y, 0.09, 0.46))
+        } ?: base
+        accents.getOrNull(1)?.let {
+            mix(first, it, 0.76 * colorField(x, y, 0.92, 0.61))
+        } ?: first
+    }
 }
 
-private fun channel(argb: Int, shift: Int): Int = (argb ushr shift) and 0xff
+private fun colorField(x: Double, y: Double, centerX: Double, centerY: Double): Double {
+    val dx = (x - centerX) / 0.48
+    val dy = (y - centerY) / 0.64
+    return exp(-(dx * dx + dy * dy))
+}
 
-private fun rgb(red: Int, green: Int, blue: Int): Int =
-    0xff000000.toInt() or (red shl 16) or (green shl 8) or blue
-
-internal fun coverGlowColor(argb: Int, dark: Boolean): Int {
-    val source = Hct.fromInt(argb)
-    val lightness = source.tone / 100
-    // 约束背景全部像素的相对明度，给同一套歌词前景留出对比度。
-    val tone = if (dark) 9.0 + lightness * 16.0 else 82.0 + lightness * 14.0
-    if (source.chroma < 6.0) return Hct.from(source.hue, 0.0, tone).toInt()
-    return Hct.from(source.hue, (source.chroma * 0.65).coerceAtMost(48.0), tone).toInt()
+private fun mix(a: Int, b: Int, weight: Double): Int {
+    fun channel(shift: Int): Int {
+        val from = (a ushr shift) and 0xff
+        val to = (b ushr shift) and 0xff
+        return (from + (to - from) * weight).roundToInt()
+    }
+    return 0xff000000.toInt() or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
 }

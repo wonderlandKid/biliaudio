@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.101.0）
+# 项目现状与交接（v0.101.1）
 
-> 最后更新：2026-12-11 · 开发版本 v0.101.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-11 · 开发版本 v0.101.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话
+
+v0.101.1 用封面主色与少量辅色绘制柔和的共享背景，舍弃原图轮廓。播放时整张背景轻微漂移，暂停时定格。参见 [封面取色与流光计划](COVER_THEME_AND_GLOW_PLAN.md)。
 
 v0.101.0 改善封面取色和全屏流光。控件使用保真的 Material 色板，播放页与歌词页共享封面本身的多色流光。背景限制相对明度，保留当前句和逐字进度的层级。详见 [封面取色与流光计划](COVER_THEME_AND_GLOW_PLAN.md)。
 
