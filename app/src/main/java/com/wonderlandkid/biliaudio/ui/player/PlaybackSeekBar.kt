@@ -2,18 +2,21 @@ package com.wonderlandkid.biliaudio.ui.player
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import kotlin.random.Random
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -22,13 +25,18 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
-/**
- * 播放进度条：M3 Expressive 波浪轨道（v0.65.0 起替换普通 Slider）。
- *
- * `LinearWavyProgressIndicator` 自身不可拖动，这里用一个统一的 pointerInput 手势同时处理
- * 「点按 seek」和「拖拽 seek」——分成两个 pointerInput 会互相吞掉 down 事件，导致点按失效。
- * 轨道宽度使用像素，波浪振幅使用 0 到 1 的比例。
- */
+internal val SeekBarHeight = 48.dp
+
+// 装饰波形只依赖曲目和宽度，在线播放无需提前读取音频。
+internal fun spectrumHeights(seed: Int, count: Int): FloatArray {
+    val random = Random(seed)
+    var envelope = 0.5f
+    return FloatArray(count) { index ->
+        if (index % 5 == 0) envelope = random.nextFloat()
+        0.18f + (0.32f + 0.5f * envelope) * random.nextFloat()
+    }
+}
+
 @Composable
 internal fun PlaybackSeekBar(
     trackUid: String?,
@@ -36,13 +44,12 @@ internal fun PlaybackSeekBar(
     positionMs: Long,
     durationMs: Long,
     onSeek: (Long) -> Unit,
-    isAnimating: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
     val safeDuration = durationMs.coerceAtLeast(1L)
     val fraction = (positionMs.toFloat() / safeDuration).coerceIn(0f, 1f)
-    val strokeWidth = with(LocalDensity.current) { 7.dp.toPx() }
+    val progress = rememberUpdatedState(fraction)
 
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val seekGesture = if (enabled && durationMs > 0) {
@@ -78,28 +85,46 @@ internal fun PlaybackSeekBar(
         Modifier
     }
 
-    Box(
+    val played = MaterialTheme.colorScheme.primary
+    val remaining = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
+    Spacer(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.xs)
-            .height(40.dp)
+            .height(SeekBarHeight)
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) }
-            .then(seekGesture),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        LinearWavyProgressIndicator(
-            progress = { fraction },
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            stroke = Stroke(width = strokeWidth),
-            trackStroke = Stroke(width = strokeWidth),
-            // 暂停时只收振幅（平滑摊平）。不要动 waveSpeed：库内部会把它动画化，
-            // 切换时会先“转向”再慢慢停下，很突兀（v0.71.0 实测）。
-            amplitude = { if (isAnimating) 1f else 0f },
-            wavelength = 26.dp,
-        )
-    }
+            .then(seekGesture)
+            .drawWithCache {
+                val count = (size.width / 5.dp.toPx()).toInt().coerceIn(1, 160)
+                val pitch = size.width / count
+                val radius = minOf(1.65.dp.toPx(), pitch * 0.34f)
+                val mid = size.height / 2
+                val bars = Path()
+                spectrumHeights(trackUid.hashCode(), count).forEachIndexed { i, height ->
+                    val x = (i + 0.5f) * pitch
+                    val h = maxOf(radius, height * 16.dp.toPx())
+                    bars.addRoundRect(RoundRect(x - radius, mid - h, x + radius, mid + h, radius, radius))
+                }
+                val cursor = 2.dp.toPx()
+                // 进度只在绘制阶段读取，所有柱子共用一条路径。
+                onDrawBehind {
+                    scale(if (rtl) -1f else 1f, 1f) {
+                        drawPath(bars, remaining)
+                        if (durationMs > 0 && size.width > 0f) {
+                            val x = size.width * progress.value
+                            clipRect(right = x) { drawPath(bars, played) }
+                            val left = (x - cursor).coerceIn(0f, maxOf(0f, size.width - cursor * 2))
+                            drawRoundRect(
+                                color = played,
+                                topLeft = androidx.compose.ui.geometry.Offset(left, mid - 18.dp.toPx()),
+                                size = androidx.compose.ui.geometry.Size(cursor * 2, 36.dp.toPx()),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(cursor),
+                            )
+                        }
+                    }
+                }
+            },
+    )
 }
 
 internal fun seekFraction(x: Float, width: Int, rtl: Boolean): Float {

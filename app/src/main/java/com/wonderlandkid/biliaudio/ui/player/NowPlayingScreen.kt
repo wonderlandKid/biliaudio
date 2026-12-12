@@ -312,7 +312,7 @@ private fun NowPlayingBody(
     // 全屏标题槽的估算读数需在 composition 中取，measure 阶段不能再读主题/密度。
     val density = LocalDensity.current
     val estimatedSeekAreaPx = with(density) {
-        (40.dp + Spacing.xs + MaterialTheme.typography.labelSmall.lineHeight.toDp() + Spacing.sm)
+        (SeekBarHeight + Spacing.xs + MaterialTheme.typography.labelSmall.lineHeight.toDp() + Spacing.sm)
             .roundToPx()
     }
 
@@ -584,7 +584,7 @@ private fun NowPlayingMedia(
                     .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() }),
             ) {
                 if (progress > 0f) {
-                    NowPlayingSeekArea(state, expanded, footerReveal > 0f, onSeek)
+                    NowPlayingSeekArea(state, expanded, onSeek)
                 }
             }
             Box {
@@ -659,7 +659,6 @@ private fun NowPlayingMedia(
 private fun NowPlayingSeekArea(
     state: PlaybackState,
     enabled: Boolean,
-    visible: Boolean,
     onSeek: (Long) -> Unit,
 ) {
     val preview = remember(state.currentTrack?.uid, state.trackDurationMs) { mutableStateOf<Long?>(null) }
@@ -670,7 +669,6 @@ private fun NowPlayingSeekArea(
             positionMs = preview.value ?: state.positionMs,
             durationMs = state.trackDurationMs,
             onSeek = onSeek,
-            isAnimating = visible && state.showPause,
             enabled = enabled,
         )
         Spacer(Modifier.height(Spacing.xs))

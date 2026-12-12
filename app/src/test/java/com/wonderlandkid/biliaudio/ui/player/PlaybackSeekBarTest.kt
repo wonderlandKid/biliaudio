@@ -5,6 +5,14 @@ import org.junit.Test
 
 class PlaybackSeekBarTest {
     @Test
+    fun spectrumIsStableAndBounded() {
+        val bars = spectrumHeights(42, 160)
+        org.junit.Assert.assertArrayEquals(bars, spectrumHeights(42, 160), 0f)
+        org.junit.Assert.assertTrue(bars.size == 160 && bars.all { it in 0.18f..1f })
+        org.junit.Assert.assertFalse(bars.contentEquals(spectrumHeights(43, 160)))
+    }
+
+    @Test
     fun mirroredTouchesSeekToSamePosition() {
         for (x in listOf(0f, 25f, 50f, 100f)) {
             assertEquals(x / 100, seekFraction(x, 100, false), 0f)

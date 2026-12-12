@@ -1,9 +1,16 @@
-# 项目现状与交接（v0.102.2）
+# 项目现状与交接（v0.103.0）
 
-> 最后更新：2026-12-12 · 开发版本 v0.102.2。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-13 · 开发版本 v0.103.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话
+
+v0.103.0（2026-12-13）
+
+- 播放页采用按曲目固定的装饰性柱状波形，最多 160 根，48 dp 触控区。点按、拖动预览和 RTL 共用原定位逻辑。
+- 专辑播放按钮采用 M3 Expressive 中号尺寸和按下形变，共享页面加载提示改用 LoadingIndicator。
+
+运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`，391 项单测通过，Release 构建成功。设备待验收小屏封面布局、进度拖动和动画帧耗时。
 
 v0.102.2 整理队列准备逻辑，修正 RTL 进度定位与网格降级时的动画周期。沿用原配色、加载提示时长、随机播放语义与数据结构。
 

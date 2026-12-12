@@ -1,5 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.album
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -596,16 +598,7 @@ private fun AlbumDetailContent(
             )
         }
         item(key = "actions") {
-            Button(
-                onClick = onPlayAll,
-                enabled = tracks.isNotEmpty() || !album.isLocal,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.md),
-            ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(Spacing.xs))
-                Text(if (isThisAlbumPlaying) "重新播放" else "播放全部")
-            }
+            AlbumPlayButton(isThisAlbumPlaying, tracks.isNotEmpty() || !album.isLocal, onPlayAll)
         }
         item(key = "tracksHeader") {
             val editNames = album.isLocal || isMultiPage
@@ -921,4 +914,22 @@ private fun EditAlbumInfoDialog(
             TextButton(enabled = !saving, onClick = onDismiss) { Text("取消") }
         },
     )
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AlbumPlayButton(replay: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val height = ButtonDefaults.MediumContainerHeight
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm)
+            .heightIn(min = height),
+        shapes = ButtonDefaults.shapesFor(height),
+        contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = true),
+    ) {
+        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(ButtonDefaults.iconSizeFor(height)))
+        Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+        Text(if (replay) "重新播放" else "播放全部", style = ButtonDefaults.textStyleFor(height))
+    }
 }

@@ -245,12 +245,13 @@ fun EmptyState(
 }
 
 /** 加载中占位。 */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoadingBox(modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Box(
         modifier = modifier.fillMaxWidth().height(160.dp),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(28.dp))
+        androidx.compose.material3.LoadingIndicator(modifier = Modifier.size(48.dp))
     }
 }

@@ -1,5 +1,13 @@
 # Material 3 Expressive 视觉升级计划（提案）
 
+## v0.103.0 组件复查
+
+- 专辑详情主操作采用 Medium Button 的尺寸、图标间距和按下形变。共享 LoadingBox 使用 LoadingIndicator，行内小转圈与确定进度保留原样。
+- 播放进度沿用主题语义色，按产品要求改用自绘柱状波形。下表中的波浪轨道属于历史方案。
+- 下一批候选为发现页统计的两个 ToggleButton（可连接成一组）和 ImportComponents 多 P 二选一（可换 ToggleButton，保留窄屏折行）。归档导入的长文案先保留分段按钮。
+
+## 历史阶段
+
 > 状态：**实施中**。基线 `main @ 8aec857`（v0.62.3）。
 > 已定档：**C 大胆**（含轮播/视差/形状变形），节奏为**先做到 P1 再验收**。
 > - ✅ P0 v0.63.0：material3 1.5.0 + `MaterialExpressiveTheme` + `MotionScheme.expressive()`，截图证明零视觉差异
