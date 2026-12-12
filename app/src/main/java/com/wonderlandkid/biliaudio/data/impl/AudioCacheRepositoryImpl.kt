@@ -27,6 +27,10 @@ import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
+// 只在完整文件提交或删除后刷新视图，下载过程不触发重读。
+private val cacheRevision = kotlinx.coroutines.flow.MutableStateFlow(0L)
+internal val audioCacheChanges: kotlinx.coroutines.flow.StateFlow<Long> = cacheRevision
+
 /** 缓存完整分 P 的源音轨，供该分 P 的所有分曲离线播放。见 docs/OFFLINE_CACHE.md。 */
 class AudioCacheRepositoryImpl(
     context: Context,
@@ -103,6 +107,7 @@ class AudioCacheRepositoryImpl(
                 } catch (throwable: Throwable) {
                     throw cacheFailure(index, targets.size, result.size, throwable)
                 }
+                cacheRevision.value += 1
                 result += cached
             }
             result
@@ -129,6 +134,7 @@ class AudioCacheRepositoryImpl(
         cacheMutex.withLock {
             val keys = AudioCacheLogic.keysToRemove(album.id, album.bvid, album.cid, scanEntries())
             deleteFiles(keys.flatMap(::filesForKey))
+            cacheRevision.value += 1
         }
     }
 
@@ -136,6 +142,7 @@ class AudioCacheRepositoryImpl(
         cacheMutex.withLock {
             val keys = AudioCacheLogic.keysToRemoveForGroup(item, scanEntries())
             deleteFiles(keys.flatMap(::filesForKey))
+            cacheRevision.value += 1
         }
     }
 
@@ -143,6 +150,7 @@ class AudioCacheRepositoryImpl(
         cacheMutex.withLock {
             val files = dir.listFiles() ?: throw IOException("无法读取缓存目录")
             deleteFiles(files.asList())
+            cacheRevision.value += 1
         }
     }
 

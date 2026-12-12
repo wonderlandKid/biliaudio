@@ -86,6 +86,10 @@ class AppContainer(context: Context) {
     val albumRepository: AlbumRepository = albumRepositoryImpl
 
     /** 用户自建歌单。 */
+    internal val seekVisualization by lazy {
+        com.wonderlandkid.biliaudio.player.spectrum.SeekVisualization(appContext, albumRepository, audioCacheRepository)
+    }
+
     val playlistRepository: PlaylistRepository = PlaylistRepositoryImpl(
         database = AppDatabase.getInstance(appContext),
         albumRepository = albumRepository,

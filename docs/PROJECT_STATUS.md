@@ -1,9 +1,16 @@
-# 项目现状与交接（v0.103.0）
+# 项目现状与交接（v0.104.0）
 
-> 最后更新：2026-12-13 · 开发版本 v0.103.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-13 · 开发版本 v0.104.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话
+
+v0.104.0（2026-12-13）
+
+- 设置 → 播放 → 播放进度条提供两种样式，选择保存在本机。默认显示整曲响度。缓存和本地音乐按分曲分析，未缓存或分析不可用时保留装饰波形。
+- 实时频谱从播放器读取 PCM，不申请录音权限。不更改播放、音质、归档或数据库结构。
+
+运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`，394 项单测通过，Release 构建成功。API 36 模拟器运行 SpectrumDeviceTest 三项通过，覆盖 Hi-Res 分段解码、播放频谱和静音边界。真机帧率及不同音源的兼容性待验证。详见 [进度条分析](OFFLINE_CACHE.md#播放进度条)。
 
 v0.103.0（2026-12-13）
 

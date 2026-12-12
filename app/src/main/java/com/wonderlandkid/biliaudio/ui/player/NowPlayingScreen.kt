@@ -584,7 +584,7 @@ private fun NowPlayingMedia(
                     .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() }),
             ) {
                 if (progress > 0f) {
-                    NowPlayingSeekArea(state, expanded, onSeek)
+                    NowPlayingSeekArea(state, coverVisible = trimAvailable, enabled = expanded, onSeek = onSeek)
                 }
             }
             Box {
@@ -658,12 +658,14 @@ private fun NowPlayingMedia(
 @Composable
 private fun NowPlayingSeekArea(
     state: PlaybackState,
+    coverVisible: Boolean,
     enabled: Boolean,
     onSeek: (Long) -> Unit,
 ) {
     val preview = remember(state.currentTrack?.uid, state.trackDurationMs) { mutableStateOf<Long?>(null) }
     Column {
         PlaybackSeekBar(
+            levels = rememberSeekLevels(state, coverVisible),
             trackUid = state.currentTrack?.uid,
             onPreview = { preview.value = it },
             positionMs = preview.value ?: state.positionMs,

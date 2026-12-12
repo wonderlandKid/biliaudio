@@ -1,0 +1,92 @@
+package com.wonderlandkid.biliaudio.player.spectrum
+
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+internal const val FFT_SIZE = 1024
+internal const val WAVE_BINS = 640
+
+/** 每个时间片累积各声道均方能量。按整曲峰值归一化，保留 42 dB 动态范围。 */
+internal class LoudnessBins(private val durationUs: Long) {
+    private val energy = DoubleArray(WAVE_BINS)
+    private val counts = LongArray(WAVE_BINS)
+
+    init { require(durationUs > 0) }
+
+    fun add(offsetUs: Long, power: Double) {
+        if (offsetUs < 0 || offsetUs >= durationUs || !power.isFinite()) return
+        val bin = (offsetUs * WAVE_BINS / durationUs).toInt()
+        energy[bin] += power
+        counts[bin]++
+    }
+
+    fun finish(): FloatArray {
+        check(counts.any { it > 0 }) { "No audio in track interval" }
+        val rms = DoubleArray(WAVE_BINS) { sqrt(energy[it] / counts[it].coerceAtLeast(1)) }
+        val peak = rms.max().coerceAtLeast(1e-7)
+        return FloatArray(WAVE_BINS) { level(rms[it] / peak, 42.0) }
+    }
+}
+
+private fun level(amplitude: Double, rangeDb: Double): Float =
+    (1.0 + 20.0 * kotlin.math.log10(amplitude.coerceAtLeast(1e-8)) / rangeDb)
+        .coerceIn(0.0, 1.0).toFloat()
+
+/** Hann 窗 + 基 2 FFT。低频按频点、高频逐渐加宽，避免低频区出现大量空柱。 */
+internal class SpectrumAnalyzer {
+    private val real = DoubleArray(FFT_SIZE)
+    private val imag = DoubleArray(FFT_SIZE)
+    private val window = DoubleArray(FFT_SIZE) { 0.5 - 0.5 * cos(2 * PI * it / FFT_SIZE) }
+    private val cosine = DoubleArray(FFT_SIZE / 2) { cos(2 * PI * it / FFT_SIZE) }
+    private val sine = DoubleArray(FFT_SIZE / 2) { -sin(2 * PI * it / FFT_SIZE) }
+    private val previous = FloatArray(64)
+
+    fun analyze(samples: FloatArray, rate: Int): FloatArray {
+        imag.fill(0.0)
+        for (i in real.indices) {
+            val reversed = Integer.reverse(i) ushr (32 - Integer.numberOfTrailingZeros(FFT_SIZE))
+            real[reversed] = samples[i] * window[i]
+        }
+        var width = 2
+        while (width <= FFT_SIZE) {
+            val half = width / 2
+            for (base in real.indices step width) {
+                for (j in 0 until half) {
+                    val a = base + j
+                    val b = a + half
+                    val k = j * (FFT_SIZE / width)
+                    val r = cosine[k] * real[b] - sine[k] * imag[b]
+                    val im = sine[k] * real[b] + cosine[k] * imag[b]
+                    real[b] = real[a] - r
+                    imag[b] = imag[a] - im
+                    real[a] += r
+                    imag[a] += im
+                }
+            }
+            width *= 2
+        }
+        val limit = (20000 * FFT_SIZE / rate).coerceIn(previous.size + 1, FFT_SIZE / 2)
+        var start = 1
+        return FloatArray(previous.size) { band ->
+            val t = (band + 1.0) / previous.size
+            val end = 2 + band + ((limit - previous.size - 1) * t.pow(3)).toInt()
+            var peak = 0.0
+            for (i in start until end) peak = max(peak, real[i] * real[i] + imag[i] * imag[i])
+            start = end
+            val value = level(4 * sqrt(peak) / FFT_SIZE, 66.0)
+            max(value, previous[band] * 0.78f).also { previous[band] = it }
+        }
+    }
+}
+
+internal fun barLevel(values: FloatArray, bar: Int, count: Int): Float {
+    val from = bar * values.size / count
+    val to = max(from + 1, (bar + 1) * values.size / count)
+    var sum = 0f
+    for (i in from until to) sum += values[i]
+    return sum / (to - from)
+}

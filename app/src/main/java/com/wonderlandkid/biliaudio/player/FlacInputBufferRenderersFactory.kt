@@ -1,6 +1,8 @@
 package com.wonderlandkid.biliaudio.player
 
 import android.content.Context
+import androidx.media3.exoplayer.audio.AudioSink
+import com.wonderlandkid.biliaudio.player.spectrum.LiveSpectrum
 import android.media.MediaFormat
 import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
@@ -25,6 +27,13 @@ internal fun flacInputBufferSize(configuredBytes: Int): Int =
 /** 给音频渲染器换上会抬高 FLAC 输入缓冲的 MediaCodec 适配器工厂。 */
 @OptIn(UnstableApi::class)
 internal class FlacInputBufferRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParams: Boolean,
+    ): AudioSink? = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+        ?.let { LiveSpectrum.Sink(it) }
+
     override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory =
         FlacInputBufferAdapterFactory(super.getCodecAdapterFactory())
 }

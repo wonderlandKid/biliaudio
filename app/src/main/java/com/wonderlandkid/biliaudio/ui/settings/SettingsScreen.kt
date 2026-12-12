@@ -262,6 +262,9 @@ fun SettingsScreen(
                     )
                 }
             }
+            item(key = "seek_visualization") {
+                SettingsPadded { SeekVisualizationCard() }
+            }
             item(key = "playback_source") {
                 SettingsPadded {
                     BiliGroup(contentPadding = PaddingValues(0.dp)) {
@@ -853,6 +856,28 @@ private fun AccountCard(
 
                 AuthState.LoggedOut -> Unit
             }
+        }
+    }
+}
+
+@Composable
+private fun SeekVisualizationCard() {
+    val visualization = com.wonderlandkid.biliaudio.ui.rememberAppContainer().seekVisualization
+    val live by visualization.realtime.collectAsStateWithLifecycle()
+    SettingsCard {
+        BiliGroupHeader(
+            icon = Icons.Rounded.GraphicEq,
+            title = "播放进度条",
+            subtitle = "两种样式均可点按或拖动跳转",
+        )
+        listOf(false, true).forEach { realtime ->
+            BiliGroupItem(
+                title = if (realtime) "实时频谱" else "整曲响度",
+                subtitle = if (realtime) "随当前声音变化，从低频到高频排列"
+                    else "按时间显示本地和已缓存歌曲的响度，未缓存时显示装饰波形",
+                onClick = { visualization.setRealtime(realtime) },
+                trailing = { RadioButton(selected = realtime == live, onClick = null) },
+            )
         }
     }
 }
