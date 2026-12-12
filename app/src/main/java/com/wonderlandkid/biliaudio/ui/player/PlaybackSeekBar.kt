@@ -46,7 +46,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.produceIn
 
-internal val SeekBarHeight = 48.dp
+internal val SeekBarHeight = 64.dp
 
 // 装饰波形只依赖曲目和宽度，在线播放无需提前读取音频。
 internal fun spectrumHeights(seed: Int, count: Int): FloatArray {
@@ -204,7 +204,7 @@ internal fun PlaybackSeekBar(
                 val mid = size.height / 2
                 val bars = Path()
                 val fallback = spectrumHeights(trackUid.hashCode(), count)
-                val maxHeight = 20.dp.toPx()
+                val maxHalfHeight = (mid - 6.dp.toPx()).coerceAtLeast(radius)
                 var previous: FloatArray? = null
                 val dotRadius = 2.dp.toPx()
                 // 进度只在绘制阶段读取，所有柱子共用一条路径。
@@ -215,7 +215,7 @@ internal fun PlaybackSeekBar(
                         bars.rewind()
                         for (i in 0 until count) {
                             val x = (i + 0.5f) * pitch
-                            val h = maxOf(radius, barLevel(values, i, count) * maxHeight)
+                            val h = maxOf(radius, barLevel(values, i, count) * maxHalfHeight)
                             bars.addRoundRect(RoundRect(x - radius, mid - h, x + radius, mid + h, radius, radius))
                         }
                     }
