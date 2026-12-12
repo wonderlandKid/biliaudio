@@ -7,13 +7,14 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+internal const val WAVE_BINS = 640
+internal const val SPECTRUM_BANDS = 64
+internal const val SPECTRUM_INTERVAL_MS = 40
 internal const val FFT_SIZE = 2048
 internal const val ANALYSIS_RATE = 48_000
 
 internal fun windowSize(rate: Int) =
     ((rate.toLong() * FFT_SIZE + ANALYSIS_RATE - 1) / ANALYSIS_RATE).toInt()
-
-internal const val WAVE_BINS = 640
 
 /** 每个时间片累积各声道均方能量。按整曲峰值归一化，保留 42 dB 动态范围。 */
 internal class LoudnessBins(private val durationUs: Long) {
@@ -48,7 +49,17 @@ internal class SpectrumAnalyzer {
     private val window = DoubleArray(FFT_SIZE) { 0.5 - 0.5 * cos(2 * PI * it / FFT_SIZE) }
     private val cosine = DoubleArray(FFT_SIZE / 2) { cos(2 * PI * it / FFT_SIZE) }
     private val sine = DoubleArray(FFT_SIZE / 2) { -sin(2 * PI * it / FFT_SIZE) }
-    private val previous = FloatArray(64)
+    private val previous = FloatArray(SPECTRUM_BANDS)
+
+    // 排列和频带边界只取决于固定分析参数，无需逐帧重算。
+    private val reversedIndices = IntArray(FFT_SIZE) {
+        Integer.reverse(it) ushr (32 - Integer.numberOfTrailingZeros(FFT_SIZE))
+    }
+    private val bandEnds = IntArray(SPECTRUM_BANDS) { band ->
+        val lastBin = 20_000 * FFT_SIZE / ANALYSIS_RATE
+        val fraction = (band + 1.0) / SPECTRUM_BANDS
+        2 + band + ((lastBin - SPECTRUM_BANDS) * fraction.pow(4)).toInt()
+    }
 
     private var converter: SpectrumResampler? = null
 
@@ -58,10 +69,14 @@ internal class SpectrumAnalyzer {
                 ?: SpectrumResampler(rate).also { converter = it }
             resampler.convert(input)
         }
+        transform(samples)
+        return readBands()
+    }
+
+    private fun transform(samples: FloatArray) {
         imag.fill(0.0)
         for (i in real.indices) {
-            val reversed = Integer.reverse(i) ushr (32 - Integer.numberOfTrailingZeros(FFT_SIZE))
-            real[reversed] = samples[i] * window[i]
+            real[reversedIndices[i]] = samples[i] * window[i]
         }
         var width = 2
         while (width <= FFT_SIZE) {
@@ -81,11 +96,12 @@ internal class SpectrumAnalyzer {
             }
             width *= 2
         }
-        val limit = 20000 * FFT_SIZE / ANALYSIS_RATE + 1
-        var start = 1
+    }
+
+    private fun readBands(): FloatArray {
+        var start = 1 // 跳过直流分量
         return FloatArray(previous.size) { band ->
-            val t = (band + 1.0) / previous.size
-            val end = 2 + band + ((limit - previous.size - 1) * t.pow(4)).toInt()
+            val end = bandEnds[band]
             var peak = 0.0
             for (i in start until end) peak = max(peak, real[i] * real[i] + imag[i] * imag[i])
             start = end

@@ -34,12 +34,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.player.spectrum.LiveSpectrum
+import com.wonderlandkid.biliaudio.player.spectrum.SPECTRUM_BANDS
+import com.wonderlandkid.biliaudio.player.spectrum.SPECTRUM_INTERVAL_MS
 import com.wonderlandkid.biliaudio.player.spectrum.barLevel
+import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.Diag
-import com.wonderlandkid.biliaudio.ui.DiagTag
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.random.Random
@@ -72,7 +74,7 @@ internal fun updateInterval(previous: Float, measured: Float): Float =
 
 // 时长表示走完剩余距离的 90%。每帧只计算两次指数，频段共享系数。
 internal fun smoothFrame(current: FloatArray, target: FloatArray, dt: Float, interval: Float): FloatArray {
-    val elapsed = -2.302585f * dt * 40f / interval
+    val elapsed = -2.302585f * dt * SPECTRUM_INTERVAL_MS / interval
     val rise = exp(elapsed / BiliMotion.SpectrumRiseMs)
     val fall = exp(elapsed / BiliMotion.SpectrumFallMs)
     return FloatArray(target.size) { i ->
@@ -82,7 +84,7 @@ internal fun smoothFrame(current: FloatArray, target: FloatArray, dt: Float, int
     }
 }
 
-private val quiet = FloatArray(64)
+private val quiet = FloatArray(SPECTRUM_BANDS)
 
 @Composable
 private fun rememberLiveLevels(playing: Boolean, discontinuity: Long): State<FloatArray> {
@@ -92,7 +94,7 @@ private fun rememberLiveLevels(playing: Boolean, discontinuity: Long): State<Flo
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val targets = if (playing) LiveSpectrum.levels() else kotlinx.coroutines.flow.flowOf(quiet)
             val samples = targets.conflate().produceIn(this)
-            var interval = 40f
+            var interval = SPECTRUM_INTERVAL_MS.toFloat()
             var lastSample = 0L
             var reportedGap = false
             fun accept(raw: FloatArray, now: Long): FloatArray {

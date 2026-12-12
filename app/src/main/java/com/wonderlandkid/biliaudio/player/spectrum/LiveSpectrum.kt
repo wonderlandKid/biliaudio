@@ -15,6 +15,8 @@ import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicReferenceArray
 
+private val supportedRates = 8_000..384_000
+
 private data class Window(val timeUs: Long, val rate: Int, val samples: FloatArray)
 
 // 解码可能提前数百毫秒。按输出时钟选择最近已播放的窗口，不让频谱跟着预读跑。
@@ -64,10 +66,10 @@ internal object LiveSpectrum {
             while (currentCoroutineContext().isActive) {
                 val frame = history.current()
                 if (frame !== last) {
-                    emit(if (frame == null) FloatArray(64) else analyzer.analyze(frame.samples, frame.rate))
+                    emit(if (frame == null) FloatArray(SPECTRUM_BANDS) else analyzer.analyze(frame.samples, frame.rate))
                     last = frame
                 }
-                delay(40)
+                delay(SPECTRUM_INTERVAL_MS.toLong())
             }
         } finally {
             active.compareAndSet(history, null)
@@ -95,7 +97,7 @@ internal object LiveSpectrum {
 
         private fun resetWindow() {
             lastBufferUs = Long.MIN_VALUE
-            if (rate in 8000..384000) samples = FloatArray(windowSize(rate))
+            if (rate in supportedRates) samples = FloatArray(windowSize(rate))
             filled = 0
             startUs = Long.MIN_VALUE
         }
@@ -115,7 +117,7 @@ internal object LiveSpectrum {
             val target = active.get()
             if (target == null) {
                 history = null
-            } else if (channels in 1..32 && rate in 8000..384000) {
+            } else if (channels in 1..32 && rate in supportedRates) {
                 if (history !== target) {
                     history = target
                     resetWindow()
@@ -156,7 +158,7 @@ internal object LiveSpectrum {
                 if (filled == samples.size) {
                     target.publish(Window(startUs, rate, samples))
                     // 42.67ms 窗口按 40ms 步长重叠，发布过的数组不再写入。
-                    val hop = rate / 25
+                    val hop = rate * SPECTRUM_INTERVAL_MS / 1_000
                     filled = samples.size - hop
                     samples = samples.copyInto(FloatArray(samples.size), startIndex = hop)
                     startUs = pts + (i - filled) * 1_000_000L / rate
