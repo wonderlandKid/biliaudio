@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,8 +48,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
@@ -76,9 +79,9 @@ import com.wonderlandkid.biliaudio.ui.theme.Dimens
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.util.TimeUtils
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 private const val COVER_PAGE = 0
 private const val LYRICS_PAGE = 1
@@ -88,6 +91,8 @@ private const val LYRICS_MINI_MEDIA_END = 0.16f
 
 /** 全屏标题与封面同时可读的最小封面边长；低于它时压缩布局或降为单行标题。 */
 private val ExpandedCoverMinSide = 120.dp
+
+private const val LoadingHintDelayMs = 350L
 
 private enum class PlayerSlot { CompactHeading, ExpandedHeadingSlot, ExpandedHeading, Pager, Controls, More }
 
@@ -110,6 +115,7 @@ internal fun NowPlayingScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val expanded = progress == 1f
+    val showLoading = rememberLoadingHint(state, expanded)
     var showPlaylist by rememberSaveable { mutableStateOf(false) }
     var playlistPanelOpened by remember { mutableStateOf(false) }
     LaunchedEffect(showPlaylist) {
@@ -177,10 +183,11 @@ internal fun NowPlayingScreen(
             )
         }
         if (expanded) {
-            if (state.isLoading) {
+            if (showLoading) {
                 LinearProgressIndicator(
                     modifier = Modifier
                         .padding(top = statusBarInset)
+                        .semantics { stateDescription = "正在加载" }
                         .fillMaxWidth()
                         .height(2.dp),
                     color = MaterialTheme.colorScheme.primary,
@@ -267,7 +274,8 @@ private fun NowPlayingBody(
     val lyricReveal = smoothStep(0.54f, 0.95f, progress)
     val lyricMiniMediaAlpha = 1f - smoothStep(0f, LYRICS_MINI_MEDIA_END, progress)
     val lyricMiniMediaVisible = lyricMiniMediaAlpha > 0f
-    val title = state.currentTrack?.title.orEmpty()
+    val rawTitle = state.currentTrack?.title.orEmpty()
+    val title = remember(rawTitle) { rawTitle.trim().replace(Regex("\\s+"), " ") }
     val artist = entry?.artist.orEmpty()
     val album = entry?.albumTitle.orEmpty()
     val useExpandedHeading = progress >= HEADING_SWITCH
@@ -504,7 +512,15 @@ private fun NowPlayingHeading(
     Column {
         Text(
             text = title,
-            style = if (expanded) typography.headlineLarge else typography.titleMedium,
+            style = if (expanded) typography.headlineLarge.copy(lineBreak = LineBreak.Heading)
+                else typography.titleMedium,
+            autoSize = if (expanded) remember(typography) {
+                TextAutoSize.StepBased(
+                    minFontSize = typography.titleLarge.fontSize,
+                    maxFontSize = typography.headlineLarge.fontSize,
+                    stepSize = 2.sp,
+                )
+            } else null,
             color = colors.onSurface,
             maxLines = if (expanded) maxTitleLines else 1,
             overflow = TextOverflow.Ellipsis,
@@ -646,12 +662,15 @@ private fun NowPlayingSeekArea(
     visible: Boolean,
     onSeek: (Long) -> Unit,
 ) {
+    val preview = remember(state.currentTrack?.uid, state.trackDurationMs) { mutableStateOf<Long?>(null) }
     Column {
         PlaybackSeekBar(
-            positionMs = state.positionMs,
+            trackUid = state.currentTrack?.uid,
+            onPreview = { preview.value = it },
+            positionMs = preview.value ?: state.positionMs,
             durationMs = state.trackDurationMs,
             onSeek = onSeek,
-            isAnimating = visible && state.isPlaying,
+            isAnimating = visible && state.showPause,
             enabled = enabled,
         )
         Spacer(Modifier.height(Spacing.xs))
@@ -660,7 +679,7 @@ private fun NowPlayingSeekArea(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = TimeUtils.formatDuration(state.positionMs),
+                text = TimeUtils.formatDuration(preview.value ?: state.positionMs),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -672,4 +691,18 @@ private fun NowPlayingSeekArea(
         }
         Spacer(Modifier.height(Spacing.sm))
     }
+}
+
+@Composable
+private fun rememberLoadingHint(state: PlaybackState, expanded: Boolean): Boolean {
+    val waiting = expanded && state.isLoading && !state.isPlaying && state.error == null
+    var showLoading by remember(waiting, state.currentTrack?.uid) { mutableStateOf(false) }
+    LaunchedEffect(waiting, state.currentTrack?.uid) {
+        if (waiting) {
+            delay(LoadingHintDelayMs)
+            showLoading = true
+            Diag.log(DiagTag.NOW_PLAYING, "loading hint visible index=${state.currentIndex}")
+        }
+    }
+    return showLoading
 }

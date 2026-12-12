@@ -34,6 +34,7 @@ internal data class CoverAppearance(
     val seed: Color,
     val lightGlow: CoverGlowPalette? = null,
     val darkGlow: CoverGlowPalette? = null,
+    val grid: List<Int>? = null,
 )
 
 internal val LocalCoverAppearance = compositionLocalOf { CoverAppearance(BiliPink) }
@@ -105,6 +106,9 @@ private suspend fun loadCoverAppearance(context: Context, key: CoverKey): CoverA
         val pixels = IntArray(COVER_SAMPLE_SIZE * COVER_SAMPLE_SIZE)
         bitmap.getPixels(pixels, 0, COVER_SAMPLE_SIZE, 0, 0, COVER_SAMPLE_SIZE, COVER_SAMPLE_SIZE)
         val colors = coverColorsFromPixels(pixels) ?: return@withContext null
-        CoverAppearance(Color(colors.seed), coverGlowPalette(colors, false), coverGlowPalette(colors, true))
+        CoverAppearance(
+            Color(colors.seed), coverGlowPalette(colors, false), coverGlowPalette(colors, true),
+            sampleGlowGrid(pixels, COVER_SAMPLE_SIZE, colors.seed),
+        )
     }
 }

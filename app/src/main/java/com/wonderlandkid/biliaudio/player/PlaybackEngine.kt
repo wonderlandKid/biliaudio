@@ -436,10 +436,7 @@ class PlaybackEngine private constructor(
             Diag.log(TAG, "playAlbum album=$albumId startIndex=$startTrackIndex")
             // 重新播放时从 DB 取最新专辑（换封面后控制中心 artwork 要跟着变）
             val album = requireAlbum(albumId)
-            val storedTracks = albumRepository.getTracks(albumId).sortedBy { it.index }
-            // 未分割专辑：逻辑上作为一首歌参与队列，物理上就是整段专辑音频流（startMs=0, endMs=duration）
-            val tracks = storedTracks.ifEmpty { listOf(wholeAlbumTrack(album)) }
-            val entries = PlaybackMapping.buildQueueEntries(album, tracks)
+            val entries = albumQueue(album)
             startQueue(
                 entries = entries,
                 albums = mapOf(albumId to album),
@@ -447,6 +444,11 @@ class PlaybackEngine private constructor(
                 startPositionMs = 0L,
             )
         }
+    }
+
+    private suspend fun albumQueue(album: Album): List<QueueEntry> {
+        val tracks = albumRepository.getTracks(album.id).ifEmpty { listOf(wholeAlbumTrack(album)) }
+        return PlaybackMapping.buildQueueEntries(album, tracks)
     }
 
     /** 未分割专辑的虚拟整张曲目（不写库，只在播放队列中使用）。 */
@@ -464,10 +466,7 @@ class PlaybackEngine private constructor(
         launchOperation {
             Diag.log(TAG, "playTrack album=$albumId track=$trackId")
             val album = requireAlbum(albumId)
-            val storedTracks = albumRepository.getTracks(albumId).sortedBy { it.index }
-            // 未分割专辑：逻辑上作为一首歌参与队列，物理上就是整段专辑音频流（startMs=0, endMs=duration）
-            val tracks = storedTracks.ifEmpty { listOf(wholeAlbumTrack(album)) }
-            val entries = PlaybackMapping.buildQueueEntries(album, tracks)
+            val entries = albumQueue(album)
             val targetIndex = entries.indexOfFirst { it.track.id == trackId }
             require(targetIndex >= 0) { "歌曲不存在或已被删除" }
             startQueue(
@@ -479,41 +478,24 @@ class PlaybackEngine private constructor(
         }
     }
 
-    override fun playSongs(songs: List<TrackWithAlbum>, startIndex: Int) {
-        launchOperation {
-            Diag.log(
-                TAG,
-                "playSongs songs=${songs.size} startIndex=$startIndex " +
-                    "albums=${songs.map { it.album.id }.distinct().size}",
-            )
-            require(songs.isNotEmpty()) { "没有可播放的歌曲" }
-            val safeStartIndex = startIndex.coerceIn(0, songs.lastIndex)
-            val entries = PlaybackMapping.buildQueueEntries(songs)
-            startQueue(
-                entries = entries,
-                albums = songs.associate { it.album.id to it.album },
-                startIndex = safeStartIndex,
-                startPositionMs = 0L,
-            )
-        }
-    }
+    override fun playSongs(songs: List<TrackWithAlbum>, startIndex: Int) =
+        prepareSongs(songs, startIndex, preShuffled = false)
 
-    override fun playShuffledSongs(songs: List<TrackWithAlbum>, startIndex: Int) {
+    override fun playShuffledSongs(songs: List<TrackWithAlbum>, startIndex: Int) =
+        prepareSongs(songs, startIndex, preShuffled = true)
+
+    private fun prepareSongs(songs: List<TrackWithAlbum>, startIndex: Int, preShuffled: Boolean) {
         launchOperation {
-            Diag.log(
-                TAG,
-                "playShuffledSongs songs=${songs.size} startIndex=$startIndex " +
-                    "albums=${songs.map { it.album.id }.distinct().size}",
-            )
+            val albums = songs.associate { it.album.id to it.album }
+            val command = if (preShuffled) "playShuffledSongs" else "playSongs"
+            Diag.log(TAG, "$command songs=${songs.size} startIndex=$startIndex albums=${albums.size}")
             require(songs.isNotEmpty()) { "没有可播放的歌曲" }
-            val safeStartIndex = startIndex.coerceIn(0, songs.lastIndex)
-            val entries = PlaybackMapping.buildQueueEntries(songs)
             startQueue(
-                entries = entries,
-                albums = songs.associate { it.album.id to it.album },
-                startIndex = safeStartIndex,
+                entries = PlaybackMapping.buildQueueEntries(songs),
+                albums = albums,
+                startIndex = startIndex.coerceIn(0, songs.lastIndex),
                 startPositionMs = 0L,
-                preShuffled = true,
+                preShuffled = preShuffled,
             )
         }
     }
@@ -942,6 +924,7 @@ class PlaybackEngine private constructor(
             currentIndex = safeIndex,
             isPlaying = player.isPlaying,
             isLoading = player.playbackState == Player.STATE_BUFFERING,
+            playWhenReady = player.playWhenReady,
             positionMs = safePosition,
             trackDurationMs = entry.durationMs,
             albumPositionMs = entry.track.startMs + safePosition,
@@ -999,9 +982,7 @@ class PlaybackEngine private constructor(
                     sessionStore.clear()
                     return@launch
                 }
-                val storedTracks = albumRepository.getTracks(session.albumId).sortedBy { it.index }
-                val tracks = storedTracks.ifEmpty { listOf(wholeAlbumTrack(album)) }
-                val entries = PlaybackMapping.buildQueueEntries(album, tracks)
+                val entries = albumQueue(album)
                 val index = resolveRestoredIndex(entries, session)
                 val entry = entries.getOrNull(index) ?: run {
                     sessionStore.clear()
@@ -1434,6 +1415,7 @@ class PlaybackEngine private constructor(
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            _state.update { it.copy(playWhenReady = playWhenReady) }
             // reason = Media3 Player.PLAY_WHEN_READY_CHANGE_REASON_*（用户操作/音频焦点丢失/
             // 耳机拔出/远程控制/播放结束）。事件驱动、频率极低，是「它自己暂停了」的唯一线索。
             Diag.log(
@@ -1466,7 +1448,9 @@ class PlaybackEngine private constructor(
         override fun onPlaybackStateChanged(playbackState: Int) {
             _state.update {
                 it.copy(
+                    // onIsLoadingChanged 也包含正常播放中的预读，不能用来判断等待。
                     isLoading = playbackState == Player.STATE_BUFFERING,
+                    playWhenReady = player.playWhenReady,
                     isPlaying = player.isPlaying,
                 )
             }
@@ -1512,10 +1496,6 @@ class PlaybackEngine private constructor(
                     }
                 }
             }
-        }
-
-        override fun onIsLoadingChanged(isLoading: Boolean) {
-            _state.update { it.copy(isLoading = isLoading) }
         }
 
         override fun onPlayerError(error: PlaybackException) {

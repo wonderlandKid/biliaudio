@@ -68,3 +68,7 @@
 ### 全局封面主题色
 
 `BiliMotion.PaletteTransitionMs` 为 420ms，使用 `EmphasizedDecelerate`。先计算目标色板，再从当前显示的色板逐角色插值，连续切歌时接续当前画面。
+
+### 全屏流光（v0.102.1）
+
+兼容径向渐变使用 PlayerGlowDriftLoopMs（28 秒），流动网格使用 MeshLoopMs（48 秒），MeshFrameNs 将网格的相位更新限制在约 30 次/秒，显示刷新率会影响实际频率。共用 PlayerGlowStartMs 起步缓动和周期曲线。暂停、收起、不可见或关闭系统动画时冻结相位。

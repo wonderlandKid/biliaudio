@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.101.4**（专辑封面背景接缝修复）
+- **版本：v0.102.2**（播放队列整理、RTL 进度定位与流光降级修复）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**383 个**（v0.101.4；含 10 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
+- 单元测试：**390 个**（v0.102.2；含 10 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.101.4: 383 个，检查点由审查方执行）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.102.2: 390 个，检查点由审查方执行）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -121,7 +121,7 @@ scripts/screenshot.sh home 8
      歌词左对齐，收起后保留当前页。歌词页沿用标题淡隐交接，封面和基础播放键只在迷你条位置于
      收起末段渐显，展开初段反向淡出；
      播放模式为单按钮四态（随机/顺序/列表循环/单曲循环），底部第五个按钮为播放列表；
-     曲名/艺术家在页面顶部（headlineLarge 34sp）共用；**全局主题从当前播放封面取种子色**（AppTheme 级别，
+     曲名/艺术家在页面顶部（曲名默认 34sp，长标题最低 24sp）共用；**全局主题从当前播放封面取种子色**（AppTheme 级别，
      发现/音乐库/设置/详情/播放页/歌词页/底栏统一；按代表色面积取色，彩色用 Fidelity，近灰封面使用灰阶。专辑预览、播放页与歌词页共用基于封面取色的背景。冷启动恢复上次保存的种子色，首次安装使用品牌粉）；进度条为 `PlaybackSeekBar` 的 M3 Expressive 波浪轨道（拖动 seek）；
      系统音量控制整体响度，封面右侧点按显形竖向七档滑条（每档 1 dB），松手闲置三秒直接隐藏；更多菜单与 TalkBack 使用相同的相对增益（中间档为 0 dB 基准），逐曲保存在设备本地
    - 一级 Tab 入场规则：**固定页头/搜索/登录卡等静态元素不动；只有列表/内容区播放「淡入 + 上浮」**
@@ -192,7 +192,7 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.101.4 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.102.2 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |

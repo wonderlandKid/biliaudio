@@ -219,3 +219,7 @@ JAVA_HOME=/opt/android-studio/jbr ./gradlew clean :app:assembleDebug :app:testDe
 - **控制中心封面角标**：确认角标是否为圆形播放/音符小图标，还是桌面歌词按钮（字幕/锁）。媒体通知小图标见 `dumpsys notification` 的 `icon=Icon(...)` 与 APK 资源表；v0.99.0 应为 `ic_stat_music_note`，不是 `media3_icon_circular_play`。
 - **艺术家随机播放顺序**：`[Play] playShuffledSongs` 后看 `startQueue … preShuffled=true ids=…`；随机模式下下一首应按该 ids 顺序前进。普通专辑/歌单入口应显示 `preShuffled=false` 并恢复默认随机序。
 - **Hi-Res 卡在开头**：看 `[Play] flac input buffer x->y` 是否提升到 1 MiB；仍报输入缓冲不足时看是否出现一次 `codec recovery prepare standard quality` 与 `Resolver … forceStd=true`，并确认不会重复恢复。
+
+### 播放键和顶部加载提示（v0.102.1）
+
+正常预读期间 Media3 仍能播放，onIsLoadingChanged 不再写入播放等待状态。全屏未播放且处于队列准备或实际缓冲时，连续等待 350 毫秒才记录 loading hint visible 并显示顶部细条。结合 Play 的 BUFFERING、READY、playWhenReady、cmd seek 和错误日志判断是否真实中断。暂停拖动可进入缓冲，按钮应保持播放图标。播放状态下拖动，按钮应保持暂停图标。收听统计与歌词时钟仍按实际播放状态运行。

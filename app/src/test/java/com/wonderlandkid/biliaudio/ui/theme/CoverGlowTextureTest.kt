@@ -33,8 +33,9 @@ class CoverGlowTextureTest {
         assertEquals(red, first.seed)
         assertEquals(listOf(blue, gold), first.accents)
         for (dark in listOf(false, true)) {
-            val palette = coverGlowPalette(first, dark)
-            assertEquals(palette, coverGlowPalette(rearranged, dark))
+            val palette = coverGlowPalette(first.copy(coverage = emptyList()), dark)
+            assertEquals(palette, coverGlowPalette(rearranged.copy(coverage = emptyList()), dark))
+            assertEquals(coverGlowPalette(first, dark), coverGlowPalette(rearranged, dark))
             assertTrue(hueDistance(palette.fields[0], blue) < 15.0)
             assertTrue(hueDistance(palette.fields[1], gold) < 15.0)
         }
@@ -96,5 +97,43 @@ class CoverGlowTextureTest {
         val first = a.luminance()
         val second = b.luminance()
         return (maxOf(first, second) + 0.05f) / (minOf(first, second) + 0.05f)
+    }
+
+    @Test
+    fun meshPreservesSpatialOrderAndBoundsTones() {
+        val pixels = IntArray(400) { if (it % 20 < 10) red else blue }
+        val grid = sampleGlowGrid(pixels, 20, orange)
+        assertEquals(red, grid.first())
+        assertEquals(blue, grid.last())
+        assertEquals(grid.reversed(), sampleGlowGrid(pixels.reversedArray(), 20, orange))
+        for (dark in listOf(true, false)) {
+            val range = if (dark) 12.0..26.0 else 84.0..98.0
+            assertTrue(meshColors(grid, dark).all { Hct.fromInt(it).tone in range })
+        }
+    }
+
+    @Test
+    fun transparentCellsUseFallbackAndSmallAccentRetainsCoverage() {
+        assertTrue(sampleGlowGrid(IntArray(400), 20, red).all { it == red })
+        val colors = requireNotNull(coverColorsFromPixels(IntArray(1000) { if (it < 10) blue else red }))
+        assertEquals(0.01, colors.coverage.single(), 0.00001)
+    }
+
+    @Test
+    fun coverageWeightsEachAccentAgainstItsOwnFallback() {
+        val colors = CoverColors(red, listOf(blue, gold))
+        for (dark in listOf(false, true)) {
+            val raw = coverGlowPalette(colors, dark)
+            val fallback = coverGlowPalette(CoverColors(red), dark)
+            val mixed = coverGlowPalette(colors.copy(coverage = listOf(0.0065, 0.08)), dark)
+            assertEquals(fallback.fields[0], mixed.fields[0])
+            assertEquals(raw.fields[1], mixed.fields[1])
+            assertEquals(fallback.fields[2], mixed.fields[2])
+            val half = coverGlowPalette(colors.copy(coverage = listOf(0.04325)), dark)
+            for (shift in listOf(0, 8, 16, 24)) {
+                fun component(palette: CoverGlowPalette) = (palette.fields.first() ushr shift) and 255
+                assertEquals((component(raw) + component(fallback)) / 2, component(half))
+            }
+        }
     }
 }

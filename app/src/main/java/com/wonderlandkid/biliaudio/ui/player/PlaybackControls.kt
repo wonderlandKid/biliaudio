@@ -17,7 +17,6 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toPath
@@ -40,7 +39,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -74,7 +72,7 @@ internal fun ControlsRow(
     val colors = MaterialTheme.colorScheme
     val mode = state.playbackMode
     val morphProgress by animateFloatAsState(
-        targetValue = if (state.isPlaying) 1f else 0f,
+        targetValue = if (state.showPause) 1f else 0f,
         animationSpec = tween(BiliMotion.PlayShapeMorphMs, easing = BiliMotion.Emphasized),
         label = "playShapeMorph",
     )
@@ -84,7 +82,7 @@ internal fun ControlsRow(
     val playSize = lerp(40.dp, ExpandedPlayControlSize, reflow)
     val playTouchSize = maxOf(CompactControlSize, playSize)
     val playShape = if (reflow == 0f) CircleShape else playButtonShape(morphProgress * reflow)
-    val playLabel = if (state.isPlaying) "暂停" else "播放"
+    val playLabel = if (state.showPause) "暂停" else "播放"
     val playIndication = rememberBiliPressIndication(colors.onPrimary)
     val skipTint = colors.onSurface.copy(alpha = lerp(0.86f, 1f, reflow))
 
@@ -123,7 +121,6 @@ internal fun ControlsRow(
                     )
                     .semantics {
                         contentDescription = playLabel
-                        if (state.isLoading) stateDescription = "正在加载"
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -133,20 +130,12 @@ internal fun ControlsRow(
                         .background(colors.primary, playShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (state.isLoading && reflow == 1f) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(28.dp),
-                            color = colors.onPrimary,
-                            strokeWidth = 3.dp,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            tint = colors.onPrimary,
-                            modifier = Modifier.size(lerp(24.dp, 40.dp, reflow)),
-                        )
-                    }
+                    Icon(
+                        imageVector = if (state.showPause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = colors.onPrimary,
+                        modifier = Modifier.size(lerp(24.dp, 40.dp, reflow)),
+                    )
                 }
             }
             IconButton(onClick = onNext, enabled = interactive, modifier = Modifier.size(skipSize)) {

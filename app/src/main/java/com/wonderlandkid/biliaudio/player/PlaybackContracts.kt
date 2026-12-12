@@ -73,7 +73,11 @@ data class PlaybackState(
     val audioSource: PlaybackAudioSource? = null,
     /** 播放器位置离散事件序号（seek、循环回起点等）；供歌词时钟区分主动跳转与采样抖动。 */
     val positionDiscontinuitySeq: Long = 0L,
+    /** 缓冲时保留用户的播放意图，实际播放与统计仍看 isPlaying。 */
+    val playWhenReady: Boolean = false,
 ) {
+    val showPause: Boolean get() = isPlaying || (isLoading && playWhenReady && error == null)
+
     /** 由 shuffle/repeat 组合推导的统一播放模式（UI 用）。 */
     val playbackMode: PlaybackMode
         get() = when {

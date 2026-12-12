@@ -18,5 +18,61 @@ internal fun coverGlowPalette(colors: CoverColors, dark: Boolean): CoverGlowPale
     // 同色或灰阶封面用明暗差形成层次，同时压住歌词底色的明度范围。
     val light = Hct.from(seed.hue, chroma * 0.55, tone + spread).toInt()
     val rich = Hct.from(seed.hue, chroma, tone - spread).toInt()
-    return CoverGlowPalette(base, listOf(accents.getOrElse(0) { light }, accents.getOrElse(1) { rich }, light))
+    val fallback = listOf(light, rich, light)
+    return CoverGlowPalette(base, fallback.mapIndexed { i, neutralField ->
+        val color = accents.getOrNull(i) ?: return@mapIndexed neutralField
+        val coverage = colors.coverage.getOrNull(i) ?: return@mapIndexed color
+        val t = ((coverage - 0.0065) / (0.08 - 0.0065)).coerceIn(0.0, 1.0)
+        blendField(neutralField, color, (t * t * (3 - 2 * t)).toFloat())
+    })
+}
+
+// 与 ColorUtils.blendARGB 一样按 sRGB 通道截断，便于在 JVM 上验证实际混色结果。
+private fun blendField(from: Int, to: Int, weight: Float): Int {
+    fun channel(shift: Int): Int {
+        val start = (from ushr shift) and 255
+        val end = (to ushr shift) and 255
+        return ((1f - weight) * start + weight * end).toInt() shl shift
+    }
+    return channel(24) or channel(16) or channel(8) or channel(0)
+}
+
+internal const val GridSize = 5
+
+// 每个控制点取邻域加权平均，保留大色块的位置，滤掉封面文字。
+internal fun sampleGlowGrid(pixels: IntArray, side: Int, fallback: Int): List<Int> {
+    val radius = side * 0.32
+    return List(GridSize * GridSize) { index ->
+        val cx = (index % GridSize + 0.5) * side / GridSize
+        val cy = (index / GridSize + 0.5) * side / GridSize
+        var total = 0.0
+        var red = 0.0
+        var green = 0.0
+        var blue = 0.0
+        pixels.forEachIndexed { i, pixel ->
+            val dx = i % side + 0.5 - cx
+            val dy = i / side + 0.5 - cy
+            val w = 1 - (dx * dx + dy * dy) / (radius * radius)
+            if (w > 0 && pixel ushr 24 >= 200) {
+                val weight = w * w
+                total += weight
+                red += (pixel shr 16 and 255) * weight
+                green += (pixel shr 8 and 255) * weight
+                blue += (pixel and 255) * weight
+            }
+        }
+        if (total == 0.0) fallback else (0xff000000.toInt() or
+            ((red / total + 0.5).toInt() shl 16) or ((green / total + 0.5).toInt() shl 8) or
+            (blue / total + 0.5).toInt())
+    }
+}
+
+internal fun meshColors(grid: List<Int>, dark: Boolean): IntArray {
+    val samples = grid.map(Hct::fromInt)
+    val mean = samples.map { it.tone }.average()
+    return IntArray(grid.size) { i ->
+        val sample = samples[i]
+        val delta = ((sample.tone - mean) * 0.25).coerceIn(-6.0, 6.0)
+        Hct.from(sample.hue, (sample.chroma * 0.75).coerceAtMost(39.0), (if (dark) 19 else 91) + delta).toInt()
+    }
 }
