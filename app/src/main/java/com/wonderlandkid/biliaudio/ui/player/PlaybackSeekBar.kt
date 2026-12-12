@@ -60,7 +60,8 @@ internal fun seekAcknowledged(target: Long, actual: Long): Boolean =
     actual == target || (actual > target && actual - target <= 250L)
 
 internal fun spectrumStep(current: Float, target: Float, elapsedMs: Float): Float {
-    val response = if (target > current) BiliMotion.SpectrumRiseMs else BiliMotion.SpectrumFallMs
+    if (target >= current) return target
+    val response = BiliMotion.SpectrumFallMs
     val next = target + (current - target) * exp(-elapsedMs / response)
     return if (abs(next - target) < 0.004f) target else next
 }
@@ -168,15 +169,15 @@ internal fun PlaybackSeekBar(
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) }
             .then(seekGesture)
             .drawWithCache {
-                val count = (size.width / 5.dp.toPx()).toInt().coerceIn(1, 160)
+                val count = (size.width / 6.dp.toPx()).toInt().coerceIn(1, 160)
                 val pitch = size.width / count
-                val radius = minOf(1.65.dp.toPx(), pitch * 0.34f)
+                val radius = minOf(2.dp.toPx(), pitch * 0.34f)
                 val mid = size.height / 2
                 val bars = Path()
                 val fallback = spectrumHeights(trackUid.hashCode(), count)
-                val maxHeight = 16.dp.toPx()
+                val maxHeight = 20.dp.toPx()
                 var previous: FloatArray? = null
-                val cursor = 2.dp.toPx()
+                val dotRadius = 2.dp.toPx()
                 // 进度只在绘制阶段读取，所有柱子共用一条路径。
                 onDrawBehind {
                     val values = levels.value ?: fallback
@@ -194,12 +195,14 @@ internal fun PlaybackSeekBar(
                         if (durationMs > 0 && size.width > 0f) {
                             val x = size.width * progress.value
                             clipRect(right = x) { drawPath(bars, played) }
-                            val left = (x - cursor).coerceIn(0f, maxOf(0f, size.width - cursor * 2))
-                            drawRoundRect(
+                            val inset = minOf(dotRadius, size.width / 2)
+                            drawCircle(
                                 color = played,
-                                topLeft = androidx.compose.ui.geometry.Offset(left, mid - 18.dp.toPx()),
-                                size = androidx.compose.ui.geometry.Size(cursor * 2, 36.dp.toPx()),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(cursor),
+                                radius = inset,
+                                center = androidx.compose.ui.geometry.Offset(
+                                    x.coerceIn(inset, size.width - inset),
+                                    size.height - dotRadius,
+                                ),
                             )
                         }
                     }

@@ -12,11 +12,12 @@ class PlaybackSeekBarTest {
     }
 
     @Test fun smoothLevelsAreFrameRateIndependentAndSettleAtZero() {
-        val first = spectrumStep(0f, 1f, 8f)
-        org.junit.Assert.assertTrue(first > 0f && first < 1f)
-        assertEquals(spectrumStep(0f, 1f, 16f), spectrumStep(first, 1f, 8f), 0.0001f)
+        assertEquals(1f, spectrumStep(0.2f, 1f, 8f), 0f)
+        val first = spectrumStep(1f, 0f, 8f)
+        org.junit.Assert.assertTrue(first > 0.9f && first < 1f)
+        assertEquals(spectrumStep(1f, 0f, 16f), spectrumStep(first, 0f, 8f), 0.0001f)
         var value = 1f
-        repeat(32) { value = spectrumStep(value, 0f, 8f) }
+        repeat(100) { value = spectrumStep(value, 0f, 8f) }
         assertEquals(0f, value, 0f)
     }
 
