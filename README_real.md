@@ -69,4 +69,8 @@ Release 产物在 `app/build/outputs/apk/release/app-release.apk`。发版安装
 
 遇到播放、导入或歌词问题，可从「设置 → 诊断与维护 → 诊断日志」查看或导出记录。反馈时附版本、机型和复现步骤。[排障手册](docs/DEBUGGING.md) · [项目现状与兼容性](docs/PROJECT_STATUS.md)
 
+## 灵感来源与致谢
+
+本项目的灵感很大程度上来源于 [SPICaMusic_Android](https://github.com/yangSpica27/SPICaMusic_Android)。播放页与迷你播放条交互、在线歌词方案、封面取色、导航和动效规范等都从该项目获得启发，在此向原作者致谢。哔哩专辑是独立项目，与 SPICaMusic 没有隶属关系；数据模型和 B 站专辑场景按本项目需求独立实现。
+
 本项目用于播放用户有权访问的内容。B 站音视频版权归原作者及平台所有。
