@@ -82,7 +82,7 @@ internal object LiveSpectrum {
         private var history: History? = null
         private var startUs = Long.MIN_VALUE
         private var filled = 0
-        private var samples = FloatArray(FFT_SIZE)
+        private var samples = FloatArray(0)
 
         override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
             super.configure(audioSinkConfig)
@@ -95,6 +95,7 @@ internal object LiveSpectrum {
 
         private fun resetWindow() {
             lastBufferUs = Long.MIN_VALUE
+            if (rate in 8000..384000) samples = FloatArray(windowSize(rate))
             filled = 0
             startUs = Long.MIN_VALUE
         }
@@ -114,7 +115,7 @@ internal object LiveSpectrum {
             val target = active.get()
             if (target == null) {
                 history = null
-            } else if (channels in 1..32 && rate > 0) {
+            } else if (channels in 1..32 && rate in 8000..384000) {
                 if (history !== target) {
                     history = target
                     resetWindow()
@@ -141,15 +142,8 @@ internal object LiveSpectrum {
             val frames = buffer.remaining() / stride
             var i = 0
             while (i < frames) {
-                if (filled == 0) {
-                    if (startUs != Long.MIN_VALUE && pts >= startUs) {
-                        val skip = ((startUs + 40_000 - pts) * rate / 1_000_000).toInt()
-                        if (skip > i) i = skip
-                        if (i >= frames) return
-                    }
-                    startUs = pts + i * 1_000_000L / rate
-                }
-                val end = minOf(frames, i + FFT_SIZE - filled)
+                if (filled == 0) startUs = pts + i * 1_000_000L / rate
+                val end = minOf(frames, i + samples.size - filled)
                 while (i < end) {
                     val offset = buffer.position() + i++ * stride
                     var mono = 0f
@@ -159,10 +153,13 @@ internal object LiveSpectrum {
                     }
                     samples[filled++] = mono / channels
                 }
-                if (filled == FFT_SIZE) {
+                if (filled == samples.size) {
                     target.publish(Window(startUs, rate, samples))
-                    samples = FloatArray(FFT_SIZE)
-                    filled = 0
+                    // 42.67ms 窗口按 40ms 步长重叠，发布过的数组不再写入。
+                    val hop = rate / 25
+                    filled = samples.size - hop
+                    samples = samples.copyInto(FloatArray(samples.size), startIndex = hop)
+                    startUs = pts + (i - filled) * 1_000_000L / rate
                 }
             }
         }

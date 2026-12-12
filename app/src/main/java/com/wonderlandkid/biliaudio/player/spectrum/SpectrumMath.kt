@@ -7,7 +7,12 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-internal const val FFT_SIZE = 1024
+internal const val FFT_SIZE = 2048
+internal const val ANALYSIS_RATE = 48_000
+
+internal fun windowSize(rate: Int) =
+    ((rate.toLong() * FFT_SIZE + ANALYSIS_RATE - 1) / ANALYSIS_RATE).toInt()
+
 internal const val WAVE_BINS = 640
 
 /** 每个时间片累积各声道均方能量。按整曲峰值归一化，保留 42 dB 动态范围。 */
@@ -45,7 +50,14 @@ internal class SpectrumAnalyzer {
     private val sine = DoubleArray(FFT_SIZE / 2) { -sin(2 * PI * it / FFT_SIZE) }
     private val previous = FloatArray(64)
 
-    fun analyze(samples: FloatArray, rate: Int): FloatArray {
+    private var converter: SpectrumResampler? = null
+
+    fun analyze(input: FloatArray, rate: Int): FloatArray {
+        val samples = if (rate == ANALYSIS_RATE) input else {
+            val resampler = converter?.takeIf { it.rate == rate }
+                ?: SpectrumResampler(rate).also { converter = it }
+            resampler.convert(input)
+        }
         imag.fill(0.0)
         for (i in real.indices) {
             val reversed = Integer.reverse(i) ushr (32 - Integer.numberOfTrailingZeros(FFT_SIZE))
@@ -69,11 +81,11 @@ internal class SpectrumAnalyzer {
             }
             width *= 2
         }
-        val limit = (20000 * FFT_SIZE / rate).coerceIn(previous.size + 1, FFT_SIZE / 2)
+        val limit = 20000 * FFT_SIZE / ANALYSIS_RATE + 1
         var start = 1
         return FloatArray(previous.size) { band ->
             val t = (band + 1.0) / previous.size
-            val end = 2 + band + ((limit - previous.size - 1) * t.pow(3)).toInt()
+            val end = 2 + band + ((limit - previous.size - 1) * t.pow(4)).toInt()
             var peak = 0.0
             for (i in start until end) peak = max(peak, real[i] * real[i] + imag[i] * imag[i])
             start = end
@@ -89,4 +101,39 @@ internal fun barLevel(values: FloatArray, bar: Int, count: Int): Float {
     var sum = 0f
     for (i in from until to) sum += values[i]
     return sum / (to - from)
+}
+
+// 仅转换分析副本。窗化 sinc 在降采样前抑制超声频率折回，系数按采样率复用。
+private class SpectrumResampler(val rate: Int) {
+    private val cutoff = minOf(1.0, 44_000.0 / rate)
+    private val radius = kotlin.math.ceil(8 / cutoff).toInt()
+    private val offsets = IntArray(FFT_SIZE)
+    private val output = FloatArray(FFT_SIZE)
+    private val weights = Array(FFT_SIZE) { i ->
+        val position = i.toDouble() * rate / ANALYSIS_RATE
+        val start = position.toInt() - radius + 1
+        offsets[i] = start
+        val taps = FloatArray(radius * 2) { j ->
+            val distance = start + j - position
+            val x = PI * distance * cutoff
+            val sinc = if (x == 0.0) 1.0 else sin(x) / x
+            (sinc * (0.5 + 0.5 * cos(PI * distance / radius))).toFloat()
+        }
+        val sum = taps.sum()
+        for (j in taps.indices) taps[j] /= sum
+        taps
+    }
+
+    fun convert(input: FloatArray): FloatArray {
+        for (i in output.indices) {
+            val taps = weights[i]
+            val start = offsets[i]
+            var value = 0f
+            for (j in taps.indices) {
+                value += input[(start + j).coerceIn(0, input.lastIndex)] * taps[j]
+            }
+            output[i] = value
+        }
+        return output
+    }
 }

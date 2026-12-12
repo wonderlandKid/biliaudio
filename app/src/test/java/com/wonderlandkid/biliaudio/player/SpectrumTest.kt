@@ -16,7 +16,25 @@ class SpectrumTest {
         }
         assertTrue(peak(220) < peak(1000))
         assertTrue(peak(1000) < peak(8000))
-        assertTrue(SpectrumAnalyzer().analyze(FloatArray(FFT_SIZE), 96000).all { it == 0f })
+        assertTrue(SpectrumAnalyzer().analyze(FloatArray(windowSize(96000)), 96000).all { it == 0f })
+    }
+
+    @Test fun bassPeaksStayAlignedAcrossSourceRates() {
+        for (rate in listOf(44100, 48000, 96000, 192000)) {
+            for (bin in listOf(1, 2, 4, 8)) {
+                val samples = FloatArray(windowSize(rate)) {
+                    sin(2 * PI * bin * ANALYSIS_RATE * it / FFT_SIZE / rate).toFloat()
+                }
+                val bands = SpectrumAnalyzer().analyze(samples, rate)
+                assertEquals(bin - 1, bands.indices.maxBy { bands[it] })
+                assertTrue(bands.max() > 0.95f)
+            }
+        }
+    }
+
+    @Test fun ultrasonicToneDoesNotFoldIntoBass() {
+        val samples = FloatArray(windowSize(96000)) { sin(2 * PI * 47900 * it / 96000).toFloat() }
+        assertTrue(SpectrumAnalyzer().analyze(samples, 96000).max() < 0.1f)
     }
 
     @Test fun loudnessIsTimeOrderedAndExcludesNeighbours() {
