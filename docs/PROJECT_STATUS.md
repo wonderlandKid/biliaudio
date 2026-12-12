@@ -1,9 +1,17 @@
-# 项目现状与交接（v0.104.0）
+# 项目现状与交接（v0.104.1）
 
-> 最后更新：2026-12-13 · 开发版本 v0.104.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-13 · 开发版本 v0.104.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话
+
+v0.104.1（2026-12-13）
+
+运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`，394 项单测通过，Release 构建成功。API 36 模拟器 320 dp 宽度下，两个统计选项均可见，双向切换后标题与列表同步更新。多 P 导入尚未在设备验收。
+
+- 发现页听歌统计改用 M3 Expressive 连体按钮组，按压时相邻按钮联动。空间不足时通过更多菜单切换。
+- 多 P 导入改用可换行的 ToggleButton。两个入口都保留单选行为，重复点按当前项不会重复提交。
+
 
 v0.104.0（2026-12-13）
 

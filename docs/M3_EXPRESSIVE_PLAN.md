@@ -1,10 +1,14 @@
 # Material 3 Expressive 视觉升级计划（提案）
 
+## v0.104.1 单选按钮升级
+
+- 发现页听歌统计采用 ButtonGroup、首尾连接形状和 animateWidth，超出可用宽度的选项进入菜单。
+- 多 P 导入方式采用独立 ToggleButton，在 FlowRow 中按可用宽度换行。归档导入继续使用分段按钮。
+
 ## v0.103.0 组件复查
 
 - 专辑详情主操作采用 Medium Button 的尺寸、图标间距和按下形变。共享 LoadingBox 使用 LoadingIndicator，行内小转圈与确定进度保留原样。
 - 播放进度沿用主题语义色，按产品要求改用自绘柱状波形。下表中的波浪轨道属于历史方案。
-- 下一批候选为发现页统计的两个 ToggleButton（可连接成一组）和 ImportComponents 多 P 二选一（可换 ToggleButton，保留窄屏折行）。归档导入的长文案先保留分段按钮。
 
 ## 历史阶段
 

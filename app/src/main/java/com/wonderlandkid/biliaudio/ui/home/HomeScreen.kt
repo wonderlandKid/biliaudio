@@ -1,12 +1,11 @@
 package com.wonderlandkid.biliaudio.ui.home
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,40 +15,48 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
 import com.wonderlandkid.biliaudio.data.model.Playlist
 import com.wonderlandkid.biliaudio.ui.appViewModel
-import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
-import com.wonderlandkid.biliaudio.ui.components.BiliAlbumRow
-import com.wonderlandkid.biliaudio.ui.components.BiliSectionContainer
 import com.wonderlandkid.biliaudio.ui.components.AlbumCard
 import com.wonderlandkid.biliaudio.ui.components.AlbumHeroCarousel
+import com.wonderlandkid.biliaudio.ui.components.BiliAlbumRow
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
+import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
 import com.wonderlandkid.biliaudio.ui.components.BiliSection
+import com.wonderlandkid.biliaudio.ui.components.BiliSectionContainer
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
@@ -278,6 +285,50 @@ private fun PlaylistsPreviewSection(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StatsModeButtons(mode: HomeStatsMode, onModeChange: (HomeStatsMode) -> Unit) {
+    ButtonGroup(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = BiliLayout.groupItemHorizontal)
+            .padding(top = 20.dp, bottom = Spacing.sm)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(menuState = it) },
+    ) {
+        HomeStatsMode.entries.forEachIndexed { index, option ->
+            customItem(
+                buttonGroupContent = {
+                    val interaction = remember { MutableInteractionSource() }
+                    ToggleButton(
+                        checked = option == mode,
+                        onCheckedChange = { if (it) onModeChange(option) },
+                        shapes = if (index == 0) ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                        interactionSource = interaction,
+                        modifier = Modifier
+                            .animateWidth(interactionSource = interaction, compressionLimit = Spacing.sm)
+                            .semantics { role = Role.RadioButton },
+                    ) {
+                        Text(option.label, maxLines = 1, softWrap = false)
+                    }
+                },
+                menuContent = { menu ->
+                    DropdownMenuItem(
+                        text = { Text(option.label) },
+                        enabled = option != mode,
+                        onClick = {
+                            menu.dismiss()
+                            onModeChange(option)
+                        },
+                    )
+                },
+            )
+        }
+    }
+}
+
 @Composable
 private fun StatsPreviewSection(
     mode: HomeStatsMode,
@@ -297,34 +348,7 @@ private fun StatsPreviewSection(
             TextButton(onClick = onOpenAll) { Text("查看全部") }
         },
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                // v0.70.0：胶囊原本贴着卡片上沿，补顶部留白（下方条目行仍保持紧凑）。
-                .padding(
-                    start = BiliLayout.groupItemHorizontal,
-                    end = BiliLayout.groupItemHorizontal,
-                    // 胶囊是「有形状的填充物」，和卡片边缘之间需要比无边界文字行更大的视觉留白，
-                    // 否则同一个 16dp 数值在列表行上不挤、在胶囊上就挤。
-                    top = 20.dp,
-                    bottom = Spacing.sm,
-                ),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            // v0.76.0：M3E ToggleButton（有体积的"开关按钮"）替代轻量 FilterChip。
-            ToggleButton(
-                checked = mode == HomeStatsMode.ALBUM_LISTEN_TIME,
-                onCheckedChange = { onModeChange(HomeStatsMode.ALBUM_LISTEN_TIME) },
-            ) {
-                Text("专辑时长")
-            }
-            ToggleButton(
-                checked = mode == HomeStatsMode.TRACK_PLAY_COUNT,
-                onCheckedChange = { onModeChange(HomeStatsMode.TRACK_PLAY_COUNT) },
-            ) {
-                Text("歌曲次数")
-            }
-        }
+        StatsModeButtons(mode, onModeChange)
         when (mode) {
             HomeStatsMode.ALBUM_LISTEN_TIME -> {
                 if (albums.isEmpty()) {

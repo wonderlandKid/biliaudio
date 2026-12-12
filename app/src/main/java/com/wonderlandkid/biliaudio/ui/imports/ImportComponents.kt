@@ -31,7 +31,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ToggleButton
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -367,17 +370,23 @@ fun VideoPreviewCard(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    FilterChip(
-                        selected = state.importMode == ImportMode.SINGLE_VIDEO,
-                        onClick = { onImportModeChange(ImportMode.SINGLE_VIDEO) },
-                        label = { Text("整段视频") },
-                    )
-                    FilterChip(
-                        selected = state.importMode == ImportMode.MULTI_PAGE,
-                        onClick = { onImportModeChange(ImportMode.MULTI_PAGE) },
-                        label = { Text("按分 P 自动分曲") },
-                    )
+                FlowRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    ImportMode.entries.forEach { option ->
+                        ToggleButton(
+                            checked = state.importMode == option,
+                            onCheckedChange = { if (it) onImportModeChange(option) },
+                            modifier = Modifier.semantics { role = Role.RadioButton },
+                        ) {
+                            Text(when (option) {
+                                ImportMode.SINGLE_VIDEO -> "整段视频"
+                                ImportMode.MULTI_PAGE -> "按分 P 自动分曲"
+                            })
+                        }
+                    }
                 }
                 Text(
                     text = if (state.importMode == ImportMode.MULTI_PAGE) {
