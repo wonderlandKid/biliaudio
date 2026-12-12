@@ -1,9 +1,16 @@
-# 项目现状与交接（v0.104.1）
+# 项目现状与交接（v0.104.2）
 
-> 最后更新：2026-12-13 · 开发版本 v0.104.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-13 · 开发版本 v0.104.2。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话
+
+v0.104.2（2026-12-13）
+运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`，396 项单测通过，Release 构建成功。真机待验收连续跳转、慢速收放和高刷新率频谱。
+
+- 点按和拖动松手后，进度光标与时间标签共同保留目标位置，等待播放器确认。切歌、错误和超时释放等待。
+- 实时频谱按显示帧缓动，暂停收至零电平。收起和展开时保留所选样式，跟随底部控件一起淡入淡出。
+
 
 v0.104.1（2026-12-13）
 

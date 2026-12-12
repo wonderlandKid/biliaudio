@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.RoundRect
@@ -25,13 +28,21 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.player.spectrum.LiveSpectrum
 import com.wonderlandkid.biliaudio.player.spectrum.barLevel
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
+import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.random.Random
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.produceIn
 
 internal val SeekBarHeight = 48.dp
 
@@ -45,18 +56,52 @@ internal fun spectrumHeights(seed: Int, count: Int): FloatArray {
     }
 }
 
+internal fun seekAcknowledged(target: Long, actual: Long): Boolean =
+    actual == target || (actual > target && actual - target <= 250L)
+
+internal fun spectrumStep(current: Float, target: Float, elapsedMs: Float): Float {
+    val response = if (target > current) BiliMotion.SpectrumRiseMs else BiliMotion.SpectrumFallMs
+    val next = target + (current - target) * exp(-elapsedMs / response)
+    return if (abs(next - target) < 0.004f) target else next
+}
+
+private val quiet = FloatArray(64)
+
+@Composable
+private fun rememberLiveLevels(playing: Boolean, discontinuity: Long): State<FloatArray> {
+    val output = remember(discontinuity) { mutableStateOf(quiet) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, playing, discontinuity) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val targets = if (playing) LiveSpectrum.levels() else kotlinx.coroutines.flow.flowOf(quiet)
+            val samples = targets.conflate().produceIn(this)
+            for (initial in samples) {
+                var target = initial
+                var lastFrame = 0L
+                // 新数据只替换目标，不取消已安排的绘制帧。稳定后挂起等待下一次采样。
+                while (!output.value.contentEquals(target)) {
+                    val frame = withFrameNanos { it }
+                    samples.tryReceive().getOrNull()?.let { target = it }
+                    val dt = if (lastFrame == 0L) 8f else ((frame - lastFrame) / 1_000_000f).coerceAtMost(40f)
+                    lastFrame = frame
+                    val current = output.value
+                    output.value = FloatArray(target.size) { spectrumStep(current[it], target[it], dt) }
+                }
+            }
+        }
+    }
+    return output
+}
+
 @Composable
 internal fun rememberSeekLevels(state: PlaybackState, visible: Boolean): State<FloatArray?> {
     val visualization = rememberAppContainer().seekVisualization
     val live by visualization.realtime.collectAsStateWithLifecycle()
     val track = state.currentTrack
-    if (!visible || track == null) return rememberUpdatedState(null)
+    if (!visible || track == null) return rememberUpdatedState(if (live) quiet else null)
     return androidx.compose.runtime.key(track.uid, track.playbackStartMs, track.durationMs, live) {
         if (live) {
-            val stream = remember(state.isPlaying, state.positionDiscontinuitySeq) {
-                if (state.isPlaying) LiveSpectrum.levels() else kotlinx.coroutines.flow.emptyFlow()
-            }
-            stream.collectAsStateWithLifecycle(initialValue = remember { FloatArray(64) })
+            rememberLiveLevels(state.isPlaying, state.positionDiscontinuitySeq)
         } else {
             remember(track) { visualization.waveform(track) }.collectAsStateWithLifecycle(initialValue = null)
         }
@@ -79,6 +124,7 @@ internal fun PlaybackSeekBar(
     val progress = rememberUpdatedState(fraction)
 
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val latestSeek = rememberUpdatedState(onSeek)
     val seekGesture = if (enabled && durationMs > 0) {
         Modifier.pointerInput(trackUid, durationMs, rtl) {
             fun update(x: Float): Long {
@@ -99,7 +145,7 @@ internal fun PlaybackSeekBar(
                         val target = update(change.position.x)
                         change.consume()
                         if (!change.pressed) {
-                            onSeek(target)
+                            latestSeek.value(target)
                             break
                         }
                     }

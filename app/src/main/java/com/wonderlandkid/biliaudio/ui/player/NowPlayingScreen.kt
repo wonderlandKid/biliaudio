@@ -584,7 +584,12 @@ private fun NowPlayingMedia(
                     .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() }),
             ) {
                 if (progress > 0f) {
-                    NowPlayingSeekArea(state, coverVisible = trimAvailable, enabled = expanded, onSeek = onSeek)
+                    NowPlayingSeekArea(
+                        state = state,
+                        coverVisible = footerReveal > 0f,
+                        enabled = expanded,
+                        onSeek = onSeek,
+                    )
                 }
             }
             Box {
@@ -662,15 +667,39 @@ private fun NowPlayingSeekArea(
     enabled: Boolean,
     onSeek: (Long) -> Unit,
 ) {
-    val preview = remember(state.currentTrack?.uid, state.trackDurationMs) { mutableStateOf<Long?>(null) }
+    val uid = state.currentTrack?.uid
+    val duration = state.trackDurationMs
+    val preview = remember(uid, duration) { mutableStateOf<Long?>(null) }
+    val pending = remember(uid, duration) { mutableStateOf<Long?>(null) }
+    val seekSequence = remember(uid, duration) { mutableStateOf(0L) }
+    val target = pending.value
+    val confirmed = target != null && (state.positionMs == target ||
+        (state.positionDiscontinuitySeq != seekSequence.value && seekAcknowledged(target, state.positionMs)))
+    LaunchedEffect(target, confirmed, state.error, uid, duration) {
+        if (target == null) return@LaunchedEffect
+        if (!confirmed && state.error == null) {
+            delay(1500)
+            Diag.log(DiagTag.NOW_PLAYING, "seek preview timeout")
+        }
+        pending.value = null
+    }
+    // 松手先交给待确认位置，直到播放状态追上，时间标签和光标始终使用同一个值。
+    val displayed = preview.value ?: target ?: state.positionMs
     Column {
         PlaybackSeekBar(
             levels = rememberSeekLevels(state, coverVisible),
             trackUid = state.currentTrack?.uid,
-            onPreview = { preview.value = it },
-            positionMs = preview.value ?: state.positionMs,
+            onPreview = {
+                if (it != null) pending.value = null
+                preview.value = it
+            },
+            positionMs = displayed,
             durationMs = state.trackDurationMs,
-            onSeek = onSeek,
+            onSeek = { position ->
+                seekSequence.value = state.positionDiscontinuitySeq
+                pending.value = position
+                onSeek(position)
+            },
             enabled = enabled,
         )
         Spacer(Modifier.height(Spacing.xs))
@@ -679,7 +708,7 @@ private fun NowPlayingSeekArea(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = TimeUtils.formatDuration(preview.value ?: state.positionMs),
+                text = TimeUtils.formatDuration(displayed),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

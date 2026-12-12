@@ -4,6 +4,22 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PlaybackSeekBarTest {
+    @Test fun seekRejectsOldPositionAndAcceptsPlaybackAdvance() {
+        org.junit.Assert.assertFalse(seekAcknowledged(10000, 1000))
+        org.junit.Assert.assertFalse(seekAcknowledged(1000, 10000))
+        org.junit.Assert.assertTrue(seekAcknowledged(1000, 1000))
+        org.junit.Assert.assertTrue(seekAcknowledged(1000, 1050))
+    }
+
+    @Test fun smoothLevelsAreFrameRateIndependentAndSettleAtZero() {
+        val first = spectrumStep(0f, 1f, 8f)
+        org.junit.Assert.assertTrue(first > 0f && first < 1f)
+        assertEquals(spectrumStep(0f, 1f, 16f), spectrumStep(first, 1f, 8f), 0.0001f)
+        var value = 1f
+        repeat(32) { value = spectrumStep(value, 0f, 8f) }
+        assertEquals(0f, value, 0f)
+    }
+
     @Test
     fun spectrumIsStableAndBounded() {
         val bars = spectrumHeights(42, 160)
