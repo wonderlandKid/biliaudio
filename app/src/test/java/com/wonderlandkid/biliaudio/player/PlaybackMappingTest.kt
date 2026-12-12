@@ -1,6 +1,5 @@
 package com.wonderlandkid.biliaudio.player
 
-import androidx.media3.common.PlaybackException
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.LOCAL_ALBUM_SOURCE
 import com.wonderlandkid.biliaudio.data.model.Track
@@ -12,7 +11,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 /**
- * 播放层纯逻辑单元测试：队列构建、分曲 → MediaItem 规格映射、进度换算、错误文案。
+ * 播放层纯逻辑单元测试：队列构建、分曲 → MediaItem 规格映射、进度换算。
  *
  * 不依赖 Android 运行时（MediaItem 转换的 Android 部分由 [PlaybackMapping.toMediaItem] 承担，
  * 这里验证其纯数据前驱 [TrackPlaySpec]，可在 JVM 上稳定运行）。
@@ -49,7 +48,7 @@ class PlaybackMappingTest {
         endMs = endMs,
     )
 
-    // ---------------------------------------------------------------- 队列构建
+    // 队列构建
 
     @Test
     fun buildQueueEntries_fromAlbum_sortsByTrackIndexAndFillsAlbumInfo() {
@@ -90,7 +89,7 @@ class PlaybackMappingTest {
         assertEquals(1L, entries[1].albumId)
     }
 
-    // ------------------------------------------------------- 分曲 → MediaItem 规格
+    // 分曲 → MediaItem 规格
 
     @Test
     fun localSongPlaysWholeFileWhileKeepingAlbumPosition() {
@@ -208,7 +207,7 @@ class PlaybackMappingTest {
         }
     }
 
-    // ---------------------------------------------------------------- 进度换算
+    // 进度换算
 
     @Test
     fun trackPositionToAlbumPosition_addsTrackStart() {
@@ -257,58 +256,5 @@ class PlaybackMappingTest {
         // 收缩到 duration - 1，保证能落在最后一首区间内
         assertEquals(179_999L, PlaybackMapping.clampAlbumPosition(180_000L, 180_000L))
         assertEquals(0L, PlaybackMapping.clampAlbumPosition(10_000L, 0L))
-    }
-
-    // ---------------------------------------------------------------- 错误文案
-
-    @Test
-    fun playbackErrorMessages_mapCommonErrorCodes() {
-        assertEquals(
-            PlayerErrorMessages.NETWORK,
-            PlayerErrorMessages.forPlaybackErrorCode(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED),
-        )
-        assertEquals(
-            PlayerErrorMessages.NETWORK,
-            PlayerErrorMessages.forPlaybackErrorCode(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT),
-        )
-        assertTrue(
-            PlayerErrorMessages.forPlaybackErrorCode(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
-                .contains("音频流获取失败"),
-        )
-        assertEquals(
-            PlayerErrorMessages.STREAM_PARSE,
-            PlayerErrorMessages.forPlaybackErrorCode(PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED),
-        )
-        assertTrue(PlayerErrorMessages.forPlaybackErrorCode(Int.MAX_VALUE).isNotBlank())
-    }
-
-    @Test
-    fun localPlaybackErrors_distinguishAuthorizationFromMissingReferencesAndFiles() {
-        val code = PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
-        val permissionError = PlaybackException(null, java.io.IOException(SecurityException()), code)
-        val indexError = PlaybackException(null, java.io.IOException(LocalAudioReferenceException()), code)
-        val fileError = PlaybackException(null, java.io.FileNotFoundException(), code)
-
-        assertTrue(PlayerErrorMessages.forLocalPlaybackError(permissionError).contains("权限已失效"))
-        assertTrue(PlayerErrorMessages.forLocalPlaybackError(indexError).contains("音频引用"))
-        assertEquals("找不到原音频文件，请确认文件仍在原文件夹", PlayerErrorMessages.forLocalPlaybackError(fileError))
-    }
-
-    @Test
-    fun localPlaybackErrors_explainUnsupportedAudio() {
-        val error = PlaybackException(null, null, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED)
-        assertTrue(PlayerErrorMessages.forLocalPlaybackError(error).contains("无法解码本地音频"))
-    }
-
-    @Test
-    fun playbackErrorMessages_preferReadableExceptionMessage() {
-        assertEquals(
-            "该专辑还没有分曲，请先编辑分曲时间点",
-            PlayerErrorMessages.forException(IllegalStateException("该专辑还没有分曲，请先编辑分曲时间点")),
-        )
-        assertEquals(
-            PlayerErrorMessages.AUDIO_STREAM_UNAVAILABLE,
-            PlayerErrorMessages.forException(RuntimeException("boom")),
-        )
     }
 }

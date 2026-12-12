@@ -6,44 +6,17 @@ import org.junit.Test
 class LyricsTextTest {
 
     @Test
-    fun cleanTitle_stripsDotAndChineseCommaNumberPrefixes() {
-        assertEquals("晴天", LyricsText.cleanTitle("1. 晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("1.晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("01、晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("02: 晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("3）晴天"))
-    }
-
-    @Test
-    fun cleanTitle_stripsBracketNumberPrefixes() {
-        assertEquals("晴天", LyricsText.cleanTitle("（3）晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("(3) 晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("【7】晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("[12] 晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("<5>晴天"))
-    }
-
-    @Test
-    fun cleanTitle_stripsPageAndOrderPrefixes() {
-        assertEquals("晴天", LyricsText.cleanTitle("P1 晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("p2.晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("第1首 晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("第三曲：晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("No.1 晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("Track 3 晴天"))
-    }
-
-    @Test
-    fun cleanTitle_stripsMultiplePrefixesRepeatedly() {
-        assertEquals("晴天", LyricsText.cleanTitle("P1 01、晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("(2) 3. 晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("第1首 P2 07.晴天"))
-    }
-
-    @Test
-    fun cleanTitle_stripsSeparatorsLeftBehindByPrefix() {
-        assertEquals("晴天", LyricsText.cleanTitle("1. - 晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("  02、  晴天  "))
+    fun `去除编号、分P和组合前缀`() {
+        val titles = listOf(
+            "1. 晴天", "1.晴天", "01、晴天", "02: 晴天", "3）晴天", "01_晴天", "2_晴天",
+            "（3）晴天", "(3) 晴天", "【7】晴天", "[12] 晴天", "<5>晴天",
+            "P1 晴天", "p2.晴天", "第1首 晴天", "第三曲：晴天", "No.1 晴天", "Track 3 晴天",
+            "P1 01、晴天", "(2) 3. 晴天", "第1首 P2 07.晴天",
+            "1. - 晴天", "  02、  晴天  ",
+        )
+        for (title in titles) {
+            assertEquals("清洗 '$title'", "晴天", LyricsText.cleanTitle(title))
+        }
     }
 
     @Test
@@ -53,12 +26,6 @@ class LyricsTextTest {
         assertEquals("Come Together", LyricsText.cleanTitle("Abbey Road_01_Come Together"))
         assertEquals("晴天", LyricsText.cleanTitle("周杰伦 02 晴天"))
         assertEquals("晴天", LyricsText.cleanTitle("周杰伦_02_晴天"))
-    }
-
-    @Test
-    fun cleanTitle_stripsUnderscoreNumberPrefix() {
-        assertEquals("晴天", LyricsText.cleanTitle("01_晴天"))
-        assertEquals("晴天", LyricsText.cleanTitle("2_晴天"))
     }
 
     @Test

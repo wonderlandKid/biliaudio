@@ -8,31 +8,16 @@ import org.junit.Test
 class BiliUrlParserTest {
 
     @Test
-    fun `裸 BV 号`() {
-        assertEquals(
-            BiliUrlParser.VideoRef.Bvid("BV1GJ411x7h7"),
-            BiliUrlParser.parse("BV1GJ411x7h7"),
+    fun `从裸号、链接和分享文本中提取 BV`() {
+        val inputs = listOf(
+            "BV1GJ411x7h7",
+            "  BV1GJ411x7h7  ",
+            "https://www.bilibili.com/video/BV1GJ411x7h7?p=2&spm_id_from=333.999",
+            "看看这个 BV1GJ411x7h7 吧",
         )
-        assertEquals(
-            BiliUrlParser.VideoRef.Bvid("BV1GJ411x7h7"),
-            BiliUrlParser.parse("  BV1GJ411x7h7  "),
-        )
-    }
-
-    @Test
-    fun `完整视频链接`() {
-        assertEquals(
-            BiliUrlParser.VideoRef.Bvid("BV1GJ411x7h7"),
-            BiliUrlParser.parse("https://www.bilibili.com/video/BV1GJ411x7h7?p=2&spm_id_from=333.999"),
-        )
-    }
-
-    @Test
-    fun `文本中的 BV 号`() {
-        assertEquals(
-            BiliUrlParser.VideoRef.Bvid("BV1GJ411x7h7"),
-            BiliUrlParser.parse("看看这个 BV1GJ411x7h7 吧"),
-        )
+        for (input in inputs) {
+            assertEquals(input, BiliUrlParser.VideoRef.Bvid("BV1GJ411x7h7"), BiliUrlParser.parse(input))
+        }
     }
 
     @Test

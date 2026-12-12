@@ -9,65 +9,18 @@ import org.junit.Test
  */
 class SplitTextParserTest {
 
-    // ------------------------------------------------------------------
+    private fun sample(name: String): String =
+        requireNotNull(javaClass.getResource("/split-text/$name")) { "缺少分割点样例 $name" }
+            .readText().trimEnd()
+
     // 格式 1：编号 + 歌名 + 时间（时间在后，标题与时间之间可能没有空格）
-    // ------------------------------------------------------------------
-    private val formatNumberedTitleTime = """
-        1.Breakaway00:00
-        2.Since U Been Gone03:57
-        3.Behind These Hazel Eyes07:06
-        4.Because of You10:25
-        5.Gone14:04
-        6.Addicted17:32
-        7.Where Is Your Heart21:29
-        8.Walk Away26:08
-        9.You Found Me29:17
-        10.I Hate Myself For Losing You32:56
-        11.Hear Me36:17
-        12.Beautiful Disaster(Live)40:13
-        13.Miss Independent44:48
-        14.Low48:23
-    """.trimIndent()
+    private val formatNumberedTitleTime by lazy { sample("numbered-title-time.txt") }
 
-    // ------------------------------------------------------------------
     // 格式 2：时间 + 歌名（时间在前）
-    // ------------------------------------------------------------------
-    private val formatTimeTitle = """
-        00:00 Tap Out
-        03:42 All The Time
-        06:44 One Way Trigger
-        10:46 Welcome To Japan
-        14:37 80's Comedown Machine
-        19:36 50/50
-        22:19 Slow Animals
-        26:40 Partners In Crime
-        30:01 Chances
-        33:38 Happy Ending
-        36:30 Call It Fate, Call It Karma
-    """.trimIndent()
+    private val formatTimeTitle by lazy { sample("time-title.txt") }
 
-    // ------------------------------------------------------------------
     // 格式 3：歌名 + 时间（时间在后，首行有前导空格，部分行无空格）
-    // ------------------------------------------------------------------
-    private val formatTitleTime = """
-         Come Together00:00
-        Something04:20
-        Maxwell's Silver Hammer07:22
-        Oh! Darling 10:50
-        Octopus's Garden14:17
-        I Want You (She's So Heavy)17:08
-        Here Comes The Sun24:55
-        Because28:01
-        You Never Give Me Your Money30:47
-        Sun King34:50
-        Mean Mr Mustard37:16
-        Polythene Pam38:23
-        She Came In Through The Bathroom Window39:35
-        Golden Slumbers41:34
-        Carry That Weight43:06
-        The End44:42
-        Her Majesty47:04
-    """.trimIndent()
+    private val formatTitleTime by lazy { sample("title-time.txt") }
 
     @Test
     fun `格式1 编号加歌名加时间`() {
@@ -214,33 +167,8 @@ class SplitTextParserTest {
         assertEquals(2_190_000L, specs.last().startMs)
     }
 
-    // ------------------------------------------------------------------
     // 现场演唱会专辑：总时长超过 99 分钟，分钟位会出现 3 位数（103:48 / 118:36）
-    // ------------------------------------------------------------------
-    private val formatLiveConcertOver99Minutes = """
-        1. Neon 0:00
-        2. Stop This Train 5:45
-        3. In Your Atmosphere 10:45
-        4. Daughters 16:31
-        5. Free Fallin 21:35
-        6. Everyday I Have the Blues 25:59
-        7. Wait Until Tomorrow 31:13
-        8. Who Did You Think I Was 34:32
-        9. Come When I Call 38:56
-        10. Good Love Is On the Way 42:19
-        11. Out of My Mind 46:38
-        12. Vultures 56:49
-        13. Bold As Love 62:09
-        14. Waiting On the World to Change 70:46
-        15. Slow Dancing In a Burning Room 74:37
-        16. Why Georgia 79:57
-        17. The Heart of Life 84:24
-        18. I Don't Need No Doctor 88:04
-        19. Gravity 94:05
-        20. I Don't Trust Myself (With Loving You) 103:48
-        21. Belief 112:33
-        22. I'm Gonna Find Another You 118:36
-    """.trimIndent()
+    private val formatLiveConcertOver99Minutes by lazy { sample("live-concert-over99-minutes.txt") }
 
     @Test
     fun `支持超过 99 分钟的演唱会专辑（3 位分钟数）`() {
@@ -280,9 +208,7 @@ class SplitTextParserTest {
         assertEquals("Very Long Song", result.segments[1].title)
     }
 
-    // ------------------------------------------------------------------
     // 用户手动指定时间格式（导入弹窗里的「自动 / 分:秒 / 时:分:秒」）
-    // ------------------------------------------------------------------
 
     @Test
     fun `手动指定分秒格式可解析整份演唱会文本`() {

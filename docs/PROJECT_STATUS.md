@@ -1,13 +1,14 @@
-# 项目现状与交接（v0.104.6）
+# 项目现状与交接（v0.104.7）
 
-> 最后更新：2026-12-13 · 开发版本 v0.104.6。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-13 · 开发版本 v0.104.7。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 一句话
 
-v0.104.6（2026-12-13）
-运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`，400 项单测通过，Release 构建成功。真机待验收连续跳转、慢速收放和高刷新率频谱。
+v0.104.7（2026-12-13）
+运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`，385 项单测通过，Release 构建成功。真机待验收连续跳转、慢速收放和高刷新率频谱。
 
+- 测试分类和维护方式见 [TESTING.md](TESTING.md)。
 - 实时频谱统一 48kHz / 2048 点，频点间距约 23.44Hz。覆盖 44.1、48、96、192kHz 合成低音与超声混叠回归。
 - 两种轨道统一高 64dp，最大柱高 52dp。封面根据进度区实测高度留出空间。
 - 实时频谱按采样节奏缓动，输出时钟短时推算上限 400ms。真机复测约 12 秒未再记录超过 100ms 的采样间隔。gfxinfo 现行卡顿率 0%，legacy 70.8%，不据此推断实际呈现帧率。

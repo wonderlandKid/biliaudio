@@ -19,21 +19,14 @@ class LyricsClockTest {
     ): Long = effectiveTimeMs(positionMs, isPlaying, delayMs, durationMs, seq)
 
     @Test
-    fun playing_extrapolatesBetweenTicks() {
-        val clock = clock()
-        assertEquals(500L, clock.time(500))
-        now = 1_400
-
-        assertEquals(900L, clock.time(500))
-    }
-
-    @Test
-    fun playing_appliesOffsetAfterExtrapolation() {
-        val clock = clock()
-        assertEquals(700L, clock.time(500, delayMs = 200))
-        now = 1_400
-
-        assertEquals(1_100L, clock.time(500, delayMs = 200))
+    fun `播放以首次位置为起点，按时间差外推并应用偏移`() {
+        for (offset in listOf(0L, 200L)) {
+            now = 1_000
+            val clock = clock()
+            assertEquals("初始偏移 $offset", 500L + offset, clock.time(500, delayMs = offset))
+            now += 400
+            assertEquals("外推偏移 $offset", 900L + offset, clock.time(500, delayMs = offset))
+        }
     }
 
     @Test
@@ -70,13 +63,6 @@ class LyricsClockTest {
         now = 2_000
 
         assertEquals(1_500L, clock.time(1_400))
-    }
-
-    @Test
-    fun firstCall_usesPositionAsBaseline() {
-        val clock = clock()
-
-        assertEquals(500L, clock.time(500))
     }
 
     @Test
