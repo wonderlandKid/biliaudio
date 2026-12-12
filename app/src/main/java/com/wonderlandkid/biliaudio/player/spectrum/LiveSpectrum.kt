@@ -21,7 +21,12 @@ private data class Window(val timeUs: Long, val rate: Int, val samples: FloatArr
 private class History {
     private val frames = AtomicReferenceArray<Window>(40)
     private var next = 0
-    @Volatile var positionUs = Long.MIN_VALUE
+    private data class Anchor(val positionUs: Long, val nanos: Long)
+    @Volatile private var anchor: Anchor? = null
+
+    fun sync(positionUs: Long) {
+        if (positionUs != anchor?.positionUs) anchor = Anchor(positionUs, System.nanoTime())
+    }
 
     fun publish(frame: Window) {
         frames.set(next, frame)
@@ -29,7 +34,12 @@ private class History {
     }
 
     fun current(): Window? {
-        val now = positionUs
+        // 输出时钟可能只在查询进度时更新。仅在短间隔内推进窗口选择，避免长时间停留于同一帧。
+        val clock = anchor ?: return null
+        if (clock.positionUs == Long.MIN_VALUE) return null
+        val elapsedUs = (System.nanoTime() - clock.nanos) / 1000
+        if (elapsedUs > 400_000L) return null
+        val now = clock.positionUs + elapsedUs
         var best: Window? = null
         for (i in 0 until frames.length()) {
             val frame = frames.get(i) ?: continue
@@ -96,7 +106,7 @@ internal object LiveSpectrum {
 
         override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
             val position = super.getCurrentPositionUs(sourceEnded)
-            active.get()?.positionUs = position
+            active.get()?.sync(position)
             return position
         }
 

@@ -38,6 +38,8 @@ import com.wonderlandkid.biliaudio.player.spectrum.barLevel
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import com.wonderlandkid.biliaudio.util.Diag
+import com.wonderlandkid.biliaudio.ui.DiagTag
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.random.Random
@@ -59,11 +61,25 @@ internal fun spectrumHeights(seed: Int, count: Int): FloatArray {
 internal fun seekAcknowledged(target: Long, actual: Long): Boolean =
     actual == target || (actual > target && actual - target <= 250L)
 
-internal fun spectrumStep(current: Float, target: Float, elapsedMs: Float): Float {
-    if (target >= current) return target
-    val response = BiliMotion.SpectrumFallMs
-    val next = target + (current - target) * exp(-elapsedMs / response)
-    return if (abs(next - target) < 0.004f) target else next
+internal fun softenBands(raw: FloatArray) = FloatArray(raw.size) { i ->
+    val left = raw[maxOf(i - 1, 0)]
+    val right = raw[minOf(i + 1, raw.lastIndex)]
+    raw[i] * 0.7f + (left + right) * 0.15f
+}
+
+internal fun updateInterval(previous: Float, measured: Float): Float =
+    previous * 0.75f + measured.coerceIn(32f, 64f) * 0.25f
+
+// 时长表示走完剩余距离的 90%。每帧只计算两次指数，频段共享系数。
+internal fun smoothFrame(current: FloatArray, target: FloatArray, dt: Float, interval: Float): FloatArray {
+    val elapsed = -2.302585f * dt * 40f / interval
+    val rise = exp(elapsed / BiliMotion.SpectrumRiseMs)
+    val fall = exp(elapsed / BiliMotion.SpectrumFallMs)
+    return FloatArray(target.size) { i ->
+        val delta = current[i] - target[i]
+        val rest = delta * if (delta < 0f) rise else fall
+        if (abs(rest) < 0.001f) target[i] else target[i] + rest
+    }
 }
 
 private val quiet = FloatArray(64)
@@ -76,17 +92,30 @@ private fun rememberLiveLevels(playing: Boolean, discontinuity: Long): State<Flo
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val targets = if (playing) LiveSpectrum.levels() else kotlinx.coroutines.flow.flowOf(quiet)
             val samples = targets.conflate().produceIn(this)
+            var interval = 40f
+            var lastSample = 0L
+            var reportedGap = false
+            fun accept(raw: FloatArray, now: Long): FloatArray {
+                if (lastSample != 0L) {
+                    val gap = (now - lastSample) / 1_000_000f
+                    interval = updateInterval(interval, gap)
+                    if (!reportedGap && gap > 100f) {
+                        reportedGap = true
+                        Diag.log(DiagTag.NOW_PLAYING, "spectrum sample gapMs=${gap.toInt()}")
+                    }
+                }
+                lastSample = now
+                return softenBands(raw)
+            }
             for (initial in samples) {
-                var target = initial
+                var target = accept(initial, System.nanoTime())
                 var lastFrame = 0L
-                // 新数据只替换目标，不取消已安排的绘制帧。稳定后挂起等待下一次采样。
                 while (!output.value.contentEquals(target)) {
                     val frame = withFrameNanos { it }
-                    samples.tryReceive().getOrNull()?.let { target = it }
-                    val dt = if (lastFrame == 0L) 8f else ((frame - lastFrame) / 1_000_000f).coerceAtMost(40f)
+                    samples.tryReceive().getOrNull()?.let { target = accept(it, System.nanoTime()) }
+                    val dt = if (lastFrame == 0L) 8f else ((frame - lastFrame) / 1_000_000f).coerceAtMost(24f)
                     lastFrame = frame
-                    val current = output.value
-                    output.value = FloatArray(target.size) { spectrumStep(current[it], target[it], dt) }
+                    output.value = smoothFrame(output.value, target, dt, interval)
                 }
             }
         }

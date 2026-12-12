@@ -12,13 +12,24 @@ class PlaybackSeekBarTest {
     }
 
     @Test fun smoothLevelsAreFrameRateIndependentAndSettleAtZero() {
-        assertEquals(1f, spectrumStep(0.2f, 1f, 8f), 0f)
-        val first = spectrumStep(1f, 0f, 8f)
-        org.junit.Assert.assertTrue(first > 0.9f && first < 1f)
-        assertEquals(spectrumStep(1f, 0f, 16f), spectrumStep(first, 0f, 8f), 0.0001f)
-        var value = 1f
-        repeat(100) { value = spectrumStep(value, 0f, 8f) }
-        assertEquals(0f, value, 0f)
+        val zero = floatArrayOf(0f)
+        val peak = floatArrayOf(1f)
+        val first = smoothFrame(zero, peak, 8f, 40f)
+        org.junit.Assert.assertTrue(first[0] in 0.2f..0.4f)
+        assertEquals(smoothFrame(zero, peak, 16f, 40f)[0], smoothFrame(first, peak, 8f, 40f)[0], 0.0001f)
+        var value = peak
+        repeat(48) { value = smoothFrame(value, zero, 8f, 40f) }
+        assertEquals(0f, value[0], 0f)
+    }
+
+    @Test fun neighboringBandsPreserveSilenceAndSpreadPeaks() {
+        org.junit.Assert.assertArrayEquals(floatArrayOf(.15f,.7f,.15f), softenBands(floatArrayOf(0f,1f,0f)), .0001f)
+        org.junit.Assert.assertArrayEquals(FloatArray(64), softenBands(FloatArray(64)), 0f)
+    }
+
+    @Test fun intervalRejectsExtremeGaps() {
+        assertEquals(46f, updateInterval(40f, 500f), .001f)
+        assertEquals(38f, updateInterval(40f, 0f), .001f)
     }
 
     @Test
