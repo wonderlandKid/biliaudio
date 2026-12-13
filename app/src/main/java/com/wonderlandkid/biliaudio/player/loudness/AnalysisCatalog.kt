@@ -138,7 +138,7 @@ internal class AnalysisCatalog(
         val available = all.filter { it.eligible(settings) && it.song.id !in skipped }
         val missing = available.filterNot { it.complete }
         scan.value = ScanState(available.size, available.size - missing.size, enabled && missing.isNotEmpty(),
-            failed = all.count { settings.local && it.failed }, bytes = store.bytes())
+            bytes = store.bytes())
         ready()
         if (!enabled || missing.isEmpty()) return
         Diag.log("Play", "loudness scan start manual=$manual count=${missing.size}")

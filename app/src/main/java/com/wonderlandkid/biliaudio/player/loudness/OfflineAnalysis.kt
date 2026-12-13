@@ -24,7 +24,12 @@ internal class OfflineAnalysis(
     }
 
     private inner class Reader(val parts: List<Part>, val progress: (Int) -> Unit) : DecodeObserver {
-        private var positionUs = 0L
+        var positionUs = 0L
+            private set
+        var eofUs: Long? = null
+            private set
+        override fun reachedEnd(durationUs: Long?) { eofUs = durationUs }
+
         private val lengthUs = parts.maxOf { it.end }
         override suspend fun checkpoint() {
             // 整轨解码也要定期响应取消和温控。
@@ -61,8 +66,9 @@ internal class OfflineAnalysis(
         val origin = missing.first().first.start
         val parts = missing.map { Part(it.first, origin, it.second) }
         // 自动扫描沿用低优先级线程，只有手动多任务时需要并发。
+        val reader = Reader(parts, progress)
         withContext(if (parallel) Dispatchers.Default else kotlin.coroutines.EmptyCoroutineContext) {
-            decodeWave(context, parts.first().source.uri, origin * 1000, parts.maxOf { it.end }, Reader(parts, progress))
+            decodeWave(context, parts.first().source.uri, origin * 1000, parts.maxOf { it.end }, reader)
         }
         val aligned = parts.sumOf { it.meter.alignedBlocks }
         val gaps = parts.sumOf { it.meter.discontinuities }
@@ -72,7 +78,14 @@ internal class OfflineAnalysis(
             val key = part.song.key(part.source.quality)
             val slices = part.meter.slices
             val first = slices.power.indexOfFirst { it.isFinite() }
-            val padded = slices.padOfflineEdges()
+            val eof = reader.eofUs
+            val tail = part.end - reader.positionUs
+            val padded = if (eof != null && tail > 0 && part.end == parts.maxOf { it.end }) {
+                val excluded = if (part.meter.discontinuities == 0)
+                    slices.finishAtEof(tail, eof - origin * 1000 - reader.positionUs) else 0
+                Diag.log("Play", "loudness eof song=${part.song.id} tailUs=$tail excludedBins=$excluded")
+                0
+            } else slices.padOfflineEdges()
             if (padded > 0 || !slices.complete) {
                 Diag.log("Play", "loudness coverage song=${part.song.id} firstBin=$first paddedMs=${padded * 100} " +
                     "missing=${slices.power.count { it.isNaN() }}/${slices.power.size}")

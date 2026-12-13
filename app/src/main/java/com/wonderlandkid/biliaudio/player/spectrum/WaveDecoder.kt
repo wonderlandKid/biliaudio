@@ -16,6 +16,7 @@ import java.nio.ByteOrder
 
 /** 只接受本地文件与 SAF。独立解码当前分曲，绝不发起音频下载。 */
 internal interface DecodeObserver {
+    fun reachedEnd(durationUs: Long?)
     suspend fun checkpoint()
     fun pcm(data: ByteBuffer, offset: Int, size: Int, timeUs: Long, format: Pcm)
 }
@@ -63,6 +64,9 @@ internal suspend fun decodeWave(
             } finally {
                 codec.release()
             }
+        }
+        if (extractor.sampleTime < 0) {
+            observer?.reachedEnd(if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else null)
         }
         return reader.bins?.finish() ?: FloatArray(0)
     } finally {

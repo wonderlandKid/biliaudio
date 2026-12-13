@@ -40,6 +40,19 @@ internal fun Slices.padOfflineEdges(): Int {
     return missing
 }
 
+// 负零标记文件终点以外的格子。保留缓存长度，计算门限时排除这些格子及跨界窗口。
+internal fun Slices.finishAtEof(tailUs: Long, streamDriftUs: Long): Int {
+    if (tailUs !in 1L..10_000_000L || tailUs > durationMs * 50 || abs(streamDriftUs) > 200_000) return 0
+    val first = power.indexOfFirst { it.isFinite() }
+    val end = power.indexOfLast { it.isFinite() } + 1
+    if (first !in 0..2 || end - first < 4 || end == power.size) return 0
+    if (abs(durationMs * 1000 - tailUs - end * 100_000L) > 102_000) return 0
+    for (i in first until end) if (!power[i].isFinite()) return 0
+    power.fill(0f, 0, first)
+    power.fill(-0.0f, end)
+    return power.size - end
+}
+
 internal fun measure(parts: List<Slices>): Measurement? {
     if (parts.isEmpty() || parts.any { !it.complete }) return null
     fun average(gate: Double): Double {
@@ -48,6 +61,7 @@ internal fun measure(parts: List<Slices>): Measurement? {
         for (part in parts) {
             val p = part.power
             for (i in 3 until (part.durationMs / 100).toInt()) {
+                if (p[i].toRawBits() == Int.MIN_VALUE) break
                 val block = (p[i].toDouble() + p[i-1] + p[i-2] + p[i-3]) / 4
                 if (block > gate) {
                     sum += block

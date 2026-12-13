@@ -129,6 +129,20 @@ class LoudnessTest {
         assertEquals(100, coverage(slices))
     }
 
+    @Test fun actualAudioEndExcludesTailFromMeasurementAndSurvivesReload() {
+        fun sample() = Slices(180000).apply { power.fill(0.5f, 0, 1785) }
+        val valid = sample()
+        assertEquals(15, valid.finishAtEof(1_488_000, 0))
+        val store = LoudnessStore(temp.newFolder())
+        val key = Key("test", valid.durationMs)
+        assertTrue(store.save(key, valid, store.generation))
+        val reference = Slices(178500).apply { power.fill(0.5f) }
+        assertEquals(measure(listOf(reference)), measure(listOf(store.read(key)!!)))
+        assertEquals(0, sample().finishAtEof(1_488_000, 500_000))
+        assertEquals(0, sample().apply { power[42] = Float.NaN }.finishAtEof(1_488_000, 0))
+        assertEquals(0, sample().apply { power.fill(Float.NaN, 1600) }.finishAtEof(20_000_000, 0))
+    }
+
     @Test fun onlyShortOfflineEdgesCanBePadded() {
         fun sample(seconds: Int, missing: Int) = Slices(seconds * 1000L).apply {
             power.fill(0.5f, 0, power.size - missing)

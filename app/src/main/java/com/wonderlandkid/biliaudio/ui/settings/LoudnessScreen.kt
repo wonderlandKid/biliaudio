@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
 import android.text.format.Formatter
+import com.wonderlandkid.biliaudio.data.model.isLocal
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -84,9 +85,9 @@ private fun ManagementLinks(manager: Normalization, options: Options, open: (Lou
         BiliNavigationRow("播放策略", { open(LoudnessPage.Policy) }, icon = Icons.Rounded.Tune,
             subtitle = "专辑${options.album.label} · 歌单${options.playlist.label}")
         BiliNavigationRow("响度资料库", { open(LoudnessPage.Library) }, icon = Icons.Rounded.LibraryMusic,
-            subtitle = "已分析 ${rows.count { it.complete }} / ${rows.size} 首")
+            subtitle = "全库已分析 ${rows.count { it.complete }} / ${rows.size} 首")
         BiliNavigationRow("分析任务", { open(LoudnessPage.Tasks) }, icon = Icons.Rounded.GraphicEq,
-            subtitle = "${scan.status(options)} · ${scan.done}/${scan.total} 首")
+            subtitle = "离线可分析 ${scan.total} 首 · 剩余 ${scan.total - scan.done} 首")
         BiliNavigationRow("高级设置", { open(LoudnessPage.Advanced) }, icon = Icons.Rounded.Settings,
             subtitle = "增益上限、峰值保护和未完成时的处理")
     }
@@ -178,7 +179,7 @@ internal fun ScanControls(manager: Normalization, o: Options) {
             scan.filePercent?.let { "$album · 本轮进度 $it%" } ?: "$album · 准备解码"
         }
         BiliGroupHeader(Icons.Rounded.GraphicEq, scan.status(o), file ?: "仅统计选定范围内可读取的本地和缓存音频")
-        Text("${scan.done} / ${scan.total} 首", style = MaterialTheme.typography.headlineMedium)
+        Text("离线已完成 ${scan.done} / ${scan.total} 首", style = MaterialTheme.typography.headlineMedium)
         LinearProgressIndicator(progress = { scan.done.toFloat() / scan.total.coerceAtLeast(1) },
             modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.md))
         if (scan.scanning && scan.waiting == null) {
@@ -249,6 +250,18 @@ private fun Tasks(manager: Normalization, o: Options) {
     var action by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         ScanControls(manager, o)
+        val rows by manager.rows.collectAsStateWithLifecycle()
+        val local = rows.count { it.song.album.isLocal && it.source != null }
+        val cached = rows.count { !it.song.album.isLocal && it.source != null }
+        val unavailable = rows.count { it.song.album.isLocal && it.source == null }
+        val online = rows.size - local - cached - unavailable
+        BiliGroup {
+            BiliGroupHeader(Icons.Rounded.LibraryMusic, "全库共 ${rows.size} 首", "本轮仅处理已选范围内可读取的音频")
+            BiliGroupItem("本地音乐 $local 首 · 已缓存 $cached 首",
+                subtitle = "未纳入本轮 ${(local + cached - scan.total).coerceAtLeast(0)} 首")
+            BiliGroupItem("无可用缓存 $online 首", subtitle = "可在播放时积累响度，立即分析不会下载音频")
+            if (unavailable > 0) BiliGroupItem("本地文件不可用 $unavailable 首", subtitle = "请检查文件位置和读取权限")
+        }
         BiliGroup {
             BiliGroupHeader(Icons.Rounded.Tune, "分析范围与条件")
             Toggle("自动分析", o.auto, "归一化开启时，应用启动、曲库或缓存变化会触发补扫。无需播放，退出进程后停止。") { manager.update(o.copy(auto = it)) }
