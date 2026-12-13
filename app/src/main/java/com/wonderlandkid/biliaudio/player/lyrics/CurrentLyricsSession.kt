@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsMatcher
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsParser
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsSourcePreferences
+import com.wonderlandkid.biliaudio.data.lyrics.preferredTranslation
+import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsText
 import com.wonderlandkid.biliaudio.data.lyrics.lyricsLegacyKey
 import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
@@ -56,6 +58,9 @@ data class LyricsUiState(
     val delayMs: Long = 0L,
     val suppressed: Boolean = false,
     val candidates: List<OnlineLyricCandidate> = emptyList(),
+    val selectedCandidateId: Long? = null,
+    val recommendedCandidateId: Long? = null,
+    val candidateFormats: Map<Long, String> = emptyMap(),
     val isSearching: Boolean = false,
     val searchError: String? = null,
     val message: String? = null,
@@ -369,6 +374,8 @@ class CurrentLyricsSession(
                         isLoading = false,
                         parsed = parsed,
                         rawText = stored.rawLyrics,
+                        selectedCandidateId = sourcePreferences.candidateId(key.uid)
+                            .takeIf { stored.sourceType == LyricSourceType.ONLINE },
                         sourceType = stored.sourceType,
                         sourceName = stored.sourceName,
                         isManual = stored.isManual,
@@ -392,10 +399,12 @@ class CurrentLyricsSession(
                             isLoading = false,
                             parsed = parsed,
                             rawText = candidate.rawLyrics,
+                            selectedCandidateId = candidate.id,
                             sourceType = LyricSourceType.ONLINE,
                             sourceName = candidate.sourceLabel(),
                             isManual = true,
                             candidates = listOf(candidate),
+                            candidateFormats = mapOf(candidate.id to parsed.formatLabel()),
                         )
                     }
                     return
@@ -411,7 +420,7 @@ class CurrentLyricsSession(
 
     /**
      * 自动在线匹配：清洗标题（去掉分曲序号/「专辑_01_」前缀）→ 搜索 → 按时长/标题挑最佳候选 →
-     * 保存并解析。专辑艺术家是 UP 主不可靠，因此搜索 artist 传空串。
+     * 保存并解析。艺术家可能是 UP 主，需要保留纯曲名兜底。
      */
     private suspend fun searchAndApplyAuto(key: LyricsTrackKey, version: Long) {
         val pool = searchCandidatePool(key)
@@ -431,7 +440,9 @@ class CurrentLyricsSession(
         }
 
         val candidates = pool.candidates
-        val matched = pool.matched
+        val preferred = if (_uiState.value.prefersOnline) sourcePreferences.candidateId(key.uid) else null
+        val restored = candidates.firstOrNull { it.id == preferred }
+        val matched = restored ?: pool.matched
         if (matched != null) {
             val parsed = parseOnDefault(matched.rawLyrics)
             if (!isCurrent(version, key)) return
@@ -449,6 +460,9 @@ class CurrentLyricsSession(
                 }
                 if (!isCurrent(version, key)) return
                 activeStoredUid = key.uid
+                if (saved?.sourceType == LyricSourceType.ONLINE && saved.rawLyrics == matched.rawLyrics) {
+                    sourcePreferences.setCandidateId(key.uid, matched.id)
+                }
                 Diag.log(TAG, "auto matched uid=${key.uid} source=${matched.sourceLabel()}")
                 updateIfCurrent(version, key) {
                     it.copy(
@@ -456,9 +470,12 @@ class CurrentLyricsSession(
                         isSearching = false,
                         parsed = parsed,
                         rawText = matched.rawLyrics,
+                        selectedCandidateId = matched.id,
+                        candidateFormats = pool.formats,
+                        recommendedCandidateId = pool.matched?.id,
                         sourceType = LyricSourceType.ONLINE,
                         sourceName = matched.sourceLabel(),
-                        isManual = false,
+                        isManual = restored != null,
                         delayMs = saved?.delayMs ?: it.delayMs,
                         suppressed = false,
                         candidates = candidates,
@@ -475,6 +492,7 @@ class CurrentLyricsSession(
                 isLoading = false,
                 isSearching = false,
                 candidates = candidates,
+                candidateFormats = pool.formats,
                 searchError = null,
                 errorMessage = when {
                     candidates.isEmpty() -> "暂无歌词"
@@ -491,20 +509,36 @@ class CurrentLyricsSession(
         val cleanedTitle = LyricsText.cleanTitle(key.title).ifBlank { key.title.trim() }
         val rawTitle = key.title.trim()
         val live = key.isLive
-        val queries = LinkedHashSet<String>().apply {
-            if (live && !LyricsMatcher.isLive(cleanedTitle)) add("$cleanedTitle Live")
-            add(cleanedTitle)
-            if (rawTitle.isNotEmpty() && rawTitle != cleanedTitle) add(rawTitle)
-        }
+        val artist = key.artist.trim().takeUnless { it == key.albumTitle }.orEmpty()
+        val title = if (live && !LyricsMatcher.isLive(cleanedTitle)) "$cleanedTitle Live" else cleanedTitle
+        val queries = linkedSetOf(title to artist, rawTitle to artist)
+        if (key.albumTitle.isNotBlank()) queries.add(title to key.albumTitle)
+        queries.add(title to "")
         val merged = LinkedHashMap<Long, OnlineLyricCandidate>()
-        fun bestMatch() = LyricsMatcher.bestMatch(merged.values.toList(), cleanedTitle, key.durationMs, live, key.albumTitle)
+        val formats = mutableMapOf<Long, String>()
+        val quality = mutableMapOf<Long, Int>()
+        suspend fun collect(results: List<OnlineLyricCandidate>) {
+            for (candidate in results) {
+                if (candidate.id in merged) continue
+                val parsed = parseOnDefault(candidate.rawLyrics)
+                if (parsed.isEmpty) continue
+                merged[candidate.id] = candidate
+                formats[candidate.id] = parsed.formatLabel()
+                quality[candidate.id] = (if (parsed.hasTranslation()) 2 else 0) +
+                    (if (parsed.lines.any { it is LyricItem.WordsLyric }) 1 else 0)
+            }
+        }
+        fun bestMatch() = LyricsMatcher.bestMatch(
+            merged.values.toList(), cleanedTitle, key.durationMs, live, key.albumTitle, artist, quality,
+        )
 
         var failed = false
         var matched: OnlineLyricCandidate? = null
-        for ((index, query) in queries.withIndex()) {
+        for ((index, request) in queries.withIndex()) {
+            val (query, hint) = request
             val results = withContext(ioDispatcher) {
                 try {
-                    lyricsRepository.searchOnline(query, "")
+                    lyricsRepository.searchOnline(query, hint)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -513,9 +547,12 @@ class CurrentLyricsSession(
                     emptyList()
                 }
             }
-            results.forEach { candidate -> merged.putIfAbsent(candidate.id, candidate) }
+            collect(results)
             matched = bestMatch()
-            if (matched != null) break
+            if (matched != null && (matched.artist.equals(artist, true) ||
+                    LyricsMatcher.isConfidentAlbumMatch(matched, cleanedTitle, key.durationMs, key.albumTitle)) &&
+                ((quality[matched.id] ?: 0) >= 2 || hint == key.albumTitle)
+            ) break
             if (index < queries.size - 1) {
                 Diag.log(TAG, "no confident match, retry title query uid=${key.uid}")
             }
@@ -529,24 +566,32 @@ class CurrentLyricsSession(
             val extra = withContext(ioDispatcher) {
                 lyricsRepository.searchLrclib(fallbackTitle, album, live)
             }
-            extra.forEach { merged.putIfAbsent(it.id, it) }
+            collect(extra)
             matched = bestMatch()
         }
         if (live && matched == null && fallbackTitle.isNotBlank()) {
             val extra = withContext(ioDispatcher) {
                 lyricsRepository.searchLrclib(fallbackTitle, album = "", live = true)
             }
-            extra.forEach { merged.putIfAbsent(it.id, it) }
+            collect(extra)
             matched = bestMatch()
         }
-        val candidates = listOfNotNull(matched) + merged.values.filter { it.id != matched?.id }
-        return CandidatePoolResult(candidates, matched, failed)
+        // 同一份歌词优先显示已选版本，其次保留最匹配的版本。
+        val state = _uiState.value
+        val selected = when {
+            state.prefersOnline -> merged[sourcePreferences.candidateId(key.uid)]
+            state.sourceType == LyricSourceType.ONLINE -> merged[state.selectedCandidateId]
+            else -> null
+        }
+        val candidates = (listOfNotNull(selected, matched) + merged.values).distinctBy { it.rawLyrics.trim() }
+        return CandidatePoolResult(candidates, matched, failed, formats)
     }
 
     private data class CandidatePoolResult(
         val candidates: List<OnlineLyricCandidate>,
         val matched: OnlineLyricCandidate?,
         val failed: Boolean,
+        val formats: Map<Long, String>,
     )
 
     // ------------------------------------------------------------------
@@ -576,6 +621,11 @@ class CurrentLyricsSession(
                         isLoading = false,
                         isSearching = false,
                         candidates = pool.candidates,
+                        candidateFormats = pool.formats,
+                        recommendedCandidateId = pool.matched?.id,
+                        selectedCandidateId = it.selectedCandidateId ?: pool.candidates.firstOrNull { row ->
+                            it.sourceType == LyricSourceType.ONLINE && row.rawLyrics == it.rawText
+                        }?.id,
                         searchError = if (pool.failed && pool.candidates.isEmpty()) "歌词搜索失败，请稍后重试" else null,
                         errorMessage = if (pool.failed && pool.candidates.isEmpty()) {
                             it.errorMessage ?: "歌词搜索失败，请稍后重试"
@@ -662,6 +712,7 @@ class CurrentLyricsSession(
                     sessionCandidates[uid] = candidate
                     sourcePreferences.setPrefersOnline(uid, true)
                 }
+                sourcePreferences.setCandidateId(uid, candidate.id)
                 Diag.log(TAG, "manual select uid=$uid source=${candidate.sourceLabel()}")
                 updateIfCurrent(version, key) {
                     it.copy(
@@ -669,6 +720,7 @@ class CurrentLyricsSession(
                         isSearching = false,
                         parsed = parsed,
                         rawText = candidate.rawLyrics,
+                        selectedCandidateId = candidate.id,
                         sourceType = LyricSourceType.ONLINE,
                         sourceName = candidate.sourceLabel(),
                         localSourceName = local?.sourceName,
@@ -913,3 +965,14 @@ internal fun OnlineLyricCandidate.sourceLabel(): String =
         append(name)
         if (!LyricsMatcher.isLive(name) && LyricsMatcher.isLive(album)) append(" · $album")
     }
+
+private fun ParsedLyrics.hasTranslation() = lines.any { it.preferredTranslation() != null }
+
+private fun ParsedLyrics.formatLabel(): String {
+    val timing = when {
+        lines.any { it is LyricItem.WordsLyric } -> "逐字"
+        isSynced -> "同步"
+        else -> "文本"
+    }
+    return if (hasTranslation()) "双语 · $timing" else "原文 · $timing"
+}

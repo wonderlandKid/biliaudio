@@ -42,11 +42,13 @@ internal class LyricsSessionLegacyTest : LyricsSessionFixture() {
         val a = track(1, uid = "", albumId = 7L, title = "同名单曲", startMs = 0L)
         val b = track(2, uid = "", albumId = 7L, title = "同名单曲", startMs = 180_000L)
         val h = harness(playbackState(a))
-        h.repository.onlineResults = listOf(albumCandidate())
+        h.repository.onlineResults = listOf(albumCandidate(), albumCandidate().copy(id = -2, durationSec = 29))
         val handle = h.session.acquire()
         pump()
         assertEquals(a.id, h.session.uiState.value.trackId)
         assertNotNull(h.session.uiState.value.parsed)
+        assertEquals(1L, h.session.uiState.value.selectedCandidateId)
+        assertEquals(1L, h.session.uiState.value.candidates.single().id)
         assertNotNull(h.repository.stored[a.lyricsOwnKey()])
         assertNull(h.repository.stored["album:7"])
 
@@ -123,7 +125,10 @@ internal class LyricsSessionLegacyTest : LyricsSessionFixture() {
 
         assertNull(h.session.uiState.value.parsed)
         assertEquals("暂无歌词", h.session.uiState.value.errorMessage)
-        assertEquals(1, h.repository.searchCalls)
+        assertEquals(
+            listOf("同名单曲" to "UP 主", "同名单曲" to "测试专辑", "同名单曲" to ""),
+            h.repository.queries,
+        )
         handle.close()
     }
 

@@ -7,7 +7,7 @@ internal object NetEaseLrc {
     fun merge(original: String, translation: String): String? {
         val mainLines = timedLines(original)
         if (mainLines.values.none { !credits.containsMatchIn(it) && !isInstrumentalNotice(it) }) return null
-        val translations = timedLines(translation)
+        val translations = align(mainLines.keys, timedLines(translation))
         return buildString {
             for ((time, line) in mainLines) {
                 val (minutes, seconds, fraction) = time
@@ -16,6 +16,37 @@ internal object NetEaseLrc {
                 translations[time]?.let { appendLine(tag + it) }
             }
         }
+    }
+
+    private val Timestamp.ms get() = (minutes.toInt() * 60 + seconds.toInt()) * 1000 + fraction.toInt()
+
+    private fun align(main: Set<Timestamp>, translated: Map<Timestamp, String>): Map<Timestamp, String> {
+        if (translated.isEmpty()) return emptyMap()
+        val times = main.sortedBy { it.ms }
+        val rows = translated.keys.sortedBy { it.ms }
+        // 仅在行数一致、偏移稳定且没有精确匹配时校正整份译文。
+        val offset = if (times.size == rows.size && times.size >= 4 && times.none { it in translated }) {
+            val delays = times.zip(rows) { a, b -> b.ms - a.ms }
+            delays.first().takeIf { d ->
+                kotlin.math.abs(d) <= 1500 && delays.all { kotlin.math.abs(it - d) <= 60 }
+            } ?: 0
+        } else 0
+        val result = mutableMapOf<Timestamp, String>()
+        for (row in rows) {
+            val target = row.ms - offset
+            val index = times.binarySearchBy(target) { it.ms }
+            val closest = if (index >= 0) index else {
+                val right = -index - 1
+                val leftGap = times.getOrNull(right - 1)?.let { target - it.ms } ?: Int.MAX_VALUE
+                val rightGap = times.getOrNull(right)?.let { it.ms - target } ?: Int.MAX_VALUE
+                if (minOf(leftGap, rightGap) > 300 || leftGap == rightGap) continue
+                if (leftGap < rightGap) right - 1 else right
+            }
+            val line = times[closest]
+            if (row != line && line in translated) continue
+            result.putIfAbsent(line, translated.getValue(row))
+        }
+        return result
     }
 
     private fun timedLines(raw: String): Map<Timestamp, String> = buildMap {

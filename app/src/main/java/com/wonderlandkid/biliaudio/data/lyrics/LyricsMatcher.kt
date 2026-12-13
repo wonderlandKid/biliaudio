@@ -8,9 +8,6 @@ object LyricsMatcher {
     /** 匹配总分门槛；低于该分数视为没有可信候选。 */
     private const val THRESHOLD = 70.0
 
-    /** 标题完全相等时的最低总分：不同版本/翻唱的时长可能差很多，但歌词通常仍可用。 */
-    private const val EXACT_TITLE_MIN_SCORE = 75.0
-
     private const val SCORE_TITLE_EXACT = 100.0
     private const val SCORE_CONTAINS_BASE = 50.0
     private const val SCORE_CONTAINS_RATIO = 40.0
@@ -19,12 +16,12 @@ object LyricsMatcher {
     private const val DURATION_TOLERANCE_MS = 3_000L
     private const val DURATION_MAX_MS = 20_000L
     private const val SCORE_DURATION_CLOSE = 40.0
-    private const val PENALTY_DURATION_FAR = -35.0
     private const val SCORE_ALBUM_EXACT = 15.0
 
     /** 包住整个歌名的引号/书名号：只去壳、保留内容（`《晴天》` → `晴天`）。 */
     private val TITLE_QUOTES = Regex("""[《》「」『』“”‘’]""")
 
+    private val remix = Regex("""\bremix\b|混音版""", RegexOption.IGNORE_CASE)
     private val LIVE_MARKER = Regex("""\blive\b(?=\s*(?:$|[)\]】,，:：-])|\s+(?:at|on|in|from|version|acoustic|\d{4})\b)|现场|現場|演唱会|演唱會|演奏会|演奏會""", RegexOption.IGNORE_CASE)
 
     fun isLive(raw: String): Boolean = LIVE_MARKER.containsMatchIn(toHalfWidth(raw))
@@ -65,12 +62,15 @@ object LyricsMatcher {
         durationMs: Long,
         live: Boolean = isLive(title),
         albumTitle: String = "",
+        artist: String = "",
+        quality: Map<Long, Int> = emptyMap(),
     ): OnlineLyricCandidate? {
         if (candidates.isEmpty()) return null
         val normalizedTitle = normalizeTitle(title)
         if (normalizedTitle.isEmpty()) return null
 
         val normalizedAlbum = normalizeAlbum(albumTitle)
+        val singer = normalizeAlbum(artist)
         var best: OnlineLyricCandidate? = null
         var bestScore = Double.NEGATIVE_INFINITY
         for (candidate in candidates) {
@@ -81,7 +81,7 @@ object LyricsMatcher {
             val candidateLive = isLive(candidate.name) || isLive(candidate.album)
             if (candidateLive != live) continue
             val durationDiff = durationDifferenceMs(candidate.durationSec, durationMs)
-            if (live && durationDiff != null && durationDiff > DURATION_MAX_MS) continue
+            if (durationDiff != null && durationDiff > DURATION_MAX_MS) continue
             var score = titlePart + durationScore(durationDiff)
             if (titlePart == SCORE_TITLE_EXACT) {
                 if (normalizedAlbum.isNotEmpty() && normalizedAlbum == normalizeAlbum(candidate.album) &&
@@ -91,12 +91,11 @@ object LyricsMatcher {
                 }
                 if (live && durationDiff != null) score -= durationDiff / 10_000.0
             }
-            // 标题完全相等时几乎可以确定是同一首歌：封底到 EXACT_TITLE_MIN_SCORE，
-            // 避免因翻唱/现场版时长差异被时长惩罚误杀（时长仍参与排序，挑最接近的版本）。
-            if (titlePart >= SCORE_TITLE_EXACT) {
-                score = maxOf(score, EXACT_TITLE_MIN_SCORE)
-            }
-            if (score > bestScore) {
+            if (score < THRESHOLD) continue
+            if (singer.isNotEmpty() && normalizeAlbum(candidate.artist) == singer) score += 24
+            if (remix.containsMatchIn(title) != remix.containsMatchIn(candidate.name)) continue
+            if (score > bestScore || (score == bestScore &&
+                    (quality[candidate.id] ?: 0) > (quality[best?.id] ?: 0))) {
                 bestScore = score
                 best = candidate
             }
@@ -161,10 +160,9 @@ object LyricsMatcher {
         if (diffMs == null) return 0.0
         return when {
             diffMs <= DURATION_TOLERANCE_MS -> SCORE_DURATION_CLOSE
-            diffMs <= DURATION_MAX_MS ->
+            else ->
                 SCORE_DURATION_CLOSE * (DURATION_MAX_MS - diffMs).toDouble() /
                     (DURATION_MAX_MS - DURATION_TOLERANCE_MS).toDouble()
-            else -> PENALTY_DURATION_FAR
         }
     }
 

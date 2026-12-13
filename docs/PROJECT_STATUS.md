@@ -1,11 +1,11 @@
-# 项目现状与交接（v0.104.8）
+# 项目现状与交接（v0.105.0）
 
-> 最后更新：2026-12-13 · 开发版本 v0.104.8。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-13 · 开发版本 v0.105.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
 
-本次维护集中在实时频谱计算和文档整理。采样间隔与频段数由分析和绘制共用，频带边界与 FFT 输入排列按分析器复用。播放音质、动画参数与数据格式保持不变。
+本次更新歌词搜索、来源单选与译文对齐，媒体通知使用单色应用标志。旧快照继续保留，可在「歌词来源」重新搜索。响度归一化留待独立版本。
 
 - 用户操作见 [使用指南](../README_real.md)，测试入口见 [单元测试导航](TESTING.md)。
 - 交付文件位于 `dist/`，同版本的 Release APK 与源码 ZIP 配套使用。
@@ -74,7 +74,7 @@
 
 ## 5. 验证状态
 
-运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`。385 项单测通过，Release 构建成功。本次未做设备重测。
+运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`。386 项单测通过，Release 构建成功。本次未做设备重测。
 
 ## 6. 待办 / 下一步
 

@@ -10,4 +10,6 @@ interface LyricsSourcePreferences {
     fun preference(trackUid: String): Boolean?
     fun prefersOnline(trackUid: String): Boolean = preference(trackUid) ?: false
     fun setPrefersOnline(trackUid: String, prefersOnline: Boolean)
+    fun candidateId(trackUid: String): Long?
+    fun setCandidateId(trackUid: String, id: Long)
 }

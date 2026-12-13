@@ -216,7 +216,7 @@ JAVA_HOME=/opt/android-studio/jbr ./gradlew clean :app:assembleDebug :app:testDe
 ### 1.8 v0.99.0 新增排查点
 
 - **桌面歌词被键盘盖住/不恢复**：看 `[DesktopLyrics] ime inset bottom=…` 是否在 0 与键盘高度间变化；出现 `press cancelled by ime` 或 `drag cancelled by ime` 表示手势被取消。键盘关闭后应回到保存位置；若不动，检查 window metrics 是否被 ROM 限制或窗口更新失败。
-- **控制中心封面角标**：确认角标是否为圆形播放/音符小图标，还是桌面歌词按钮（字幕/锁）。媒体通知小图标见 `dumpsys notification` 的 `icon=Icon(...)` 与 APK 资源表；v0.99.0 应为 `ic_stat_music_note`，不是 `media3_icon_circular_play`。
+- **控制中心封面角标**：确认角标是否为圆形播放/音符小图标，还是桌面歌词按钮（字幕/锁）。媒体通知小图标见 `dumpsys notification` 的 `icon=Icon(...)` 与 APK 资源表；v0.105.0 应为 `ic_stat_biliaudio`，不是 `media3_icon_circular_play`。
 - **艺术家随机播放顺序**：`[Play] playShuffledSongs` 后看 `startQueue … preShuffled=true ids=…`；随机模式下下一首应按该 ids 顺序前进。普通专辑/歌单入口应显示 `preShuffled=false` 并恢复默认随机序。
 - **Hi-Res 卡在开头**：看 `[Play] flac input buffer x->y` 是否提升到 1 MiB；仍报输入缓冲不足时看是否出现一次 `codec recovery prepare standard quality` 与 `Resolver … forceStd=true`，并确认不会重复恢复。
 

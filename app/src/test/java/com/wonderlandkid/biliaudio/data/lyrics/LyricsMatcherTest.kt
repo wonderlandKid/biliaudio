@@ -91,12 +91,15 @@ class LyricsMatcherTest {
     }
 
     @Test
-    fun bestMatch_acceptsExactTitleWhenDurationIsFarOff() {
-        // 曲名完全相同但时长差 31s：可能是翻唱/现场版；歌词一般仍可用，因此精确标题兜底匹配，
-        // 时长只用于在多个同名候选之间排序（不再是硬性拒绝条件）。
-        val differentVersion = candidate(1, "晴天", 300)
-
-        assertSame(differentVersion, LyricsMatcher.bestMatch(listOf(differentVersion), "晴天", 269_000))
+    fun bestMatch_rejectsDistantTimingAndUsesArtistBeforeTranslation() {
+        val original = candidate(1, "Time", 413, "Pink Floyd")
+        val cover = original.copy(id = 2, artist = "另一位歌手")
+        val bilingual = original.copy(id = 3)
+        assertNull(LyricsMatcher.bestMatch(listOf(original), "Time", 180_000))
+        assertSame(bilingual, LyricsMatcher.bestMatch(
+            listOf(cover, original, bilingual), "Time", 413_000,
+            artist = "Pink Floyd", quality = mapOf(2L to 3, 3L to 2),
+        ))
     }
 
     @Test

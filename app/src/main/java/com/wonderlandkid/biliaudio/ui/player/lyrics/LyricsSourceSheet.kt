@@ -33,6 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +74,11 @@ internal fun LyricsSourceSheet(
     onRestoreAuto: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var expanded by remember(state.trackUid, state.candidates) { mutableStateOf(false) }
+    val primary = remember(state.candidates, state.selectedCandidateId, state.recommendedCandidateId) {
+        state.candidates.filter { it.id == state.selectedCandidateId || it.id == state.recommendedCandidateId }
+            .ifEmpty { state.candidates.take(1) }
+    }
     val sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -114,7 +123,7 @@ internal fun LyricsSourceSheet(
                     SourceRow(
                         icon = Icons.Rounded.Refresh,
                         title = "重新搜索在线歌词",
-                        subtitle = state.searchError ?: "按曲名搜索，结合专辑挑选版本",
+                        subtitle = state.searchError ?: "按歌手、曲名、专辑和时长匹配",
                         enabled = !state.isSearching,
                         onClick = onSearchOnline,
                     )
@@ -123,23 +132,32 @@ internal fun LyricsSourceSheet(
                     state.isSearching -> item { SourceLoadingRow() }
                     state.candidates.isEmpty() -> item { SourceHintRow("暂无在线歌词候选") }
                     else -> itemsIndexed(
-                        items = state.candidates,
-                        key = { index, candidate -> "candidate:$index:${candidate.id}" },
+                        items = if (expanded) state.candidates else primary,
+                        key = { _, candidate -> "candidate:${candidate.id}" },
                         contentType = { _, _ -> "candidate" },
                     ) { _, candidate ->
                         val selected = !state.suppressed &&
                             state.sourceType == LyricSourceType.ONLINE &&
-                            state.rawText == candidate.rawLyrics
+                            state.selectedCandidateId == candidate.id
                         SourceRow(
                             icon = Icons.Rounded.Language,
                             title = candidate.name,
-                            subtitle = candidate.toSubtitle(),
+                            subtitle = listOf(candidate.artist, candidate.album).filter { it.isNotBlank() }.joinToString(" · "),
+                            detail = candidate.details(state.candidateFormats[candidate.id]),
                             selected = selected,
                             onClick = { onSelectCandidate(candidate) },
                         )
                     }
                 }
 
+                val extra = state.candidates.size - primary.size
+                if (!state.isSearching && extra > 0) item {
+                    SourceRow(
+                        icon = Icons.Rounded.Lyrics,
+                        title = if (expanded) "收起其他版本" else "展开其他版本（$extra）",
+                        onClick = { expanded = !expanded },
+                    )
+                }
                 item { SourceSectionTitle("本地歌词") }
                 item {
                     SourceRow(
@@ -232,6 +250,7 @@ private fun SourceRow(
     icon: ImageVector,
     title: String,
     subtitle: String? = null,
+    detail: String? = null,
     selected: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit,
@@ -281,6 +300,9 @@ private fun SourceRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (detail != null) {
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = secondaryColor)
+            }
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
@@ -333,7 +355,7 @@ private fun LyricsUiState.currentSourceDescription(): String {
     if (suppressed) return "已关闭歌词"
     if (rawText.isBlank()) return "尚未使用歌词"
     val typeLabel = when (sourceType) {
-        LyricSourceType.ONLINE -> "在线歌词"
+        LyricSourceType.ONLINE -> selectedCandidateId?.providerName() ?: "在线歌词"
         LyricSourceType.LOCAL_FILE -> "本地歌词"
         LyricSourceType.NONE -> "歌词"
     }
@@ -342,16 +364,10 @@ private fun LyricsUiState.currentSourceDescription(): String {
     return "$typeLabel · $manualLabel · $name"
 }
 
-/** 候选副标题：歌手 · 专辑 · 时长。 */
-private fun OnlineLyricCandidate.toSubtitle(): String = buildString {
-    if (artist.isNotBlank()) append(artist)
-    if (album.isNotBlank()) {
-        if (isNotEmpty()) append(" · ")
-        append(album)
-    }
-    if (durationSec > 0) {
-        if (isNotEmpty()) append(" · ")
-        append(TimeUtils.formatDuration(durationSec * 1000L))
-    }
-    if (isEmpty()) append("未知来源")
-}
+private fun Long.providerName() = if (this < 0) "LRCLIB" else "网易云音乐"
+
+private fun OnlineLyricCandidate.details(format: String?): String = listOfNotNull(
+    durationSec.takeIf { it > 0 }?.let { TimeUtils.formatDuration(it * 1000L) },
+    id.providerName(),
+    format,
+).joinToString(" · ")

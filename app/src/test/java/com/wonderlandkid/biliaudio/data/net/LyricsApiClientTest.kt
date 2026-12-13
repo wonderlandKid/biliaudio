@@ -90,6 +90,16 @@ class LyricsApiClientTest {
         )
     }
 
+    @Test
+    fun translationAlignment_reservesExactRowsAndRejectsAmbiguousTimes() {
+        val main = "[00:01]A\n[00:01.4]B"
+        assertEquals("[0:01.000]A\n[0:01.000]甲\n[0:01.400]B\n[0:01.400]乙\n",
+            NetEaseLrc.merge(main, "[00:00.9]旧\n[00:01]甲\n[00:01.2]歧义\n[00:01.45]乙"))
+        val original = (1..4).joinToString("\n") { "[00:0$it]A" }
+        val translated = (1..4).joinToString("\n") { "[00:0$it.8]甲" }
+        assertEquals(4, NetEaseLrc.merge(original, translated)!!.count { it == '甲' })
+    }
+
     private fun apiWithResponse(verifyUrl: (HttpUrl) -> Unit): LyricsApiClient {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()

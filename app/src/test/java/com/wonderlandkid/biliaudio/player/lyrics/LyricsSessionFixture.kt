@@ -71,6 +71,12 @@ internal abstract class LyricsSessionFixture {
     }
 
     protected class FakePreferences : LyricsSourcePreferences {
+        private val selected = mutableMapOf<String, Long>()
+        override fun candidateId(trackUid: String) = selected[trackUid]
+        override fun setCandidateId(trackUid: String, id: Long) {
+            selected[trackUid] = id
+        }
+
         val online = mutableMapOf<String, Boolean>()
         override fun preference(trackUid: String): Boolean? = online[trackUid]
         override fun prefersOnline(trackUid: String): Boolean = online[trackUid] ?: false
@@ -86,7 +92,8 @@ internal abstract class LyricsSessionFixture {
         override val localLyricsUpdates: SharedFlow<String> = updates
 
         var getStoredCalls = 0
-        var searchCalls = 0
+        val queries = mutableListOf<Pair<String, String>>()
+        val searchCalls get() = queries.size
         var saveCalls = 0
         var delayUpdates = mutableListOf<Pair<String, Long>>()
         var onlineResults: List<OnlineLyricCandidate> = emptyList()
@@ -96,7 +103,7 @@ internal abstract class LyricsSessionFixture {
         var restoreGate: CompletableDeferred<Unit>? = null
 
         override suspend fun searchOnline(title: String, artist: String): List<OnlineLyricCandidate> {
-            searchCalls++
+            queries += title to artist
             if (nonCancellableSearch) {
                 return withContext(NonCancellable) {
                     searchGate?.await()

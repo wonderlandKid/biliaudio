@@ -89,6 +89,8 @@ internal class LyricsSessionSourceTest : LyricsSessionFixture() {
         pump()
         assertEquals("歌手 - 在线版", h.session.uiState.value.sourceName)
         assertTrue(h.preferences.prefersOnline(t.lyricsOwnKey()))
+        assertEquals(candidate.id, h.preferences.candidateId(t.lyricsOwnKey()))
+        assertEquals(candidate.id, h.session.uiState.value.selectedCandidateId)
         first.close()
 
         val second = h.session.acquire()
