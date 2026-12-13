@@ -8,16 +8,19 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /** 选线/下载网络行为单测用的本地 HTTP 服务。 */
 internal class TestHttpServer : AutoCloseable {
     private val executor = Executors.newCachedThreadPool()
     private val server = HttpServer.create(InetSocketAddress(0), 0)
     private val routes = ConcurrentHashMap<String, (HttpExchange) -> Unit>()
+    private val hits = ConcurrentHashMap<String, AtomicInteger>()
 
     init {
         server.executor = executor
         server.createContext("/") { exchange ->
+            hits.getOrPut(exchange.requestURI.path) { AtomicInteger() }.incrementAndGet()
             try {
                 routes[exchange.requestURI.path]?.invoke(exchange)
                     ?: exchange.sendResponseHeaders(404, -1)
@@ -45,6 +48,9 @@ internal class TestHttpServer : AutoCloseable {
     fun error(path: String, code: Int) = route(path) { exchange ->
         exchange.sendResponseHeaders(code, -1)
     }
+
+    /** 该路径被请求的次数，用于验证并发上限/不换线。 */
+    fun hits(path: String): Int = hits[path]?.get() ?: 0
 
     /** 主机名不同但都指向本机：用于验证按主机去重/排序。 */
     fun url(path: String, host: String = "127.0.0.1"): String = "http://$host:${server.address.port}$path"

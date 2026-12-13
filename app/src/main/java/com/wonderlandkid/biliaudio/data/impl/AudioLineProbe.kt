@@ -93,7 +93,9 @@ internal class AudioLineProbe(client: OkHttpClient) {
     suspend fun ranked(album: Album, streams: ResolvedStreams): List<LineCandidate> {
         val candidates = AudioLineLogic.candidates(streams.audioUrl, streams.alternateAudioUrls)
         if (candidates.size <= 1) return candidates.map { LineCandidate(it, AudioLineLogic.hostOf(it)) }
-        val scores = collect(candidates, streams.headers)
+        // 最多同时测 3 条，其余只作下载失败后的候补，控制额外流量和连接数。
+        val targets = candidates.take(MAX_PARALLEL_PROBES)
+        val scores = collect(targets, streams.headers)
         scores.forEach { score ->
             Diag.log(
                 TAG,
@@ -108,37 +110,42 @@ internal class AudioLineProbe(client: OkHttpClient) {
             TAG,
             "line choose album=${album.id} cid=${album.cid} host=${best?.host ?: "?"} " +
                 (best?.bytesPerSecond?.let { "kibPerSec=${it / 1024}" } ?: "fallback=true") +
-                " candidates=${candidates.size}",
+                " candidates=${candidates.size} probed=${targets.size}",
         )
         return lines
     }
 
     /**
-     * 并发采样。首条完整样本返回后再等 [EARLY_STOP_GRACE_MS]，然后取消其余采样，
+     * 并发采样。首条完整样本返回后再等 [EARLY_STOP_GRACE_MS]（从收到样本的那一刻开始计时），然后取消其余采样，
      * 避免多 P 专辑每个分 P 都被最慢线路拖到超时。
      */
-    private suspend fun collect(candidates: List<String>, headers: Map<String, String>): List<LineScore> =
+    private suspend fun collect(targets: List<String>, headers: Map<String, String>): List<LineScore> =
         coroutineScope {
-            val channel = Channel<LineScore?>(Channel.UNLIMITED)
+            // 用非空包装区分“采样失败”和“等待收尾超时”，否则 null 会被当成超时提前结束。
+            val channel = Channel<ProbeResult>(Channel.UNLIMITED)
             val calls = ConcurrentHashMap.newKeySet<Call>()
-            val jobs = candidates.map { url ->
-                launch(Dispatchers.IO) { channel.send(sampleSafely(url, headers, calls)) }
+            val jobs = targets.map { url ->
+                launch(Dispatchers.IO) { channel.send(ProbeResult(sampleSafely(url, headers, calls))) }
             }
             val scores = mutableListOf<LineScore>()
             try {
                 var received = 0
                 var stopAtMs = Long.MAX_VALUE
-                while (received < candidates.size) {
-                    val now = System.nanoTime() / 1_000_000L
-                    val score = if (stopAtMs == Long.MAX_VALUE) {
+                while (received < targets.size) {
+                    val deadline = stopAtMs
+                    val result = if (deadline == Long.MAX_VALUE) {
                         channel.receive()
                     } else {
-                        withTimeoutOrNull((stopAtMs - now).coerceAtLeast(0L)) { channel.receive() } ?: break
+                        val now = System.nanoTime() / 1_000_000L
+                        withTimeoutOrNull((deadline - now).coerceAtLeast(0L)) { channel.receive() } ?: break
                     }
                     received++
+                    val score = result.score
                     if (score != null) {
                         scores += score
-                        if (score.complete && stopAtMs == Long.MAX_VALUE) stopAtMs = now + EARLY_STOP_GRACE_MS
+                        if (score.complete && stopAtMs == Long.MAX_VALUE) {
+                            stopAtMs = System.nanoTime() / 1_000_000L + EARLY_STOP_GRACE_MS
+                        }
                     }
                 }
             } finally {
@@ -148,6 +155,8 @@ internal class AudioLineProbe(client: OkHttpClient) {
             }
             scores
         }
+
+    private class ProbeResult(val score: LineScore?)
 
     private suspend fun sampleSafely(
         url: String,
@@ -237,5 +246,6 @@ internal class AudioLineProbe(client: OkHttpClient) {
         private const val READ_BUFFER_BYTES = 16 * 1024
         private const val PROBE_TIMEOUT_MS = 2_000L
         private const val EARLY_STOP_GRACE_MS = 250L
+        private const val MAX_PARALLEL_PROBES = 3
     }
 }
