@@ -5,6 +5,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -667,11 +674,15 @@ private fun AlbumHero(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(Spacing.md))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                MetadataChip(text = if (album.isLocal) "本地专辑" else album.bvid)
+                if (album.isLocal) {
+                    MetadataChip(text = "本地专辑")
+                } else {
+                    BvidChip(album.bvid)
+                }
                 if (isMultiPage) {
                     MetadataChip(text = "${album.pageCount} 个分 P")
                 } else if (album.pageCount > 1) {
@@ -689,7 +700,26 @@ private fun AlbumHero(
     }
 }
 
-/** 小胶囊标签（BV 号 / 分 P / 时长曲目数）。 */
+@Composable
+private fun BvidChip(bvid: String) {
+    val context = LocalContext.current
+    TextButton(onClick = {
+        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@TextButton
+        clipboard.setPrimaryClip(ClipData.newPlainText("BV 号", bvid))
+        // Android 13 起系统会显示复制预览。
+        if (Build.VERSION.SDK_INT < 33) {
+            Toast.makeText(context, "已复制 BV 号", Toast.LENGTH_SHORT).show()
+        }
+    }) {
+        Text(bvid, style = MaterialTheme.typography.labelMedium)
+        Icon(
+            Icons.Rounded.ContentCopy,
+            contentDescription = "复制 BV 号",
+            modifier = Modifier.padding(start = Spacing.xs).size(16.dp),
+        )
+    }
+}
+
 @Composable
 private fun MetadataChip(text: String) {
     Surface(

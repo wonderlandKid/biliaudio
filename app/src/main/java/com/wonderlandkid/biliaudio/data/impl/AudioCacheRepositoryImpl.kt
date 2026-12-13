@@ -87,7 +87,8 @@ class AudioCacheRepositoryImpl(
                 onProgress(progress)
                 val pageAlbum = album.copy(cid = page.cid, page = page.page)
                 val streams = try {
-                    if (upgradeToHiRes) streamResolver.resolveForHiResUpgrade(pageAlbum) else streamResolver.resolve(pageAlbum)
+                    if (upgradeToHiRes) streamResolver.resolveForHiResUpgrade(pageAlbum)
+                    else streamResolver.resolve(pageAlbum)
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (throwable: Throwable) {
@@ -103,6 +104,8 @@ class AudioCacheRepositoryImpl(
                         onProgress(progress.copy(downloadedBytes = downloaded, totalBytes = total))
                     }
                 } catch (cancellation: CancellationException) {
+                    // 取消后重新申请地址，避免重试时一直复用慢线路。
+                    streamResolver.invalidate(album.id)
                     throw cancellation
                 } catch (throwable: Throwable) {
                     throw cacheFailure(index, targets.size, result.size, throwable)
@@ -177,12 +180,18 @@ class AudioCacheRepositoryImpl(
         try {
             return coroutineScope {
                 val transfer = async {
+                    val started = System.nanoTime()
                     call.execute().use { response ->
                         if (!response.isSuccessful) {
                             throw IllegalStateException("音频下载失败：HTTP ${response.code}")
                         }
                         val body = response.body
                         val total = body.contentLength().takeIf { it > 0L }
+                        val host = response.request.url.host
+                        val received = System.nanoTime()
+                        Diag.log(TAG, "start album=${album.id} cid=${album.cid} host=$host " +
+                            "headersMs=${(received - started) / 1_000_000} bytes=$total")
+                        var reported = false
                         var downloaded = 0L
                         onProgress(downloaded, total)
                         body.byteStream().use { input ->
@@ -194,6 +203,12 @@ class AudioCacheRepositoryImpl(
                                     if (read < 0) break
                                     output.write(buffer, 0, read)
                                     downloaded += read
+                                    if (!reported && System.nanoTime() - received >= 10_000_000_000L) {
+                                        reported = true
+                                        val elapsedMs = (System.nanoTime() - received) / 1_000_000
+                                        Diag.log(TAG, "transfer album=${album.id} cid=${album.cid} host=$host " +
+                                            "bytes=$downloaded elapsedMs=$elapsedMs")
+                                    }
                                     onProgress(downloaded, total)
                                 }
                             }
