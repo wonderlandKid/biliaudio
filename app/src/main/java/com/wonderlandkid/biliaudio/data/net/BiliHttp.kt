@@ -28,17 +28,16 @@ object BiliHttp {
             .addInterceptor(CookieInterceptor(cookieStore))
             .build()
 
-    /** 播放媒体流必须的请求头（UA / Referer / Cookie），交给 ExoPlayer 的 DataSource。 */
-    fun mediaHeaders(cookieStore: CookieStore): Map<String, String> {
-        val headers = linkedMapOf(
+    /**
+     * 媒体流（CDN）请求头，交给 ExoPlayer 的 DataSource 或缓存下载使用。
+     * playurl 地址自带签名，CDN 不校验登录 Cookie；不把登录凭证发给 CDN 域名。
+     */
+    fun mediaHeaders(): Map<String, String> =
+        linkedMapOf(
             "User-Agent" to BiliConstants.USER_AGENT,
             "Referer" to BiliConstants.MEDIA_REFERER,
             "Origin" to BiliConstants.ORIGIN,
         )
-        val cookie = cookieStore.allCookieHeader()
-        if (cookie.isNotBlank()) headers["Cookie"] = cookie
-        return headers
-    }
 
     /** 统一请求头（真实接口验证过：缺 Referer 媒体流 403）。 */
     private class BaseHeaderInterceptor : Interceptor {

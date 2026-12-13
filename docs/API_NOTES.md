@@ -95,7 +95,10 @@ BV 号解析：输入支持 BV 号、完整链接（`bilibili.com/video/BV...`�
   同分辨率优先 AVC；注意不要选「≤720P 里码率最低」——那会选到 360P HEVC 低码率流（实测约 82kbps），画面很糊。
   当前 App 只解析音频轨；B 站视频元数据仅用于导入（标题/封面/分 P）。
 - `baseUrl` 是**完整 fMP4 文件**（ffprobe 验证：AAC 48kHz stereo，时长与视频一致 / HEVC 852x480），可直接作为 ExoPlayer `ProgressiveMediaSource` URI；`backupUrl` 可在主 URL 失败时降级。
-- 同一音轨的 `backupUrl` 有 1~2 条，指向不同 CDN 主机（如 `upos-sz-mirrorhwo1` / `upos-sz-mirrorhw` / `upos-sz-mirrorhwb`），请求通常 302 跳到最终节点；实测同一音轨不同主机速度可差数百倍（手机网络实测 24 KB/s ~ 6.78 MB/s）。v0.108.4 起缓存下载前把主备地址按主机去重后做小样本测速选最快，播放拉流仍用主地址。
+- 媒体请求头只需桌面 UA + `Referer` + `Origin`：CDN 校验签名地址与 Referer，不需要登录 Cookie。
+  v0.108.5 起 App 不再向 CDN 域名发送 Cookie（普通音轨 30280 无 Cookie 实测 200/206 正常；
+  Hi-Res 无大会员环境未实测，待真机复验）。
+- 同一音轨的 `backupUrl` 有 1~2 条，指向不同 CDN 主机（如 `upos-sz-mirrorhwo1` / `upos-sz-mirrorhw` / `upos-sz-mirrorhwb`），请求通常 302 跳到最终节点；实测同一音轨不同主机速度可差数百倍（手机网络实测 24 KB/s ~ 6.78 MB/s）。v0.108.5 起缓存下载把主备地址按主机去重后做小样本测速，完整样本优先排名，下载失败或持续低速时依次换线；播放拉流仍用主地址。
 - URL 带 `e=`/`deadline=` 等过期参数，普通场景约 2 小时有效；缓存建议 ≤30 分钟，播放失败自动强制刷新一次。
 
 ## 4. 扫码登录

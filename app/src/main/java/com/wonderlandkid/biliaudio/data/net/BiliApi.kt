@@ -57,7 +57,7 @@ class BiliApi(
     // -----------------------------------------------------------------------
 
     /** 播放媒体流必须的请求头（UA / Referer / Cookie）。 */
-    fun mediaHeaders(): Map<String, String> = BiliHttp.mediaHeaders(cookieStore)
+    fun mediaHeaders(): Map<String, String> = BiliHttp.mediaHeaders()
 
     /** 当前 Cookie 快照，用于媒体流缓存判断登录态是否变化。 */
     fun cookieSnapshot(): String = cookieStore.allCookieHeader()

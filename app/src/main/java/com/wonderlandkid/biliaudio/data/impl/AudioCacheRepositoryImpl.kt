@@ -13,19 +13,14 @@ import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import kotlin.coroutines.coroutineContext
 import java.util.Properties
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 // 只在完整文件提交或删除后刷新视图，下载过程不触发重读。
 private val cacheRevision = kotlinx.coroutines.flow.MutableStateFlow(0L)
@@ -49,6 +44,7 @@ class AudioCacheRepositoryImpl(
     private val cacheMutex = Mutex()
     private val publicationLock = Any()
     private val lines = AudioLineProbe(client)
+    private val downloader = AudioDownloader(client)
 
     override fun getCached(album: Album): CachedAudio? =
         readCached(AudioCacheLogic.keyOf(album.bvid, album.cid), fallbackPage = album.page)
@@ -172,87 +168,30 @@ class AudioCacheRepositoryImpl(
         val temp = File(dir, "$key.part")
         val metadata = File(dir, "$key.properties")
         val pendingMetadata = File(dir, "$key.properties.part")
-        // 同一音轨的主/备地址测速选最快线路，避免固定用第一条慢线。
-        val audioUrl = lines.choose(album, streams)
-        val request = Request.Builder()
-            .url(audioUrl)
-            .apply { streams.headers.forEach { (name, value) -> header(name, value) } }
-            .build()
-        val call = client.newCall(request)
         temp.delete()
         try {
-            return coroutineScope {
-                val transfer = async {
-                    val started = System.nanoTime()
-                    call.execute().use { response ->
-                        if (!response.isSuccessful) {
-                            throw IllegalStateException("音频下载失败：HTTP ${response.code}")
-                        }
-                        val body = response.body
-                        val total = body.contentLength().takeIf { it > 0L }
-                        val host = response.request.url.host
-                        val received = System.nanoTime()
-                        Diag.log(TAG, "start album=${album.id} cid=${album.cid} host=$host " +
-                            "headersMs=${(received - started) / 1_000_000} bytes=$total")
-                        var reported = false
-                        var downloaded = 0L
-                        onProgress(downloaded, total)
-                        body.byteStream().use { input ->
-                            temp.outputStream().use { output ->
-                                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                                while (true) {
-                                    coroutineContext.ensureActive()
-                                    val read = input.read(buffer)
-                                    if (read < 0) break
-                                    output.write(buffer, 0, read)
-                                    downloaded += read
-                                    if (!reported && System.nanoTime() - received >= 10_000_000_000L) {
-                                        reported = true
-                                        val elapsedMs = (System.nanoTime() - received) / 1_000_000
-                                        Diag.log(TAG, "transfer album=${album.id} cid=${album.cid} host=$host " +
-                                            "bytes=$downloaded elapsedMs=$elapsedMs")
-                                    }
-                                    onProgress(downloaded, total)
-                                }
-                            }
-                        }
-                        if (downloaded <= 0L) throw IllegalStateException("音频下载失败：文件为空")
-                        if (total != null && downloaded != total) {
-                            throw IllegalStateException("音频下载不完整（$downloaded/$total 字节），请重试")
-                        }
-                        coroutineContext.ensureActive()
-                        val cachedAt = System.currentTimeMillis()
-                        writeProperties(pendingMetadata, album, streams, cachedAt)
-                        publishDownload(key, target, temp, metadata, pendingMetadata, replaceExisting)
-                        Diag.log(
-                            TAG,
-                            "cached album=${album.id} bvid=${album.bvid} cid=${album.cid} page=${album.page} " +
-                                "quality=${streams.audioQualityLabel} bytes=${target.length()}",
-                        )
-                        CachedAudio(
-                            albumId = album.id,
-                            bvid = album.bvid,
-                            cid = album.cid,
-                            page = album.page,
-                            filePath = target.absolutePath,
-                            audioQualityId = streams.audioQualityId,
-                            audioQualityLabel = streams.audioQualityLabel,
-                            bytes = target.length(),
-                            cachedAtMs = cachedAt,
-                        )
-                    }
-                }
-                try {
-                    transfer.await()
-                } finally {
-                    // 中断正在阻塞的 socket 读取，外层等待写文件结束后再清理。
-                    call.cancel()
-                }
-            }
-        } catch (error: IOException) {
-            // 主动关闭 socket 会让阻塞读取抛 IOException，取消应沿用协程状态。
-            coroutineContext.ensureActive()
-            throw error
+            // 主/备地址测速排序，首选最快；失败或持续低速时自动换下一条。
+            val candidates = lines.ranked(album, streams)
+            val result = downloader.download(album.id, album.cid, candidates, streams.headers, temp, onProgress)
+            val cachedAt = System.currentTimeMillis()
+            writeProperties(pendingMetadata, album, streams, cachedAt)
+            publishDownload(key, target, temp, metadata, pendingMetadata, replaceExisting)
+            Diag.log(
+                TAG,
+                "cached album=${album.id} bvid=${album.bvid} cid=${album.cid} page=${album.page} " +
+                    "host=${result.host} quality=${streams.audioQualityLabel} bytes=${target.length()}",
+            )
+            return CachedAudio(
+                albumId = album.id,
+                bvid = album.bvid,
+                cid = album.cid,
+                page = album.page,
+                filePath = target.absolutePath,
+                audioQualityId = streams.audioQualityId,
+                audioQualityLabel = streams.audioQualityLabel,
+                bytes = target.length(),
+                cachedAtMs = cachedAt,
+            )
         } finally {
             temp.delete()
             pendingMetadata.delete()
@@ -395,7 +334,6 @@ class AudioCacheRepositoryImpl(
 
     private companion object {
         private const val TAG = "AudioCache"
-        private const val DEFAULT_BUFFER_SIZE = 64 * 1024
 
         /** 旧版歌词视频缓存文件后缀（`<bvid>_<cid>_video.*`）。 */
         private const val VIDEO_SUFFIX = "_video"
