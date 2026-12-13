@@ -140,6 +140,10 @@ class AppContainer(context: Context) {
 
     // ---------------- 播放层 ----------------
 
+    internal val normalization by lazy {
+        com.wonderlandkid.biliaudio.player.loudness.Normalization(appContext, appScope, albumRepository, seekVisualization)
+    }
+
     /** 进程内唯一播放引擎（持有 ExoPlayer），懒加载避免启动即初始化音频栈。 */
     private val playbackEngine: PlaybackEngine by lazy {
         PlaybackEngine.getOrCreate(
@@ -149,6 +153,7 @@ class AppContainer(context: Context) {
             streamResolver = streamResolver,
             audioCacheRepository = audioCacheRepository,
             statsRepository = playbackStatsRepository,
+            normalization = normalization,
             preferOnlinePlayback = { com.wonderlandkid.biliaudio.player.PlaybackSourcePreference.isOnlineFirst(appContext) },
         )
     }
@@ -171,6 +176,7 @@ class AppContainer(context: Context) {
 
     /** 应用启动时触发一次登录态校验（不阻塞启动）。 */
     fun warmUp() {
+        normalization
         appScope.launch {
             runCatching { authRepository.refresh() }
             // 清理旧版本遗留的「整张专辑占位曲」（新版未分割专辑应显示 0 首）

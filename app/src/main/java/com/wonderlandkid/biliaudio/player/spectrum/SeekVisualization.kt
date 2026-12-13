@@ -31,7 +31,7 @@ internal class SeekVisualization(
     private val preferences = context.getSharedPreferences("seek_visualization", Context.MODE_PRIVATE)
     private val live = MutableStateFlow(preferences.getBoolean("live", false))
     val realtime = live.asStateFlow()
-    private val decoder = Mutex()
+    internal val decoder = Mutex()
 
     fun setRealtime(value: Boolean) {
         preferences.edit().putBoolean("live", value).apply()
@@ -39,10 +39,9 @@ internal class SeekVisualization(
         Diag.log("Play", "seek visualization live=$value")
     }
 
-    private data class Source(val uri: Uri, val revision: String)
+    internal data class Source(val uri: Uri, val revision: String, val quality: String)
 
-    private suspend fun source(track: Track): Source? {
-        val album = albums.getAlbum(track.albumId) ?: return null
+    internal fun source(track: Track, album: com.wonderlandkid.biliaudio.data.model.Album): Source? {
         if (album.isLocal) {
             val raw = LocalAudioIndex(context).read(album.bvid)[track.uid] ?: return null
             val uri = Uri.parse(raw).takeIf { it.scheme == "content" } ?: return null
@@ -52,17 +51,17 @@ internal class SeekVisualization(
                     if (it.moveToFirst()) "${it.getLong(0)}:${it.getLong(1)}" else null
                 }
             } catch (_: IllegalArgumentException) { null }
-            return Source(uri, metadata.orEmpty())
+            return Source(uri, metadata.orEmpty(), "local:$uri:$metadata")
         }
         val page = if (track.hasOwnSource) album.copy(cid = track.sourceCid, page = track.sourcePage) else album
         val audio = cache.getCached(page) ?: return null
-        return Source(Uri.fromFile(File(audio.filePath)), "${audio.cachedAtMs}:${audio.bytes}")
+        return Source(Uri.fromFile(File(audio.filePath)), "${audio.cachedAtMs}:${audio.bytes}", audio.audioQualityId.toString())
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun waveform(track: Track) = audioCacheChanges.map {
         try {
-            source(track)
+            albums.getAlbum(track.albumId)?.let { source(track, it) }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
@@ -83,16 +82,27 @@ internal class SeekVisualization(
         emit(values)
     }.flowOn(Dispatchers.IO)
 
-    private suspend fun load(track: Track, source: Source): FloatArray {
+    private fun waveFile(track: Track, source: Source): File {
         val identity = "v1:${source.uri}:${source.revision}:${track.playbackStartMs}:${track.durationMs}"
         val hash = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
         val dir = File(context.cacheDir, "waveforms")
-        val file = File(dir, hash.joinToString("") { "%02x".format(it) })
+        return File(dir, hash.joinToString("") { "%02x".format(it) })
+    }
+
+    private suspend fun load(track: Track, source: Source): FloatArray {
+        val file = waveFile(track, source)
         if (file.length() == WAVE_BINS.toLong()) {
             val saved = runCatching { file.readBytes() }.getOrNull()
             if (saved?.size == WAVE_BINS) return FloatArray(WAVE_BINS) { (saved[it].toInt() and 255) / 255f }
         }
         val values = decodeWave(context, source.uri, track.playbackStartMs * 1000, track.durationMs * 1000)
+        saveWave(track, source, values)
+        return values
+    }
+
+    internal fun saveWave(track: Track, source: Source, values: FloatArray) {
+        val file = waveFile(track, source)
+        val dir = requireNotNull(file.parentFile)
         // 派生缓存可随时删除。磁盘写入失败不影响已经完成的分析。
         try {
             dir.mkdirs()
@@ -104,6 +114,5 @@ internal class SeekVisualization(
         } catch (_: java.io.IOException) {
             Diag.log("Play", "waveform cache write failed")
         }
-        return values
     }
 }

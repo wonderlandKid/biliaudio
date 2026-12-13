@@ -82,6 +82,8 @@ fun PlaylistDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var menuExpanded by remember { mutableStateOf(false) }
+    var showLoudness by remember { mutableStateOf(false) }
+    if (showLoudness) com.wonderlandkid.biliaudio.ui.settings.LoudnessOverride("playlist:$playlistId") { showLoudness = false }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
@@ -110,6 +112,10 @@ fun PlaylistDetailScreen(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
+                    DropdownMenuItem(text = { Text("响度归一化") }, onClick = {
+                        menuExpanded = false
+                        showLoudness = true
+                    })
                     DropdownMenuItem(
                         text = { Text("重命名") },
                         leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },

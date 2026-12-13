@@ -1,0 +1,68 @@
+package com.wonderlandkid.biliaudio.player.loudness
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+
+class LoudnessTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private fun tone(rate: Int, amplitude: Double, start: Int = 0, seconds: Int = 1): Slices {
+        val pcm = Pcm(rate, 2, 4, true)
+        val data = ByteBuffer.allocate(rate * 8).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(rate) { i ->
+            val sample = (amplitude * sin(2*PI*1000*i/rate)).toFloat()
+            data.putFloat(sample).putFloat(sample)
+        }
+        return Slices(seconds * 1000L).also {
+            Meter(it).accept(data, 0, data.capacity(), start*1_000_000L, pcm)
+        }
+    }
+
+    @Test fun stereoReferenceAndRelativeGate() {
+        for (rate in listOf(44100, 48000, 96000)) {
+            val loud = tone(rate, 0.1)
+            val result = measure(listOf(loud, tone(rate, 0.001), tone(rate, 0.0)))!!
+            assertEquals(-20.0, result.lufs, 0.15)
+            assertEquals(0.1, result.peak, 0.005)
+            assertEquals(4.0, result.gain(-16), 0.15)
+        }
+    }
+
+    @Test fun gapsReplaysAndClear() {
+        val store = LoudnessStore(temp.root)
+        val key = Key("sample", 2000)
+        val first = tone(48000, 0.1, seconds = 2)
+        assertFalse(store.save(key, first, 0))
+        assertFalse(store.save(key, first, 0))
+        assertNull(measure(listOf(store.read(key)!!)))
+        assertTrue(store.save(key, tone(48000, 0.1, start = 1, seconds = 2), 0))
+        assertEquals(-20.0, measure(listOf(store.read(key)!!))!!.lufs, 0.15)
+        store.clear()
+        assertFalse(store.save(key, first, 0))
+        assertNull(store.read(key))
+    }
+
+    @Test fun boostAndTrimRespectPeak() {
+        assertEquals(12.0, Measurement(-40.0, 0.01).gain(-16), 0.001)
+        assertEquals(-1.0, Measurement(-21.0, 1.0).gain(-16, 3), 0.001)
+        assertEquals(3.0, Measurement(-21.0, 0.1).gain(-16, -2), 0.001)
+        assertEquals(0.0, measure(listOf(tone(48000, 0.0)))!!.gain(-16), 0.0)
+    }
+
+    @Test fun scaleNeverMutatesInputOrWraps() {
+        for (bytes in 1..4) {
+            val pcm = Pcm(48000, 1, bytes, false)
+            val input = ByteBuffer.allocate(2 * bytes).order(ByteOrder.LITTLE_ENDIAN)
+            input.put(bytes - 1, if (bytes == 1) -1 else 127)
+            val output = ByteBuffer.allocate(2 * bytes).order(ByteOrder.LITTLE_ENDIAN)
+            scalePcm(input.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN), output, pcm, 3.0)
+            assertEquals(0, input.position())
+            assertEquals(input.get(bytes - 1), output.get(bytes - 1))
+        }
+    }
+}

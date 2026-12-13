@@ -262,6 +262,7 @@ fun SettingsScreen(
                     )
                 }
             }
+            item(key = "loudness") { SettingsPadded { LoudnessCard() } }
             item(key = "seek_visualization") {
                 SettingsPadded { SeekVisualizationCard() }
             }

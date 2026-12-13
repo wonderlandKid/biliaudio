@@ -1,6 +1,10 @@
 package com.wonderlandkid.biliaudio.player
 
 import android.content.Context
+import com.wonderlandkid.biliaudio.player.loudness.*
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.audio.AudioSink
 import com.wonderlandkid.biliaudio.player.spectrum.LiveSpectrum
 import android.media.MediaFormat
@@ -26,13 +30,28 @@ internal fun flacInputBufferSize(configuredBytes: Int): Int =
 
 /** 给音频渲染器换上会抬高 FLAC 输入缓冲的 MediaCodec 适配器工厂。 */
 @OptIn(UnstableApi::class)
-internal class FlacInputBufferRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+internal class FlacInputBufferRenderersFactory(context: Context, private val normalization: Normalization? = null) : DefaultRenderersFactory(context) {
+    override fun buildAudioRenderers(
+        context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean, audioSink: AudioSink, eventHandler: android.os.Handler,
+        eventListener: AudioRendererEventListener, out: ArrayList<Renderer>,
+    ) {
+        if (normalization == null) {
+            super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector,
+                enableDecoderFallback, audioSink, eventHandler, eventListener, out)
+            return
+        }
+        val gain = GainSink(audioSink, normalization)
+        out.add(LoudnessRenderer(context, getCodecAdapterFactory(), mediaCodecSelector, enableDecoderFallback,
+            eventHandler, eventListener, LiveSpectrum.Sink(gain), gain))
+    }
+
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParams: Boolean,
     ): AudioSink? = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
-        ?.let { LiveSpectrum.Sink(it) }
+        ?.let { if (normalization == null) LiveSpectrum.Sink(it) else it }
 
     override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory =
         FlacInputBufferAdapterFactory(super.getCodecAdapterFactory())

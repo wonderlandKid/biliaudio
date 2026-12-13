@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.player.spectrum
 
 import android.content.Context
+import com.wonderlandkid.biliaudio.player.loudness.Pcm
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -14,7 +15,15 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** 只接受本地文件与 SAF。独立解码当前分曲，绝不发起音频下载。 */
-internal suspend fun decodeWave(context: Context, uri: Uri, startUs: Long, durationUs: Long): FloatArray {
+internal interface DecodeObserver {
+    suspend fun checkpoint()
+    fun pcm(data: ByteBuffer, offset: Int, size: Int, timeUs: Long, format: Pcm)
+    fun power(timeUs: Long, value: Double)
+}
+
+internal suspend fun decodeWave(
+    context: Context, uri: Uri, startUs: Long, durationUs: Long, observer: DecodeObserver? = null,
+): FloatArray {
     val extractor = MediaExtractor()
     try {
         when (uri.scheme) {
@@ -35,7 +44,7 @@ internal suspend fun decodeWave(context: Context, uri: Uri, startUs: Long, durat
         val origin = extractor.sampleTime.coerceAtLeast(0)
         val start = origin + startUs
         if (startUs > 0) extractor.seekTo(start, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-        val reader = WaveReader(start, durationUs)
+        val reader = WaveReader(start, durationUs, observer)
         if (mime == "audio/raw") {
             val data = ByteBuffer.allocateDirect(1024 * 1024)
             while (extractor.sampleTime in 0 until start + durationUs) {
@@ -62,7 +71,7 @@ internal suspend fun decodeWave(context: Context, uri: Uri, startUs: Long, durat
     }
 }
 
-private class WaveReader(private val start: Long, duration: Long) {
+private class WaveReader(private val start: Long, duration: Long, private val observer: DecodeObserver?) {
     val bins = LoudnessBins(duration)
     private val end = start + duration
 
@@ -104,7 +113,10 @@ private class WaveReader(private val start: Long, duration: Long) {
         }
     }
 
-    fun accept(data: ByteBuffer, offset: Int, size: Int, time: Long, format: MediaFormat) {
+    private var blocks = 0
+
+    suspend fun accept(data: ByteBuffer, offset: Int, size: Int, time: Long, format: MediaFormat) {
+        if (++blocks % 128 == 0) observer?.checkpoint()
         val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
         val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         val encoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING))
@@ -118,6 +130,7 @@ private class WaveReader(private val start: Long, duration: Long) {
         }
         data.order(ByteOrder.LITTLE_ENDIAN)
         val stride = channels * bytes
+        observer?.pcm(data, offset, size, time - start, Pcm(rate, channels, bytes, encoding == AudioFormat.ENCODING_PCM_FLOAT))
         for (frame in 0 until size / stride) {
             var power = 0.0
             for (channel in 0 until channels) {
@@ -125,7 +138,9 @@ private class WaveReader(private val start: Long, duration: Long) {
                     encoding == AudioFormat.ENCODING_PCM_FLOAT)
                 power += value * value
             }
-            bins.add(time - start + frame * 1_000_000L / rate, power / channels)
+            val relative = time - start + frame * 1_000_000L / rate
+            bins.add(relative, power / channels)
+            observer?.power(relative, power / channels)
         }
     }
 }

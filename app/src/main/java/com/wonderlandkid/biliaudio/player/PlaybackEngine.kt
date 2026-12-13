@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.player
 
 import android.content.Context
+import com.wonderlandkid.biliaudio.player.loudness.*
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
@@ -68,6 +69,7 @@ class PlaybackEngine private constructor(
     private val audioCacheRepository: AudioCacheRepository,
     private val statsRepository: PlaybackStatsRepository,
     private val preferOnlinePlayback: () -> Boolean,
+    private val normalization: Normalization?,
 ) : PlaybackController {
 
     companion object {
@@ -104,7 +106,7 @@ class PlaybackEngine private constructor(
          * val playbackController: PlaybackController get() = playbackEngine
          * ```
          */
-        fun getOrCreate(
+        internal fun getOrCreate(
             context: Context,
             scope: CoroutineScope,
             albumRepository: AlbumRepository,
@@ -112,6 +114,7 @@ class PlaybackEngine private constructor(
             audioCacheRepository: AudioCacheRepository,
             statsRepository: PlaybackStatsRepository,
             preferOnlinePlayback: () -> Boolean = { false },
+            normalization: Normalization? = null,
         ): PlaybackEngine = instance ?: synchronized(this) {
             instance ?: PlaybackEngine(
                 context = context.applicationContext,
@@ -121,6 +124,7 @@ class PlaybackEngine private constructor(
                 audioCacheRepository = audioCacheRepository,
                 statsRepository = statsRepository,
                 preferOnlinePlayback = preferOnlinePlayback,
+                normalization = normalization,
             ).also { instance = it }
         }
 
@@ -165,6 +169,7 @@ class PlaybackEngine private constructor(
 
     // Media3 加载线程只读已提交的队列来源；实际流地址在打开媒体时解析。
     @Volatile private var queueSources: Map<Uri, AudioSource> = emptyMap()
+    @Volatile private var tickets = emptyMap<String, Ticket>()
     private var queueGeneration = 0L
 
     /** 每重建一次播放来源（新队列/手动换源）自增，用于拒绝延迟执行的 codec 恢复。 */
@@ -182,6 +187,7 @@ class PlaybackEngine private constructor(
         object : ResolvingDataSource.Resolver {
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
                 val source = queueSources[dataSpec.uri] ?: throw IOException("播放队列已变化")
+                val ticket = tickets[dataSpec.key]
                 source.localTrackUid?.let { uid ->
                     val url = try {
                         localAudioIndex.read(source.album.bvid)[uid]
@@ -192,6 +198,7 @@ class PlaybackEngine private constructor(
                     }
                     val uri = url?.let(Uri::parse)?.takeIf { it.scheme == "content" }
                         ?: throw LocalAudioReferenceException()
+                    ticket?.open(null, online = false)
                     return dataSpec.withUri(uri)
                 }
                 try {
@@ -205,6 +212,7 @@ class PlaybackEngine private constructor(
                     source.opened = null
                     if (preferred == PlaybackAudioSource.LOCAL) {
                         audioCacheRepository.getCached(source.album)?.let { cached ->
+                            ticket?.open(cached.audioQualityId, online = false)
                             source.opened = PlaybackAudioSource.LOCAL
                             source.openedIsFlac = cached.audioQualityId == StreamSelector.HI_RES_ID
                             return dataSpec.withUri(Uri.fromFile(File(cached.filePath)))
@@ -218,6 +226,7 @@ class PlaybackEngine private constructor(
                         )
                     }
                     if (stream.audioUrl.isBlank()) throw IOException(PlayerErrorMessages.AUDIO_STREAM_UNAVAILABLE)
+                    ticket?.open(stream.audioQualityId, online = true)
                     source.opened = PlaybackAudioSource.ONLINE
                     source.openedIsFlac = stream.audioQualityId == StreamSelector.HI_RES_ID
                     return dataSpec.withUri(Uri.parse(stream.audioUrl))
@@ -235,7 +244,7 @@ class PlaybackEngine private constructor(
         DefaultMediaSourceFactory(appContext).setDataSourceFactory(audioDataSourceFactory)
 
     private val player: ExoPlayer = ExoPlayer.Builder(appContext)
-        .setRenderersFactory(FlacInputBufferRenderersFactory(appContext))
+        .setRenderersFactory(FlacInputBufferRenderersFactory(appContext, normalization))
         .setMediaSourceFactory(mediaSourceFactory)
         .setAudioAttributes(
             AudioAttributes.Builder()
@@ -330,6 +339,7 @@ class PlaybackEngine private constructor(
         }
         editor.apply()
 
+        tickets.values.filter { it.uid in keys }.forEach { it.trim = selected }
         if (pendingRestore == null) applyCurrentTrim()
         Diag.log(TAG, "library track trim count=${keys.size} level=$selected")
         return keys.size
@@ -350,6 +360,7 @@ class PlaybackEngine private constructor(
         }
         editor.apply()
 
+        tickets.values.filter { it.uid in keys }.forEach { it.trim = selected }
         if (effectiveKey != null && pendingRestore == null) applyCurrentTrim()
         Diag.log(
             TAG,
@@ -365,6 +376,7 @@ class PlaybackEngine private constructor(
     }
 
     private fun applyTrimLevel(level: Int) {
+        player.currentMediaItem?.mediaId?.let { tickets[it]?.trim = level }
         val gain = TrackTrim.gain(level)
         if (trimGain != gain) {
             trimGain = gain
@@ -374,7 +386,7 @@ class PlaybackEngine private constructor(
     }
 
     private fun updateVolume() {
-        player.volume = trimGain * fadeGain
+        player.volume = if (normalization == null) trimGain * fadeGain else fadeGain
     }
 
     private fun fadeVolumeTo(target: Float, durationMs: Long, onComplete: () -> Unit = {}) {
@@ -484,7 +496,10 @@ class PlaybackEngine private constructor(
     override fun playShuffledSongs(songs: List<TrackWithAlbum>, startIndex: Int) =
         prepareSongs(songs, startIndex, preShuffled = true)
 
-    private fun prepareSongs(songs: List<TrackWithAlbum>, startIndex: Int, preShuffled: Boolean) {
+    override fun playPlaylist(playlistId: Long, songs: List<TrackWithAlbum>, startIndex: Int) =
+        prepareSongs(songs, startIndex, false, "playlist:$playlistId")
+
+    private fun prepareSongs(songs: List<TrackWithAlbum>, startIndex: Int, preShuffled: Boolean, contextKey: String = "other") {
         launchOperation {
             val albums = songs.associate { it.album.id to it.album }
             val command = if (preShuffled) "playShuffledSongs" else "playSongs"
@@ -496,6 +511,7 @@ class PlaybackEngine private constructor(
                 startIndex = startIndex.coerceIn(0, songs.lastIndex),
                 startPositionMs = 0L,
                 preShuffled = preShuffled,
+                contextKey = contextKey,
             )
         }
     }
@@ -766,6 +782,8 @@ class PlaybackEngine private constructor(
 
         val items = List(player.mediaItemCount) { player.getMediaItemAt(it) }
         val position = player.currentPosition
+        // 淡出期间 playWhenReady 仍为 true，切源前先兑现用户的暂停请求。
+        if (pauseRequested) pauseImmediately()
         val wasPlaying = player.playWhenReady
         invalidateFlacRecovery("source switch")
         audio.requested = source
@@ -864,6 +882,7 @@ class PlaybackEngine private constructor(
         startPositionMs: Long,
         autoPlay: Boolean = true,
         preShuffled: Boolean = false,
+        contextKey: String = "album:${entries.first().albumId}",
     ) {
         val generation = ++queueGeneration
         val sources = mutableMapOf<Uri, AudioSource>()
@@ -878,12 +897,15 @@ class PlaybackEngine private constructor(
             track.uid to uri.toString()
         }
         val specs = PlaybackMapping.buildPlaySpecsForTracks(entries, urls)
+        val plans = normalization?.Queue(entries.map { Song(albums.getValue(it.albumId), it.track) }, contextKey)
+            ?.tickets().orEmpty()
+        tickets = specs.map { it.mediaId }.zip(plans).toMap()
         val items = specs.map { spec ->
             PlaybackMapping.toMediaItem(
                 spec,
                 artworkData = null,
                 localArtworkPath = albums[spec.albumId]?.coverLocalPath,
-            )
+            ).buildUpon().setTag(tickets[spec.mediaId]).build()
         }
         val safeIndex = startIndex.coerceIn(0, items.lastIndex)
         val safePosition = startPositionMs.coerceAtLeast(0L)
@@ -1446,6 +1468,7 @@ class PlaybackEngine private constructor(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            normalization?.buffering = playbackState == Player.STATE_BUFFERING
             _state.update {
                 it.copy(
                     // onIsLoadingChanged 也包含正常播放中的预读，不能用来判断等待。

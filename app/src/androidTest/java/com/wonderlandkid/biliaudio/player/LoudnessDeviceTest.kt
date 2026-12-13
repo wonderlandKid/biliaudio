@@ -1,0 +1,95 @@
+package com.wonderlandkid.biliaudio.player
+
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.test.platform.app.InstrumentationRegistry
+import com.wonderlandkid.biliaudio.BiliAudioApp
+import com.wonderlandkid.biliaudio.data.model.*
+import com.wonderlandkid.biliaudio.player.loudness.*
+import com.wonderlandkid.biliaudio.player.spectrum.SeekVisualization
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.*
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class LoudnessDeviceTest {
+    @Test
+    @androidx.annotation.OptIn(UnstableApi::class)
+    fun clippedPlaybackAccumulatesSeparateProfiles() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext.applicationContext as BiliAudioApp
+        val manager = app.container.normalization
+        val file = File.createTempFile("gain", ".wav", app.cacheDir)
+        val rate = 48000
+        val bytes = rate * 6
+        val wav = ByteBuffer.allocate(44 + bytes).order(ByteOrder.LITTLE_ENDIAN)
+        wav.put("RIFF".toByteArray()).putInt(36 + bytes).put("WAVEfmt ".toByteArray())
+        wav.putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2)
+        wav.putShort(2).putShort(16).put("data".toByteArray()).putInt(bytes)
+        repeat(rate * 3) { i ->
+            val level = if (i < rate) 3000 else 12000
+            wav.putShort((level * sin(2 * PI * i * 1000 / rate)).toInt().toShort())
+        }
+        file.writeBytes(wav.array())
+        val album = Album(998877, bvid = file.name, cid = 42, title = "Test", artist = "Test", coverUrl = "", durationMs = 3000)
+        val songs = (0..1).map { i ->
+            Song(album, Track(900L+i, "test$i", album.id, i, "test", i*1000L, (i+1)*1000L))
+        }
+        fun prepare(key: String) = manager.Queue(songs, key).tickets().onEach { it.open(30280, true) }
+        lateinit var player: ExoPlayer
+        fun play(tickets: List<Ticket>) {
+            instrumentation.runOnMainSync {
+                player.setMediaItems(tickets.mapIndexed { i, ticket ->
+                    MediaItem.Builder().setUri(Uri.fromFile(file)).setTag(ticket)
+                        .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(i*1000L).setEndPositionMs((i+1)*1000L).build()).build()
+                })
+                player.prepare()
+                player.play()
+            }
+        }
+        instrumentation.runOnMainSync {
+            player = ExoPlayer.Builder(app).setRenderersFactory(FlacInputBufferRenderersFactory(app, manager)).build()
+            player.volume = 0f
+        }
+        try {
+            val initial = prepare("other")
+            assertTrue(initial.all { it.plan?.collect == true })
+            play(initial)
+            Thread.sleep(4200)
+            assertTrue(initial.all { it.snapshot()?.measurement != null })
+            val second = prepare("other")
+            val values = second.map { it.plan?.measurement?.lufs }
+            assertTrue("measured=$values status=${manager.now.value}", values.all { it != null })
+            assertEquals(12.04, values[1]!! - values[0]!!, 0.3)
+            val group = prepare("album:998877")
+            assertNotNull(group.first().plan?.measurement)
+            assertEquals(group.first().plan?.measurement, group.last().plan?.measurement)
+            val folder = File(app.cacheDir, file.name + ".profiles")
+            try {
+                val store = LoudnessStore(folder)
+                val source = SeekVisualization.Source(Uri.fromFile(file), "test", "30280")
+                val offline = OfflineAnalysis(app, app.container.seekVisualization, store) { false }
+                runBlocking { offline.decodeFile(songs.map { it to source }, 0) { _, _ -> } }
+                for ((index, song) in songs.withIndex()) {
+                    val result = measure(listOf(store.read(song.key(source.quality))!!))!!
+                    assertEquals(values[index]!!, result.lufs, 0.1)
+                    assertNull(store.read(song.key("30251")))
+                }
+            } finally {
+                folder.deleteRecursively()
+            }
+            play(initial)
+            Thread.sleep(1200)
+            assertTrue(manager.now.value, manager.now.value.startsWith("归一化 "))
+        } finally {
+            instrumentation.runOnMainSync { player.release() }
+            file.delete()
+        }
+    }
+}

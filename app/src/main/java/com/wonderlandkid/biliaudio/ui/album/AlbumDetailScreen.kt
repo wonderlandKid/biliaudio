@@ -134,6 +134,8 @@ fun AlbumDetailScreen(
     var showRemoveCacheDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showEditInfo by rememberSaveable { mutableStateOf(false) }
+    var showLoudness by rememberSaveable { mutableStateOf(false) }
+    if (showLoudness) com.wonderlandkid.biliaudio.ui.settings.LoudnessOverride("album:$albumId") { showLoudness = false }
     var showTrimDialog by rememberSaveable { mutableStateOf(false) }
     // 「换封面」共享组件（相册 / 网易云 / 恢复 B 站）
     var showCoverPicker by remember { mutableStateOf(false) }
@@ -201,6 +203,7 @@ fun AlbumDetailScreen(
                     showEditInfo = true
                 },
                 isApplyingAlbumTrim = state.isApplyingAlbumTrim,
+                onLoudness = { menuExpanded = false; showLoudness = true },
                 onTrim = {
                     menuExpanded = false
                     showTrimDialog = true
@@ -384,6 +387,7 @@ private fun RowScope.AlbumDetailActions(
     onRestoreLocalAccess: () -> Unit,
     onEditInfo: () -> Unit,
     isApplyingAlbumTrim: Boolean,
+    onLoudness: () -> Unit,
     onTrim: () -> Unit,
     onExport: () -> Unit,
     onToggleCache: () -> Unit,
@@ -417,6 +421,7 @@ private fun RowScope.AlbumDetailActions(
             enabled = menuEnabled && !isApplyingAlbumTrim,
             onClick = onTrim,
         )
+        DropdownMenuItem(text = { Text("响度归一化") }, enabled = menuEnabled, onClick = onLoudness)
         HorizontalDivider()
         if (isLocalAlbum) {
             DropdownMenuItem(

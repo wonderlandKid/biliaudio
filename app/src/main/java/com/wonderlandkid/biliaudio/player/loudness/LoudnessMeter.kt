@@ -1,0 +1,156 @@
+package com.wonderlandkid.biliaudio.player.loudness
+
+import com.wonderlandkid.biliaudio.player.spectrum.pcmSample
+import java.nio.ByteBuffer
+import kotlin.math.*
+
+internal data class Measurement(val lufs: Double, val peak: Double) {
+    fun gain(target: Int, trim: Int = 0): Double {
+        if (!lufs.isFinite() || peak <= 0) return 0.0
+        val ceiling = -1.0 - 20 * log10(peak)
+        return min((target - lufs).coerceAtMost(12.0) + trim.coerceIn(-3, 3), ceiling)
+    }
+}
+
+// 每个 100 ms 格子只提交一次完整测量。空洞用 NaN 区分，静音也算已分析。
+internal class Slices(val durationMs: Long) {
+    init { require(durationMs in 1..86_400_000L) }
+    val power = FloatArray(((durationMs + 99) / 100).toInt()) { Float.NaN }
+    var peak = 0f
+    val complete get() = power.none { it.isNaN() }
+    fun merge(other: Slices) {
+        require(durationMs == other.durationMs)
+        for (i in power.indices) if (power[i].isNaN()) power[i] = other.power[i]
+        peak = max(peak, other.peak)
+    }
+}
+
+// BS.1770 双门限。合并时对所有有效块重新计算相对门限，避免直接平均分贝。
+internal fun measure(parts: List<Slices>): Measurement? {
+    if (parts.isEmpty() || parts.any { !it.complete }) return null
+    fun average(gate: Double): Double {
+        var sum = 0.0
+        var count = 0L
+        for (part in parts) {
+            val p = part.power
+            for (i in 3 until (part.durationMs / 100).toInt()) {
+                val block = (p[i].toDouble() + p[i-1] + p[i-2] + p[i-3]) / 4
+                if (block > gate) {
+                    sum += block
+                    count++
+                }
+            }
+        }
+        return if (count == 0L) 0.0 else sum / count
+    }
+    val absolute = 10.0.pow((-70 + 0.691) / 10)
+    val power = average(max(absolute, average(absolute) / 10))
+    return Measurement(-0.691 + 10 * log10(power), parts.maxOf { it.peak }.toDouble())
+}
+
+private class Filter(
+    val b0: Double, val b1: Double, val b2: Double, val a1: Double, val a2: Double,
+) {
+    private var x = 0.0
+    private var y = 0.0
+    fun apply(v: Double): Double {
+        val out = b0 * v + x
+        x = b1 * v - a1 * out + y
+        y = b2 * v - a2 * out
+        return out
+    }
+}
+
+private fun weighting(rate: Int, shelf: Boolean): Filter {
+    val k = tan(PI * (if (shelf) 1681.974450955533 else 38.13547087602444) / rate)
+    val q = if (shelf) 0.7071752369554196 else 0.5003270373238773
+    val divisor = 1 + k / q + k*k
+    val a1 = 2 * (k*k - 1) / divisor
+    val a2 = (1 - k/q + k*k) / divisor
+    if (!shelf) return Filter(1.0, -2.0, 1.0, a1, a2)
+    val h = 10.0.pow(3.999843853973347 / 20)
+    val m = h.pow(0.4996667741545416)
+    return Filter((h + m*k/q + k*k)/divisor, 2*(k*k-h)/divisor, (h-m*k/q+k*k)/divisor, a1, a2)
+}
+
+// 原采样点之外用三相窗化 sinc 插值估计采样间峰值。仅分析线程执行。
+private val phases = Array(3) { phase ->
+    val taps = DoubleArray(12) { i ->
+        val x = i - 5 - (phase + 1) / 4.0
+        sin(PI*x) / (PI*x) * (0.5 + 0.5*cos(PI*x/6))
+    }
+    val total = taps.sum()
+    DoubleArray(12) { taps[it] / total }
+}
+
+private class ChannelMeter(rate: Int) {
+    private val shelf = weighting(rate, true)
+    private val cut = weighting(rate, false)
+    private val history = DoubleArray(24)
+    private var tail = 0
+    var peak = 0.0
+    fun power(value: Double): Double {
+        history[tail] = value
+        history[tail + 12] = value
+        tail = (tail + 1) % 12
+        peak = max(peak, abs(value))
+        for (phase in phases) {
+            var v = 0.0
+            for (i in phase.indices) v += phase[i] * history[tail+i]
+            peak = max(peak, abs(v))
+        }
+        val weighted = cut.apply(shelf.apply(value))
+        return weighted * weighted
+    }
+}
+
+internal data class Pcm(val rate: Int, val channels: Int, val bytes: Int, val floating: Boolean) {
+    val stride = channels * bytes
+    val supported = channels in 1..2 && rate in 8000..384000 && bytes in 1..4
+}
+
+internal class Meter(val slices: Slices) {
+    private var format: Pcm? = null
+    private var filters = emptyArray<ChannelMeter>()
+    private var nextFrame = Long.MIN_VALUE
+    private var count = 0
+    private var sum = 0.0
+
+    fun accept(data: ByteBuffer, offset: Int, size: Int, timeUs: Long, pcm: Pcm) {
+        if (!pcm.supported) return
+        val rate = pcm.rate
+        var frame = (timeUs * rate / 1e6).roundToLong()
+        if (format != pcm || abs(frame - nextFrame) > 2) {
+            filters = Array(pcm.channels) { ChannelMeter(rate) }
+            format = pcm
+            count = 0
+            sum = 0.0
+        } else frame = nextFrame
+        val end = (slices.durationMs * rate + 500) / 1000
+        var pos = offset
+        while (pos + pcm.stride <= offset + size && frame < end) {
+            if (frame >= 0) {
+                for (channel in filters.indices) {
+                    val v = pcmSample(data, pos + channel*pcm.bytes, pcm.bytes, pcm.floating)
+                    if (!v.isFinite()) return
+                    sum += filters[channel].power(v.toDouble())
+                }
+                count++
+                val index = (10 * frame / rate).toInt()
+                val limit = min(end, ((index + 1L) * rate + 9) / 10)
+                if (frame + 1 == limit) {
+                    val expected = limit - (index.toLong() * rate + 9) / 10
+                    if (count >= expected && slices.power[index].isNaN()) {
+                        slices.power[index] = (sum / count).toFloat()
+                    }
+                    count = 0
+                    sum = 0.0
+                }
+            }
+            frame++
+            pos += pcm.stride
+        }
+        nextFrame = frame
+        for (filter in filters) slices.peak = max(slices.peak, filter.peak.toFloat())
+    }
+}

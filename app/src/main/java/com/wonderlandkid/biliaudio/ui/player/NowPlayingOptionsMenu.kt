@@ -12,6 +12,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,8 @@ internal fun NowPlayingOptionsMenu(
                     text = { Text("返回播放选项") },
                     onClick = { showingTrimLevels = false },
                 )
+                val status by com.wonderlandkid.biliaudio.ui.rememberAppContainer().normalization.now.collectAsStateWithLifecycle()
+                Text(status, modifier = Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
                 for (level in TrackTrim.MaxLevel downTo -TrackTrim.MaxLevel) {
                     PlaybackOption(TrackTrim.gainLabel(level), level == trimLevel) {
                         onTrim(level)

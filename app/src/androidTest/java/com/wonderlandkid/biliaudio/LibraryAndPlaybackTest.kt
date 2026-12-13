@@ -124,6 +124,7 @@ class LibraryAndPlaybackTest {
                 PlaybackEngine.getOrCreate(
                     context, scope, AlbumRepositoryImpl(db, bili), resolver,
                     AudioCacheRepositoryImpl(cacheContext(directory), resolver), PlaybackStatsRepositoryImpl(db),
+                    normalization = (context.applicationContext as BiliAudioApp).container.normalization,
                 )
             }
             try {
@@ -139,6 +140,9 @@ class LibraryAndPlaybackTest {
                     assertEquals(2, engine.exoPlayer.mediaItemCount)
                     assertEquals(0, engine.exoPlayer.currentMediaItemIndex)
                     assertEquals(PlaybackAudioSource.LOCAL, engine.state.value.audioSource)
+                    val ticket = engine.exoPlayer.currentMediaItem?.localConfiguration?.tag as
+                        com.wonderlandkid.biliaudio.player.loudness.Ticket
+                    assertEquals(false, ticket.plan?.collect)
                     engine.pause()
                     val position = engine.exoPlayer.currentPosition
                     engine.switchAudioSource(PlaybackAudioSource.ONLINE)
@@ -148,6 +152,7 @@ class LibraryAndPlaybackTest {
                     assertEquals(0, engine.exoPlayer.currentMediaItemIndex)
                     assertTrue(kotlin.math.abs(engine.exoPlayer.currentPosition - position) < 400)
                     assertTrue(!engine.exoPlayer.playWhenReady)
+                    assertEquals(true, ticket.plan?.collect)
                     engine.switchAudioSource(PlaybackAudioSource.LOCAL)
                     withTimeout(15_000) {
                         while (engine.state.value.audioSource != PlaybackAudioSource.LOCAL) delay(50)

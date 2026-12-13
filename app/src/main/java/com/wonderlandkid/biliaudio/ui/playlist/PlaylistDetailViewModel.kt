@@ -102,12 +102,12 @@ class PlaylistDetailViewModel(
 
     fun playAll() {
         val tracks = uiState.value.playlist?.tracks.orEmpty()
-        if (tracks.isNotEmpty()) playbackController.playSongs(tracks, 0)
+        if (tracks.isNotEmpty()) playbackController.playPlaylist(playlistId, tracks, 0)
     }
 
     fun playAt(index: Int) {
         val tracks = uiState.value.playlist?.tracks.orEmpty()
-        if (index in tracks.indices) playbackController.playSongs(tracks, index)
+        if (index in tracks.indices) playbackController.playPlaylist(playlistId, tracks, index)
     }
 
     fun addSongs(songs: List<TrackWithAlbum>) {
