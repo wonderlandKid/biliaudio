@@ -26,6 +26,19 @@ internal class Slices(val durationMs: Long) {
 }
 
 // BS.1770 双门限。合并时对所有有效块重新计算相对门限，避免直接平均分贝。
+// 离线正常解码至末尾后，容纳编码起始偏移与视频标记尾差。中间缺口和在线片段不补齐。
+internal fun Slices.padOfflineEdges(): Int {
+    val first = power.indexOfFirst { it.isFinite() }
+    if (first !in 0..2) return 0
+    val last = power.indexOfLast { it.isFinite() }
+    val missing = first + power.lastIndex - last
+    if (missing !in 1..10 || missing * 100 > power.size) return 0
+    for (i in first..last) if (!power[i].isFinite()) return 0
+    power.fill(0f, 0, first)
+    power.fill(0f, last + 1)
+    return missing
+}
+
 internal fun measure(parts: List<Slices>): Measurement? {
     if (parts.isEmpty() || parts.any { !it.complete }) return null
     fun average(gate: Double): Double {

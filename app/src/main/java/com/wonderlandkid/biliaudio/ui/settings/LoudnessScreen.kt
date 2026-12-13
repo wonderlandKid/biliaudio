@@ -1,6 +1,8 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
 import android.text.format.Formatter
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -10,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.player.loudness.*
 import com.wonderlandkid.biliaudio.ui.components.*
@@ -26,6 +30,9 @@ internal enum class LoudnessPage(val title: String) {
 internal fun LoudnessScreen(page: LoudnessPage, onBack: () -> Unit, open: (LoudnessPage) -> Unit, logs: () -> Unit) {
     val manager = rememberAppContainer().normalization
     val options by manager.options.collectAsStateWithLifecycle()
+    if (page == LoudnessPage.Library || page == LoudnessPage.Tasks) {
+        ManualScanDialog(manager)
+    }
     BiliDetailScaffold(onBack = onBack, title = page.title) { padding ->
         if (page == LoudnessPage.Library) {
             LoudnessLibrary(manager, options, Modifier.padding(padding))
@@ -150,13 +157,90 @@ private fun NumberSetting(title: String, value: Int, range: IntRange, unit: Stri
 }
 
 private fun ScanState.status(o: Options) = when {
-    !o.enabled -> "归一化已关闭"
-    !o.auto -> "已暂停"
+    cancelled -> "本轮已取消"
     waiting != null -> waiting
     scanning -> "分析中"
+    !o.local && !o.cache -> "未选择分析范围"
+    !o.enabled -> "归一化已关闭"
+    !o.auto -> "自动分析已关闭"
     failed > 0 -> "部分未完成"
     total == 0 -> "暂无可分析文件"
+    done < total -> "待分析"
     else -> "已完成"
+}
+
+@Composable
+internal fun ScanControls(manager: Normalization, o: Options) {
+    val scan by manager.scan.collectAsStateWithLifecycle()
+    val selected = o.local || o.cache
+    BiliGroup {
+        val file = scan.current?.let { album ->
+            scan.filePercent?.let { "$album · 当前文件 $it%" } ?: "$album · 准备解码"
+        }
+        BiliGroupHeader(Icons.Rounded.GraphicEq, scan.status(o), file ?: "仅统计选定范围内可读取的本地和缓存音频")
+        Text("${scan.done} / ${scan.total} 首", style = MaterialTheme.typography.headlineMedium)
+        LinearProgressIndicator(progress = { scan.done.toFloat() / scan.total.coerceAtLeast(1) },
+            modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.md))
+        if (scan.scanning && scan.waiting == null) {
+            Text(scan.minutes?.let { "约剩 $it 分钟" } ?: "整轨文件解码结束后更新首数")
+        }
+        if (scan.failed > 0) Text("${scan.failed} 首失败或不完整，可在资料库查看")
+        val playback = rememberAppContainer().playbackController
+        BiliGroupItem("立即分析",
+            subtitle = if (selected) "暂停音乐，保持亮屏补扫本地和缓存，允许使用电池"
+                else "请在分析任务中选择本地或缓存音频",
+            enabled = selected, onClick = {
+                if (playback.state.value.showPause) playback.pause()
+                manager.scanOnce()
+            })
+        if (scan.scanning) BiliGroupItem("暂停分析",
+            subtitle = "保留已完成项，关闭自动分析", onClick = manager::pause)
+    }
+}
+
+@Composable
+private fun ManualScanDialog(manager: Normalization) {
+    val state by manager.manualScan.collectAsStateWithLifecycle()
+    if (state == ManualScan.Idle) return
+    val scan by manager.scan.collectAsStateWithLifecycle()
+    val finished = state == ManualScan.Finished
+    AlertDialog(
+        onDismissRequest = manager::closeManualScan,
+        properties = DialogProperties(dismissOnClickOutside = false),
+        title = { Text(when {
+            !finished -> "正在分析响度"
+            scan.waiting != null -> "分析异常"
+            scan.failed > 0 -> "部分未完成"
+            scan.total == 0 -> "暂无可分析文件"
+            else -> "分析完成"
+        }) },
+        text = {
+            val view = LocalView.current
+            DisposableEffect(view, finished) {
+                val previous = view.keepScreenOn
+                if (!finished) view.keepScreenOn = true
+                onDispose { view.keepScreenOn = previous }
+            }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                if (state == ManualScan.Preparing) {
+                    Text("正在检查本地文件和离线缓存…")
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    Text("已完成 ${scan.done} / ${scan.total} 首")
+                    LinearProgressIndicator(progress = { scan.done.toFloat() / scan.total.coerceAtLeast(1) },
+                        modifier = Modifier.fillMaxWidth())
+                    scan.current?.let { Text(it) }
+                    scan.filePercent?.let { Text("当前文件 $it% · 整轨处理完成后更新首数") }
+                    scan.waiting?.let { Text(it) }
+                    if (scan.failed > 0) Text("${scan.failed} 首失败或不完整，可在资料库筛选查看")
+                }
+                if (!finished) Text("请停留在此页面，取消后保留已完成的结果。")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = manager::closeManualScan) { Text(if (finished) "完成" else "取消分析") }
+        },
+    )
 }
 
 @Composable
@@ -164,24 +248,14 @@ private fun Tasks(manager: Normalization, o: Options) {
     val scan by manager.scan.collectAsStateWithLifecycle()
     var action by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        BiliGroup {
-            BiliGroupHeader(Icons.Rounded.GraphicEq, scan.status(o), scan.current ?: "仅统计选定范围内可读取的文件")
-            Text("${scan.done} / ${scan.total} 首", style = MaterialTheme.typography.headlineMedium)
-            LinearProgressIndicator(progress = { scan.done.toFloat() / scan.total.coerceAtLeast(1) },
-                modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.md))
-            if (scan.scanning) Text(scan.minutes?.let { "约剩 $it 分钟" } ?: "正在估算剩余时间")
-            if (scan.failed > 0) Text("${scan.failed} 首失败或不完整，可在资料库查看")
-            BiliGroupItem(if (scan.scanning) "暂停分析" else "扫描并补全",
-                subtitle = if (scan.scanning) "保留已完成项" else "开启归一化和自动分析，重试失败项",
-                onClick = { if (scan.scanning) manager.pause() else manager.start() })
-        }
+        ScanControls(manager, o)
         BiliGroup {
             BiliGroupHeader(Icons.Rounded.Tune, "分析范围与条件")
-            Toggle("自动分析", o.auto, "开启归一化时扫描新增的可用音频") { manager.update(o.copy(auto = it)) }
+            Toggle("自动分析", o.auto, "归一化开启时，应用启动、曲库或缓存变化会触发补扫。无需播放，退出进程后停止。") { manager.update(o.copy(auto = it)) }
             Toggle("本地音乐", o.local, "已授权的本地文件") { manager.update(o.copy(local = it)) }
             Toggle("已缓存音乐", o.cache, "完整下载的分 P 音频") { manager.update(o.copy(cache = it)) }
-            Toggle("仅充电时扫描", o.chargingOnly, "拔掉电源后等待") { manager.update(o.copy(chargingOnly = it)) }
-            Toggle("播放时暂停扫描", o.pausePlaying, "优先保障播放") { manager.update(o.copy(pausePlaying = it)) }
+            Toggle("仅充电时自动扫描", o.chargingOnly, "拔掉电源后等待") { manager.update(o.copy(chargingOnly = it)) }
+            Toggle("播放时暂停自动扫描", o.pausePlaying, "优先保障播放") { manager.update(o.copy(pausePlaying = it)) }
             Toggle("在线播放时积累", o.online, "独立于离线扫描，不额外下载") { manager.update(o.copy(online = it)) }
         }
         BiliGroup {

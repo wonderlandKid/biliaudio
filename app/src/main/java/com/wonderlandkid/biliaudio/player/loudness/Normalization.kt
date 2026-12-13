@@ -6,6 +6,8 @@ import com.wonderlandkid.biliaudio.data.model.*
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.player.PlaybackSourcePreference
 import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
 import com.wonderlandkid.biliaudio.player.spectrum.SeekVisualization
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.*
@@ -22,6 +24,8 @@ internal data class OutputInfo(
     val applied: Double, val reason: String,
 )
 
+internal enum class ManualScan { Idle, Preparing, Running, Finished }
+
 internal class Normalization(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -32,6 +36,7 @@ internal class Normalization(
     private val store = LoudnessStore(File(context.filesDir, "loudness"))
     @Volatile var buffering = false
     @Volatile var isPlaying = false
+    private val power = context.getSystemService(PowerManager::class.java)
     private val battery = context.getSystemService(BatteryManager::class.java)
     private val offline = OfflineAnalysis(context, waves, store) { shouldWait() }
     private val scanner = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
@@ -48,19 +53,27 @@ internal class Normalization(
     val rows = catalog.rows
     val output = MutableStateFlow<OutputInfo?>(null)
     val overrides = MutableStateFlow(0)
-    private val request = MutableStateFlow(0L)
+    private data class ScanRequest(val revision: Long = 0, val manual: Boolean = false, val cancel: Boolean = false)
+    val manualScan = MutableStateFlow(ManualScan.Idle)
+    private var foreground = false
+    private val request = MutableStateFlow(ScanRequest())
     @Volatile var playing: Key? = null
     val live = LiveAnalysis(scope, store, catalog::online)
 
     private fun shouldWait(): Boolean {
         val settings = options.value
         val reason = when {
+            Build.VERSION.SDK_INT >= 29 && power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> "等待设备降温"
+            foreground -> null
             buffering -> "正在缓冲"
             settings.pausePlaying && isPlaying -> "等待播放暂停"
             settings.chargingOnly && !battery.isCharging -> "等待充电"
             else -> null
         }
-        if (scan.value.waiting != reason) scan.update { it.copy(waiting = reason) }
+        if (scan.value.waiting != reason) {
+            Diag.log("Play", "loudness wait=${reason ?: "resume"}")
+            scan.update { it.copy(waiting = reason) }
+        }
         return reason != null
     }
 
@@ -81,24 +94,36 @@ internal class Normalization(
         overrides.value++
     }
 
-    fun start() {
-        scope.launch(scanner) {
-            catalog.resume(null)
-            update(options.value.copy(enabled = true, auto = true))
-            request.update { it + 1 }
+    fun scanOnce() {
+        if (!manualScan.compareAndSet(ManualScan.Idle, ManualScan.Preparing)) return
+        request.update { ScanRequest(it.revision + 1, manual = true) }
+        Diag.log("Play", "loudness manual scan requested")
+    }
+
+    fun closeManualScan() {
+        val state = manualScan.getAndUpdate { ManualScan.Idle }
+        if (state == ManualScan.Preparing || state == ManualScan.Running) {
+            request.update { ScanRequest(it.revision + 1, cancel = true) }
+            Diag.log("Play", "loudness manual scan cancelled")
         }
     }
 
-    fun pause() = update(options.value.copy(auto = false))
+    fun pause() {
+        request.update { ScanRequest(it.revision + 1) }
+        if (options.value.auto) update(options.value.copy(auto = false))
+    }
 
     fun clear(song: Song? = null, restart: Boolean = false) {
-        if (song == null && !restart) update(options.value.copy(auto = false, online = false))
+        if (song == null && !restart) {
+            request.update { ScanRequest(it.revision + 1) }
+            update(options.value.copy(auto = false, online = false))
+        }
         scope.launch(scanner) {
             if (restart || song == null) catalog.resume(song) else catalog.skip(song)
             if (song == null) store.clear() else store.remove(song)
             live.clear()
             if (restart) update(options.value.copy(enabled = true, auto = true))
-            request.update { it + 1 }
+            request.update { ScanRequest(it.revision + 1) }
             Diag.log("Play", "loudness clear song=${song?.id} restart=$restart")
         }
     }
@@ -113,12 +138,43 @@ internal class Normalization(
                 }.filter { it.duration in 1..86_400_000L }
             }.distinctUntilChanged()
             val policies = options.distinctUntilChangedBy { listOf(it.enabled, it.auto, it.local, it.cache) }
-            combine(library, audioCacheChanges, policies, request) { songs, _, policy, _ ->
-                songs to policy
-            }.collectLatest { (songs, policy) ->
-                delay(500)
-                store.prune(songs.mapTo(mutableSetOf()) { it.album.id })
-                catalog.scan(songs, policy, playing?.name)
+            var consumed = -1L
+            combine(library, audioCacheChanges, policies, request) { songs, _, policy, trigger ->
+                Triple(songs, policy, trigger)
+            }.distinctUntilChanged { old, new ->
+                // 手动分析固定本轮文件清单，缓存变动不打断正在解码的整轨。
+                old.third == new.third && new.third.manual && new.third.revision != consumed
+            }.collectLatest { (songs, policy, trigger) ->
+                if (trigger.cancel && trigger.revision != consumed) {
+                    consumed = trigger.revision
+                    scan.update { it.copy(cancelled = true, waiting = null) }
+                    return@collectLatest
+                }
+                val manual = trigger.manual && trigger.revision != consumed
+                if (manual) {
+                    if (trigger != request.value || manualScan.value != ManualScan.Preparing) return@collectLatest
+                    catalog.resume(null)
+                    foreground = true
+                } else delay(500)
+                try {
+                    store.prune(songs.mapTo(mutableSetOf()) { it.album.id })
+                    catalog.scan(songs, policy, playing?.name, manual) {
+                        if (manual && request.value == trigger) {
+                            manualScan.compareAndSet(ManualScan.Preparing, ManualScan.Running)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Diag.log("Play", "loudness scan error type=${e.javaClass.simpleName}")
+                    scan.update { it.copy(scanning = false, waiting = "扫描异常，请重试") }
+                } finally {
+                    foreground = false
+                }
+                if (manual && request.value == trigger) {
+                    consumed = trigger.revision
+                    manualScan.update { if (it == ManualScan.Idle) it else ManualScan.Finished }
+                }
             }
         }
     }

@@ -103,6 +103,14 @@ class UiArchitectureConsistencyTest {
     @Test
     fun `settings cards use shared header`() {
         val settings = source("settings/SettingsScreen.kt")
+        val cards = Regex("""SettingsNavigationCard\s*\(([^)]*)\)""").findAll(settings)
+            .map { it.groupValues[1] }.toList()
+        for (destination in listOf("Login", "CacheManagement", "LyricsManagement", "Loudness", "Diagnostics")) {
+            assertTrue("$destination 必须复用独立跳转卡片", cards.any { "onClick = onOpen$destination," in it })
+        }
+        val card = settings.substringAfter("private fun SettingsNavigationCard(").substringBefore("\n}")
+        assertTrue(card.contains("BiliGroup(contentPadding = PaddingValues(0.dp))"))
+        assertTrue(card.contains("BiliNavigationRow("))
         assertTrue("设置卡片首行必须使用 BiliGroupHeader", settings.contains("BiliGroupHeader("))
         assertFalse("设置页不能再私有实现 SettingsHeaderRow", settings.contains("private fun SettingsHeaderRow"))
     }

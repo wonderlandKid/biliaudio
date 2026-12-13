@@ -24,12 +24,19 @@ internal data class ScanState(
     val total: Int = 0,
     val done: Int = 0,
     val scanning: Boolean = false,
+    val cancelled: Boolean = false,
+    val filePercent: Int? = null,
     val current: String? = null,
     val waiting: String? = null,
     val failed: Int = 0,
     val minutes: Int? = null,
     val bytes: Long = 0L,
 )
+
+internal fun filePercent(positionUs: Long, lengthUs: Long): Int =
+    (positionUs.coerceIn(0, lengthUs) * 100 / lengthUs).toInt().coerceAtMost(99)
+
+internal fun Options.shouldScan(manual: Boolean) = (manual || (enabled && auto)) && (local || cache)
 
 internal fun coverage(data: Slices?): Int = when {
     data == null -> 0
@@ -74,11 +81,11 @@ internal class AnalysisCatalog(
         }
     }
 
-    suspend fun scan(songs: List<Song>, settings: Options, priority: String?) {
+    suspend fun scan(songs: List<Song>, settings: Options, priority: String?, manual: Boolean, ready: () -> Unit) {
         val epoch = store.generation
-        val enabled = settings.enabled && settings.auto
-        val all = songs.map { song ->
-            currentCoroutineContext().ensureActive()
+        val enabled = settings.shouldScan(manual)
+        val all = songs.mapIndexed { index, song ->
+            if (index % 16 == 0) yield()
             read(song)
         }
         rows.value = all
@@ -86,8 +93,9 @@ internal class AnalysisCatalog(
         val missing = available.filterNot { it.complete }.sortedByDescending { priority?.startsWith(it.song.id) == true }
         scan.value = ScanState(available.size, available.size - missing.size, enabled && missing.isNotEmpty(),
             failed = all.count { settings.local && it.failed }, bytes = store.bytes())
+        ready()
         if (!enabled || missing.isEmpty()) return
-        Diag.log("Play", "loudness scan start count=${missing.size}")
+        Diag.log("Play", "loudness scan start manual=$manual count=${missing.size}")
         var remaining = missing.sumOf { it.song.duration }
         var duration = 0L
         var elapsed = 0L
@@ -96,10 +104,14 @@ internal class AnalysisCatalog(
                 currentCoroutineContext().ensureActive()
                 if (store.generation != epoch) return
                 val parts = file.sortedBy { it.song.start }.map { it.song to it.source!! }
-                scan.update { it.copy(current = parts.first().first.album.title) }
+                scan.update { it.copy(current = parts.first().first.album.title, filePercent = null, waiting = null) }
                 val start = System.nanoTime()
                 try {
-                    decoder.decodeFile(parts, epoch) { song, quality ->
+                    decoder.decodeFile(parts, epoch, waitingForDecoder = { waiting ->
+                        scan.update { it.copy(waiting = if (waiting) "等待波形解码完成" else null) }
+                    }, progress = { percent ->
+                        if (scan.value.filePercent != percent) scan.update { it.copy(filePercent = percent) }
+                    }) { song, quality ->
                         if (epoch == store.generation) rememberQuality(song, quality)
                     }
                 } catch (e: CancellationException) {
@@ -119,12 +131,15 @@ internal class AnalysisCatalog(
                 duration += ms
                 elapsed += (System.nanoTime() - start) / 1_000_000
                 val complete = changes.values.count { it.complete }
+                if (complete != changes.size) {
+                    Diag.log("Play", "loudness incomplete album=${file.first().song.album.id} complete=$complete/${changes.size}")
+                }
                 scan.update { it.copy(done = it.done + complete, failed = it.failed + changes.size - complete,
                     minutes = (elapsed.toDouble() / duration * remaining / 60000).roundToInt().coerceAtLeast(1)) }
                 delay(100)
             }
         } finally {
-            scan.update { it.copy(scanning = false, current = null, waiting = null, minutes = null, bytes = store.bytes()) }
+            scan.update { it.copy(scanning = false, current = null, filePercent = null, waiting = null, minutes = null, bytes = store.bytes()) }
             Diag.log("Play", "loudness scan stopped done=${scan.value.done} failed=${scan.value.failed}")
         }
     }

@@ -41,6 +41,7 @@
 | **系统/账号** | 登录 | `login` | 发现/设置 | 扫码登录 + 登录态 |
 | | 诊断日志 | `diagnostics` | 设置 | 日志开关 + 日志列表 |
 | T2 | 响度管理、播放策略、响度资料库、分析任务、高级设置 | `loudness/{section}`（home、policy、library、tasks、advanced） | 设置 → 响度管理 | BiliDetailScaffold；当前增益、例外、按艺术家及专辑折叠、扫描管理与保护参数 |
+| T4 | 前台响度分析 | 无 | 响度资料库、分析任务 → 立即分析 | AlertDialog，显示进度，返回或取消停止本轮 |
 | T4 | 本曲响度、歌曲分析详情 | 无 | 播放页更多、响度资料库 | ModalBottomSheet |
 | | 缓存管理 | `cache_management` | 设置 | 缓存统计 + 艺术家折叠分组 + 分 P 音频详情弹层 + 清理 |
 | **歌词** | 专辑导入歌词 | `album_lyrics/{albumId}` | 专辑详情 → 更多 | 选文件夹后按曲序匹配 |
@@ -55,6 +56,7 @@
 ### T4 弹层/对话框
 
 - **底部弹层**：播放器的当前队列、专辑详情和导入复核的封面选择、歌词页的来源与偏移、歌单详情添加歌曲。
+- **设置页独立跳转卡片**统一使用 SettingsNavigationCard，内部为零内边距 BiliGroup 与 BiliNavigationRow。登录、缓存、歌词、响度和诊断入口由 UiArchitectureConsistencyTest 检查。
 - **专辑与歌单详情操作菜单**：统一使用 `BiliActionMenuItem`，图标必填。响度入口复用 `LoudnessMenuItem`，由 `UiArchitectureConsistencyTest` 检查。
 - **对话框**：编辑专辑信息、封面大图、单条分割点编辑、批量粘贴分割点、新建或重命名歌单、响度设置及删除/清空确认。
 - 约束：优先复用现有组件；**不要每个页面复制一套 sheet/dialog 配置**；弹层不参与导航转场。

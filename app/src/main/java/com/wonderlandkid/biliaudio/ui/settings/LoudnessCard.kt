@@ -1,32 +1,14 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.player.loudness.Mode
 import com.wonderlandkid.biliaudio.ui.components.*
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
-
-@Composable
-internal fun LoudnessCard(onClick: () -> Unit) {
-    val manager = rememberAppContainer().normalization
-    val options by manager.options.collectAsStateWithLifecycle()
-    val scan by manager.scan.collectAsStateWithLifecycle()
-    val subtitle = when {
-        !options.enabled -> "已关闭 · 原始音量"
-        scan.scanning -> "${options.target} LUFS · 已分析 ${scan.done}/${scan.total} 首"
-        else -> "${options.target} LUFS · 播放策略与分析任务"
-    }
-    BiliGroup {
-        BiliNavigationRow("响度管理", onClick, subtitle = subtitle, icon = Icons.Rounded.GraphicEq)
-    }
-}
 
 @Composable
 internal fun Toggle(title: String, checked: Boolean, subtitle: String, change: (Boolean) -> Unit) {

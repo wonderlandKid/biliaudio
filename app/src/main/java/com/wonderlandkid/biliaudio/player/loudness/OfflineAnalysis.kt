@@ -1,8 +1,7 @@
 package com.wonderlandkid.biliaudio.player.loudness
 
 import android.content.Context
-import android.os.PowerManager
-import android.os.Build
+import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.player.spectrum.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.withLock
@@ -21,22 +20,26 @@ internal class OfflineAnalysis(
         val meter = Meter(Slices(song.duration))
     }
 
-    // 以同一个文件的最早切点为时间原点，跨切点的缓冲区交给相邻两首各自裁剪。
-    private val power = context.getSystemService(PowerManager::class.java)
-
     private suspend fun awaitCapacity() {
-        while (buffering() || (Build.VERSION.SDK_INT >= 29 &&
-                power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE)) delay(1000)
+        while (buffering()) delay(1000)
     }
 
-    private inner class Reader(val parts: List<Part>) : DecodeObserver {
-        override suspend fun checkpoint() = awaitCapacity()
+    private inner class Reader(val parts: List<Part>, val progress: (Int) -> Unit) : DecodeObserver {
+        private var positionUs = 0L
+        private val lengthUs = parts.maxOf { it.end }
+        override suspend fun checkpoint() {
+            // 请求与解码共用单线程，主动让出执行权，整轨解码期间也能响应暂停和补扫。
+            yield()
+            progress(filePercent(positionUs, lengthUs))
+            awaitCapacity()
+        }
 
         private var first = 0
         private var last = 0
         override fun pcm(data: ByteBuffer, offset: Int, size: Int, timeUs: Long, format: Pcm) {
             require(format.supported)
             val end = timeUs + size / format.stride * 1_000_000L / format.rate
+            positionUs = maxOf(positionUs, end)
             while (first < parts.size && parts[first].end <= timeUs) first++
             last = first
             while (last < parts.size && parts[last].start < end) {
@@ -53,17 +56,30 @@ internal class OfflineAnalysis(
     suspend fun decodeFile(
         missing: List<Pair<Song, SeekVisualization.Source>>,
         epoch: Long,
+        waitingForDecoder: (Boolean) -> Unit = {},
+        progress: (Int) -> Unit = {},
         finished: (Song, String) -> Unit,
     ) {
         awaitCapacity()
+        // 以最早切点为时间原点，跨切点的缓冲区由相邻分曲各自裁剪。
         val origin = missing.first().first.start
         val parts = missing.map { Part(it.first, origin, it.second) }
+        waitingForDecoder(true)
         waves.decoder.withLock {
-            decodeWave(context, parts.first().source.uri, origin * 1000, parts.maxOf { it.end }, Reader(parts))
+            waitingForDecoder(false)
+            awaitCapacity()
+            decodeWave(context, parts.first().source.uri, origin * 1000, parts.maxOf { it.end }, Reader(parts, progress))
             for (part in parts) {
                 currentCoroutineContext().ensureActive()
                 val key = part.song.key(part.source.quality)
-                if (store.save(key, part.meter.slices, epoch)) {
+                val slices = part.meter.slices
+                val first = slices.power.indexOfFirst { it.isFinite() }
+                val padded = slices.padOfflineEdges()
+                if (padded > 0 || !slices.complete) {
+                    Diag.log("Play", "loudness coverage song=${part.song.id} firstBin=$first paddedMs=${padded * 100} " +
+                        "missing=${slices.power.count { it.isNaN() }}/${slices.power.size}")
+                }
+                if (store.save(key, slices, epoch)) {
                     finished(part.song, part.source.quality)
                     waves.saveWave(part.song.track, part.source, part.bins.finish())
                 }

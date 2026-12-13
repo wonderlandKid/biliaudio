@@ -263,7 +263,16 @@ fun SettingsScreen(
                     )
                 }
             }
-            item(key = "loudness") { SettingsPadded { LoudnessCard(onOpenLoudness) } }
+            item(key = "loudness") {
+                SettingsPadded {
+                    SettingsNavigationCard(
+                        icon = Icons.Rounded.GraphicEq,
+                        title = "响度管理",
+                        subtitle = "播放策略、响度资料库与分析任务",
+                        onClick = onOpenLoudness,
+                    )
+                }
+            }
             item(key = "seek_visualization") {
                 SettingsPadded { SeekVisualizationCard() }
             }

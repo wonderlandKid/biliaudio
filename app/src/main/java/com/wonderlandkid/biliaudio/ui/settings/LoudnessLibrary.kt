@@ -153,6 +153,7 @@ internal fun LoudnessLibrary(manager: Normalization, o: Options, modifier: Modif
             BiliGroupHeader(Icons.Rounded.GraphicEq, "已分析 $done / ${rows.size} 首",
                 "本地 $local · 缓存 $cache · 在线 ${done - local - cache}")
         }
+        item("scan") { ScanControls(manager, o) }
         item("search") { SearchField(query, { query = it }, modifier = Modifier.fillMaxWidth()) }
         item("filters") {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -197,6 +198,7 @@ internal fun LoudnessLibrary(manager: Normalization, o: Options, modifier: Modif
 }
 
 private fun AnalysisRow.summary() = when {
+    failed && percent > 0 -> "已覆盖 $percent% · 音频片段不完整"
     failed -> "分析未完成 · 请检查文件或授权"
     complete -> measurement?.lufs.lufs()
     source == null -> "等待在线积累 · $percent%"

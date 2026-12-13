@@ -11,6 +11,17 @@ import org.junit.rules.TemporaryFolder
 class LoudnessTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun manualScanRespectsSourceSelectionAndKeepsPreferences() {
+        for (enabled in listOf(false, true)) for (auto in listOf(false, true)) {
+            val settings = Options(enabled = enabled, auto = auto)
+            assertEquals(enabled && auto, settings.shouldScan(manual = false))
+            assertTrue(settings.shouldScan(manual = true))
+            assertFalse(settings.copy(local = false, cache = false).shouldScan(manual = true))
+        }
+        val length = 3_600_000_000L
+        assertEquals(listOf(0, 50, 99), listOf(-1L, length / 2, length).map { filePercent(it, length) })
+    }
+
     @Test fun outputLevelReadsOnlyRemainingSamplesAndThrottlesChanges() {
         val meter = OutputLevel(Pcm(8000, 2, 2, false))
         val data = ByteBuffer.allocate(4 + 8000 * 4).order(ByteOrder.LITTLE_ENDIAN)
@@ -53,6 +64,25 @@ class LoudnessTest {
         assertEquals(99, coverage(slices))
         slices.power[0] = 0f
         assertEquals(100, coverage(slices))
+    }
+
+    @Test fun onlyShortOfflineEdgesCanBePadded() {
+        fun sample(seconds: Int, missing: Int) = Slices(seconds * 1000L).apply {
+            power.fill(0.5f, 0, power.size - missing)
+        }
+        val valid = sample(180, 10)
+        assertEquals(10, valid.padOfflineEdges())
+        assertTrue(valid.complete)
+        assertEquals(0f, valid.power.last(), 0f)
+        assertEquals(0.5f, valid.power.first(), 0f)
+        val shifted = sample(50, 1).apply { power[0] = Float.NaN }
+        assertEquals(2, shifted.padOfflineEdges())
+        assertTrue(shifted.complete)
+        val late = sample(180, 0).apply { power.fill(Float.NaN, 0, 3) }
+        for (invalid in listOf(late, sample(180, 11), sample(5, 1), sample(180, 2).apply { power[20] = Float.NaN })) {
+            assertEquals(0, invalid.padOfflineEdges())
+            assertFalse(invalid.complete)
+        }
     }
 
     @Test fun stereoReferenceAndRelativeGate() {
