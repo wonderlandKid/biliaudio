@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import com.wonderlandkid.biliaudio.player.TrackTrim
 import com.wonderlandkid.biliaudio.player.spectrum.pcmSample
+import com.wonderlandkid.biliaudio.util.Diag
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
@@ -44,6 +45,7 @@ internal class GainSink(delegate: AudioSink, private val manager: Normalization)
     private var trim = Int.MIN_VALUE
     private var plan: GainPlan? = null
     private var gain = 1.0
+    private var level: OutputLevel? = null
     private var legacy = 1f
 
     fun attach(item: Ticket?, start: Long) {
@@ -95,15 +97,36 @@ internal class GainSink(delegate: AudioSink, private val manager: Normalization)
                 result.gain(p.target), result.gain(p.target, trim))
         }
         setVolume(volume)
+        level = null
+        if (!Diag.enabled) return
+        val applied = 20 * log10(gain * legacy)
+        val reason = when {
+            item.modeName == "OFF" -> "off"
+            !pcm.supported -> "unsupported"
+            p == null -> "noPlan"
+            result != null -> "active"
+            p.measurement != null -> "silent"
+            item.modeName == "GROUP" -> "groupUnavailable"
+            else -> "incomplete"
+        }
+        val track = p?.track?.lufs
+        Diag.log("Loudness", "apply album=${item.song.album.id} track=${item.song.track.id} " +
+            "source=${item.source} mode=${item.modeName} state=$reason target=${p?.target} " +
+            "trackLUFS=${track?.dbText()} refLUFS=${result?.lufs?.dbText()} " +
+            "refPeakDbTP=${result?.let { (20 * log10(it.peak)).dbText() }} " +
+            "autoDb=${p?.let { result?.gain(it.target)?.dbText() }} trimDb=$trim appliedDb=${applied.dbText()} " +
+            "estTrackLUFS=${track?.plus(applied)?.dbText()}")
     }
 
     override fun flush() {
         pending = false
+        level = null
         super.flush()
     }
 
     override fun reset() {
         pending = false
+        level = null
         super.reset()
     }
 
@@ -126,6 +149,13 @@ internal class GainSink(delegate: AudioSink, private val manager: Normalization)
                 }
                 scalePcm(buffer, scaled, pcm, gain)
             }
+            if (Diag.enabled && pcm.supported) {
+                val meter = level ?: OutputLevel(pcm).also { level = it }
+                meter.accept(if (gain == 1.0) buffer else scaled, volume * legacy)?.let {
+                    Diag.log("Loudness", "output album=${item.song.album.id} track=${item.song.track.id} " +
+                        "rms3sDbFS=${it.rmsDb.dbText()} peak3sDbFS=${it.peakDb.dbText()}")
+                }
+            } else level = null
             pending = true
         }
         val done = super.handleBuffer(if (gain == 1.0) buffer else scaled, presentationTimeUs, encodedAccessUnitCount)

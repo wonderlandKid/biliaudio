@@ -13,7 +13,8 @@ import kotlinx.coroutines.flow.*
 import java.io.File
 
 internal data class ScanState(val total: Int = 0, val done: Int = 0, val scanning: Boolean = false)
-internal data class GainPlan(val key: Key, val measurement: Measurement?, val target: Int, val collect: Boolean)
+internal data class GainPlan(val key: Key, val measurement: Measurement?, val target: Int, val collect: Boolean,
+    val track: Measurement?)
 
 internal class Normalization(
     private val context: Context,
@@ -149,6 +150,9 @@ internal class Normalization(
         }
 
         inner class Ticket(val song: Song) {
+            val modeName get() = mode.name
+            @Volatile var source = "unknown"
+                private set
             val uid = song.track.uid.ifBlank { "album:${song.album.id}" }
             @Volatile var trim = TrackTrim.preferences(context).getInt(uid, 0)
             @Volatile var plan: GainPlan? = null
@@ -156,10 +160,15 @@ internal class Normalization(
                 val current = plan ?: return null
                 if (mode != Mode.TRACK || current.measurement != null) return current
                 val result = live.completed(current.key) ?: return current
-                return current.copy(measurement = result, collect = false)
+                return current.copy(measurement = result, track = result, collect = false)
             }
 
             fun open(qualityId: Int?, online: Boolean) {
+                source = when {
+                    online -> "online"
+                    song.album.isLocal -> "local"
+                    else -> "cache"
+                } + (qualityId?.let { "/$it" } ?: "")
                 if (mode == Mode.OFF || song.duration !in 1..86_400_000L) return
                 runCatching {
                     val version = qualityId?.toString() ?: quality(song) ?: return
@@ -167,8 +176,9 @@ internal class Normalization(
                     if (plan?.key == key && plan?.measurement != null) return
                     prefs.edit().putString("last:${song.id}", version).apply()
                     val data = store.read(key)
-                    val measured = if (mode == Mode.GROUP) group(song, key) else data?.let { measure(listOf(it)) }
-                    plan = GainPlan(key, measured, settings.target, online && data?.complete != true)
+                    val track = data?.let { measure(listOf(it)) }
+                    val measured = if (mode == Mode.GROUP) group(song, key) else track
+                    plan = GainPlan(key, measured, settings.target, online && data?.complete != true, track)
                 }.onFailure {
                     plan = null
                     Diag.log("Play", "loudness lookup failed ${it.javaClass.simpleName}")

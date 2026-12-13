@@ -11,6 +11,21 @@ import org.junit.rules.TemporaryFolder
 class LoudnessTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun outputLevelReadsOnlyRemainingSamplesAndThrottlesChanges() {
+        val meter = OutputLevel(Pcm(8000, 2, 2, false))
+        val data = ByteBuffer.allocate(4 + 8000 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        data.putInt(0)
+        repeat(8000) { data.putShort(16384).putShort(-16384) }
+        data.position(4)
+        repeat(2) { assertNull(meter.accept(data, 0.5f)) }
+        val first = meter.accept(data, 0.5f)!!
+        assertEquals(-12.04, first.rmsDb, 0.01)
+        assertEquals(first.rmsDb, first.peakDb, 0.01)
+        assertEquals(4, data.position())
+        repeat(14) { assertNull(meter.accept(data, 0f)) }
+        assertEquals(Double.NEGATIVE_INFINITY, meter.accept(data, 0f)!!.rmsDb, 0.0)
+    }
+
     private fun tone(rate: Int, amplitude: Double, start: Int = 0, seconds: Int = 1): Slices {
         val pcm = Pcm(rate, 2, 4, true)
         val data = ByteBuffer.allocate(rate * 8).order(ByteOrder.LITTLE_ENDIAN)

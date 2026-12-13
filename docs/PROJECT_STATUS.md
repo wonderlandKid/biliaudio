@@ -1,11 +1,11 @@
-# 项目现状与交接（v0.106.0）
+# 项目现状与交接（v0.106.1）
 
-> 最后更新：2026-12-13 · 开发版本 v0.106.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-13 · 开发版本 v0.106.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
 
-新增[响度归一化](LOUDNESS.md)。本地及缓存后台分析，在线 PCM 按时间片积累，按队列来源选择整体或逐曲模式。保留个人微调及原数据结构。
+新增输出电平诊断，见[响度归一化](LOUDNESS.md)。本地及缓存后台分析，在线 PCM 按时间片积累，按队列来源选择整体或逐曲模式。保留个人微调及原数据结构。
 
 - 用户操作见 [使用指南](../README_real.md)，测试入口见 [单元测试导航](TESTING.md)。
 - 交付文件位于 `dist/`，同版本的 Release APK 与源码 ZIP 配套使用。
@@ -75,7 +75,7 @@
 
 ## 5. 验证状态
 
-运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`。390 项单测通过，Release 构建成功。API 36 临时模拟器通过 5 项设备测试，覆盖裁剪分曲、增益重放、离线与在线路径一致性、频谱及暂停切源。在线路径用测试音频模拟，未实测 B 站网络与手机听感。
+运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`。391 项单测通过，Release 构建成功。v0.106.0 的 API 36 临时模拟器通过 5 项设备测试，覆盖裁剪分曲、增益重放、离线与在线路径一致性、频谱及暂停切源。在线路径用测试音频模拟，未实测 B 站网络与手机听感。
 
 ## 6. 待办 / 下一步
 

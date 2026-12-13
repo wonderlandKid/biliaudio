@@ -19,6 +19,7 @@
 | `App` | 启动（版本/设备）、前后台切换、通知权限结果、旧数据清理 |
 | `Api` | B 站接口请求（path、HTTP、耗时、重试）；搜索 WBI 失败降级 / 疑似风控结论 |
 | `Resolver` | 播放流解析：缓存命中、音频清晰度/码率、CDN host、耗时；登录态变化清缓存 |
+| `Loudness` | [播放增益与输出电平](LOUDNESS.md)，按专辑和曲目 ID 关联 |
 | `Play` | 播放引擎（原 tag `PlaybackEngine` 已统一为 `Play`）：播放/暂停/上下首/seek/跳队列/播放模式、队列与裁剪映射、BUFFERING/READY/ENDED、playWhenReady（音频焦点丢失/耳机拔出）、错误重试、准备失败；**上次会话恢复**（`session RESTORE/RESUME/SKIP/FAILED`）；`startQueue … preShuffled/ids` 记录新队列类型与顺序；FLAC 输入缓冲/降级使用 `flac input buffer`、`audio codec FLAC buffer too small; recover standard quality` |
 | `Album` | 专辑名称和艺术家的保存成功或失败 |
 | `Service` | 后台播放服务：onCreate/MediaSession 建立/taskRemoved/onDestroy/拉起失败 |
