@@ -97,6 +97,7 @@ class MediaStreamResolverImpl(
             audioQualityLabel = audio.label,
             expiresAtEpochMs = now + CACHE_TTL_MS,
             headers = biliApi.mediaHeaders(),
+            alternateAudioUrls = audio.alternateUrls,
         )
         if (album.id > 0L) {
             cache[album.id to album.cid] = CacheEntry(streams = streams, fetchedAtMs = now, preference = preference)

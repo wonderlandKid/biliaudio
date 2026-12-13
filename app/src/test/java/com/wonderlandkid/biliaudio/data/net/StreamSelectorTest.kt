@@ -80,4 +80,20 @@ class StreamSelectorTest {
         )
         assertEquals("https://backup/30280", choice?.url)
     }
+
+    @Test
+    fun `保留备份地址供缓存下载选线`() {
+        val choice = StreamSelector.selectAudio(
+            listOf(audio(30280, url = "https://x/30280", backup = "https://backup/30280")),
+            AudioQualityPreference.AUTO,
+        )
+        assertEquals("https://x/30280", choice?.url)
+        assertEquals(listOf("https://backup/30280"), choice?.alternateUrls)
+        // 主地址缺失回退到备份地址时不重复列入备用线路
+        val fallback = StreamSelector.selectAudio(
+            listOf(audio(30280, url = null, backup = "https://backup/30280")),
+            AudioQualityPreference.AUTO,
+        )
+        assertEquals(emptyList<String>(), fallback?.alternateUrls)
+    }
 }

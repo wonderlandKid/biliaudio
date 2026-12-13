@@ -18,6 +18,8 @@ object StreamSelector {
         /** 接口声明的 codecs / mimeType，仅用于诊断日志（可能为空）。 */
         val codecs: String = "",
         val mimeType: String? = null,
+        /** 同一音轨的备用 CDN 地址；缓存下载前用它和前几条一起测速。 */
+        val alternateUrls: List<String> = emptyList(),
     )
 
     /** 音质 id → 展示文案。 */
@@ -46,6 +48,7 @@ object StreamSelector {
                 label = qualityLabel(media.id),
                 codecs = media.codecs,
                 mimeType = media.mimeType,
+                alternateUrls = media.backupUrls.filterNot { it == url },
             )
         }
         if (candidates.isEmpty()) return null

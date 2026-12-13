@@ -32,6 +32,10 @@
   （含 albumId/bvid/cid/page/qualityId/qualityLabel/cachedAtMs）；
 - 下载失败/文件不完整会清理临时 `.part` 并提示（错误信息带“第 k/N 个分P失败、已缓存 x/N”）；
   文件长度与 Content-Length 不一致视为失败。
+- v0.108.4 起，每下载一个分 P 前先把 playurl 返回的主地址和 `backupUrl` 备用地址作为候选线路
+  （按 CDN 主机去重，通常 2~3 条）并发读取最多 128 KiB 小样本，2 秒内没读完就按已收到字节计时，
+  选取传输最快的一条下载；全部采样失败时回退主地址。选线只影响缓存下载，不改变播放拉流。
+  额外流量约为每个分 P 最多 3 × 128 KiB，日志只记主机名、采样字节和速度，不记签名地址。
 
 ## 3. 多 P 专辑（v0.27.0 修复）
 
@@ -74,6 +78,7 @@ v0.27.0 起：
 | --- | --- | --- |
 | 接口 | `data/repository/AudioCacheRepository.kt` | 音频缓存查询/汇总/下载/删除的契约 |
 | 纯逻辑 | `data/impl/AudioCacheLogic.kt` | key 生成、分 P 去重、按专辑聚合、删除匹配（可单测） |
+| 线路测速 | `data/impl/AudioLineProbe.kt` | 主备地址候选、小样本测速与选择（纯逻辑可单测） |
 | 实现 | `data/impl/AudioCacheRepositoryImpl.kt` | 解析流 → OkHttp 下载 → 私有文件 + 元数据 |
 | 音频播放 | `player/PlaybackEngine.kt` | `resolveStream()` 先查音频缓存；多 P 用 `bvid+cid` 命中 |
 | 专辑详情 | `ui/album/AlbumDetailViewModel.kt` / `AlbumDetailScreen.kt` | 菜单入口、进度、补缓存/删除、Snackbar |
@@ -130,4 +135,8 @@ v0.27.0 起：
 
 ### 慢下载排查
 
-查看 AudioCache 的 start（CDN 主机、响应头耗时和预期字节数）及 transfer（传输超过 10 秒后首次读到数据时记录一次）。用 bytes / elapsedMs 估算平均 KB/s。取消传输后清除该专辑的临时流地址，已完成的文件保留。再次下载会重新解析，可能仍分到同一线路，未完成的分 P 从头下载。
+查看 AudioCache 的 line probe（每条候选线路的 CDN 主机、采样字节、首字节延迟和传输速度）、
+line choose（最终选中的主机）以及 start/transfer（正式传输的 CDN 主机、响应头耗时、预期字节数，
+传输超过 10 秒后首次读到数据时记录一次）。用 bytes / elapsedMs 估算平均 KB/s。
+取消传输后清除该专辑的临时流地址，已完成的文件保留。再次下载会重新解析并重新测速，
+未完成的分 P 从头下载。

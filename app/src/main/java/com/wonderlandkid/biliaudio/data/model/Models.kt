@@ -135,6 +135,11 @@ data class ResolvedStreams(
     val expiresAtEpochMs: Long,
     /** 拉流必须的请求头（User-Agent / Referer / Cookie 等）。 */
     val headers: Map<String, String> = emptyMap(),
+    /**
+     * 同一音轨的备用 CDN 地址（playurl 的 backupUrl）。
+     * 播放仍用 [audioUrl]；离线缓存下载前会小样本测速选最快线路，见 docs/OFFLINE_CACHE.md。
+     */
+    val alternateAudioUrls: List<String> = emptyList(),
 )
 
 /** 编辑分割点时输入的单个片段。 */

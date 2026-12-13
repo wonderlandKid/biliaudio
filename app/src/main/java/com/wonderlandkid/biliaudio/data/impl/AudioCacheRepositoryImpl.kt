@@ -48,6 +48,7 @@ class AudioCacheRepositoryImpl(
     /** 串行化缓存操作：同一专辑重复点击/并发调用不会重复下载同一个分 P。 */
     private val cacheMutex = Mutex()
     private val publicationLock = Any()
+    private val lines = AudioLineProbe(client)
 
     override fun getCached(album: Album): CachedAudio? =
         readCached(AudioCacheLogic.keyOf(album.bvid, album.cid), fallbackPage = album.page)
@@ -171,8 +172,10 @@ class AudioCacheRepositoryImpl(
         val temp = File(dir, "$key.part")
         val metadata = File(dir, "$key.properties")
         val pendingMetadata = File(dir, "$key.properties.part")
+        // 同一音轨的主/备地址测速选最快线路，避免固定用第一条慢线。
+        val audioUrl = lines.choose(album, streams)
         val request = Request.Builder()
-            .url(streams.audioUrl)
+            .url(audioUrl)
             .apply { streams.headers.forEach { (name, value) -> header(name, value) } }
             .build()
         val call = client.newCall(request)
