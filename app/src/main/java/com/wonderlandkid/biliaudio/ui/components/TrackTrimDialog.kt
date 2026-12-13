@@ -17,10 +17,7 @@ import com.wonderlandkid.biliaudio.player.TrackTrim
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import kotlin.math.roundToInt
 
-/**
- * 七档相对音量微调对话框，供「全库」与「整张专辑」批量入口共用，保证滑杆步数与可访问性语义一致。
- * 文案由调用方给出影响范围与覆盖说明。
- */
+/** 全库微调会覆盖已有档位，确认前需明确说明影响范围。 */
 @Composable
 internal fun TrackTrimDialog(
     title: String,

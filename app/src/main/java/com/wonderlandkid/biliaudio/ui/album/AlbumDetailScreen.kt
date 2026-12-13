@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -40,7 +39,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.wonderlandkid.biliaudio.ui.components.BiliActionMenuItem
+import com.wonderlandkid.biliaudio.ui.components.LoudnessMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -85,7 +85,6 @@ import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.SectionHeader
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
-import com.wonderlandkid.biliaudio.ui.components.TrackTrimDialog
 import com.wonderlandkid.biliaudio.ui.layers.CoverGlowBackground
 import com.wonderlandkid.biliaudio.ui.theme.rememberAlbumCoverAppearance
 import com.wonderlandkid.biliaudio.ui.components.coverModel
@@ -136,7 +135,6 @@ fun AlbumDetailScreen(
     var showEditInfo by rememberSaveable { mutableStateOf(false) }
     var showLoudness by rememberSaveable { mutableStateOf(false) }
     if (showLoudness) com.wonderlandkid.biliaudio.ui.settings.LoudnessOverride("album:$albumId") { showLoudness = false }
-    var showTrimDialog by rememberSaveable { mutableStateOf(false) }
     // 「换封面」共享组件（相册 / 网易云 / 恢复 B 站）
     var showCoverPicker by remember { mutableStateOf(false) }
     // 封面大图欣赏
@@ -202,12 +200,7 @@ fun AlbumDetailScreen(
                     viewModel.dismissSaveInfoError()
                     showEditInfo = true
                 },
-                isApplyingAlbumTrim = state.isApplyingAlbumTrim,
                 onLoudness = { menuExpanded = false; showLoudness = true },
-                onTrim = {
-                    menuExpanded = false
-                    showTrimDialog = true
-                },
                 onExport = {
                     menuExpanded = false
                     state.album?.let { album -> exportLauncher.launch(buildExportFileName(album.title)) }
@@ -295,23 +288,6 @@ fun AlbumDetailScreen(
             },
         )
     }
-    if (showTrimDialog && albumForDialog != null) {
-        val trackCount = state.tracks.size
-        TrackTrimDialog(
-            title = "整张专辑音量微调",
-            description = if (trackCount > 0) {
-                "影响《${albumForDialog.title}》的 $trackCount 首曲目，会覆盖这张专辑现有的逐曲音量微调；以后仍可单曲单独修改。"
-            } else {
-                "影响《${albumForDialog.title}》整张专辑（未分割，按一首播放），会覆盖这张专辑现有的音量微调；以后仍可单曲单独修改。"
-            },
-            confirmLabel = "应用到整张专辑",
-            onDismiss = { showTrimDialog = false },
-            onApply = { level ->
-                showTrimDialog = false
-                viewModel.applyAlbumTrackTrim(level)
-            },
-        )
-    }
     if (showDeleteDialog && albumForDialog != null) {
         BiliDestructiveConfirmation(
             title = "删除专辑？",
@@ -386,9 +362,7 @@ private fun RowScope.AlbumDetailActions(
     onRefresh: () -> Unit,
     onRestoreLocalAccess: () -> Unit,
     onEditInfo: () -> Unit,
-    isApplyingAlbumTrim: Boolean,
     onLoudness: () -> Unit,
-    onTrim: () -> Unit,
     onExport: () -> Unit,
     onToggleCache: () -> Unit,
     onUpgradeCache: () -> Unit,
@@ -407,85 +381,68 @@ private fun RowScope.AlbumDetailActions(
         Icon(Icons.Rounded.MoreVert, contentDescription = "专辑操作")
     }
     DropdownMenu(expanded = menuExpanded, onDismissRequest = onMenuDismiss) {
-        DropdownMenuItem(
-            text = { Text("更改专辑信息") },
-            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+        BiliActionMenuItem(
+            label = "更改专辑信息",
+            icon = Icons.Rounded.Edit,
             enabled = menuEnabled && !isRefreshing && !isSavingInfo,
             onClick = onEditInfo,
         )
-        DropdownMenuItem(
-            text = { Text("整张专辑音量微调") },
-            leadingIcon = {
-                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null)
-            },
-            enabled = menuEnabled && !isApplyingAlbumTrim,
-            onClick = onTrim,
-        )
-        DropdownMenuItem(text = { Text("响度归一化") }, enabled = menuEnabled, onClick = onLoudness)
+        LoudnessMenuItem(enabled = menuEnabled, onClick = onLoudness)
         HorizontalDivider()
         if (isLocalAlbum) {
-            DropdownMenuItem(
-                text = { Text("重新授权原文件夹") },
-                leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+            BiliActionMenuItem(
+                label = "重新授权原文件夹",
+                icon = Icons.Rounded.Refresh,
                 enabled = menuEnabled && !isRestoringLocalAccess,
                 onClick = onRestoreLocalAccess,
             )
         } else {
-            DropdownMenuItem(
-                text = { Text("刷新视频信息") },
-                leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+            BiliActionMenuItem(
+                label = "刷新视频信息",
+                icon = Icons.Rounded.Refresh,
                 enabled = menuEnabled && !isRefreshing && !isCaching && !isSavingInfo,
                 onClick = onRefresh,
             )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        cacheActionLabel(
-                            isCaching = isCaching,
-                            isRemovingCache = isRemovingCache,
-                            cachedPages = cachedPages,
-                            totalPages = totalPages,
-                            cachedQuality = cachedQuality,
-                        ),
-                    )
-                },
-                leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+            BiliActionMenuItem(
+                label = cacheActionLabel(
+                    isCaching = isCaching,
+                    isRemovingCache = isRemovingCache,
+                    cachedPages = cachedPages,
+                    totalPages = totalPages,
+                    cachedQuality = cachedQuality,
+                ),
+                icon = Icons.Rounded.FileDownload,
                 enabled = menuEnabled && !isCaching && !isRemovingCache,
                 onClick = onToggleCache,
             )
             if (showHiResUpgrade) {
-                DropdownMenuItem(
-                    text = { Text("升级音频缓存至 Hi-Res") },
-                    leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+                BiliActionMenuItem(
+                    label = "升级音频缓存至 Hi-Res",
+                    icon = Icons.Rounded.FileDownload,
                     enabled = menuEnabled && !isCaching && !isRemovingCache,
                     onClick = onUpgradeCache,
                 )
             }
         }
-        DropdownMenuItem(
-            text = { Text("导入专辑歌词") },
-            leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+        BiliActionMenuItem(
+            label = "导入专辑歌词",
+            icon = Icons.Rounded.FileDownload,
             enabled = menuEnabled,
             onClick = onImportLyrics,
         )
         if (!isLocalAlbum) {
-            DropdownMenuItem(
-                text = { Text("导出专辑文件") },
-                leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+            BiliActionMenuItem(
+                label = "导出专辑文件",
+                icon = Icons.Rounded.FileDownload,
                 enabled = menuEnabled && !isExporting,
                 onClick = onExport,
             )
         }
         HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text("删除专辑", color = MaterialTheme.colorScheme.error) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            },
+        BiliActionMenuItem(
+            label = "删除专辑",
+            icon = Icons.Rounded.DeleteOutline,
+            destructive = true,
             enabled = menuEnabled && !isCaching && !isRemovingCache && !isRestoringLocalAccess,
             onClick = onDelete,
         )

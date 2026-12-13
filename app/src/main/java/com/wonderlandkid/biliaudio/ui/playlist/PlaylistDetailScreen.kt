@@ -26,7 +26,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.wonderlandkid.biliaudio.ui.components.BiliActionMenuItem
+import com.wonderlandkid.biliaudio.ui.components.LoudnessMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -112,28 +113,23 @@ fun PlaylistDetailScreen(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
-                    DropdownMenuItem(text = { Text("响度归一化") }, onClick = {
+                    LoudnessMenuItem {
                         menuExpanded = false
                         showLoudness = true
-                    })
-                    DropdownMenuItem(
-                        text = { Text("重命名") },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                    }
+                    BiliActionMenuItem(
+                        label = "重命名",
+                        icon = Icons.Rounded.Edit,
                         onClick = {
                             menuExpanded = false
                             renameText = state.playlist?.playlist?.name.orEmpty()
                             showRenameDialog = true
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text("删除歌单", color = MaterialTheme.colorScheme.error) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
+                    BiliActionMenuItem(
+                        label = "删除歌单",
+                        icon = Icons.Rounded.DeleteOutline,
+                        destructive = true,
                         onClick = {
                             menuExpanded = false
                             showDeleteDialog = true

@@ -30,25 +30,4 @@ class TrackTrimTest {
         assertEquals("+1 dB", TrackTrim.gainLabel(1))
         assertEquals("-1 dB", TrackTrim.gainLabel(-1))
     }
-
-    @Test
-    fun albumKeysUseTrackUidsAndFallBackForUnsplitAlbums() {
-        val track = Track(uid = "song-a", albumId = 1, index = 0, title = "歌曲", startMs = 0, endMs = 1000)
-        val blankUid = track.copy(index = 1, uid = "")
-
-        assertEquals(setOf("album:9"), TrackTrim.albumKeys(9, emptyList()))
-        assertEquals(setOf("song-a", "album:1"), TrackTrim.albumKeys(1, listOf(track, blankUid)))
-    }
-
-    @Test
-    fun albumBatchKeysIncludeStaleCurrentPlaybackKey() {
-        val albumKeys = setOf("track-a", "track-b")
-
-        assertEquals(
-            setOf("track-a", "track-b", "album:7"),
-            TrackTrim.keysForAlbumBatch(albumKeys, "album:7"),
-        )
-        assertEquals(albumKeys, TrackTrim.keysForAlbumBatch(albumKeys, "track-a"))
-        assertEquals(albumKeys, TrackTrim.keysForAlbumBatch(albumKeys, null))
-    }
 }

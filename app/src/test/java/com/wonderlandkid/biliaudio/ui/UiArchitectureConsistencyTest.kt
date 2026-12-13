@@ -147,4 +147,16 @@ class UiArchitectureConsistencyTest {
             assertTrue("$page 只使用常规底部间距", text.contains("BiliLayout.pageBottom"))
         }
     }
+
+    @Test
+    fun `album and playlist actions require leading icons`() {
+        for (path in listOf("album/AlbumDetailScreen.kt", "playlist/PlaylistDetailScreen.kt")) {
+            val page = source(path)
+            assertFalse("$path 操作菜单应使用带图标的共享组件", page.contains("DropdownMenuItem"))
+            assertTrue("$path 应复用响度入口", Regex("""LoudnessMenuItem\s*[(\{]""").containsMatchIn(page))
+        }
+        val item = source("components/BiliActionMenuItem.kt")
+        assertTrue(Regex("""leadingIcon\s*=\s*\{\s*Icon\(icon,""").containsMatchIn(item))
+        assertTrue(item.contains("Icons.Rounded.GraphicEq"))
+    }
 }
