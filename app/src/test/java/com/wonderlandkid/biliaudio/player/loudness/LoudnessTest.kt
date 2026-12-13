@@ -11,6 +11,30 @@ import org.junit.rules.TemporaryFolder
 class LoudnessTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun scanPriorityMatchesExactSongAndPreservesQueueOrder() {
+        val p = ScanPriority("1-20-hash", mapOf("4-1-" to 0, "1-2-" to 1), mapOf(1L to 0))
+        assertEquals(listOf(-1, 0, 1, 2, Int.MAX_VALUE), listOf(
+            p.rank("1-20-", 1), p.rank("4-1-", 4), p.rank("1-2-", 1),
+            p.rank("1-3-", 1), p.rank("5-1-", 5)))
+    }
+
+    @Test fun segmentedAnalysisKeepsEnergyAndWaveformAcrossSampleRates() {
+        for (rate in listOf(44100, 48000, 88200, 96000, 192000)) {
+            val pcm = Pcm(rate, 1, 4, true)
+            val data = ByteBuffer.allocate(rate * 4).order(ByteOrder.LITTLE_ENDIAN)
+            repeat(rate) { data.putFloat((0.5 * sin(2*PI*1000*it/rate)).toFloat()) }
+            val bins = com.wonderlandkid.biliaudio.player.spectrum.LoudnessBins(1_000_000)
+            val meter = Meter(Slices(1000), bins)
+            for (i in 0 until rate step 1024) {
+                meter.accept(data, i*4, min(1024, rate-i)*4, i*1_000_000L/rate, pcm)
+            }
+            assertTrue(meter.slices.complete)
+            assertEquals(0.5, meter.slices.peak.toDouble(), 0.005)
+            assertEquals(-9.02, measure(listOf(meter.slices))!!.lufs, 0.15)
+            assertTrue(bins.finish().all { it > 0f })
+        }
+    }
+
     @Test fun manualScanRespectsSourceSelectionAndKeepsPreferences() {
         for (enabled in listOf(false, true)) for (auto in listOf(false, true)) {
             val settings = Options(enabled = enabled, auto = auto)

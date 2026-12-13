@@ -4,7 +4,6 @@ import android.content.Context
 import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.player.spectrum.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.withLock
 import java.nio.ByteBuffer
 
 internal class OfflineAnalysis(
@@ -13,11 +12,11 @@ internal class OfflineAnalysis(
     private val store: LoudnessStore,
     private val buffering: () -> Boolean,
 ) {
-    private class Part(val song: Song, origin: Long, val source: SeekVisualization.Source) {
+    private inner class Part(val song: Song, origin: Long, val source: SeekVisualization.Source) {
         val start = (song.start - origin) * 1000
         val end = start + song.duration * 1000
-        val bins = LoudnessBins(end - start)
-        val meter = Meter(Slices(song.duration))
+        val bins = if (waves.hasWave(song.track, source)) null else LoudnessBins(end - start)
+        val meter = Meter(Slices(song.duration), bins)
     }
 
     private suspend fun awaitCapacity() {
@@ -28,7 +27,7 @@ internal class OfflineAnalysis(
         private var positionUs = 0L
         private val lengthUs = parts.maxOf { it.end }
         override suspend fun checkpoint() {
-            // 请求与解码共用单线程，主动让出执行权，整轨解码期间也能响应暂停和补扫。
+            // 整轨解码也要定期响应取消和温控。
             yield()
             progress(filePercent(positionUs, lengthUs))
             awaitCapacity()
@@ -48,41 +47,36 @@ internal class OfflineAnalysis(
             }
         }
 
-        override fun power(timeUs: Long, value: Double) {
-            for (i in first until last) parts[i].bins.add(timeUs - parts[i].start, value)
-        }
     }
 
     suspend fun decodeFile(
         missing: List<Pair<Song, SeekVisualization.Source>>,
         epoch: Long,
-        waitingForDecoder: (Boolean) -> Unit = {},
-        progress: (Int) -> Unit = {},
+        parallel: Boolean,
+        progress: (Int) -> Unit,
         finished: (Song, String) -> Unit,
     ) {
         awaitCapacity()
         // 以最早切点为时间原点，跨切点的缓冲区由相邻分曲各自裁剪。
         val origin = missing.first().first.start
         val parts = missing.map { Part(it.first, origin, it.second) }
-        waitingForDecoder(true)
-        waves.decoder.withLock {
-            waitingForDecoder(false)
-            awaitCapacity()
+        // 自动扫描沿用低优先级线程，只有手动双文件批次需要并发。
+        withContext(if (parallel) Dispatchers.Default else kotlin.coroutines.EmptyCoroutineContext) {
             decodeWave(context, parts.first().source.uri, origin * 1000, parts.maxOf { it.end }, Reader(parts, progress))
-            for (part in parts) {
-                currentCoroutineContext().ensureActive()
-                val key = part.song.key(part.source.quality)
-                val slices = part.meter.slices
-                val first = slices.power.indexOfFirst { it.isFinite() }
-                val padded = slices.padOfflineEdges()
-                if (padded > 0 || !slices.complete) {
-                    Diag.log("Play", "loudness coverage song=${part.song.id} firstBin=$first paddedMs=${padded * 100} " +
-                        "missing=${slices.power.count { it.isNaN() }}/${slices.power.size}")
-                }
-                if (store.save(key, slices, epoch)) {
-                    finished(part.song, part.source.quality)
-                    waves.saveWave(part.song.track, part.source, part.bins.finish())
-                }
+        }
+        for (part in parts) {
+            currentCoroutineContext().ensureActive()
+            val key = part.song.key(part.source.quality)
+            val slices = part.meter.slices
+            val first = slices.power.indexOfFirst { it.isFinite() }
+            val padded = slices.padOfflineEdges()
+            if (padded > 0 || !slices.complete) {
+                Diag.log("Play", "loudness coverage song=${part.song.id} firstBin=$first paddedMs=${padded * 100} " +
+                    "missing=${slices.power.count { it.isNaN() }}/${slices.power.size}")
+            }
+            if (store.save(key, slices, epoch)) {
+                finished(part.song, part.source.quality)
+                part.bins?.let { waves.saveWave(part.song.track, part.source, it.finish()) }
             }
         }
     }

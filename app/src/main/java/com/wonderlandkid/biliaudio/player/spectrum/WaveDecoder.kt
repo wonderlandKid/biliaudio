@@ -18,7 +18,6 @@ import java.nio.ByteOrder
 internal interface DecodeObserver {
     suspend fun checkpoint()
     fun pcm(data: ByteBuffer, offset: Int, size: Int, timeUs: Long, format: Pcm)
-    fun power(timeUs: Long, value: Double)
 }
 
 internal suspend fun decodeWave(
@@ -65,14 +64,14 @@ internal suspend fun decodeWave(
                 codec.release()
             }
         }
-        return reader.bins.finish()
+        return reader.bins?.finish() ?: FloatArray(0)
     } finally {
         extractor.release()
     }
 }
 
 private class WaveReader(private val start: Long, duration: Long, private val observer: DecodeObserver?) {
-    val bins = LoudnessBins(duration)
+    val bins = if (observer == null) LoudnessBins(duration) else null
     private val end = start + duration
 
     suspend fun read(extractor: MediaExtractor, codec: MediaCodec) {
@@ -131,6 +130,7 @@ private class WaveReader(private val start: Long, duration: Long, private val ob
         data.order(ByteOrder.LITTLE_ENDIAN)
         val stride = channels * bytes
         observer?.pcm(data, offset, size, time - start, Pcm(rate, channels, bytes, encoding == AudioFormat.ENCODING_PCM_FLOAT))
+        val bins = bins ?: return
         for (frame in 0 until size / stride) {
             var power = 0.0
             for (channel in 0 until channels) {
@@ -140,7 +140,6 @@ private class WaveReader(private val start: Long, duration: Long, private val ob
             }
             val relative = time - start + frame * 1_000_000L / rate
             bins.add(relative, power / channels)
-            observer?.power(relative, power / channels)
         }
     }
 }

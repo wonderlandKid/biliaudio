@@ -175,7 +175,7 @@ internal fun ScanControls(manager: Normalization, o: Options) {
     val selected = o.local || o.cache
     BiliGroup {
         val file = scan.current?.let { album ->
-            scan.filePercent?.let { "$album · 当前文件 $it%" } ?: "$album · 准备解码"
+            scan.filePercent?.let { "$album · 当前批次 $it%" } ?: "$album · 准备解码"
         }
         BiliGroupHeader(Icons.Rounded.GraphicEq, scan.status(o), file ?: "仅统计选定范围内可读取的本地和缓存音频")
         Text("${scan.done} / ${scan.total} 首", style = MaterialTheme.typography.headlineMedium)
@@ -230,7 +230,7 @@ private fun ManualScanDialog(manager: Normalization) {
                     LinearProgressIndicator(progress = { scan.done.toFloat() / scan.total.coerceAtLeast(1) },
                         modifier = Modifier.fillMaxWidth())
                     scan.current?.let { Text(it) }
-                    scan.filePercent?.let { Text("当前文件 $it% · 整轨处理完成后更新首数") }
+                    scan.filePercent?.let { Text("当前批次 $it% · 整轨处理完成后更新首数") }
                     scan.waiting?.let { Text(it) }
                     if (scan.failed > 0) Text("${scan.failed} 首失败或不完整，可在资料库筛选查看")
                 }

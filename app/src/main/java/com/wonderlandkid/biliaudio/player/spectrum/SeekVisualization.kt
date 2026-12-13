@@ -89,6 +89,9 @@ internal class SeekVisualization(
         return File(dir, hash.joinToString("") { "%02x".format(it) })
     }
 
+    internal fun hasWave(track: Track, source: Source) =
+        waveFile(track, source).length() == WAVE_BINS.toLong()
+
     private suspend fun load(track: Track, source: Source): FloatArray {
         val file = waveFile(track, source)
         if (file.length() == WAVE_BINS.toLong()) {

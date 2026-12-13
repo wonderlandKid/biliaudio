@@ -55,8 +55,13 @@ internal class Normalization(
     val overrides = MutableStateFlow(0)
     private data class ScanRequest(val revision: Long = 0, val manual: Boolean = false, val cancel: Boolean = false)
     val manualScan = MutableStateFlow(ManualScan.Idle)
-    private var foreground = false
+    @Volatile private var foreground = false
     private val request = MutableStateFlow(ScanRequest())
+    @Volatile private var queued = emptyMap<String, Int>()
+    private val recent = albums.recentAlbums.map { albums ->
+        albums.map { it.id }.withIndex().associate { it.value to it.index }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
     @Volatile var playing: Key? = null
     val live = LiveAnalysis(scope, store, catalog::online)
 
@@ -158,7 +163,7 @@ internal class Normalization(
                 } else delay(500)
                 try {
                     store.prune(songs.mapTo(mutableSetOf()) { it.album.id })
-                    catalog.scan(songs, policy, playing?.name, manual) {
+                    catalog.scan(songs, policy, manual, { ScanPriority(playing?.name, queued, recent.value) }) {
                         if (manual && request.value == trigger) {
                             manualScan.compareAndSet(ManualScan.Preparing, ManualScan.Running)
                         }
@@ -180,6 +185,10 @@ internal class Normalization(
     }
 
     inner class Queue(private val songs: List<Song>, contextKey: String) {
+        init {
+            queued = songs.withIndex().associate { it.value.id to it.index }
+        }
+
         private val settings = options.value
         private val mode = if (!settings.enabled) Mode.OFF else overrideFor(contextKey) ?: when {
             contextKey.startsWith("album:") -> settings.album

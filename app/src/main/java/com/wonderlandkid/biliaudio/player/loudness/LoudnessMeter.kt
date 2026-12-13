@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.player.loudness
 
 import com.wonderlandkid.biliaudio.player.spectrum.pcmSample
+import com.wonderlandkid.biliaudio.player.spectrum.LoudnessBins
 import java.nio.ByteBuffer
 import kotlin.math.*
 
@@ -96,7 +97,10 @@ private val phases = Array(3) { phase ->
     DoubleArray(12) { taps[it] / total }
 }
 
+private val halfPhase = arrayOf(phases[1])
+
 private class ChannelMeter(rate: Int) {
+    private val interpolation = if (rate >= 88_200) halfPhase else phases
     private val shelf = weighting(rate, true)
     private val cut = weighting(rate, false)
     private val history = DoubleArray(24)
@@ -107,7 +111,7 @@ private class ChannelMeter(rate: Int) {
         history[tail + 12] = value
         tail = (tail + 1) % 12
         peak = max(peak, abs(value))
-        for (phase in phases) {
+        for (phase in interpolation) {
             var v = 0.0
             for (i in phase.indices) v += phase[i] * history[tail+i]
             peak = max(peak, abs(v))
@@ -122,7 +126,7 @@ internal data class Pcm(val rate: Int, val channels: Int, val bytes: Int, val fl
     val supported = channels in 1..2 && rate in 8000..384000 && bytes in 1..4
 }
 
-internal class Meter(val slices: Slices) {
+internal class Meter(val slices: Slices, private val waveform: LoudnessBins? = null) {
     private var format: Pcm? = null
     private var filters = emptyArray<ChannelMeter>()
     private var nextFrame = Long.MIN_VALUE
@@ -141,27 +145,33 @@ internal class Meter(val slices: Slices) {
         } else frame = nextFrame
         val end = (slices.durationMs * rate + 500) / 1000
         var pos = offset
-        while (pos + pcm.stride <= offset + size && frame < end) {
+        val stride = pcm.stride
+        var index = (10 * frame.coerceAtLeast(0) / rate).toInt()
+        var limit = min(end, ((index + 1L) * rate + 9) / 10)
+        while (pos + stride <= offset + size && frame < end) {
             if (frame >= 0) {
+                var rawPower = 0.0
                 for (channel in filters.indices) {
                     val v = pcmSample(data, pos + channel*pcm.bytes, pcm.bytes, pcm.floating)
                     if (!v.isFinite()) return
+                    if (waveform != null) rawPower += v * v
                     sum += filters[channel].power(v.toDouble())
                 }
+                waveform?.add(frame * 1_000_000L / rate, rawPower / pcm.channels)
                 count++
-                val index = (10 * frame / rate).toInt()
-                val limit = min(end, ((index + 1L) * rate + 9) / 10)
                 if (frame + 1 == limit) {
                     val expected = limit - (index.toLong() * rate + 9) / 10
                     if (count >= expected && slices.power[index].isNaN()) {
                         slices.power[index] = (sum / count).toFloat()
                     }
+                    index++
+                    limit = min(end, ((index + 1L) * rate + 9) / 10)
                     count = 0
                     sum = 0.0
                 }
             }
             frame++
-            pos += pcm.stride
+            pos += stride
         }
         nextFrame = frame
         for (filter in filters) slices.peak = max(slices.peak, filter.peak.toFloat())

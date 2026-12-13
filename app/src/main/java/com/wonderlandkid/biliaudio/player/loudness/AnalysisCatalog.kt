@@ -5,7 +5,19 @@ import com.wonderlandkid.biliaudio.player.spectrum.SeekVisualization
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
+
+internal data class ScanPriority(
+    val playing: String?,
+    val queue: Map<String, Int>,
+    val recent: Map<Long, Int>,
+) {
+    fun rank(id: String, album: Long): Int {
+        if (playing?.startsWith(id) == true) return -1
+        return queue[id] ?: recent[album]?.let { queue.size + it } ?: Int.MAX_VALUE
+    }
+}
 
 internal data class AnalysisRow(
     val song: Song,
@@ -81,7 +93,7 @@ internal class AnalysisCatalog(
         }
     }
 
-    suspend fun scan(songs: List<Song>, settings: Options, priority: String?, manual: Boolean, ready: () -> Unit) {
+    suspend fun scan(songs: List<Song>, settings: Options, manual: Boolean, priority: () -> ScanPriority, ready: () -> Unit) {
         val epoch = store.generation
         val enabled = settings.shouldScan(manual)
         val all = songs.mapIndexed { index, song ->
@@ -90,7 +102,7 @@ internal class AnalysisCatalog(
         }
         rows.value = all
         val available = all.filter { it.eligible(settings) && it.song.id !in skipped }
-        val missing = available.filterNot { it.complete }.sortedByDescending { priority?.startsWith(it.song.id) == true }
+        val missing = available.filterNot { it.complete }
         scan.value = ScanState(available.size, available.size - missing.size, enabled && missing.isNotEmpty(),
             failed = all.count { settings.local && it.failed }, bytes = store.bytes())
         ready()
@@ -100,47 +112,91 @@ internal class AnalysisCatalog(
         var duration = 0L
         var elapsed = 0L
         try {
-            for (file in missing.groupBy { it.source!!.uri }.values) {
+            val pending = missing.groupBy { it.source!!.uri }.values.toMutableList()
+            var width = if (manual && Runtime.getRuntime().availableProcessors() >= 4) 2 else 1
+            var previous: ScanPriority? = null
+            while (pending.isNotEmpty()) {
                 currentCoroutineContext().ensureActive()
                 if (store.generation != epoch) return
-                val parts = file.sortedBy { it.song.start }.map { it.song to it.source!! }
-                scan.update { it.copy(current = parts.first().first.album.title, filePercent = null, waiting = null) }
+                val order = priority()
+                if (order != previous) {
+                    pending.sortBy { file -> file.minOf { order.rank(it.song.id, it.song.album.id) } }
+                    previous = order
+                }
+                val batch = pending.take(width)
+                pending.subList(0, batch.size).clear()
                 val start = System.nanoTime()
-                try {
-                    decoder.decodeFile(parts, epoch, waitingForDecoder = { waiting ->
-                        scan.update { it.copy(waiting = if (waiting) "等待波形解码完成" else null) }
-                    }, progress = { percent ->
-                        if (scan.value.filePercent != percent) scan.update { it.copy(filePercent = percent) }
-                    }) { song, quality ->
-                        if (epoch == store.generation) rememberQuality(song, quality)
+                val title = batch.map { it.first().song.album.title }.distinct().joinToString(" · ")
+                scan.update { it.copy(current = title, filePercent = null, waiting = "等待波形解码完成") }
+                val progress = IntArray(batch.size)
+                // 两个文件共用一次解码锁，子任务只有解码部分移出扫描线程。
+                val retry = waves.decoder.withLock {
+                    scan.update { it.copy(waiting = null) }
+                    coroutineScope {
+                        batch.mapIndexed { index, file ->
+                            async {
+                                val success = analyze(file, epoch, batch.size > 1) { percent ->
+                                    synchronized(progress) {
+                                        if (progress[index] != percent) {
+                                            progress[index] = percent
+                                            scan.update { it.copy(filePercent = progress.sum() / batch.size) }
+                                        }
+                                    }
+                                }
+                                if (!success && batch.size > 1) file else {
+                                    if (store.generation == epoch) publish(file)
+                                    null
+                                }
+                            }
+                        }.awaitAll().filterNotNull()
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Diag.log("Play", "loudness scan failed album=${file.first().song.album.id} type=${e.javaClass.simpleName}")
                 }
-                if (epoch != store.generation) return
-                val changes = file.associate { row ->
-                    val data = store.read(row.key!!)
-                    row.song.id to row.copy(percent = coverage(data), measurement = data?.let { measure(listOf(it)) },
-                        failed = data?.complete != true)
+                if (retry.isNotEmpty()) {
+                    width = 1
+                    pending.addAll(0, retry)
+                    Diag.log("Play", "loudness retry serial count=${retry.size}")
                 }
-                rows.update { list -> list.map { changes[it.song.id] ?: it } }
-                val ms = file.sumOf { it.song.duration }
+                val ms = batch.filterNot { it in retry }.sumOf { file -> file.sumOf { it.song.duration } }
                 remaining -= ms
                 duration += ms
                 elapsed += (System.nanoTime() - start) / 1_000_000
-                val complete = changes.values.count { it.complete }
-                if (complete != changes.size) {
-                    Diag.log("Play", "loudness incomplete album=${file.first().song.album.id} complete=$complete/${changes.size}")
-                }
-                scan.update { it.copy(done = it.done + complete, failed = it.failed + changes.size - complete,
+                if (duration > 0) scan.update { it.copy(
                     minutes = (elapsed.toDouble() / duration * remaining / 60000).roundToInt().coerceAtLeast(1)) }
-                delay(100)
+                if (!manual) delay(100)
             }
         } finally {
             scan.update { it.copy(scanning = false, current = null, filePercent = null, waiting = null, minutes = null, bytes = store.bytes()) }
             Diag.log("Play", "loudness scan stopped done=${scan.value.done} failed=${scan.value.failed}")
         }
+    }
+
+    private suspend fun analyze(file: List<AnalysisRow>, epoch: Long, parallel: Boolean, progress: (Int) -> Unit): Boolean {
+        val parts = file.sortedBy { it.song.start }.map { it.song to it.source!! }
+        return try {
+            decoder.decodeFile(parts, epoch, parallel, progress) { song, quality ->
+                if (epoch == store.generation) rememberQuality(song, quality)
+            }
+            progress(100)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Diag.log("Play", "loudness scan failed album=${file.first().song.album.id} type=${e.javaClass.simpleName}")
+            false
+        }
+    }
+
+    private fun publish(file: List<AnalysisRow>) {
+        val changes = file.associate { row ->
+            val data = store.read(row.key!!)
+            row.song.id to row.copy(percent = coverage(data), measurement = data?.let { measure(listOf(it)) },
+                failed = data?.complete != true)
+        }
+        rows.update { list -> list.map { changes[it.song.id] ?: it } }
+        val complete = changes.values.count { it.complete }
+        if (complete != changes.size) {
+            Diag.log("Play", "loudness incomplete album=${file.first().song.album.id} complete=$complete/${changes.size}")
+        }
+        scan.update { it.copy(done = it.done + complete, failed = it.failed + changes.size - complete) }
     }
 }
