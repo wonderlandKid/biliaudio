@@ -126,7 +126,15 @@ internal data class Pcm(val rate: Int, val channels: Int, val bytes: Int, val fl
     val supported = channels in 1..2 && rate in 8000..384000 && bytes in 1..4
 }
 
-internal class Meter(val slices: Slices, private val waveform: LoudnessBins? = null) {
+internal class Meter(
+    val slices: Slices,
+    private val waveform: LoudnessBins? = null,
+    private val offline: Boolean = false,
+) {
+    var alignedBlocks = 0
+        private set
+    var discontinuities = 0
+        private set
     private var format: Pcm? = null
     private var filters = emptyArray<ChannelMeter>()
     private var nextFrame = Long.MIN_VALUE
@@ -137,12 +145,19 @@ internal class Meter(val slices: Slices, private val waveform: LoudnessBins? = n
         if (!pcm.supported) return
         val rate = pcm.rate
         var frame = (timeUs * rate / 1e6).roundToLong()
-        if (format != pcm || abs(frame - nextFrame) > 2) {
+        // 离线连续解码以已收帧数为准，容纳封装时间戳的毫秒舍入；跳播仍严格分段。
+        val drift = if (format == pcm) abs(frame - nextFrame) else 0L
+        val tolerance = if (offline) rate / 500 else 2
+        if (format != pcm || drift > tolerance) {
+            if (drift > tolerance) discontinuities++
             filters = Array(pcm.channels) { ChannelMeter(rate) }
             format = pcm
             count = 0
             sum = 0.0
-        } else frame = nextFrame
+        } else {
+            if (drift > 2) alignedBlocks++
+            frame = nextFrame
+        }
         val end = (slices.durationMs * rate + 500) / 1000
         var pos = offset
         val stride = pcm.stride

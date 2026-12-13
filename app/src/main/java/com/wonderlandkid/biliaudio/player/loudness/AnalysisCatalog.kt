@@ -8,6 +8,40 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
+// 只在分曲边界拆分，单曲不截断。较长的整轨可以提前保存已完成的分曲。
+internal fun <T> splitTracks(sorted: List<T>, startMs: (T) -> Long): List<List<T>> {
+    val groups = mutableListOf<List<T>>()
+    var first = 0
+    for (i in 1 until sorted.size) {
+        if (startMs(sorted[i]) - startMs(sorted[first]) >= 300_000L) {
+            groups.add(sorted.subList(first, i))
+            first = i
+        }
+    }
+    if (first < sorted.size) groups.add(sorted.subList(first, sorted.size))
+    return groups
+}
+
+// 调度和提交始终回到同一条扫描线程。任一解码失败后先排空在途任务，再串行重试。
+internal suspend fun <T : Any> rollingScan(width: Int, next: () -> T?, process: suspend (Int, T) -> Boolean) {
+    if (width == 1) {
+        next()?.let { process(0, it) }
+        return
+    }
+    coroutineScope {
+        var drain = false
+        repeat(width) { slot ->
+            launch {
+                while (!drain) {
+                    ensureActive()
+                    val task = next() ?: break
+                    if (!process(slot, task)) drain = true
+                }
+            }
+        }
+    }
+}
+
 internal data class ScanPriority(
     val playing: String?,
     val queue: Map<String, Int>,
@@ -108,60 +142,80 @@ internal class AnalysisCatalog(
         ready()
         if (!enabled || missing.isEmpty()) return
         Diag.log("Play", "loudness scan start manual=$manual count=${missing.size}")
-        var remaining = missing.sumOf { it.song.duration }
-        var duration = 0L
-        var elapsed = 0L
-        try {
-            val pending = missing.groupBy { it.source!!.uri }.values.toMutableList()
-            var width = if (manual && Runtime.getRuntime().availableProcessors() >= 4) 2 else 1
-            var previous: ScanPriority? = null
-            while (pending.isNotEmpty()) {
-                currentCoroutineContext().ensureActive()
-                if (store.generation != epoch) return
-                val order = priority()
-                if (order != previous) {
-                    pending.sortBy { file -> file.minOf { order.rank(it.song.id, it.song.album.id) } }
-                    previous = order
-                }
-                val batch = pending.take(width)
-                pending.subList(0, batch.size).clear()
-                val start = System.nanoTime()
-                val title = batch.map { it.first().song.album.title }.distinct().joinToString(" · ")
-                scan.update { it.copy(current = title, filePercent = null, waiting = "等待波形解码完成") }
-                val progress = IntArray(batch.size)
-                // 两个文件共用一次解码锁，子任务只有解码部分移出扫描线程。
-                val retry = waves.decoder.withLock {
-                    scan.update { it.copy(waiting = null) }
-                    coroutineScope {
-                        batch.mapIndexed { index, file ->
-                            async {
-                                val success = analyze(file, epoch, batch.size > 1) { percent ->
-                                    synchronized(progress) {
-                                        if (progress[index] != percent) {
-                                            progress[index] = percent
-                                            scan.update { it.copy(filePercent = progress.sum() / batch.size) }
-                                        }
-                                    }
-                                }
-                                if (!success && batch.size > 1) file else {
-                                    if (store.generation == epoch) publish(file)
-                                    null
-                                }
+        val tasks = missing.groupBy { it.source!!.uri }.values.flatMap { file ->
+            val sorted = file.sortedBy { it.song.start }
+            if (manual) splitTracks(sorted) { it.song.start } else listOf(sorted)
+        }.toMutableList()
+        val lanes = when {
+            !manual -> 1
+            Runtime.getRuntime().availableProcessors() >= 8 -> 3
+            Runtime.getRuntime().availableProcessors() >= 4 -> 2
+            else -> 1
+        }
+        val started = System.nanoTime()
+        val total = missing.sumOf { it.song.duration }
+        val active = arrayOfNulls<String>(lanes)
+        val processed = LongArray(lanes)
+        var previous: ScanPriority? = null
+        fun next(): List<AnalysisRow>? {
+            if (tasks.isEmpty() || store.generation != epoch) return null
+            val order = priority()
+            if (order != previous) {
+                tasks.sortBy { file -> file.minOf { order.rank(it.song.id, it.song.album.id) } }
+                previous = order
+            }
+            return tasks.removeAt(0)
+        }
+
+        suspend fun runTasks(width: Int) {
+            scan.update { it.copy(waiting = "等待波形解码完成") }
+            waves.decoder.withLock {
+                scan.update { it.copy(waiting = null) }
+                rollingScan(width, ::next) { slot, file ->
+                    val album = file.first().song.album
+                    val ms = file.sumOf { it.song.duration }
+                    active[slot] = album.title
+                    fun showActive() {
+                        scan.update { it.copy(current = active.filterNotNull().distinct().joinToString(" · ")) }
+                    }
+                    showActive()
+                    val base = processed[slot]
+                    val start = System.nanoTime()
+                    var last = -1
+                    val success = analyze(file, epoch, width > 1) { percent ->
+                        if (percent != last) {
+                            last = percent
+                            synchronized(processed) {
+                                processed[slot] = base + ms * percent / 100
+                                val done = processed.sum()
+                                val elapsedMs = (System.nanoTime() - started) / 1_000_000
+                                val estimate = if (done == 0L) null else
+                                    (elapsedMs.toDouble() / done * (total - done) / 60000).roundToInt().coerceAtLeast(1)
+                                scan.update { it.copy(filePercent = (done * 100 / total).toInt(), minutes = estimate) }
                             }
-                        }.awaitAll().filterNotNull()
+                        }
+                    }
+                    active[slot] = null
+                    showActive()
+                    if (manual) Diag.log("Play", "loudness task slot=$slot album=${album.id} tracks=${file.size} " +
+                        "audioMs=$ms elapsedMs=${(System.nanoTime() - start) / 1_000_000} success=$success")
+                    if (!success && width > 1) {
+                        synchronized(processed) { processed[slot] = base }
+                        tasks.add(0, file)
+                        false
+                    } else {
+                        if (store.generation == epoch) publish(file)
+                        true
                     }
                 }
-                if (retry.isNotEmpty()) {
-                    width = 1
-                    pending.addAll(0, retry)
-                    Diag.log("Play", "loudness retry serial count=${retry.size}")
-                }
-                val ms = batch.filterNot { it in retry }.sumOf { file -> file.sumOf { it.song.duration } }
-                remaining -= ms
-                duration += ms
-                elapsed += (System.nanoTime() - start) / 1_000_000
-                if (duration > 0) scan.update { it.copy(
-                    minutes = (elapsed.toDouble() / duration * remaining / 60000).roundToInt().coerceAtLeast(1)) }
+            }
+        }
+
+        try {
+            if (manual && lanes > 1) runTasks(lanes)
+            if (manual && tasks.isNotEmpty() && lanes > 1) Diag.log("Play", "loudness retry serial")
+            while (tasks.isNotEmpty() && store.generation == epoch) {
+                runTasks(1)
                 if (!manual) delay(100)
             }
         } finally {

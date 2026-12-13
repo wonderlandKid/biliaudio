@@ -11,6 +11,45 @@ import org.junit.rules.TemporaryFolder
 class LoudnessTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun rollingScanRefillsBeforeSlowTrackFinishesAndDrainsOnFailure() = kotlinx.coroutines.runBlocking {
+        val starts = listOf(0L, 200000L, 300000L, 900000L)
+        assertEquals(listOf(2, 1, 1), splitTracks(starts) { it }.map { it.size })
+        val pending = ArrayDeque(listOf(1, 2, 3, 4))
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val finished = mutableListOf<Int>()
+        kotlinx.coroutines.withTimeout(3000) {
+            rollingScan(2, { pending.removeFirstOrNull() }) { _, task ->
+                if (task == 1) release.await()
+                if (task == 3) release.complete(Unit)
+                finished.add(task)
+                task != 3
+            }
+        }
+        assertEquals(listOf(2, 3, 1), finished)
+        assertEquals(listOf(4), pending.toList())
+    }
+
+    @Test fun offlineTimestampRoundingDoesNotMaskDroppedAudio() {
+        val pcm = Pcm(48000, 1, 2, false)
+        val data = ByteBuffer.allocate(2048)
+        fun decode(drop: Boolean): Meter {
+            val meter = Meter(Slices(1000), offline = true)
+            repeat(47) { block ->
+                if (!drop || block != 21) {
+                    val roundedUs = block * 1024L / 48 * 1000
+                    meter.accept(data, 0, data.capacity(), roundedUs, pcm)
+                }
+            }
+            return meter
+        }
+        val continuous = decode(false)
+        assertTrue(continuous.alignedBlocks > 0)
+        assertTrue(continuous.slices.complete)
+        val gap = decode(true)
+        assertEquals(1, gap.discontinuities)
+        assertFalse(gap.slices.complete)
+    }
+
     @Test fun scanPriorityMatchesExactSongAndPreservesQueueOrder() {
         val p = ScanPriority("1-20-hash", mapOf("4-1-" to 0, "1-2-" to 1), mapOf(1L to 0))
         assertEquals(listOf(-1, 0, 1, 2, Int.MAX_VALUE), listOf(

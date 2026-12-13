@@ -16,7 +16,7 @@ internal class OfflineAnalysis(
         val start = (song.start - origin) * 1000
         val end = start + song.duration * 1000
         val bins = if (waves.hasWave(song.track, source)) null else LoudnessBins(end - start)
-        val meter = Meter(Slices(song.duration), bins)
+        val meter = Meter(Slices(song.duration), bins, offline = true)
     }
 
     private suspend fun awaitCapacity() {
@@ -60,10 +60,13 @@ internal class OfflineAnalysis(
         // 以最早切点为时间原点，跨切点的缓冲区由相邻分曲各自裁剪。
         val origin = missing.first().first.start
         val parts = missing.map { Part(it.first, origin, it.second) }
-        // 自动扫描沿用低优先级线程，只有手动双文件批次需要并发。
+        // 自动扫描沿用低优先级线程，只有手动多任务时需要并发。
         withContext(if (parallel) Dispatchers.Default else kotlin.coroutines.EmptyCoroutineContext) {
             decodeWave(context, parts.first().source.uri, origin * 1000, parts.maxOf { it.end }, Reader(parts, progress))
         }
+        val aligned = parts.sumOf { it.meter.alignedBlocks }
+        val gaps = parts.sumOf { it.meter.discontinuities }
+        if (aligned + gaps > 0) Diag.log("Play", "loudness timing album=${parts.first().song.album.id} aligned=$aligned gaps=$gaps")
         for (part in parts) {
             currentCoroutineContext().ensureActive()
             val key = part.song.key(part.source.quality)
