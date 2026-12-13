@@ -115,11 +115,6 @@ interface PlaybackController {
 
     fun updateQueuedAlbumInfo(albumId: Long, title: String, artist: String)
 
-    fun setTrackTrim(uid: String, level: Int)
-
-    /** 一次性设置音乐库现有曲目的相对音量档位，返回覆盖的曲目数。 */
-    suspend fun setLibraryTrackTrim(level: Int): Int
-
     fun switchAudioSource(source: PlaybackAudioSource) {}
     fun togglePlayPause()
     fun play()

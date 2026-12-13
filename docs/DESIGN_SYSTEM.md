@@ -86,7 +86,6 @@
 | `LoadingBox` / `EmptyState` | 加载 / 空态 |
 | `CoverImage` | 统一封面加载 + 圆角 |
 | `PlayerSurfaceLayer` 的紧凑态 | 静止时的 Haze 毛玻璃 |
-| `TrackTrimSlider` 的滑块 | 用主题色绘制半透明高斯软边。 |
 | `LyricLineRow` / 歌词面板等 | T3 歌词页专用，不参与页面模板 |
 
 ### 2.5 选择与反馈（v0.82.0）

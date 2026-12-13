@@ -51,6 +51,7 @@ class UiArchitectureConsistencyTest {
             "imports/ImportReviewScreen.kt",
             "login/LoginScreen.kt",
             "settings/DiagnosticsScreen.kt",
+            "settings/LoudnessScreen.kt",
             "settings/CacheManagementScreen.kt",
             "lyrics/AlbumLyricsImportScreen.kt",
             "lyrics/LyricsManagementScreen.kt",

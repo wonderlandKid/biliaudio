@@ -57,6 +57,13 @@ internal class LoudnessStore(private val dir: File) {
         return slices.complete
     }
 
+    fun bytes() = dir.listFiles()?.sumOf { it.length() } ?: 0L
+
+    @Synchronized fun remove(song: Song) {
+        generation++
+        dir.listFiles()?.filter { it.name.startsWith(song.id) }?.forEach { it.delete() }
+    }
+
     @Synchronized fun clear() {
         generation++
         dir.listFiles()?.forEach { it.delete() }

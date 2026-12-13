@@ -5,10 +5,10 @@ import java.nio.ByteBuffer
 import kotlin.math.*
 
 internal data class Measurement(val lufs: Double, val peak: Double) {
-    fun gain(target: Int, trim: Int = 0): Double {
+    fun gain(target: Int, maxBoost: Int = 12, peakLimit: Int = -1): Double {
         if (!lufs.isFinite() || peak <= 0) return 0.0
-        val ceiling = -1.0 - 20 * log10(peak)
-        return min((target - lufs).coerceAtMost(12.0) + trim.coerceIn(-3, 3), ceiling)
+        val ceiling = peakLimit.toDouble() - 20 * log10(peak)
+        return min((target - lufs).coerceAtMost(maxBoost.toDouble()), ceiling)
     }
 }
 

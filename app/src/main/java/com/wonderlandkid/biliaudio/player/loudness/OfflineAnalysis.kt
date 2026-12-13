@@ -50,37 +50,12 @@ internal class OfflineAnalysis(
         }
     }
 
-    suspend fun run(songs: List<Song>, epoch: Long, finished: (Song, String) -> Unit) {
-        for (group in songs.groupBy { it.page.bvid to it.page.cid }.values) {
-            currentCoroutineContext().ensureActive()
-            val available = group.mapNotNull { song ->
-                runCatching { waves.source(song.track, song.album) }.getOrNull()?.let { song to it }
-            }
-            for (file in available.groupBy { it.second.uri }.values) {
-                val missing = file.filter { (song, source) ->
-                    val done = store.read(song.key(source.quality))?.complete == true
-                    if (done) finished(song, source.quality)
-                    !done
-                }.sortedBy { it.first.start }
-                if (missing.isEmpty()) continue
-                awaitCapacity()
-                try {
-                    decodeFile(missing, epoch, finished)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    com.wonderlandkid.biliaudio.util.Diag.log("Play", "loudness scan failed ${e.javaClass.simpleName}")
-                }
-                delay(100)
-            }
-        }
-    }
-
     suspend fun decodeFile(
         missing: List<Pair<Song, SeekVisualization.Source>>,
         epoch: Long,
         finished: (Song, String) -> Unit,
     ) {
+        awaitCapacity()
         val origin = missing.first().first.start
         val parts = missing.map { Part(it.first, origin, it.second) }
         waves.decoder.withLock {

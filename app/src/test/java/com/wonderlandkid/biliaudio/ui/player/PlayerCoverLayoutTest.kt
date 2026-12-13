@@ -26,12 +26,12 @@ class PlayerCoverLayoutTest {
         assertEquals(midpoint.width, midpoint.height)
     }
     @Test
-    fun `expanded artwork leaves a centered 48 pixel control gap on a narrow viewport`() {
+    fun `expanded artwork stays centered on a narrow viewport`() {
         val expandedArea = IntRect(16, 96, 304, 560)
-        val cover = playerCoverBounds(compact, expandedArea, 8, 1f, extraSideGap = 32)
+        val cover = playerCoverBounds(compact, expandedArea, 8, 1f)
 
-        assertEquals(48, cover.left)
-        assertEquals(48, 320 - cover.right)
+        assertEquals(30, cover.left)
+        assertEquals(31, 320 - cover.right)
         assertEquals(cover.width, cover.height)
     }
 

@@ -214,8 +214,6 @@ internal abstract class LyricsSessionFixture {
         override fun playTrack(albumId: Long, trackId: Long) = Unit
         override fun playSongs(songs: List<TrackWithAlbum>, startIndex: Int) = Unit
         override fun updateQueuedAlbumInfo(albumId: Long, title: String, artist: String) = Unit
-        override fun setTrackTrim(uid: String, level: Int) = Unit
-        override suspend fun setLibraryTrackTrim(level: Int): Int = 0
         override fun switchAudioSource(source: PlaybackAudioSource) = Unit
         override fun togglePlayPause() = Unit
         override fun play() = Unit

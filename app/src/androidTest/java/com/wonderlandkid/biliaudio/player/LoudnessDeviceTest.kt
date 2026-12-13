@@ -65,7 +65,7 @@ class LoudnessDeviceTest {
             assertTrue(initial.all { it.snapshot()?.measurement != null })
             val second = prepare("other")
             val values = second.map { it.plan?.measurement?.lufs }
-            assertTrue("measured=$values status=${manager.now.value}", values.all { it != null })
+            assertTrue("measured=$values status=${manager.output.value.toString()}", values.all { it != null })
             assertEquals(12.04, values[1]!! - values[0]!!, 0.3)
             val group = prepare("album:998877")
             assertNotNull(group.first().plan?.measurement)
@@ -86,7 +86,7 @@ class LoudnessDeviceTest {
             }
             play(initial)
             Thread.sleep(1200)
-            assertTrue(manager.now.value, manager.now.value.startsWith("归一化 "))
+            assertTrue(manager.output.value.toString(), manager.output.value?.reason == "active")
         } finally {
             instrumentation.runOnMainSync { player.release() }
             file.delete()

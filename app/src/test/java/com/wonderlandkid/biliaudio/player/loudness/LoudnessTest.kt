@@ -38,6 +38,23 @@ class LoudnessTest {
         }
     }
 
+    @Test fun peakLimitAndBoostCanOnlyReduceTheRequestedGain() {
+        val quiet = Measurement(-28.0, 0.5)
+        assertEquals(3.02, quiet.gain(-16, peakLimit = -3), 0.01)
+        assertEquals(0.0, quiet.gain(-16, maxBoost = 0), 0.001)
+        assertEquals(-6.0, Measurement(-10.0, 0.9).gain(-16, maxBoost = 0), 0.001)
+    }
+
+    @Test fun partialCoverageNeverRoundsToComplete() {
+        val slices = Slices(10100)
+        assertEquals(0, coverage(null))
+        slices.power.fill(1f)
+        slices.power[0] = Float.NaN
+        assertEquals(99, coverage(slices))
+        slices.power[0] = 0f
+        assertEquals(100, coverage(slices))
+    }
+
     @Test fun stereoReferenceAndRelativeGate() {
         for (rate in listOf(44100, 48000, 96000)) {
             val loud = tone(rate, 0.1)
@@ -62,10 +79,10 @@ class LoudnessTest {
         assertNull(store.read(key))
     }
 
-    @Test fun boostAndTrimRespectPeak() {
+    @Test fun boostRespectsPeak() {
         assertEquals(12.0, Measurement(-40.0, 0.01).gain(-16), 0.001)
         assertEquals(-1.0, Measurement(-21.0, 1.0).gain(-16, 3), 0.001)
-        assertEquals(3.0, Measurement(-21.0, 0.1).gain(-16, -2), 0.001)
+        assertEquals(3.0, Measurement(-21.0, 0.1).gain(-16, maxBoost = 3), 0.001)
         assertEquals(0.0, measure(listOf(tone(48000, 0.0)))!!.gain(-16), 0.0)
     }
 

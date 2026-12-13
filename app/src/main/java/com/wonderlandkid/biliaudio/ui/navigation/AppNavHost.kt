@@ -110,6 +110,8 @@ import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.lyrics.AlbumLyricsImportScreen
 import com.wonderlandkid.biliaudio.ui.lyrics.LyricsManagementScreen
 import com.wonderlandkid.biliaudio.ui.settings.CacheManagementScreen
+import com.wonderlandkid.biliaudio.ui.settings.LoudnessPage
+import com.wonderlandkid.biliaudio.ui.settings.LoudnessScreen
 import com.wonderlandkid.biliaudio.ui.settings.DiagnosticsScreen
 import com.wonderlandkid.biliaudio.ui.settings.SettingsScreen
 import com.wonderlandkid.biliaudio.ui.stats.StatsScreen
@@ -596,6 +598,7 @@ fun AppNavHost() {
                             onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
                             onOpenLyricsManagement = { navController.navigate(Routes.LYRICS_MANAGEMENT) },
                             onOpenCacheManagement = { navController.navigate(Routes.CACHE_MANAGEMENT) },
+                            onOpenLoudness = { navController.navigate(LoudnessPage.Home.route) },
                             listState = settingsListState,
                         )
                         }
@@ -703,6 +706,14 @@ fun AppNavHost() {
                 ) { entry ->
                     val albumId = entry.arguments?.getLong(Routes.ARG_ALBUM_ID) ?: 0L
                     Page { AlbumLyricsImportScreen(albumId, onBack = { navController.popBackStack() }) }
+                }
+                LoudnessPage.entries.forEach { page ->
+                    composable(page.route) {
+                        Page {
+                            LoudnessScreen(page, onBack = { navController.popBackStack() },
+                                open = { navController.navigate(it.route) }, logs = { navController.navigate(Routes.DIAGNOSTICS) })
+                        }
+                    }
                 }
                 composable(Routes.CACHE_MANAGEMENT) {
                     Page {

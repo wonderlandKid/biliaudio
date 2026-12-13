@@ -42,7 +42,6 @@ class NowPlayingViewModel(
 
     fun toggleShuffle() = controller.toggleShuffle()
 
-    fun setTrackTrim(uid: String, level: Int) = controller.setTrackTrim(uid, level)
 
     fun switchAudioSource(source: PlaybackAudioSource) = controller.switchAudioSource(source)
 

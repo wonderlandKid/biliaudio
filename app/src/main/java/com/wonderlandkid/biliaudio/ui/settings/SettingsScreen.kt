@@ -124,6 +124,7 @@ fun SettingsScreen(
     onOpenDiagnostics: () -> Unit = {},
     onOpenCacheManagement: () -> Unit = {},
     onOpenLyricsManagement: () -> Unit,
+    onOpenLoudness: () -> Unit,
     modifier: Modifier = Modifier,
     /** 由 AppNavHost 持有的滚动位置：跨「设置 → 诊断/缓存」返回时保持原位。 */
     listState: LazyListState = rememberLazyListState(),
@@ -262,7 +263,7 @@ fun SettingsScreen(
                     )
                 }
             }
-            item(key = "loudness") { SettingsPadded { LoudnessCard() } }
+            item(key = "loudness") { SettingsPadded { LoudnessCard(onOpenLoudness) } }
             item(key = "seek_visualization") {
                 SettingsPadded { SeekVisualizationCard() }
             }

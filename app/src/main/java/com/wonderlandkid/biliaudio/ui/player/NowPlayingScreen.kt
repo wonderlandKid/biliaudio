@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.player
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
-import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,15 +29,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -44,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -64,7 +60,6 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackState
-import com.wonderlandkid.biliaudio.player.TrackTrim
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
@@ -172,7 +167,6 @@ internal fun NowPlayingScreen(
                 statusBarInset = statusBarInset,
                 bottomInset = bottomInset,
                 coverRequestPx = coverRequestPx,
-                onTrim = viewModel::setTrackTrim,
                 onSeek = viewModel::seekToTrackPosition,
                 onTogglePlay = viewModel::togglePlayPause,
                 onNext = viewModel::next,
@@ -234,7 +228,6 @@ private fun NowPlayingBody(
     statusBarInset: Dp,
     bottomInset: Dp,
     coverRequestPx: Int,
-    onTrim: (String, Int) -> Unit,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -243,28 +236,6 @@ private fun NowPlayingBody(
     onOpenPlaylist: () -> Unit,
     onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
 ) {
-    val trimUid = state.currentTrack?.let { it.uid.ifBlank { "album:${it.albumId}" } }
-    val context = LocalContext.current
-    val trimPreferences = remember(context) { TrackTrim.preferences(context) }
-    var trimLevel by remember(trimUid, trimPreferences) {
-        mutableIntStateOf(trimUid?.let { trimPreferences.getInt(it, 0) }
-            ?.coerceIn(-TrackTrim.MaxLevel, TrackTrim.MaxLevel) ?: 0)
-    }
-    DisposableEffect(trimUid, trimPreferences) {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->
-            if (trimUid != null && (key == trimUid || key == null)) {
-                trimLevel = preferences.getInt(trimUid, 0).coerceIn(-TrackTrim.MaxLevel, TrackTrim.MaxLevel)
-            }
-        }
-        trimPreferences.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { trimPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-    val changeTrim: (Int) -> Unit = { level ->
-        if (trimUid != null && level != trimLevel) {
-            trimLevel = level
-            onTrim(trimUid, level)
-        }
-    }
     val entry = state.queue.getOrNull(state.currentIndex)
     val compact = progress == 0f
     val expanded = progress == 1f
@@ -434,7 +405,6 @@ private fun NowPlayingBody(
                         NowPlayingMedia(
                             state = state,
                             progress = if (lyricsPage) 0f else progress,
-                            trimAvailable = expanded && !lyricsPage && pagerState.currentPage == COVER_PAGE,
                             footerReveal = if (lyricsPage) 0f else footerReveal,
                             miniHeight = compactContentSize.height,
                             targetSize = targetSize,
@@ -442,9 +412,6 @@ private fun NowPlayingBody(
                             targetControlsY = targetControlsY,
                             controlsY = controlsY,
                             coverRequestPx = coverRequestPx,
-                            trimUid = trimUid,
-                            trimLevel = trimLevel,
-                            onTrim = changeTrim,
                             onSeek = onSeek,
                             onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(LYRICS_PAGE) } },
                             modifier = mediaModifier,
@@ -466,11 +433,8 @@ private fun NowPlayingBody(
             subcompose(PlayerSlot.More) {
                 NowPlayingOptionsMenu(
                     enabled = expanded,
-                    trackUid = trimUid,
-                    trimLevel = trimLevel,
                     audioSource = state.audioSource,
                     isLocalAlbum = state.queue.getOrNull(state.currentIndex)?.isLocalAlbum == true,
-                    onTrim = changeTrim,
                     onSwitchAudioSource = onSwitchAudioSource,
                 )
             }.single().measure(Constraints(maxWidth = width, maxHeight = height))
@@ -540,7 +504,6 @@ private fun NowPlayingHeading(
 private fun NowPlayingMedia(
     state: PlaybackState,
     progress: Float,
-    trimAvailable: Boolean,
     footerReveal: Float,
     miniHeight: Dp,
     targetSize: IntSize,
@@ -548,25 +511,11 @@ private fun NowPlayingMedia(
     targetControlsY: Int,
     controlsY: Int,
     coverRequestPx: Int,
-    trimUid: String?,
-    trimLevel: Int,
-    onTrim: (Int) -> Unit,
     onSeek: (Long) -> Unit,
     onOpenLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val expanded = progress == 1f
-    var trimOpen by remember(trimUid, trimAvailable) { mutableStateOf(false) }
-    var trimTouching by remember(trimUid, trimAvailable) { mutableStateOf(false) }
-    LaunchedEffect(trimOpen, trimTouching, trimLevel) {
-        if (trimOpen && !trimTouching) {
-            delay(TrackTrimIdleMs)
-            trimOpen = false
-            Diag.log(DiagTag.NOW_PLAYING, "track trim timeout source=cover")
-        }
-    }
-    BackHandler(enabled = trimAvailable && trimOpen) { trimOpen = false }
-
     Layout(
         modifier = modifier,
         content = {
@@ -575,7 +524,7 @@ private fun NowPlayingMedia(
                 requestSizePx = coverRequestPx,
                 cornerRadius = lerp(Spacing.lg, Dimens.heroCorner, progress),
                 modifier = if (expanded) Modifier.clickable {
-                    if (trimOpen) trimOpen = false else onOpenLyrics()
+                    onOpenLyrics()
                 } else Modifier,
             )
             Box(
@@ -592,27 +541,8 @@ private fun NowPlayingMedia(
                     )
                 }
             }
-            Box {
-                if (trimAvailable && trimUid != null) {
-                    if (trimOpen) {
-                        TrackTrimSlider(trimLevel, onTrim, onTouchChanged = { trimTouching = it })
-                    } else {
-                        Box(
-                            Modifier.size(TrackTrimTouchWidth)
-                                .clickable(onClickLabel = "微调本曲音量") {
-                                    trimOpen = true
-                                    Diag.log(DiagTag.NOW_PLAYING, "track trim visible=true source=cover")
-                                }
-                                .semantics {
-                                    contentDescription = "本曲音量微调"
-                                    stateDescription = TrackTrim.gainLabel(trimLevel)
-                                },
-                        )
-                    }
-                }
-            }
         },
-    ) { (art, seek, trim), constraints ->
+    ) { (art, seek), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val compactPadding = Spacing.sm.roundToPx()
@@ -639,22 +569,12 @@ private fun NowPlayingMedia(
             ),
             verticalPadding = compactPadding,
             progress = progress,
-            extraSideGap = (TrackTrimTouchWidth.roundToPx() - pagePadding).coerceAtLeast(0),
         )
         val coverSize = coverBounds.width.coerceAtMost(minOf(width, height))
         val cover = art.measure(Constraints.fixed(coverSize, coverSize))
 
-        val trimHeight = maxOf(coverSize, TrackTrimTouchWidth.roundToPx()).coerceAtMost(height)
-        val trimButton = trim.measure(Constraints(maxWidth = width, maxHeight = trimHeight))
-        val trimCenter = coverBounds.right + (width - coverBounds.right) / 2
-        val trimTop = (coverBounds.top + (coverSize - trimButton.height) / 2)
-            .coerceIn(0, height - trimButton.height)
         layout(width, height) {
             cover.placeRelative(coverBounds.left, coverBounds.top)
-            trimButton.placeRelative(
-                (trimCenter - trimButton.width / 2).coerceIn(0, width - trimButton.width),
-                trimTop,
-            )
             if (footerReveal > 0f) slider.placeRelative((width - slider.width) / 2, controlsY - slider.height)
         }
     }

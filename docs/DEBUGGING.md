@@ -60,7 +60,7 @@
      若 `RESUME` 后报错，多为音频流解析失败（看 `Resolver`/`Api` 日志）；
    - 会话保存是 5 秒节流 + 暂停/切歌/seek/播完立即保存；强杀前最后几秒进度可能丢失属预期。
 6. **从歌词页滑回封面页后第一次点控制键没反应**：v0.95.2 由实际控件接收点击。回滑中点击已入屏的播放键时，检查 `[NowPlaying] play tap during pager settle` 与播放引擎的状态变化。
-7. **逐曲音量微调听不出差异**：滑过数档后检查 `[Play] track trim` 的 `level` 与 `gain`。同一曲目从最低到最高档相差 6 dB，系统媒体音量保持原档位。封面旁和更多菜单以中间档为 0 dB 显示相对增益（−3 至 +3 dB），`[NowPlaying] track trim timeout` 记录封面滑块三秒自动隐藏。
+7. **响度不一致**。检查 [Loudness] 的来源、参考响度、fallback 和 appliedDb。整体归一默认等待整组完成，调整策略后重新开始队列。
    若同时中断播放，看 `player ERROR` 的错误码和 `audio retry` 的 `from` / `to`。1004 会优先用已打开的来源重试一次，`runtime cause` 记录异常类型和栈帧。
 8. **字段含义**：`progress` 0=迷你条、1=全屏；`v` 为松手速度（px/s）；`rule=velocity|projected`
    表示展开/收起是按速度还是按预测位置判定；`source=click|drag|back|switchTab|trackCleared`

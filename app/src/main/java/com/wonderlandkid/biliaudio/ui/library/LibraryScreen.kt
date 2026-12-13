@@ -1,4 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.library
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.lazy.grid.items as gridItems
 
 import com.wonderlandkid.biliaudio.ui.navigation.LocalMiniPlayerContentInset
 import androidx.compose.foundation.layout.Arrangement
@@ -20,26 +22,18 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
-import com.wonderlandkid.biliaudio.ui.components.TrackTrimDialog
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
 import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
@@ -60,7 +53,6 @@ import com.wonderlandkid.biliaudio.ui.components.PageContentTopPadding
 import com.wonderlandkid.biliaudio.ui.components.SearchField
 import com.wonderlandkid.biliaudio.ui.components.SongRow
 import com.wonderlandkid.biliaudio.ui.components.coverModel
-import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.ui.theme.entrance
@@ -92,12 +84,6 @@ fun LibraryScreen(
     },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val isApplyingTrackTrim by viewModel.isApplyingTrackTrim.collectAsStateWithLifecycle()
-    var showLibraryTrim by remember { mutableStateOf(false) }
-    val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(viewModel) {
-        viewModel.trackTrimFeedback.collect { snackbarHostState.showSnackbar(it) }
-    }
     Box(modifier = modifier.fillMaxSize().imePadding()) {
         LibraryContent(
             state = state,
@@ -107,30 +93,11 @@ fun LibraryScreen(
             onSelectTab = viewModel::selectTab,
             onPlaySong = viewModel::playSong,
             onPlayAll = viewModel::playAllSongs,
-            onOpenLibraryTrim = { showLibraryTrim = true },
-            isApplyingTrackTrim = isApplyingTrackTrim,
             onOpenAlbum = onOpenAlbum,
             onOpenArtist = onOpenArtist,
             songsListState = songsListState,
             albumsGridState = albumsGridState,
             artistsListState = artistsListState,
-        )
-        BiliSnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            bottomInset = Spacing.lg + LocalMiniPlayerContentInset.current,
-        )
-    }
-    if (showLibraryTrim) {
-        TrackTrimDialog(
-            title = "全库音量微调",
-            description = "将覆盖全部现有曲目的音量微调，包括搜索结果之外的专辑。",
-            confirmLabel = "应用到全部专辑",
-            onDismiss = { showLibraryTrim = false },
-            onApply = { level ->
-                showLibraryTrim = false
-                viewModel.applyTrackTrimToLibrary(level)
-            },
         )
     }
 }
@@ -144,8 +111,6 @@ private fun LibraryContent(
     onSelectTab: (LibraryTab) -> Unit,
     onPlaySong: (Int) -> Unit,
     onPlayAll: () -> Unit,
-    onOpenLibraryTrim: () -> Unit,
-    isApplyingTrackTrim: Boolean,
     onOpenAlbum: (Long) -> Unit,
     onOpenArtist: (String) -> Unit,
     songsListState: LazyListState,
@@ -158,13 +123,7 @@ private fun LibraryContent(
                 .fillMaxWidth()
                 .padding(top = PageContentTopPadding),
         ) {
-            BiliPageHeader(title = "音乐库") {
-                if (state.tab == LibraryTab.ALBUMS) {
-                    IconButton(onClick = onOpenLibraryTrim, enabled = !isApplyingTrackTrim) {
-                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "全库音量微调")
-                    }
-                }
-            }
+            BiliPageHeader(title = "音乐库")
             Spacer(Modifier.height(Spacing.lg))
             SearchField(
                 query = state.query,

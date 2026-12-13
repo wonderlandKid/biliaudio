@@ -35,19 +35,16 @@ import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.io.File
 import java.io.IOException
@@ -311,57 +308,12 @@ class PlaybackEngine private constructor(
     /** 前台播放服务是否已拉起过（避免重复日志）。 */
     private var serviceStartLogged = false
 
-    private val trimPreferences = TrackTrim.preferences(appContext)
-    private var trimGain = TrackTrim.gain(0)
     private var fadeGain = 0f
     private var fadeJob: Job? = null
     private var pauseRequested = false
-    override fun setTrackTrim(uid: String, level: Int) {
-        val entry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
-        if (statsUidOf(entry) != uid) return
-        val selected = level.coerceIn(-TrackTrim.MaxLevel, TrackTrim.MaxLevel)
-        applyTrimLevel(selected)
-        if (trimPreferences.getInt(uid, 0) != selected) {
-            trimPreferences.edit().putInt(uid, selected).apply()
-        }
-    }
-
-    override suspend fun setLibraryTrackTrim(level: Int): Int {
-        val keys = withContext(Dispatchers.IO) {
-            combine(albumRepository.albums, albumRepository.songs, TrackTrim::libraryKeys).first()
-        }
-        if (keys.isEmpty()) return 0
-
-        val selected = level.coerceIn(-TrackTrim.MaxLevel, TrackTrim.MaxLevel)
-        val editor = trimPreferences.edit()
-        for (key in keys) {
-            if (selected == 0) editor.remove(key) else editor.putInt(key, selected)
-        }
-        editor.apply()
-
-        tickets.values.filter { it.uid in keys }.forEach { it.trim = selected }
-        if (pendingRestore == null) applyCurrentTrim()
-        Diag.log(TAG, "library track trim count=${keys.size} level=$selected")
-        return keys.size
-    }
-
-    private fun applyCurrentTrim() {
-        val entry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
-        applyTrimLevel(trimPreferences.getInt(statsUidOf(entry), 0))
-    }
-
-    private fun applyTrimLevel(level: Int) {
-        player.currentMediaItem?.mediaId?.let { tickets[it]?.trim = level }
-        val gain = TrackTrim.gain(level)
-        if (trimGain != gain) {
-            trimGain = gain
-            updateVolume()
-            Diag.log(TAG, "track trim index=${player.currentMediaItemIndex} level=$level gain=$gain")
-        }
-    }
 
     private fun updateVolume() {
-        player.volume = if (normalization == null) trimGain * fadeGain else fadeGain
+        player.volume = fadeGain
     }
 
     private fun fadeVolumeTo(target: Float, durationMs: Long, onComplete: () -> Unit = {}) {
@@ -1393,7 +1345,6 @@ class PlaybackEngine private constructor(
             itemStartedAtMs = System.currentTimeMillis()
             itemReadyLogged = false
             itemBufferingLogged = false
-            applyCurrentTrim()
             publishCurrentItem()
             persistSession()
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
@@ -1428,6 +1379,7 @@ class PlaybackEngine private constructor(
                 "isPlaying=$isPlaying index=${player.currentMediaItemIndex} " +
                     "pos=${player.currentPosition}ms",
             )
+            normalization?.isPlaying = isPlaying
             _state.update { it.copy(isPlaying = isPlaying) }
             if (!isPlaying) persistSession()
             if (isPlaying) {
