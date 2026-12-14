@@ -2,7 +2,9 @@ package com.wonderlandkid.biliaudio.ui.settings
 
 import android.text.format.Formatter
 import com.wonderlandkid.biliaudio.data.model.isLocal
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,12 +16,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.player.loudness.*
 import com.wonderlandkid.biliaudio.ui.components.*
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
+import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 internal enum class LoudnessPage(val title: String) {
@@ -68,11 +74,56 @@ private fun MainControls(manager: Normalization, options: Options) {
         }
         BiliGroupDivider()
         BiliGroupItem("目标响度", subtitle = "${options.target} LUFS · 可在高级设置自定义")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            for ((db, label) in listOf(-18 to "柔和", -16 to "标准", -14 to "响亮")) {
-                FilterChip(selected = options.target == db, onClick = { manager.update(options.copy(target = db)) },
-                    label = { Text("$label\n$db LUFS") }, modifier = Modifier.weight(1f))
-            }
+        TargetLoudnessButtons(options.target) { db ->
+            manager.update(options.copy(target = db))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TargetLoudnessButtons(target: Int, onSelect: (Int) -> Unit) {
+    val choices = listOf(-18 to "柔和", -16 to "标准", -14 to "响亮")
+    ButtonGroup(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = BiliLayout.groupItemHorizontal)
+            .padding(top = Spacing.xs, bottom = Spacing.sm)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(menuState = it) },
+    ) {
+        choices.forEachIndexed { index, (db, label) ->
+            customItem(
+                buttonGroupContent = {
+                    val interaction = remember { MutableInteractionSource() }
+                    ToggleButton(
+                        checked = target == db,
+                        onCheckedChange = { if (it) onSelect(db) },
+                        shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        },
+                        interactionSource = interaction,
+                        modifier = Modifier
+                            .animateWidth(interactionSource = interaction, compressionLimit = Spacing.sm)
+                            .semantics { role = Role.RadioButton },
+                    ) {
+                        Text("$label $db", maxLines = 1, softWrap = false)
+                    }
+                },
+                menuContent = { menu ->
+                    DropdownMenuItem(
+                        text = { Text("$label $db LUFS") },
+                        enabled = target != db,
+                        onClick = {
+                            menu.dismiss()
+                            onSelect(db)
+                        },
+                    )
+                },
+            )
         }
     }
 }

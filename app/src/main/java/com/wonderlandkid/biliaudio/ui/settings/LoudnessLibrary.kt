@@ -75,7 +75,12 @@ internal fun CurrentLoudnessSheet(close: () -> Unit) {
     val track by remember(app) {
         app.playbackController.state.map { it.currentTrack }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = app.playbackController.state.value.currentTrack)
-    ModalBottomSheet(onDismissRequest = close, dragHandle = null) {
+    // 固定只有展开/隐藏两档，避免滚动展开后返回键第一次只缩回半展开态。
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState, dragHandle = null) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.lg)) {
             val info = output?.takeIf { it.song.track.id == track?.id && it.song.album.id == track?.albumId }
             BiliGroupHeader(Icons.Rounded.GraphicEq, track?.title ?: "本曲响度", info?.source?.sourceLabel())
@@ -209,7 +214,11 @@ private fun AnalysisRow.summary() = when {
 @Composable
 private fun AnalysisSheet(row: AnalysisRow, o: Options, close: () -> Unit, clear: (Boolean) -> Unit) {
     var action by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = close, dragHandle = null) {
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState, dragHandle = null) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.lg)) {
             val source = when {
                 row.song.album.isLocal -> "local"

@@ -162,6 +162,7 @@ fun CoverPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .padding(top = Spacing.md)
                 .padding(horizontal = Spacing.lg)
                 .padding(bottom = Spacing.xxxl),
         ) {

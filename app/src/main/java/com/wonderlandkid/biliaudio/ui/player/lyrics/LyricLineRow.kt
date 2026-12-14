@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.lyrics.preferredTranslation
 import com.wonderlandkid.biliaudio.data.model.LyricItem
@@ -45,6 +46,9 @@ import com.wonderlandkid.biliaudio.ui.theme.Spacing
 internal const val EMPTY_LINE_PLACEHOLDER = "· · ·"
 
 private const val INACTIVE_LINE_ALPHA = 0.80f
+
+private val MainLyricBoldStroke = 0.9.dp
+private val TranslationBoldStroke = 0.45.dp
 
 @Composable
 internal fun LyricLineRow(
@@ -57,9 +61,9 @@ internal fun LyricLineRow(
     val colors = MaterialTheme.colorScheme
     val hasWordTiming = line is LyricItem.WordsLyric && line.words.isNotEmpty()
     val mainStyle = MaterialTheme.typography.titleLarge.copy(
-        fontWeight = if (isActive && !hasWordTiming) FontWeight.SemiBold else FontWeight.Normal,
+        // 固定字重保证切行只变强调绘制，不重新换行。
+        fontWeight = FontWeight.Normal,
     )
-    val textColor = colors.onSurface.copy(alpha = if (isActive) 1f else INACTIVE_LINE_ALPHA)
     val highlight = if (isActive) {
         Modifier
             .drawBehind {
@@ -87,64 +91,71 @@ internal fun LyricLineRow(
             .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         horizontalAlignment = Alignment.Start,
     ) {
-        if (isActive && currentTimeState != null && line is LyricItem.WordsLyric && line.words.isNotEmpty()) {
-            FillingLyricText(line = line, time = currentTimeState, style = mainStyle, color = colors.onSurface)
-        } else {
-            val text = when (line) {
-                is LyricItem.NormalLyric -> line.content
-                is LyricItem.WordsLyric -> line.getSentenceContent()
-            }
-            Text(
-                text = text.ifBlank { EMPTY_LINE_PLACEHOLDER },
-                style = mainStyle,
-                color = textColor,
-                textAlign = TextAlign.Start,
-                overflow = TextOverflow.Ellipsis,
-            )
+        val text = when (line) {
+            is LyricItem.NormalLyric -> line.content
+            is LyricItem.WordsLyric -> line.getSentenceContent()
+        }.ifBlank { EMPTY_LINE_PLACEHOLDER }
+        val timedWords = (line as? LyricItem.WordsLyric)?.takeIf {
+            hasWordTiming && isActive && currentTimeState != null
         }
+        LyricTextBlock(
+            text = text,
+            style = mainStyle,
+            color = colors.onSurface,
+            emphasized = isActive,
+            strokeWidth = MainLyricBoldStroke,
+            words = timedWords,
+            time = if (timedWords != null) currentTimeState else null,
+        )
         line.preferredTranslation()?.let { translation ->
             Spacer(Modifier.height(Spacing.xxs))
-            Text(
+            LyricTextBlock(
                 text = translation,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = FontWeight.Medium,
                 ),
-                color = textColor,
-                textAlign = TextAlign.Start,
-                overflow = TextOverflow.Ellipsis,
+                color = colors.onSurface,
+                emphasized = isActive,
+                strokeWidth = TranslationBoldStroke,
             )
         }
     }
 }
 
 @Composable
-private fun FillingLyricText(
-    line: LyricItem.WordsLyric,
-    time: State<Long>,
+private fun LyricTextBlock(
+    text: String,
     style: TextStyle,
     color: Color,
+    emphasized: Boolean,
+    strokeWidth: Dp,
+    words: LyricItem.WordsLyric? = null,
+    time: State<Long>? = null,
 ) {
-    val text = line.getSentenceContent()
-    val layoutState = remember(line) { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
-        text = text,
-        style = style,
-        color = color.copy(alpha = INACTIVE_LINE_ALPHA),
-        textAlign = TextAlign.Start,
-        onTextLayout = { layoutState.value = it },
-        modifier = Modifier.drawWithCache {
+    val layoutState = remember(text, style) { mutableStateOf<TextLayoutResult?>(null) }
+    val drawModifier = if (emphasized) {
+        Modifier.drawWithCache {
             val layout = layoutState.value
-            val words = layout?.let { measureLyricWords(text, line.words, it) }.orEmpty()
+            val measuredWords = if (layout != null && words != null) {
+                measureLyricWords(text, words.words, layout)
+            } else {
+                emptyList()
+            }
             val filled = Path()
-            val sungStroke = Stroke(width = 0.9.dp.toPx(), join = StrokeJoin.Round)
+            val boldStroke = Stroke(width = strokeWidth.toPx(), join = StrokeJoin.Round)
             onDrawWithContent {
                 drawContent()
-                if (layout == null || words.isEmpty()) return@onDrawWithContent
-
+                if (layout == null) return@onDrawWithContent
+                val fullLine = words == null || measuredWords.isEmpty() || time == null
+                if (fullLine) {
+                    drawText(layout, color = color)
+                    drawText(layout, color = color, drawStyle = boldStroke)
+                    return@onDrawWithContent
+                }
                 // 已唱笔画复用同一套字形与换行。播放时间只改变裁切区域。
                 val now = time.value
                 filled.reset()
-                for (word in words) {
+                for (word in measuredWords) {
                     var remaining = word.width * lyricWordProgress(word.startMs, word.endMs, now)
                     for (run in word.runs) {
                         if (remaining <= 0f) break
@@ -166,11 +177,22 @@ private fun FillingLyricText(
                 if (!filled.isEmpty) {
                     clipPath(filled) {
                         drawText(layout, color = color)
-                        drawText(layout, color = color, drawStyle = sungStroke)
+                        drawText(layout, color = color, drawStyle = boldStroke)
                     }
                 }
             }
-        },
+        }
+    } else {
+        Modifier
+    }
+    Text(
+        text = text,
+        style = style,
+        color = color.copy(alpha = INACTIVE_LINE_ALPHA),
+        textAlign = TextAlign.Start,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layoutState.value = it },
+        modifier = drawModifier,
     )
 }
 

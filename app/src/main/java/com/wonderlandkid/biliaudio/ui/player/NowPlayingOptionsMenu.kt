@@ -3,7 +3,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreVert
@@ -18,7 +17,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -59,11 +57,7 @@ internal fun NowPlayingOptionsMenu(
                 onClick = { open = false; details = true },
             )
             if (isLocalAlbum) {
-                Text(
-                    "播放来源 · 本地文件",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                PlaybackOption(label = "本地文件", active = true) { open = false }
             } else {
                 for (source in PlaybackAudioSource.entries) {
                     PlaybackOption(source.label, source == audioSource) {

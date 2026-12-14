@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -70,8 +71,16 @@ fun TrackRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        when {
-            leading != null -> Box {
+        if (leading != null) {
+            if (index != null) {
+                Text(
+                    text = (index + 1).toString(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.widthIn(min = 24.dp),
+                )
+            }
+            Box {
                 leading()
                 if (isCurrent) {
                     Box(
@@ -85,19 +94,22 @@ fun TrackRow(
                     }
                 }
             }
-            isCurrent -> PlayingIndicator(isPlaying, MaterialTheme.colorScheme.primary)
-            index != null -> Text(
-                text = (index + 1).toString(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(24.dp),
-            )
-            else -> Icon(
-                imageVector = Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
+        } else {
+            when {
+                isCurrent -> PlayingIndicator(isPlaying, MaterialTheme.colorScheme.primary)
+                index != null -> Text(
+                    text = (index + 1).toString(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.widthIn(min = 24.dp),
+                )
+                else -> Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(

@@ -3,17 +3,12 @@ package com.wonderlandkid.biliaudio.ui.stats
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
@@ -70,6 +64,7 @@ fun StatsScreen(
             StatsSummaryCard(
                 totalListenedMs = state.totalListenedMs,
                 totalPlayCount = state.totalPlayCount,
+                showPlayCount = selectedTab == 1,
             )
             BiliContentTabs(
                 labels = listOf("专辑时长", "歌曲次数"),
@@ -91,37 +86,27 @@ fun StatsScreen(
 }
 
 @Composable
-private fun StatsSummaryCard(totalListenedMs: Long, totalPlayCount: Int) {
+private fun StatsSummaryCard(
+    totalListenedMs: Long,
+    totalPlayCount: Int,
+    showPlayCount: Boolean,
+) {
     BiliGroup(
         modifier = Modifier.padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
         contentPadding = PaddingValues(0.dp),
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(Spacing.lg),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xl),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "累计收听",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = TimeUtils.formatHumanDuration(totalListenedMs),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
-            Column {
-                Text(
-                    text = "累计播放",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "$totalPlayCount 次",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            Text(
+                text = if (showPlayCount) "累计播放" else "累计收听",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = if (showPlayCount) "$totalPlayCount 次" else TimeUtils.formatHumanDuration(totalListenedMs),
+                style = MaterialTheme.typography.titleLarge,
+            )
         }
     }
 }
@@ -136,7 +121,6 @@ private fun AlbumStatsList(stats: List<AlbumListeningUi>, onOpenAlbum: (Long) ->
         )
         return
     }
-    val maxListened = stats.maxOf { it.listenedMs }.coerceAtLeast(1L)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -145,58 +129,30 @@ private fun AlbumStatsList(stats: List<AlbumListeningUi>, onOpenAlbum: (Long) ->
             top = Spacing.sm,
             bottom = BiliLayout.pageBottom,
         ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
         itemsIndexed(stats, key = { _, item -> item.album.id }) { index, item ->
-            BiliGroup(
-                contentPadding = PaddingValues(0.dp),
+            TrackRow(
+                title = item.album.title,
+                subtitle = item.album.artist,
+                durationMs = null,
                 onClick = { onOpenAlbum(item.album.id) },
-            ) {
-                Row(
-                    modifier = Modifier.padding(Spacing.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                ) {
-                    Text(
-                        text = "${index + 1}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.width(24.dp),
-                    )
+                index = index,
+                leading = {
                     CoverImage(
                         url = item.album.coverModel(),
-                        modifier = Modifier.size(52.dp),
+                        modifier = Modifier.size(48.dp),
                         cornerRadius = 12.dp,
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = item.album.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = item.album.artist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(Spacing.xs))
-                        LinearProgressIndicator(
-                            progress = { (item.listenedMs.toFloat() / maxListened).coerceIn(0f, 1f) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp),
-                        )
-                    }
+                },
+                trailing = {
                     Text(
                         text = TimeUtils.formatHumanDuration(item.listenedMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
                     )
-                }
-            }
+                },
+            )
         }
     }
 }

@@ -602,8 +602,8 @@ private fun AlbumDetailContent(
             itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
                 TrackRow(
                     title = track.title,
-                    subtitle = if (album.isLocal) "第 ${index + 1} 首" else {
-                        "第 ${index + 1} 首 · 从 ${TimeUtils.formatDuration(track.startMs)} 开始"
+                    subtitle = if (album.isLocal) null else {
+                        "从 ${TimeUtils.formatDuration(track.startMs)} 开始"
                     },
                     durationMs = track.durationMs,
                     onClick = { onPlayTrack(track.id) },

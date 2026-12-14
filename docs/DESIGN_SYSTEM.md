@@ -76,7 +76,7 @@
 | `BiliNavigationRow` | 打开子页面的整行入口 | 共用最小行高、间距与右箭头。展开同页内容用展开箭头，文件选择和开关保留对应控件 |
 | `BiliFolderRow` | 同页可展开分组，提供展开箭头和 TalkBack 状态 | 歌词管理与缓存管理；子项缩进，列表间距 4dp |
 | `BiliAlbumRow` | 专辑行（封面 48dp + 标题/艺术家 + trailing） | 打开专辑详情 |
-| `TrackRow` / `SongRow` | 歌曲行 | 当前曲显示播放或暂停，带封面的行在封面上叠加指示 |
+| `TrackRow` / `SongRow` | 歌曲行 | 可同时显示行首序号与封面；当前曲显示播放或暂停，带封面的行在封面上叠加指示 |
 
 ### 2.4 状态 / 搜索 / 媒体
 
@@ -94,6 +94,7 @@
 | --- | --- |
 | `BiliContentTabs` | 在同一页面切换内容区域 |
 | `SingleChoiceSegmentedButtonRow` | 切换表单中的单选模式 |
+| `ButtonGroup` + `ToggleButton` | 互斥单选连接按钮组（发现页统计口径、响度管理目标三档），空间不足进入溢出菜单 |
 | `BiliDestructiveConfirmation` | 显示危险操作的影响、执行中状态和可重试错误 |
 | `BiliSnackbarHost` | 统一反馈条横向边距，由页面壳提供底部安全区 |
 

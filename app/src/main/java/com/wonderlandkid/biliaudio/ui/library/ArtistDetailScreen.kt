@@ -170,13 +170,12 @@ private fun ArtistDetailContent(
                     items = state.songs,
                     key = { _, song -> song.track.id },
                     contentType = { _, _ -> "song" },
-                ) { index, song ->
+                ) { _, song ->
                     TrackRow(
                         title = song.track.title,
                         subtitle = "${song.album.title} · ${TimeUtils.formatDuration(song.track.durationMs)}",
                         durationMs = null,
                         onClick = { onPlaySong(song) },
-                        index = index,
                         isCurrent = song.track.id == state.currentTrackId,
                         isPlaying = state.isPlaying,
                         leading = {
