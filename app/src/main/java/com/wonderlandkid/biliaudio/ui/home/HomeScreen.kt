@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,7 +47,6 @@ import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
 import com.wonderlandkid.biliaudio.data.model.Playlist
 import com.wonderlandkid.biliaudio.ui.appViewModel
-import com.wonderlandkid.biliaudio.ui.components.AlbumCard
 import com.wonderlandkid.biliaudio.ui.components.AlbumHeroCarousel
 import com.wonderlandkid.biliaudio.ui.components.BiliAlbumRow
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem

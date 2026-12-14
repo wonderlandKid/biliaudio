@@ -67,6 +67,14 @@ private fun OutputInfo.status() = when (reason) {
     else -> "暂无分析结果 · 原始音量"
 }
 
+// 跳过半展开，避免滚动到底后返回只收起一半。
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun rememberLoudnessSheetState() = rememberBottomSheetState(
+    initialValue = SheetValue.Hidden,
+    enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CurrentLoudnessSheet(close: () -> Unit) {
@@ -75,12 +83,7 @@ internal fun CurrentLoudnessSheet(close: () -> Unit) {
     val track by remember(app) {
         app.playbackController.state.map { it.currentTrack }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = app.playbackController.state.value.currentTrack)
-    // 固定只有展开/隐藏两档，避免滚动展开后返回键第一次只缩回半展开态。
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState, dragHandle = null) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberLoudnessSheetState(), dragHandle = null) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.lg)) {
             val info = output?.takeIf { it.song.track.id == track?.id && it.song.album.id == track?.albumId }
             BiliGroupHeader(Icons.Rounded.GraphicEq, track?.title ?: "本曲响度", info?.source?.sourceLabel())
@@ -212,11 +215,7 @@ private fun AnalysisRow.summary() = when {
 @Composable
 private fun AnalysisSheet(row: AnalysisRow, o: Options, close: () -> Unit, clear: (Boolean) -> Unit) {
     var action by remember { mutableStateOf("") }
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState, dragHandle = null) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberLoudnessSheetState(), dragHandle = null) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.lg)) {
             val source = when {
                 row.song.album.isLocal -> "local"

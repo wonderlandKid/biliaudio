@@ -74,15 +74,16 @@ fun TrackRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
+        // 有封面时播放指示叠在封面上，否则占用序号的位置。
+        if (index != null && (leading != null || !isCurrent)) {
+            Text(
+                text = (index + 1).toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.widthIn(min = 24.dp),
+            )
+        }
         if (leading != null) {
-            if (index != null) {
-                Text(
-                    text = (index + 1).toString(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.widthIn(min = 24.dp),
-                )
-            }
             Box {
                 leading()
                 if (isCurrent) {
@@ -97,22 +98,15 @@ fun TrackRow(
                     }
                 }
             }
-        } else {
-            when {
-                isCurrent -> PlayingIndicator(isPlaying, MaterialTheme.colorScheme.primary)
-                index != null -> Text(
-                    text = (index + 1).toString(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.widthIn(min = 24.dp),
-                )
-                else -> Icon(
-                    imageVector = Icons.Rounded.MusicNote,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+        } else if (isCurrent) {
+            PlayingIndicator(isPlaying, MaterialTheme.colorScheme.primary)
+        } else if (index == null) {
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
