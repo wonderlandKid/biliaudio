@@ -1,6 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.components
 
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -22,22 +22,23 @@ internal fun BiliFolderRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BiliGroup(modifier = modifier, contentPadding = PaddingValues(0.dp)) {
-        BiliGroupItem(
-            title = title,
-            subtitle = subtitle,
-            modifier = Modifier.semantics { stateDescription = if (expanded) "已展开" else "已收拢" },
-            onClick = onClick,
-            leading = {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            },
-            trailing = {
-                Icon(
-                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-        )
-    }
+    // 同页折叠分组是普通列表行：直接落在页面底色上，层级由缩进和箭头表达。
+    BiliGroupItem(
+        title = title,
+        subtitle = subtitle,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .semantics { stateDescription = if (expanded) "已展开" else "已收拢" },
+        onClick = onClick,
+        leading = {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        },
+        trailing = {
+            Icon(
+                if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+    )
 }

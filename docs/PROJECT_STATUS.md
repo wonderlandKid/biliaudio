@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.109.0）
+# 项目现状与交接（v0.109.1）
 
-> 最后更新：2026-12-14 · 开发版本 v0.109.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-14 · 开发版本 v0.109.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.109.1 移除专辑详情曲目「从 xx:xx 开始」副标题并保留分割点编辑；将缓存管理、歌词管理、我的歌单、最近播放、响度资料库的普通内容列表统一为透明行（不逐行卡片），保留分组缩进、展开/选择/操作与触控范围；设置卡、汇总卡、表单/预览卡不变。列表样式盘点见 DESIGN_SYSTEM §1.2。不修改数据结构与持久化格式。
 
 v0.109.0 调整界面细节：歌词高亮不再改变换行，播放页更多菜单本地与在线来源统一，查看响度与分析详情弹层一次返回关闭，听歌统计双榜统一为带序号的歌曲行且顶部随 Tab 单项汇总，专辑曲目副标题去掉重复序号，两个列表弹层标题补顶部留白，响度管理目标三档改为 M3 Expressive 连接按钮组。不修改数据结构与持久化格式。
 
@@ -81,6 +83,7 @@ v0.108.6 修正缓存选线与下载细节：提前收尾从收到首条完整�
 
 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`。414 项单测通过，Release 构建成功。v0.106.0 的 API 36 临时模拟器通过 5 项设备测试，覆盖裁剪分曲、增益重放、离线与在线路径一致性、频谱及暂停切源。在线路径用测试音频模拟，未实测 B 站网络与手机听感。
 v0.109.0 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。真机视觉与交互待验收。
+v0.109.1 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。真机视觉待验收。
 v0.108.6 修正测速提前收尾计时与采样失败区分，并发测速限 3 条，低速改 5 秒滑动窗口并加 90% 进度保护，本地写入失败直接终止。414 项单测（含 12 项本地 HTTP 行为测试）通过，Release 构建成功。真机仍未覆盖安装（手机未连 ADB，避免中断用户缓存下载）；待安装后用 line probe / line slow / line switched / line abort 日志复验，并验证普通音轨在线播放与缓存、大会员 Hi-Res、陶喆专辑实际选线速度。
 v0.108.5 缓存选线改为完整样本优先并支持下载失败/持续低速换线；409 项单测（含 7 项本地 HTTP 行为测试）通过，Release 构建成功。真机未覆盖安装：手机 ADB 断开且用户正在缓存下载，避免中断；待从 dist 安装后用 AudioCache 的 line probe / line choose / line retry / line switched 日志复验。普通音轨 30280 去掉 Cookie 后已在开发机用 curl 验证 200/206 正常；Hi-Res 无大会员环境未实测。
 v0.108.4 新增缓存下载前的主备 CDN 线路测速选线。400 项单测通过，Release 构建成功。真机未覆盖安装：调查时手机已断开 ADB，且用户正在缓存下载，避免中断；待从 dist 安装后用 AudioCache 的 line probe/line choose 日志复验。

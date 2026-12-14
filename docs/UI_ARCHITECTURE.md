@@ -115,7 +115,9 @@ fun BiliDetailScaffold(
 
 - 分组容器统一 `BiliGroup`：`Dimens.cardCorner` 圆角 + `surfaceContainerHigh` + 标准内边距；
 - 组内行统一 `BiliGroupItem`：leading/标题/副标题/trailing 的间距、字体、点击裁剪与点击态只维护一份；
-- `SettingsCard` 已委托给 `BiliGroup`；设置、缓存管理、歌单列表、统计卡片、发现页快捷卡全部使用同一模板；
+- `SettingsCard` 已委托给 `BiliGroup`；设置卡片、响度表单、导入/登录预览与统计/缓存汇总卡使用同一套卡片模板；
+- 普通内容列表（缓存管理、歌词管理、我的歌单、最近播放、统计榜单、音乐库等）使用透明行直接落在页面底色上，
+  不逐行包 `BiliGroup`；折叠分组用 `BiliFolderRow`（缩进 + 展开箭头/状态表达层级），保留选中反馈与操作按钮；
 - 组内自定义内容（如统计时长条、缓存音频 chips）只允许在 **BiliGroup 容器内部**做业务排版，
   不重新定义卡片背景/圆角/阴影；
 - 列表行统一复用 `TrackRow`/`SongRow`；页面壳统一 T2 模板；空态/加载态统一 `EmptyState`/`LoadingBox`。
@@ -127,13 +129,14 @@ fun BiliDetailScaffold(
 
 ### 同类 Group/Item 的行为规则（v0.22.1 审计）
 
-- **容器**：一律 `BiliGroup`；需要整卡点击时用 `BiliGroup(onClick=...)`，不要给内部 Row 再加一个不同命中区域；
+- **卡片容器**：整组设置/表单/汇总使用 `BiliGroup`；需要整卡点击时用 `BiliGroup(onClick=...)`，不要给内部 Row 再加一个不同命中区域；
+- **普通内容列表**：透明行直接放进列表（`TrackRow`/`SongRow`/`BiliGroupItem`/`BiliNavigationRow`），不逐行套卡片背景；
 - **组内普通行**：一律 `BiliGroupItem`；`onClick=null` 表示纯展示，右侧按钮承担明确动作；
 - **音乐内容行**：一律 `TrackRow`/`SongRow`，点击必须真的播放（不能 `onClick={}` 空实现）；
   - 音乐库/统计歌曲行 → 播放所属专辑并从该曲开始；
   - 歌单详情 → 从歌单队列中该曲开始播放；
   - 当前曲目必须有 highlight（`isCurrent`/`isPlaying`）；
-- **管理类卡片**（缓存/诊断等）只提供明确动作（删除/进入），不让整卡点击承载模糊行为；
+- **管理类列表/卡片**（缓存/诊断等）只提供明确动作（删除/详情/进入），不让整行或整卡点击承载模糊行为；
 - 同类卡片/行如果视觉一致但行为不同，必须在设计上能解释（例如“统计专辑卡可打开专辑，缓存卡只做管理”），
   并在新增页面 checklist 里写明。
 

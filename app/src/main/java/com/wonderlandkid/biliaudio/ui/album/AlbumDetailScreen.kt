@@ -602,9 +602,7 @@ private fun AlbumDetailContent(
             itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
                 TrackRow(
                     title = track.title,
-                    subtitle = if (album.isLocal) null else {
-                        "从 ${TimeUtils.formatDuration(track.startMs)} 开始"
-                    },
+                    subtitle = null,
                     durationMs = track.durationMs,
                     onClick = { onPlayTrack(track.id) },
                     index = index,

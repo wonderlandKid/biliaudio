@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliAlbumRow
-import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
@@ -55,15 +54,13 @@ fun RecentAlbumsScreen(
                     top = Spacing.sm,
                     bottom = BiliLayout.pageBottom,
                 ),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 items(albums, key = { it.id }) { album ->
-                    BiliGroup(contentPadding = PaddingValues(0.dp)) {
-                        BiliAlbumRow(
-                            album = album,
-                            onClick = { onOpenAlbum(album.id) },
-                        )
-                    }
+                    BiliAlbumRow(
+                        album = album,
+                        onClick = { onOpenAlbum(album.id) },
+                    )
                 }
             }
         }

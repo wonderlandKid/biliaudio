@@ -171,11 +171,9 @@ internal fun LoudnessLibrary(manager: Normalization, o: Options, modifier: Modif
         grouped.forEach { (name, tracks) ->
             val expanded = artist == name || query.isNotBlank()
             item("artist:$name", contentType = "artist") {
-                BiliGroup {
-                    BiliGroupItem(name.ifBlank { "未知艺术家" }, subtitle = "${tracks.size} 首",
-                        trailing = { if (query.isBlank()) Text(if (expanded) "收起" else "展开") },
-                        onClick = if (query.isBlank()) ({ artist = if (expanded) null else name; album = null }) else null)
-                }
+                BiliGroupItem(name.ifBlank { "未知艺术家" }, subtitle = "${tracks.size} 首",
+                    trailing = { if (query.isBlank()) Text(if (expanded) "收起" else "展开") },
+                    onClick = if (query.isBlank()) ({ artist = if (expanded) null else name; album = null }) else null)
             }
             if (expanded) tracks.groupBy { it.song.album.id }.forEach { (id, songs) ->
                 val visible = album == id || query.isNotBlank()

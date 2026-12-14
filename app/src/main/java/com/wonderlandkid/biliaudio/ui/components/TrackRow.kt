@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,6 +68,8 @@ fun TrackRow(
                     stateDescription = if (isPlaying) "当前曲目，正在播放" else "当前曲目，已暂停"
                 } else Modifier,
             )
+            // 无副标题时保持 48dp 最小触控高度。
+            .heightIn(min = 48.dp)
             .padding(horizontal = BiliLayout.groupItemHorizontal, vertical = BiliLayout.groupItemVertical),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
