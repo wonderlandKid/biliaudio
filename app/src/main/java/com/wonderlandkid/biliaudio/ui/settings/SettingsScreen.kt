@@ -107,10 +107,9 @@ import java.util.Locale
 
 /**
  * 设置页（底部导航 Tab）：
- * - 账号卡片：未登录 → 去登录；已登录 → 头像 / 昵称 / 退出登录（二次确认）；
- * - 音质选择（写入 [SettingsRepository.setAudioQuality]）；
- * - 深色模式（跟随系统 / 浅色 / 深色，写入 [SettingsRepository.setDarkTheme]）；
- * - 备份与恢复 / 用户数据 / 存储 / 诊断与维护入口。
+ * 展示顺序：页头/账号 → 播放（音质、在线播放优先、响度管理、播放进度条）→
+ * 桌面歌词（API 26+ 独立分区，开启后显示位置选项）→ 外观（深色模式）→
+ * 存储（缓存管理、歌词管理）→ 备份与恢复（音乐库备份、歌单与听歌统计备份）→ 诊断与维护。
  *
  * @param onOpenLogin 未登录时点击「去登录」的回调（由导航层打开扫码登录页）
  * @param onOpenBackupImport 点击「导入 / 恢复」的回调（由导航层打开独立的归档导入页）
@@ -231,6 +230,10 @@ fun SettingsScreen(
         }
     }
 
+    val hasDesktopLyrics = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+    // 仅首屏顶部播放区播放 0..3 错峰入场；滚出后重新进入不再重播，避免恢复滚动位置等待。
+    val firstScreenEntrance = remember { mutableSetOf<Int>() }
+
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -242,10 +245,10 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.lg),
         ) {
-            item(key = "header") {
+            item(key = "header", contentType = "header") {
                 BiliPageHeader(title = "设置")
             }
-            item {
+            item(key = "account", contentType = "account") {
                 SettingsPadded {
                     AccountCard(
                         authState = authState,
@@ -254,30 +257,25 @@ fun SettingsScreen(
                     )
                 }
             }
-            item { SettingsPadded { SectionTitle("播放") } }
-            item {
-                SettingsPadded {
+            item(key = "playback_title", contentType = "section_title") {
+                SettingsPadded(
+                    entranceOrder = rememberFirstScreenEntranceOrder(0, firstScreenEntrance),
+                ) { SectionTitle("播放") }
+            }
+            item(key = "audio_quality", contentType = "audio_quality") {
+                SettingsPadded(
+                    entranceOrder = rememberFirstScreenEntranceOrder(1, firstScreenEntrance),
+                ) {
                     AudioQualityCard(
                         selected = settings.audioQuality,
                         onSelect = viewModel::setAudioQuality,
                     )
                 }
             }
-            item(key = "loudness") {
-                SettingsPadded {
-                    SettingsNavigationCard(
-                        icon = Icons.Rounded.GraphicEq,
-                        title = "响度管理",
-                        subtitle = "播放策略、响度资料库与分析任务",
-                        onClick = onOpenLoudness,
-                    )
-                }
-            }
-            item(key = "seek_visualization") {
-                SettingsPadded { SeekVisualizationCard() }
-            }
-            item(key = "playback_source") {
-                SettingsPadded {
+            item(key = "playback_source", contentType = "playback_source") {
+                SettingsPadded(
+                    entranceOrder = rememberFirstScreenEntranceOrder(2, firstScreenEntrance),
+                ) {
                     BiliGroup(contentPadding = PaddingValues(0.dp)) {
                         val context = androidx.compose.ui.platform.LocalContext.current
                         var preferOnline by remember(context) { mutableStateOf(PlaybackSourcePreference.isOnlineFirst(context)) }
@@ -309,8 +307,26 @@ fun SettingsScreen(
                     }
                 }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                item(key = "desktop_lyrics") {
+            item(key = "loudness", contentType = "loudness") {
+                SettingsPadded(
+                    entranceOrder = rememberFirstScreenEntranceOrder(3, firstScreenEntrance),
+                ) {
+                    SettingsNavigationCard(
+                        icon = Icons.Rounded.GraphicEq,
+                        title = "响度管理",
+                        subtitle = "播放策略、响度资料库与分析任务",
+                        onClick = onOpenLoudness,
+                    )
+                }
+            }
+            item(key = "seek_visualization", contentType = "seek_visualization") {
+                SettingsPadded { SeekVisualizationCard() }
+            }
+            if (hasDesktopLyrics) {
+                item(key = "desktop_lyrics_title", contentType = "section_title") {
+                    SettingsPadded { SectionTitle("桌面歌词") }
+                }
+                item(key = "desktop_lyrics", contentType = "desktop_lyrics") {
                     SettingsPadded {
                         DesktopLyricsCard(
                             enabled = settings.desktopLyricsEnabled,
@@ -331,20 +347,22 @@ fun SettingsScreen(
                         )
                     }
                 }
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && settings.desktopLyricsEnabled) {
-                item(key = "desktop_lyrics_options") {
-                    SettingsPadded {
-                        DesktopLyricsOptionsCard(
-                            locked = settings.desktopLyricsLocked,
-                            onLockChange = viewModel::setDesktopLyricsLocked,
-                            onResetPosition = viewModel::resetDesktopLyricsPosition,
-                        )
+                if (settings.desktopLyricsEnabled) {
+                    item(key = "desktop_lyrics_options", contentType = "desktop_lyrics_options") {
+                        SettingsPadded {
+                            DesktopLyricsOptionsCard(
+                                locked = settings.desktopLyricsLocked,
+                                onLockChange = viewModel::setDesktopLyricsLocked,
+                                onResetPosition = viewModel::resetDesktopLyricsPosition,
+                            )
+                        }
                     }
                 }
             }
-            item { SettingsPadded { SectionTitle("外观") } }
-            item {
+            item(key = "appearance_title", contentType = "section_title") {
+                SettingsPadded { SectionTitle("外观") }
+            }
+            item(key = "dark_theme", contentType = "dark_theme") {
                 SettingsPadded {
                     DarkThemeCard(
                         darkTheme = settings.darkTheme,
@@ -352,8 +370,33 @@ fun SettingsScreen(
                     )
                 }
             }
-            item { SettingsPadded { SectionTitle("备份与恢复") } }
-            item {
+            item(key = "storage_title", contentType = "section_title") {
+                SettingsPadded { SectionTitle("存储") }
+            }
+            item(key = "cache_management", contentType = "cache_management") {
+                SettingsPadded {
+                    SettingsNavigationCard(
+                        icon = Icons.Rounded.Storage,
+                        title = "缓存管理",
+                        subtitle = "查看和清理已缓存的专辑音频",
+                        onClick = onOpenCacheManagement,
+                    )
+                }
+            }
+            item(key = "lyrics_management", contentType = "lyrics_management") {
+                SettingsPadded {
+                    SettingsNavigationCard(
+                        icon = Icons.Rounded.LibraryMusic,
+                        title = "歌词管理",
+                        subtitle = "按艺术家和专辑管理本地歌词",
+                        onClick = onOpenLyricsManagement,
+                    )
+                }
+            }
+            item(key = "backup_title", contentType = "section_title") {
+                SettingsPadded { SectionTitle("备份与恢复") }
+            }
+            item(key = "backup_restore", contentType = "backup_restore") {
                 SettingsPadded {
                     BackupRestoreCard(
                         isExportingTree = isExportingTree,
@@ -365,8 +408,7 @@ fun SettingsScreen(
                     )
                 }
             }
-            item { SettingsPadded { SectionTitle("用户数据") } }
-            item {
+            item(key = "user_data_backup", contentType = "user_data_backup") {
                 SettingsPadded {
                     UserDataBackupCard(
                         onExport = {
@@ -380,29 +422,10 @@ fun SettingsScreen(
                     )
                 }
             }
-            item { SettingsPadded { SectionTitle("存储") } }
-            item(key = "cache_management") {
-                SettingsPadded {
-                    SettingsNavigationCard(
-                        icon = Icons.Rounded.Storage,
-                        title = "缓存管理",
-                        subtitle = "查看和清理已缓存的专辑音频",
-                        onClick = onOpenCacheManagement,
-                    )
-                }
+            item(key = "diagnostics_title", contentType = "section_title") {
+                SettingsPadded { SectionTitle("诊断与维护") }
             }
-            item(key = "lyrics_management") {
-                SettingsPadded {
-                    SettingsNavigationCard(
-                        icon = Icons.Rounded.LibraryMusic,
-                        title = "歌词管理",
-                        subtitle = "按艺术家和专辑管理本地歌词",
-                        onClick = onOpenLyricsManagement,
-                    )
-                }
-            }
-            item { SettingsPadded { SectionTitle("诊断与维护") } }
-            item {
+            item(key = "diagnostics_toggle", contentType = "diagnostics_toggle") {
                 SettingsPadded {
                     DiagnosticsToggleCard(
                         enabled = settings.diagnosticLogsEnabled,
@@ -410,7 +433,7 @@ fun SettingsScreen(
                     )
                 }
             }
-            item {
+            item(key = "diagnostics_log", contentType = "diagnostics_log") {
                 SettingsPadded {
                     SettingsNavigationCard(
                         icon = Icons.Rounded.BugReport,
@@ -1091,15 +1114,28 @@ private fun BackupRestoreCard(
     }
 }
 
-/** 设置页条目统一水平内边距（页头 [BiliPageHeader] 自带 Spacing.lg）。 */
+/** 首屏顶部槽位仅首次进入播放入场；滚出后重新组合返回 null，直接显示。 */
 @Composable
-private fun SettingsPadded(content: @Composable () -> Unit) {
+private fun rememberFirstScreenEntranceOrder(
+    order: Int,
+    played: MutableSet<Int>,
+): Int? = remember { if (played.add(order)) order else null }
+
+/** 设置页条目统一水平内边距（页头 [BiliPageHeader] 自带 Spacing.lg）；默认无入场动效。 */
+@Composable
+private fun SettingsPadded(
+    entranceOrder: Int? = null,
+    content: @Composable () -> Unit,
+) {
+    val baseModifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = BiliLayout.pageHorizontal)
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = BiliLayout.pageHorizontal)
-            // 页头 BiliPageHeader 不经过这里，保持静态；只有列表/卡片内容入场
-            .entrance(order = 0),
+        modifier = if (entranceOrder != null) {
+            baseModifier.entrance(order = entranceOrder)
+        } else {
+            baseModifier
+        },
     ) {
         content()
     }

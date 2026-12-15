@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.109.2）
+# 项目现状与交接（v0.109.3）
 
-> 最后更新：2026-12-14 · 开发版本 v0.109.2。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-15 · 开发版本 v0.109.3。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.109.3 整理设置首页展示顺序：页头/账号 → 播放（音质、在线播放优先、响度管理、播放进度条）→ 桌面歌词（API 26+ 独立分区，开启后显示位置选项）→ 外观（深色模式）→ 存储（缓存管理、歌词管理）→ 备份与恢复（音乐库备份与歌单听歌统计备份同区，去掉「用户数据」标题）→ 诊断与维护。设置列表补齐稳定 key 与 contentType；页头/账号静止，仅首屏顶部播放区按 0..3 轻微错峰入场，其余直接显示且滚动返回不重播；保留现有动效、设置行为、导航与数据。
 
 v0.109.2 清理无用导入，合并曲目行编号绘制与响度弹窗的重复配置。界面行为与持久化格式保持不变。
 
@@ -86,6 +88,7 @@ v0.108.6 修正缓存选线与下载细节：提前收尾从收到首条完整�
 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`。414 项单测通过，Release 构建成功。v0.106.0 的 API 36 临时模拟器通过 5 项设备测试，覆盖裁剪分曲、增益重放、离线与在线路径一致性、频谱及暂停切源。在线路径用测试音频模拟，未实测 B 站网络与手机听感。
 v0.109.0 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。真机视觉与交互待验收。
 v0.109.2 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。未进行真机验证。
+v0.109.3 审查执行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测通过，Release 构建成功，未做真机视觉验证。
 
 v0.109.1 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。真机视觉待验收。
 v0.108.6 修正测速提前收尾计时与采样失败区分，并发测速限 3 条，低速改 5 秒滑动窗口并加 90% 进度保护，本地写入失败直接终止。414 项单测（含 12 项本地 HTTP 行为测试）通过，Release 构建成功。真机仍未覆盖安装（手机未连 ADB，避免中断用户缓存下载）；待安装后用 line probe / line slow / line switched / line abort 日志复验，并验证普通音轨在线播放与缓存、大会员 Hi-Res、陶喆专辑实际选线速度。

@@ -75,7 +75,7 @@
 ## 4. 持久化与独立备份（v0.22.0）
 
 - 歌单/统计本身持久化在 **Room v4**（playlists / playlist_entries / track_stats），正常退出/重启不丢；
-- 与音乐库归档**分开导出**：设置 → **用户数据** →「歌单与听歌统计备份」；
+- 与音乐库归档**分开导出**：设置 → **备份与恢复** →「歌单与听歌统计备份」；
   - 独立 JSON：`biliaudio-user-data-*.json`，不包含专辑/分曲/封面/缓存；
   - 顶层字段：`format=biliaudio-user-data`、`version`、`minReaderVersion`、`exportedAt`；
   - 歌单恢复按 **name** 合并（同名并入同一歌单，条目按 `(source,bvid,page,startMs)` 去重）；

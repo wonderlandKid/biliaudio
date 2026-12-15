@@ -80,7 +80,7 @@
 | --- | --- | --- |
 | `BiliSection` | **页面区块**：统一左右留白 + 区块标题/操作 + 分组卡片 | 发现页四区块；不要再 `BiliGroup(modifier=Modifier.padding(horizontal=...))` |
 | `BiliGroup` | 整组设置/表单/汇总卡片背景、圆角、内边距、整卡点击 | 纯容器；不作为普通内容列表的逐行背景 |
-| `BiliGroupHeader` | 卡片首行：22dp 图标 + bodyLarge 标题 + bodySmall 副标题 + 可选 trailing | 设置卡片、用户数据、统计汇总 |
+| `BiliGroupHeader` | 卡片首行：22dp 图标 + bodyLarge 标题 + bodySmall 副标题 + 可选 trailing | 设置卡片、歌单与听歌统计备份、统计汇总 |
 | `BiliGroupSectionTitle` | 组外小节标题（设置页 SectionTitle） | 不要自写 titleMedium/primary 文本 |
 | `BiliGroupDivider` | 组内分割线 | 不要逐条猜间距 |
 
@@ -147,7 +147,7 @@
 - 专辑详情的 Hero/封面大图、分曲编辑的时间轴行：专用媒体组件；页面壳/顶栏已统一；
 - 播放页/歌词页：T3 沉浸页，按设计自管；
 - 封面选择/播放列表等 T4 弹层：组件自身状态；
-- 设置里的用户数据按钮区（导出/导入歌单与统计）：一张卡有两个独立动作，保留并排按钮；
+- 设置里的歌单与听歌统计备份按钮区（导出/导入歌单与统计）：一张卡有两个独立动作，保留并排按钮；
   音乐库备份的导出/恢复已改为整行可点的标准 `BiliGroupItem`，不再需要右侧小按钮。
 
 ## 6. 自动守卫

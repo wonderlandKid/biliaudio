@@ -102,7 +102,7 @@ fun BiliDetailScaffold(
 | `BiliPageHeader` | `ui/components/PageHeader.kt` | T1 页大标题 + 副标题 |
 | `BiliDetailScaffold` / `BiliTopBar` | `ui/template/BiliPageTemplates.kt` | T2 统一容器/顶栏 |
 | `BiliGroup` / `BiliGroupItem` | `ui/components/BiliGroup.kt` | 分组卡片与组内条目的统一背景/圆角/内边距/字体/点击态 |
-| `BiliGroupSectionTitle` | `ui/components/BiliGroup.kt` | 分组外的小节标题（设置/缓存/用户数据统一） |
+| `BiliGroupSectionTitle` | `ui/components/BiliGroup.kt` | 分组外的小节标题（设置/缓存等统一） |
 | `SearchField` / `SearchBarEntry` | `ui/components/Common.kt` | 胶囊搜索框/入口 |
 | `TrackRow` / `AlbumCard` / `CoverImage` | `ui/components/` | 列表行/卡片/封面 |
 | `EmptyState` / `LoadingBox` | `ui/components/Common.kt` | 空态/加载态 |

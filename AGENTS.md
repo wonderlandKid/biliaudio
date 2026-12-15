@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.109.2**（代码清理）
+- **版本：v0.109.3**（设置首页顺序整理）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**414 个**（v0.109.2；含 11 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
+- 单元测试：**414 个**（v0.109.3；含 11 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.109.2: 414 个，检查点由审查方执行）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.109.3: 414 个，检查点由审查方执行）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -56,11 +56,15 @@ scripts/screenshot.sh home 8
 4. **信息架构（v0.31.0）**：音乐库只做搜索；发现页不放搜索栏，四个 4 条预览区块按
    最近播放 → 听歌统计 → 我的歌单 → 随机专辑排列（详情从右上角进入；最近播放详情 10 张）；
    听歌统计预览可切专辑时长/歌曲次数，选择持久化到 `AppSettings.homeStatsMode`；
-   设置卡片首行用 `BiliGroupHeader` 统一图标/标题/副标题；缓存管理属于设备维护，放设置。歌单用 Room v4 的 playlists/playlist_entries
+   设置卡片首行用 `BiliGroupHeader` 统一图标/标题/副标题；缓存管理属于设备维护，放设置。
+   设置首页（v0.109.3）分区顺序：页头/账号 → 播放（音质、在线播放优先、响度管理、播放进度条）→
+   桌面歌词（API 26+ 独立分区，保留开启后的位置选项）→ 外观（深色模式）→ 存储（缓存管理、歌词管理）→
+   备份与恢复（音乐库备份、歌单与听歌统计备份同区）→ 诊断与维护；每项保留/补齐稳定 key 与 contentType，
+   页头/账号静止，仅首屏顶部播放区按 0..3 轻微错峰，其余直接显示且滚动返回不重播。歌单用 Room v4 的 playlists/playlist_entries
    （trackUid 关联，唯一防重复）；统计用 track_stats（播放次数+实际收听时长，5 秒批量落库）。
    多 P BV：`ImportMode.MULTI_PAGE` 每个分 P 一首，Room v5 的 `tracks.sourceCid/sourcePage` 记录来源；
    完整队列先入队，Media3 在加载音频时按需解析分 P 来源；完整分 P 不裁剪；
-   歌单/统计持久化在 Room v4；**不进入音乐库归档**，通过设置 → 用户数据 →「歌单与听歌统计备份」
+   歌单/统计持久化在 Room v4；**不进入音乐库归档**，通过设置 → 备份与恢复 →「歌单与听歌统计备份」
    独立 JSON 导出/导入（按专辑稳定键 + startMs 关联，统计恢复用 max 合并）；详见 [docs/PLAYLISTS_STATS.md](docs/PLAYLISTS_STATS.md)。
 5. **离线缓存（v0.27.0 只缓存音频、按分 P）**：`AudioCacheRepository` 按 `Track.sourceCid` 逐 P
    把整段 DASH 音频缓存到应用私有目录 `files/audio_cache`（同一 P 的分曲共享同一文件）；
@@ -125,7 +129,7 @@ scripts/screenshot.sh home 8
      播放模式为单按钮四态（随机/顺序/列表循环/单曲循环），底部第五个按钮为播放列表；
      曲名/艺术家在页面顶部（曲名默认 34sp，长标题最低 24sp）共用；**全局主题从当前播放封面取种子色**（AppTheme 级别，
      发现/音乐库/设置/详情/播放页/歌词页/底栏统一；按代表色面积取色，彩色用 Fidelity，近灰封面使用灰阶。专辑预览、播放页与歌词页共用基于封面取色的背景。冷启动恢复上次保存的种子色，首次安装使用品牌粉）；进度条为 `PlaybackSeekBar` 的 整曲响度 / 实时频谱轨道（设置 → 播放 → 播放进度条）（拖动 seek）；
-     系统音量控制整体响度，自动增益统一由设置 → 响度管理配置。
+     系统音量控制整体响度，自动增益统一由设置 → 播放 → 响度管理配置。
    - 一级 Tab 入场规则：**固定页头/搜索/登录卡等静态元素不动；只有列表/内容区播放「淡入 + 上浮」**
      （320ms 起、50ms/项、封顶 650ms、交错 45ms；音乐库内部 Tab 用 replayKey 重播；Tab 切换本身无转场）；
    - 底部导航是内容层之上的固定高度 overlay（不参与 Scaffold 内容测量）；根 Tab 用显式 bottom padding，
@@ -196,7 +200,7 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.109.2 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.109.3 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |
