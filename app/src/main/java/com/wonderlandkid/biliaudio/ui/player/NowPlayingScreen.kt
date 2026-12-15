@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +67,7 @@ import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.diagProgress
+import com.wonderlandkid.biliaudio.ui.layers.PlayerTopDragZoneHeight
 import com.wonderlandkid.biliaudio.ui.layers.smoothStep
 import com.wonderlandkid.biliaudio.ui.player.lyrics.NowPlayingLyricsPane
 import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
@@ -112,13 +114,14 @@ internal fun NowPlayingScreen(
     val expanded = progress == 1f
     val showLoading = rememberLoadingHint(state, expanded)
     var showPlaylist by rememberSaveable { mutableStateOf(false) }
+    var playlistOpenSource by remember { mutableStateOf("button") }
     var playlistPanelOpened by remember { mutableStateOf(false) }
     LaunchedEffect(showPlaylist) {
         if (showPlaylist) {
             playlistPanelOpened = true
             Diag.log(
                 DiagTag.NOW_PLAYING,
-                "playlist panel OPEN queue=${state.queue.size} index=${state.currentIndex}",
+                "playlist panel OPEN source=$playlistOpenSource queue=${state.queue.size} index=${state.currentIndex}",
             )
         } else if (playlistPanelOpened) {
             Diag.log(DiagTag.NOW_PLAYING, "playlist panel CLOSE")
@@ -172,7 +175,10 @@ internal fun NowPlayingScreen(
                 onNext = viewModel::next,
                 onPrevious = viewModel::previous,
                 onCyclePlaybackMode = viewModel::cyclePlaybackMode,
-                onOpenPlaylist = { showPlaylist = true },
+                onOpenPlaylist = { source ->
+                    playlistOpenSource = source
+                    showPlaylist = true
+                },
                 onSwitchAudioSource = viewModel::switchAudioSource,
             )
         }
@@ -197,6 +203,7 @@ internal fun NowPlayingScreen(
     }
 
     if (showPlaylist) {
+        // enabledValues 只保留 Hidden/Expanded，等价于 skipPartiallyExpanded = true；下拉直接关闭。
         val sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -233,7 +240,7 @@ private fun NowPlayingBody(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
-    onOpenPlaylist: () -> Unit,
+    onOpenPlaylist: (String) -> Unit,
     onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
 ) {
     val entry = state.queue.getOrNull(state.currentIndex)
@@ -242,6 +249,8 @@ private fun NowPlayingBody(
     val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(COVER_PAGE, LYRICS_PAGE)) { 2 }
     val scope = rememberCoroutineScope()
     val footerReveal = smoothStep(0.76f, 0.96f, progress)
+    // 实时频谱订阅提到分页之外：封面页被 Pager 回收时不取消采样，回切沿用当前平滑状态。
+    val levels = rememberSeekLevels(state, footerReveal > 0f)
     val lyricReveal = smoothStep(0.54f, 0.95f, progress)
     val lyricMiniMediaAlpha = 1f - smoothStep(0f, LYRICS_MINI_MEDIA_END, progress)
     val lyricMiniMediaVisible = lyricMiniMediaAlpha > 0f
@@ -370,7 +379,7 @@ private fun NowPlayingBody(
                 onNext = onNext,
                 onPrevious = onPrevious,
                 onCyclePlaybackMode = onCyclePlaybackMode,
-                onOpenPlaylist = onOpenPlaylist,
+                onOpenPlaylist = { onOpenPlaylist("button") },
                 modifier = if (lyricMiniControls) {
                     Modifier.graphicsLayer { alpha = lyricMiniMediaAlpha }
                         .then(if (compact) Modifier else Modifier.semantics { hideFromAccessibility() })
@@ -390,8 +399,19 @@ private fun NowPlayingBody(
                 userScrollEnabled = expanded,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
-                Box(Modifier.fillMaxSize()) {
-                    val lyricsPage = page == LYRICS_PAGE
+                val lyricsPage = page == LYRICS_PAGE
+                val queueSwipeModifier = if (
+                    !lyricsPage && expanded &&
+                    pagerState.currentPage == COVER_PAGE && !pagerState.isScrollInProgress
+                ) {
+                    Modifier.queueSwipeUp(
+                        minStartY = statusBarInset + PlayerTopDragZoneHeight,
+                        onSwipeUp = { onOpenPlaylist("swipe") },
+                    )
+                } else {
+                    Modifier
+                }
+                Box(Modifier.fillMaxSize().then(queueSwipeModifier)) {
                     if (!lyricsPage || !expanded) {
                         // 歌词转场只在紧凑位置渐显封面和控件。提前组合可预热封面。
                         val mediaModifier = if (lyricsPage) {
@@ -406,6 +426,7 @@ private fun NowPlayingBody(
                             state = state,
                             progress = if (lyricsPage) 0f else progress,
                             footerReveal = if (lyricsPage) 0f else footerReveal,
+                            levels = levels,
                             miniHeight = compactContentSize.height,
                             targetSize = targetSize,
                             targetContentTop = targetContentTop,
@@ -505,6 +526,7 @@ private fun NowPlayingMedia(
     state: PlaybackState,
     progress: Float,
     footerReveal: Float,
+    levels: State<FloatArray?>,
     miniHeight: Dp,
     targetSize: IntSize,
     targetContentTop: Int,
@@ -535,7 +557,7 @@ private fun NowPlayingMedia(
                 if (progress > 0f) {
                     NowPlayingSeekArea(
                         state = state,
-                        coverVisible = footerReveal > 0f,
+                        levels = levels,
                         enabled = expanded,
                         onSeek = onSeek,
                     )
@@ -583,7 +605,7 @@ private fun NowPlayingMedia(
 @Composable
 private fun NowPlayingSeekArea(
     state: PlaybackState,
-    coverVisible: Boolean,
+    levels: State<FloatArray?>,
     enabled: Boolean,
     onSeek: (Long) -> Unit,
 ) {
@@ -607,7 +629,7 @@ private fun NowPlayingSeekArea(
     val displayed = preview.value ?: target ?: state.positionMs
     Column {
         PlaybackSeekBar(
-            levels = rememberSeekLevels(state, coverVisible),
+            levels = levels,
             trackUid = state.currentTrack?.uid,
             onPreview = {
                 if (it != null) pending.value = null

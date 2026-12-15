@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
+import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
@@ -28,9 +29,11 @@ import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
 import com.wonderlandkid.biliaudio.ui.components.coverModel
+import com.wonderlandkid.biliaudio.ui.components.horizontalSwipeSwitch
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.util.TimeUtils
 
 /** 听歌统计（发现 → 听歌统计）。 */
@@ -49,6 +52,13 @@ fun StatsScreen(
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
+    val labels = listOf("专辑时长", "歌曲次数")
+    fun selectTab(index: Int, source: String) {
+        val target = index.coerceIn(0, labels.lastIndex)
+        if (target == selectedTab) return
+        selectedTab = target
+        Diag.log(DiagTag.STATS, "tab=${if (target == 0) "album" else "track"} source=$source")
+    }
 
     BiliDetailScaffold(
         onBack = onBack,
@@ -58,7 +68,11 @@ fun StatsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .horizontalSwipeSwitch(
+                    onSwipeNext = { selectTab(selectedTab + 1, "swipe") },
+                    onSwipePrevious = { selectTab(selectedTab - 1, "swipe") },
+                ),
         ) {
             StatsSummaryCard(
                 totalListenedMs = state.totalListenedMs,
@@ -66,9 +80,9 @@ fun StatsScreen(
                 showPlayCount = selectedTab == 1,
             )
             BiliContentTabs(
-                labels = listOf("专辑时长", "歌曲次数"),
+                labels = labels,
                 selectedIndex = selectedTab,
-                onSelect = { selectedTab = it },
+                onSelect = { selectTab(it, "tab") },
             )
             when {
                 state.isLoading -> LoadingBox(modifier = Modifier.fillMaxSize())

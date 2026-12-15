@@ -1717,3 +1717,11 @@ BV 与搜索复用同一复核页。导入专辑的导航条目持有草稿和�
 - **顺序**：页头/账号 → 播放（音质、在线播放优先、响度管理、播放进度条）→ 桌面歌词（独立分区，仅 API 26+ 显示，保留开启后的锁定/恢复位置选项）→ 外观（深色模式）→ 存储（缓存管理、歌词管理）→ 备份与恢复（音乐库备份、歌单与听歌统计备份同区，移除「用户数据」标题）→ 诊断与维护。
 - **列表**：保留已有稳定 key，补齐全部 item 的稳定 key 与 contentType；页头/账号静止，仅首屏顶部播放区按 0..3 轻微错峰入场，其余 `SettingsPadded` 默认无动效直接显示；用 `remember` 记录首屏窗口避免滚动返回重播或恢复位置等待。
 - **影响**：仅调整展示顺序与文档路径，不修改设置行为、导航或数据；相关入口路径同步到 README、AGENTS 与专题文档。
+
+## v0.109.4 播放页频谱与统计滑动
+
+- **背景**：播放页封面 ↔ 歌词是 `HorizontalPager` 的两页，封面页在歌词页展开时会被移出组合；实时频谱订阅原本放在封面页进度区，回切时重新创建采样会话、窗口与平滑状态，出现约半秒重载/清零。
+- **决策**：把 `rememberSeekLevels` 提升到分页之外的 `NowPlayingBody`，翻页期间保持同一订阅与平滑状态；收起（底部进度区完全隐藏）和后台（`repeatOnLifecycle STARTED`）仍停止采样，暂停走零电平、切歌按键重建，保留原行为。
+- **决策**：发现预览卡与统计详情共用 `horizontalSwipeSwitch`，只识别水平拖拽超过阈值/快速轻扫后切换，不拦截点击和纵向滚动；发现预览仍通过 `HomeViewModel.setHomeStatsMode` 持久化到 `AppSettings.homeStatsMode`，详情只切换本地选中 Tab。
+- **决策**：完全展开的封面页增加向上滑打开当前队列（`PlayerQueueSwipe.kt`，只接收竖直向上拖拽且起手在顶部下拉热区之外；进度条/分页等子节点先消费时自动放弃）。原队列按钮保留；队列复用现有 `ModalBottomSheet` + `PlaylistPanel`，以 `enabledValues = setOf(Hidden, Expanded)` 等价 `skipPartiallyExpanded=true`，可下拉关闭且保留列表滚动。
+- **影响**：新增 `ui/components/HorizontalSwipeSwitch.kt`、`ui/player/PlayerQueueSwipe.kt`；同步 `OFFLINE_CACHE`、`MOTION`、`PLAYLISTS_STATS`、`UI_ARCHITECTURE`、`DESIGN_SYSTEM`、`DEBUGGING` 与架构守卫；不修改数据结构与持久化格式。

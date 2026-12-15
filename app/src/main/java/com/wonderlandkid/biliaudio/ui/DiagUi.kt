@@ -22,6 +22,9 @@ internal object DiagTag {
 
     /** 全局主题：封面取色种子变化。 */
     const val THEME = "Theme"
+
+    /** 听歌统计：预览口径与详情榜单切换。 */
+    const val STATS = "Stats"
 }
 
 /** 播放进度统一格式化为 3 位小数（固定 Locale，避免逗号小数点）。 */

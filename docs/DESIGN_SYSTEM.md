@@ -5,7 +5,8 @@
 > 目标：先选“页面种类”，再选“组件种类”，最后只填内容；不再每个页面自己决定卡片/留白/字号。
 > 本文是 UI 的**唯一组件目录**；新增页面先查这里，找不到合适组件再新增，不能页面内手写同类实现。
 > 一致性由 `app/src/test/java/com/wonderlandkid/biliaudio/ui/UiArchitectureConsistencyTest.kt` 做源码级守卫
-> （v0.31.1 起 7 条：空点击 / T2 默认壳 / 发现页标准模板 / 设置组头 / 迷你条留白 / 页面转场唯一来源 / 禁止硬编码颜色）。
+> （v0.109.4 起 14 条：空点击 / T2 默认壳 / 发现页标准模板 / 设置组头与单动作行 / 迷你条留白 / 页面转场唯一来源 /
+> 禁止硬编码颜色 / 导入标签与本地文件夹 / 操作菜单图标 / 频谱分页连续性 / 统计左右滑动 / 封面队列上滑与 Sheet 跳过半展开）。
 > 页面清单、分类与例外登记见 [PAGE_INVENTORY.md](PAGE_INVENTORY.md)。
 
 ## 1. 页面种类（先选类型）
@@ -109,6 +110,7 @@
 | 组件 | 用途 |
 | --- | --- |
 | `BiliContentTabs` | 在同一页面切换内容区域 |
+| `horizontalSwipeSwitch` | 统计预览卡/详情榜单左右滑动切换；只消费水平拖拽阈值后的移动，保留子项点击与纵向滚动 |
 | `SingleChoiceSegmentedButtonRow` | 切换表单中的单选模式 |
 | `ButtonGroup` + `ToggleButton` | 互斥单选连接按钮组（发现页统计口径、响度管理目标三档），空间不足进入溢出菜单 |
 | `BiliDestructiveConfirmation` | 显示危险操作的影响、执行中状态和可重试错误 |
@@ -157,9 +159,12 @@
 - 详情页必须使用 `BiliDetailScaffold`；
 - UI 层禁止 `onClick = {}` 空实现；
 - 发现页必须用 `BiliSection`/`BiliAlbumRow`，不能恢复私有卡片；
-- 设置卡片必须用 `BiliGroupHeader`，不能恢复私有首行；
-- 设置页单动作行必须整行可点，不能再放同名「选择文件夹」按钮；
-- 导入页分栏使用「BV 号 / 搜索 / 归档 / 本地」短标签；
-- 有新迷你条的列表必须用 `BiliLayout.contentBottomWithMiniPlayer`，不能硬编码 96dp。
+- 设置卡片必须用 `BiliGroupHeader`，单动作行必须整行可点；
+- 导入页短标签与本地文件夹导入、操作菜单图标；
+- 详情列表底部留白由导航容器负责，使用 `BiliLayout.pageBottom`；
+- 页面转场只在导航层定义，页面/组件不得硬编码颜色；
+- 实时频谱订阅位于封面/歌词分页之外，翻页不重启；
+- 统计预览卡与详情页支持水平滑动，保留按钮/Tab 与纵向滚动；
+- 完全展开封面页上滑打开当前队列，复用 `ModalBottomSheet` 且跳过半展开。
 
 新增组件时，同步更新本文档与守卫测试；否则视为未完成。

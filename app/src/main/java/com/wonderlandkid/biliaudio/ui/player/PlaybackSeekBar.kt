@@ -92,33 +92,38 @@ private fun rememberLiveLevels(playing: Boolean, discontinuity: Long): State<Flo
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, playing, discontinuity) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            val targets = if (playing) LiveSpectrum.levels() else kotlinx.coroutines.flow.flowOf(quiet)
-            val samples = targets.conflate().produceIn(this)
-            var interval = SPECTRUM_INTERVAL_MS.toFloat()
-            var lastSample = 0L
-            var reportedGap = false
-            fun accept(raw: FloatArray, now: Long): FloatArray {
-                if (lastSample != 0L) {
-                    val gap = (now - lastSample) / 1_000_000f
-                    interval = updateInterval(interval, gap)
-                    if (!reportedGap && gap > 100f) {
-                        reportedGap = true
-                        Diag.log(DiagTag.NOW_PLAYING, "spectrum sample gapMs=${gap.toInt()}")
+            if (playing) Diag.log(DiagTag.NOW_PLAYING, "spectrum live session START")
+            try {
+                val targets = if (playing) LiveSpectrum.levels() else kotlinx.coroutines.flow.flowOf(quiet)
+                val samples = targets.conflate().produceIn(this)
+                var interval = SPECTRUM_INTERVAL_MS.toFloat()
+                var lastSample = 0L
+                var reportedGap = false
+                fun accept(raw: FloatArray, now: Long): FloatArray {
+                    if (lastSample != 0L) {
+                        val gap = (now - lastSample) / 1_000_000f
+                        interval = updateInterval(interval, gap)
+                        if (!reportedGap && gap > 100f) {
+                            reportedGap = true
+                            Diag.log(DiagTag.NOW_PLAYING, "spectrum sample gapMs=${gap.toInt()}")
+                        }
+                    }
+                    lastSample = now
+                    return softenBands(raw)
+                }
+                for (initial in samples) {
+                    var target = accept(initial, System.nanoTime())
+                    var lastFrame = 0L
+                    while (!output.value.contentEquals(target)) {
+                        val frame = withFrameNanos { it }
+                        samples.tryReceive().getOrNull()?.let { target = accept(it, System.nanoTime()) }
+                        val dt = if (lastFrame == 0L) 8f else ((frame - lastFrame) / 1_000_000f).coerceAtMost(24f)
+                        lastFrame = frame
+                        output.value = smoothFrame(output.value, target, dt, interval)
                     }
                 }
-                lastSample = now
-                return softenBands(raw)
-            }
-            for (initial in samples) {
-                var target = accept(initial, System.nanoTime())
-                var lastFrame = 0L
-                while (!output.value.contentEquals(target)) {
-                    val frame = withFrameNanos { it }
-                    samples.tryReceive().getOrNull()?.let { target = accept(it, System.nanoTime()) }
-                    val dt = if (lastFrame == 0L) 8f else ((frame - lastFrame) / 1_000_000f).coerceAtMost(24f)
-                    lastFrame = frame
-                    output.value = smoothFrame(output.value, target, dt, interval)
-                }
+            } finally {
+                if (playing) Diag.log(DiagTag.NOW_PLAYING, "spectrum live session STOP")
             }
         }
     }

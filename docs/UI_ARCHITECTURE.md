@@ -30,13 +30,16 @@
   （`BiliGroup` + 左右 `Spacing.lg` 外边距 + 右上角操作）；详情：
   - 随机专辑：换一批/导入；单条打开专辑；
   - 我的歌单：查看全部 → Playlists；
-  - 听歌统计：预览可切换「专辑时长 / 歌曲次数」（持久化 `AppSettings.homeStatsMode`），
-    查看全部 → Stats；
+  - 听歌统计：预览卡可点击或左右滑动切换「专辑时长 / 歌曲次数」（持久化 `AppSettings.homeStatsMode`），
+    查看全部 → Stats；详情页同样支持左右滑动切换两个榜单；
   - 最近播放：查看全部 → RecentAlbums（详情最多 10 张）；
 - **T2 一律用 `BiliDetailScaffold`**（或复杂页面至少用 `BiliTopBar`）；当前无例外。
   禁止在页面里手写 `Row { IconButton(back); Text(title) }` 式顶栏；
 - **T3 不使用 T1/T2 模板**：全屏、insets、关闭手势都由页面自己管；
   歌词是「正在播放」页内部左右滑动的第二页（v0.28.0 起），不是独立路由/覆盖层，底部进度与控制不跟页；
+  完全展开的封面页可从下往上滑打开当前队列（原队列按钮保留），队列复用 `ModalBottomSheet` + `PlaylistPanel`，
+  只允许 Hidden/Expanded（等价 `skipPartiallyExpanded=true`），可下拉关闭且保留列表滚动；
+  上滑手势不覆盖进度条、横滑、歌词页滚动、顶部下拉热区与迷你条；
 - **T4 不要再复制一套 `ModalBottomSheet` 的配置**，优先复用现有组件。
 
 ## 2. 层级页面模板

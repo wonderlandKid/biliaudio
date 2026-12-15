@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
 import com.wonderlandkid.biliaudio.data.model.Playlist
+import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.AlbumHeroCarousel
 import com.wonderlandkid.biliaudio.ui.components.BiliAlbumRow
@@ -58,9 +59,11 @@ import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.coverModel
+import com.wonderlandkid.biliaudio.ui.components.horizontalSwipeSwitch
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.ui.theme.entrance
+import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.util.TimeUtils
 
 /**
@@ -345,46 +348,60 @@ private fun StatsPreviewSection(
             TextButton(onClick = onOpenAll) { Text("查看全部") }
         },
     ) {
-        StatsModeButtons(mode, onModeChange)
-        when (mode) {
-            HomeStatsMode.ALBUM_LISTEN_TIME -> {
-                if (albums.isEmpty()) {
-                    SectionEmptyRow("播放一些音乐后，这里会显示 Top 专辑。")
-                } else {
-                    albums.take(4).forEach { stat ->
-                        BiliAlbumRow(
-                            album = stat.album,
-                            onClick = { onOpenAlbum(stat.album.id) },
-                            trailingText = TimeUtils.formatHumanDuration(stat.listenedMs),
-                        )
+        fun switchMode(target: HomeStatsMode?, source: String) {
+            if (target == null || target == mode) return
+            Diag.log(DiagTag.STATS, "home stats mode=${target.name} source=$source")
+            onModeChange(target)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalSwipeSwitch(
+                    onSwipeNext = { switchMode(HomeStatsMode.entries.getOrNull(mode.ordinal + 1), "swipe") },
+                    onSwipePrevious = { switchMode(HomeStatsMode.entries.getOrNull(mode.ordinal - 1), "swipe") },
+                ),
+        ) {
+            StatsModeButtons(mode, onModeChange = { switchMode(it, "button") })
+            when (mode) {
+                HomeStatsMode.ALBUM_LISTEN_TIME -> {
+                    if (albums.isEmpty()) {
+                        SectionEmptyRow("播放一些音乐后，这里会显示 Top 专辑。")
+                    } else {
+                        albums.take(4).forEach { stat ->
+                            BiliAlbumRow(
+                                album = stat.album,
+                                onClick = { onOpenAlbum(stat.album.id) },
+                                trailingText = TimeUtils.formatHumanDuration(stat.listenedMs),
+                            )
+                        }
                     }
                 }
-            }
 
-            HomeStatsMode.TRACK_PLAY_COUNT -> {
-                if (tracks.isEmpty()) {
-                    SectionEmptyRow("播放一些歌曲后，这里会显示 Top 歌曲。")
-                } else {
-                    tracks.take(4).forEach { stat ->
-                        BiliGroupItem(
-                            title = stat.song.track.title,
-                            subtitle = "${stat.song.album.artist} · ${stat.song.album.title}",
-                            onClick = { onOpenAlbum(stat.song.album.id) },
-                            leading = {
-                                CoverImage(
-                                    url = stat.song.coverModel(),
-                                    modifier = Modifier.size(48.dp),
-                                    cornerRadius = 12.dp,
-                                )
-                            },
-                            trailing = {
-                                Text(
-                                    text = "${stat.playCount} 次",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                        )
+                HomeStatsMode.TRACK_PLAY_COUNT -> {
+                    if (tracks.isEmpty()) {
+                        SectionEmptyRow("播放一些歌曲后，这里会显示 Top 歌曲。")
+                    } else {
+                        tracks.take(4).forEach { stat ->
+                            BiliGroupItem(
+                                title = stat.song.track.title,
+                                subtitle = "${stat.song.album.artist} · ${stat.song.album.title}",
+                                onClick = { onOpenAlbum(stat.song.album.id) },
+                                leading = {
+                                    CoverImage(
+                                        url = stat.song.coverModel(),
+                                        modifier = Modifier.size(48.dp),
+                                        cornerRadius = 12.dp,
+                                    )
+                                },
+                                trailing = {
+                                    Text(
+                                        text = "${stat.playCount} 次",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }

@@ -26,10 +26,10 @@
 | `Auth` | 启动登录态、refresh 结果（含网络失败保留缓存）、扫码阶段（WAITING/SCANNED/EXPIRED/SUCCESS）、退出登录；只记状态与布尔值 |
 | `Shell` | 导航壳：路由/Tab 切换、底栏高度、IME/mini inset、返回键、播放器展开/收起（settle/drag）、**progress 卡死告警** |
 | `Surface` | 播放器卡片阶段（`card phase=compact/moving/expanded`），阶段变化才记录 |
-| `NowPlaying` | 播放页：封面页 ↔ 歌词页、歌词页返回、播放列表面板开关、空态、标题布局交接（`heading layout=compact/expanded`） |
+| `NowPlaying` | 播放页：封面页 ↔ 歌词页、歌词页返回、播放列表面板开关（`playlist panel OPEN source=button/swipe`）、空态、标题布局交接（`heading layout=compact/expanded`）、实时频谱采样会话启停（`spectrum live session START/STOP`）与采样间隔告警 |
 | `Theme` | 全局主题种子色（封面取色/取色失败） |
 | `Settings` | 设置持久化失败、归档/用户数据导入导出失败 |
-| `Stats` | 听歌统计落库失败 |
+| `Stats` | 听歌统计落库失败、发现预览口径与详情榜单切换（`source=button/tab/swipe`） |
 | `Lyrics` | 歌词：自动匹配（`auto matched`）、在线搜索失败、解析失败、手动选源/本地导入、关闭/恢复；位置离散事件使用 `clock reanchor seq/pos`，只在序号变化时记录。专辑导入用 `album folder ready` 查看授权后的曲序，用 `album import confirmed` 确认保存 |
 | `LyricsApi` | 在线歌词接口请求（HTTP 失败/解析异常，失败静默返回空列表） |
 | `DesktopLyrics` | 桌面歌词窗口：控制器启停、悬浮窗授权/AppOps 变化、屏幕/锁屏、show/hide 原因、添加失败退避、锁定/位置更新失败、播放 end/stop/error；键盘避让记录 `ime inset bottom=…`、`press/drag cancelled by ime` |
@@ -72,6 +72,7 @@
     艺术家目录批量导入后，结果会列出未导入的专辑和原因；可单独选择失败的专辑目录重试。日志 `[Import] local folder imported=...` 汇总成功/跳过/失败数量。
     诊断日志 `Play` 的 `local audio ERROR` 记录专辑 ID、队列位置和错误码。
 12. **播放渐变与流光**：手动暂停时查看 `[Play] pause fade` 及随后 `playWhenReady=false`，检查 `[Surface] glow resume/paused`、`glow static animations=off` 及相位。若背景始终显示占位色，查看 `[Theme] cover appearance unavailable`；成功加载后有 `cover appearance updated neutral=...`。
+13. **播放队列上滑/关闭异常**：确认当前在完全展开的封面页（非歌词页、非迷你条、分页未滑动），且起手位置避开顶部 112dp 下拉热区；`[NowPlaying] playlist panel OPEN source=swipe` 表示上滑已触发，`source=button` 表示原队列按钮。队列 Sheet 在 `NowPlayingScreen` 以 `enabledValues = setOf(Hidden, Expanded)` 跳过半展开（等价 `skipPartiallyExpanded=true`）；下拉关闭由 `ModalBottomSheet` 接管，队列列表使用 `PlaylistPanel` 的 `LazyColumn` 保留滚动；进度条会先消费触摸，左右分页不会触发上滑。
 
 ## 2. 歌词相关
 

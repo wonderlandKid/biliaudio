@@ -1,20 +1,21 @@
 # 单元测试导航
 
-从 [测试源码](../app/src/test/java/com/wonderlandkid/biliaudio/) 按业务包查找。以下为 v0.107.1 的 390 个 JUnit 测试方法，一行输入样例不单独计数。
+从 [测试源码](../app/src/test/java/com/wonderlandkid/biliaudio/) 按业务包查找。以下为 v0.109.4 的 422 个 JUnit 测试方法，一行输入样例不单独计数。
 
 | 目录 | 项数 | 关注点 |
 | --- | ---: | --- |
 | data/lyrics | 91 | 歌词格式、译文、匹配、时钟和时间轴 |
-| data/impl | 89 | 导入、缓存、归档、备份和旧数据清理 |
-| data/net | 41 | 链接、签名、登录、音轨选择和接口解析 |
+| data/impl | 107 | 导入、缓存、归档、备份和旧数据清理 |
+| data/net | 42 | 链接、签名、登录、音轨选择和接口解析 |
 | player 根目录 | 41 | 播放队列、分曲、错误提示、恢复、音量与频谱 |
-| player/loudness | 9 | 输出电平、 参考音、双门限、覆盖、增益与 PCM 边界 |
+| player/loudness | 14 | 输出电平、 参考音、双门限、覆盖、增益与 PCM 边界 |
 | player/lyrics | 29 | 歌词会话生命周期、兼容性、播放同步和来源 |
 | player/desktop | 23 | 桌面歌词显示、位置、滚动和通知操作 |
-| ui/player 及其子目录 | 17 | 封面布局、进度条、与逐字填充 |
+| ui/player 及其子目录 | 20 | 封面布局、进度条、逐字填充、队列上滑 |
+| ui/components | 2 | 统计横向滑动方向判定 |
 | ui/theme | 13 | 封面取色、流光和对比度 |
 | ui/imports、ui/library、ui/lyrics | 15 | 导入草稿、艺术家队列、歌词导入键 |
-| ui 根目录 | 11 | UI 架构守卫 |
+| ui 根目录 | 14 | UI 架构守卫（含频谱连续性、统计滑动、队列上滑与 Sheet 守卫） |
 | util | 11 | 时间工具和应用可见性 |
 
 ## 如何添加用例

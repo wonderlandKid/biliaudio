@@ -54,6 +54,8 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 
+internal val PlayerTopDragZoneHeight = 112.dp
+
 /** 卡片边界同时约束材质、播放器布局与触控区域。见 docs/DECISIONS.md D92。 */
 @Composable
 internal fun PlayerSurfaceLayer(
@@ -202,7 +204,10 @@ internal fun PlayerSurfaceLayer(
         Box(
             Modifier
                 .absoluteOffset(inset, if (compact) maxHeight else top + hotZoneInset)
-                .size((availableWidth - inset * 2 - 48.dp).coerceAtLeast(0.dp), minOf(112.dp, (height - hotZoneInset).coerceAtLeast(0.dp)))
+                .size(
+                    (availableWidth - inset * 2 - 48.dp).coerceAtLeast(0.dp),
+                    minOf(PlayerTopDragZoneHeight, (height - hotZoneInset).coerceAtLeast(0.dp)),
+                )
                 .then(dragModifier),
         )
     }

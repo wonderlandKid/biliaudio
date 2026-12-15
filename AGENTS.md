@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.109.3**（设置首页顺序整理）
+- **版本：v0.109.4**（播放页频谱连续性、队列上滑与统计手势切换）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**414 个**（v0.109.3；含 11 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
+- 单元测试：**422 个**（v0.109.4；含 14 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.109.3: 414 个，检查点由审查方执行）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.109.4: 422 个，检查点单测由审查方执行）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -55,7 +55,8 @@ scripts/screenshot.sh home 8
    保留选中反馈、操作与 ≥48dp 触控范围；设置卡、汇总卡、表单/导入预览卡和分曲编辑行保留卡片。
 4. **信息架构（v0.31.0）**：音乐库只做搜索；发现页不放搜索栏，四个 4 条预览区块按
    最近播放 → 听歌统计 → 我的歌单 → 随机专辑排列（详情从右上角进入；最近播放详情 10 张）；
-   听歌统计预览可切专辑时长/歌曲次数，选择持久化到 `AppSettings.homeStatsMode`；
+   听歌统计预览卡与详情页均支持左右滑动切换专辑时长/歌曲次数，预览选择持久化到
+   `AppSettings.homeStatsMode`；保留按钮/Tab 点击、纵向滚动与原持久化行为；
    设置卡片首行用 `BiliGroupHeader` 统一图标/标题/副标题；缓存管理属于设备维护，放设置。
    设置首页（v0.109.3）分区顺序：页头/账号 → 播放（音质、在线播放优先、响度管理、播放进度条）→
    桌面歌词（API 26+ 独立分区，保留开启后的位置选项）→ 外观（深色模式）→ 存储（缓存管理、歌词管理）→
@@ -126,6 +127,12 @@ scripts/screenshot.sh home 8
      顶部下拉热区独立常驻，完整展开时从状态栏下方开始（112dp）。
      歌词左对齐，收起后保留当前页。歌词页沿用标题淡隐交接，封面和基础播放键只在迷你条位置于
      收起末段渐显，展开初段反向淡出；
+     实时频谱订阅与平滑状态提升到封面/歌词分页之外，左右翻页回切保持连续，不重启、不清零；
+     暂停、切歌、收起与后台仍停止采样以节能；
+     完全展开的封面页从下往上滑打开当前队列（原播放列表按钮照常），仅在封面页静止展开时生效；
+     队列复用现有 `ModalBottomSheet` + `PlaylistPanel`，只允许 Hidden/Expanded（等价
+     skipPartiallyExpanded=true），支持下拉关闭且保留列表滚动；手势避开进度条、横向分页、
+     歌词页滚动、顶部 112dp 下拉热区与迷你条；
      播放模式为单按钮四态（随机/顺序/列表循环/单曲循环），底部第五个按钮为播放列表；
      曲名/艺术家在页面顶部（曲名默认 34sp，长标题最低 24sp）共用；**全局主题从当前播放封面取种子色**（AppTheme 级别，
      发现/音乐库/设置/详情/播放页/歌词页/底栏统一；按代表色面积取色，彩色用 Fidelity，近灰封面使用灰阶。专辑预览、播放页与歌词页共用基于封面取色的背景。冷启动恢复上次保存的种子色，首次安装使用品牌粉）；进度条为 `PlaybackSeekBar` 的 整曲响度 / 实时频谱轨道（设置 → 播放 → 播放进度条）（拖动 seek）；
@@ -200,7 +207,7 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.109.3 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.109.4 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |
