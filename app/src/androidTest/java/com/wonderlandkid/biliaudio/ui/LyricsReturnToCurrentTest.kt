@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
@@ -37,6 +38,7 @@ import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.ui.player.lyrics.LYRIC_LIST_TEST_TAG
 import com.wonderlandkid.biliaudio.ui.player.lyrics.LYRIC_RETURN_BUTTON_TEST_TAG
 import com.wonderlandkid.biliaudio.ui.player.lyrics.LyricReturnButtonState
+import com.wonderlandkid.biliaudio.ui.player.lyrics.LyricsActionSurface
 import com.wonderlandkid.biliaudio.ui.player.lyrics.LyricsBottomControls
 import com.wonderlandkid.biliaudio.ui.player.lyrics.SyncedLyricsList
 import org.junit.Assert.assertEquals
@@ -176,6 +178,50 @@ class LyricsReturnToCurrentTest {
         assertTrue(wideReturn.right <= wideActionOne.left)
     }
 
+    @Test
+    fun bottomActionsShareMinimumTouchHeight() {
+        compose.setContent {
+            MaterialTheme {
+                Box(
+                    modifier = Modifier
+                        .width(480.dp)
+                        .height(200.dp),
+                ) {
+                    LyricsBottomControls(
+                        returnState = LyricReturnButtonState.CurrentBelow,
+                        onReturnClick = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) {
+                        LyricsActionSurface(
+                            onClick = {},
+                            contentDescription = "歌词来源",
+                            modifier = Modifier.testTag("lyric_source_action"),
+                        ) {
+                            Text("歌词来源")
+                        }
+                        LyricsActionSurface(
+                            onClick = {},
+                            contentDescription = "歌词时间偏移",
+                            modifier = Modifier.testTag("lyric_offset_action"),
+                        ) {
+                            Text("+0.3s")
+                        }
+                    }
+                }
+            }
+        }
+
+        val returnBounds = compose.onNodeWithTag(LYRIC_RETURN_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        val sourceBounds = compose.onNodeWithTag("lyric_source_action").getUnclippedBoundsInRoot()
+        val offsetBounds = compose.onNodeWithTag("lyric_offset_action").getUnclippedBoundsInRoot()
+        listOf(returnBounds, sourceBounds, offsetBounds).forEach { bounds ->
+            assertTrue("操作触控高度至少 48dp", bounds.touchHeightDp >= 48f)
+            assertTrue("操作触控宽度至少 48dp", bounds.touchWidthDp >= 48f)
+        }
+        assertEquals(returnBounds.touchHeightDp, sourceBounds.touchHeightDp, 0.5f)
+        assertEquals(sourceBounds.touchHeightDp, offsetBounds.touchHeightDp, 0.5f)
+    }
+
     private fun testTimeline(): LyricsTimeline =
         LyricsTimeline.of(
             (0 until 24).map { index ->
@@ -204,6 +250,9 @@ class LyricsReturnToCurrentTest {
 
     private fun DpRect.overlaps(other: DpRect): Boolean =
         left < other.right && other.left < right && top < other.bottom && other.top < bottom
+
+    private val DpRect.touchWidthDp: Float get() = right.value - left.value
+    private val DpRect.touchHeightDp: Float get() = bottom.value - top.value
 }
 
 @Composable

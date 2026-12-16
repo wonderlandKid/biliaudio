@@ -198,6 +198,38 @@ class UiArchitectureConsistencyTest {
         val swipe = source("components/HorizontalSwipeSwitch.kt")
         assertTrue("只识别水平拖拽，避免抢占纵向滚动", swipe.contains("awaitHorizontalTouchSlopOrCancellation("))
         assertFalse("不能吞掉点击", swipe.contains("detectTapGestures"))
+        assertFalse("统计切换不再使用 StatsFade 交叉淡化", home.contains("StatsFade") || stats.contains("StatsFade"))
+        assertFalse("StatsFade 组件应删除，避免死代码", File(uiRoot, "stats/StatsFade.kt").exists())
+        val previewBody = home.substringAfter("private fun StatsPreviewSection(")
+        assertTrue("统计预览列表使用错峰入场", previewBody.contains("rememberListEntranceModifier("))
+        assertTrue("固定口径按钮在列表入场之前，不随列表移动", previewBody.indexOf("StatsModeButtons(") <
+            previewBody.indexOf("rememberListEntranceModifier("))
+        assertTrue("统计详情榜单使用错峰入场", stats.contains("rememberListEntranceModifier("))
+        assertFalse("统计详情移除交叉淡化后标题与 Tab 固定", stats.contains("StatsFade"))
+    }
+
+    @Test
+    fun `lyrics bottom actions share one theme surface`() {
+        val controls = source("player/lyrics/LyricsBottomControls.kt")
+        val pane = source("player/lyrics/NowPlayingLyricsPane.kt")
+        assertTrue("共享操作表面应定义在 LyricsBottomControls.kt", controls.contains("internal fun LyricsActionSurface("))
+        val returnButton = controls.substringAfter("private fun LyricReturnButton(")
+        assertTrue("回到当前句复用共享操作表面", returnButton.contains("LyricsActionSurface("))
+        assertTrue("共享表面使用主题圆角", controls.contains("MaterialTheme.shapes.medium"))
+        assertTrue("共享表面使用主题底色", controls.contains("surfaceContainerHigh"))
+        assertTrue("共享表面保留阴影", controls.contains("shadowElevation = 2.dp"))
+        assertTrue("三个操作至少 48dp 触控", controls.contains("48.dp"))
+        assertFalse("歌词面板不能再私有定义操作表面", pane.contains("fun LyricsActionSurface("))
+        assertTrue("歌词来源与偏移继续复用共享表面", pane.split("LyricsActionSurface(").size - 1 >= 2)
+    }
+
+    @Test
+    fun `covered current track drops theme circle and keeps outlined equalizer`() {
+        val row = source("components/TrackRow.kt")
+        assertFalse("有封面当前曲目不应再叠主题色圆形遮罩", row.contains("colorScheme.primary, CircleShape"))
+        assertFalse("移除 26dp 圆形叠层", row.contains(".size(26.dp)"))
+        assertTrue("封面指示器带细描边以适配深浅封面对比度", row.contains("outlineColor"))
+        assertTrue("无封面当前曲目保持主题色指示", row.contains("PlayingIndicator(isPlaying, MaterialTheme.colorScheme.primary)"))
     }
 
     @Test

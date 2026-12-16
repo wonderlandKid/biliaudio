@@ -1,6 +1,5 @@
 package com.wonderlandkid.biliaudio.ui.home
 
-import com.wonderlandkid.biliaudio.ui.stats.StatsFade
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,8 +61,10 @@ import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.components.horizontalSwipeSwitch
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
+import com.wonderlandkid.biliaudio.ui.theme.EntranceTracker
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.ui.theme.entrance
+import com.wonderlandkid.biliaudio.ui.theme.rememberListEntranceModifier
 import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.util.TimeUtils
 
@@ -129,6 +130,8 @@ private fun HomeContent(
     modifier: Modifier = Modifier,
 ) {
     val miniPlayerInset = com.wonderlandkid.biliaudio.ui.navigation.LocalMiniPlayerContentInset.current
+    val firstScreenEntrance = remember { mutableSetOf<Int>() }
+    val statsEntranceTracker = remember(state.statsMode) { EntranceTracker() }
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
@@ -155,7 +158,7 @@ private fun HomeContent(
 
             else -> {
                 item(key = "recent") {
-                    Box(modifier = Modifier.entrance(order = 0)) {
+                    Box(modifier = homeEntranceModifier(0, firstScreenEntrance)) {
                         RecentPreviewSection(
                             albums = state.recentAlbums,
                             onOpenAlbum = onOpenAlbum,
@@ -164,7 +167,7 @@ private fun HomeContent(
                     }
                 }
                 item(key = "stats") {
-                    Box(modifier = Modifier.entrance(order = 1)) {
+                    Box(modifier = homeEntranceModifier(1, firstScreenEntrance)) {
                         StatsPreviewSection(
                             mode = state.statsMode,
                             albums = state.statsAlbums,
@@ -172,11 +175,12 @@ private fun HomeContent(
                             onModeChange = onStatsModeChange,
                             onOpenAlbum = onOpenAlbum,
                             onOpenAll = onOpenStats,
+                            entranceTracker = statsEntranceTracker,
                         )
                     }
                 }
                 item(key = "playlists") {
-                    Box(modifier = Modifier.entrance(order = 2)) {
+                    Box(modifier = homeEntranceModifier(2, firstScreenEntrance)) {
                         PlaylistsPreviewSection(
                             playlists = state.playlists,
                             totalCount = state.playlistCount,
@@ -186,7 +190,7 @@ private fun HomeContent(
                     }
                 }
                 item(key = "random") {
-                    Box(modifier = Modifier.entrance(order = 3)) {
+                    Box(modifier = homeEntranceModifier(3, firstScreenEntrance)) {
                         RandomAlbumsSection(
                             albums = state.randomAlbums,
                             onOpenAlbum = onOpenAlbum,
@@ -202,6 +206,10 @@ private fun HomeContent(
         }
     }
 }
+
+@Composable
+private fun homeEntranceModifier(order: Int, played: MutableSet<Int>): Modifier =
+    if (remember { played.add(order) }) Modifier.entrance(order = order) else Modifier
 
 @Composable
 private fun HomeHeader() {
@@ -338,6 +346,7 @@ private fun StatsPreviewSection(
     onModeChange: (HomeStatsMode) -> Unit,
     onOpenAlbum: (Long) -> Unit,
     onOpenAll: () -> Unit,
+    entranceTracker: EntranceTracker,
 ) {
     BiliSection(
         title = "听歌统计",
@@ -363,48 +372,52 @@ private fun StatsPreviewSection(
                 ),
         ) {
             StatsModeButtons(mode, onModeChange = { switchMode(it, "button") })
-            StatsFade(mode) { displayed ->
-                Column {
-                    when (displayed) {
-                        HomeStatsMode.ALBUM_LISTEN_TIME -> {
-                            if (albums.isEmpty()) {
+            Column {
+                when (mode) {
+                    HomeStatsMode.ALBUM_LISTEN_TIME -> {
+                        if (albums.isEmpty()) {
+                            Box(modifier = rememberListEntranceModifier(0, entranceTracker)) {
                                 SectionEmptyRow("播放一些音乐后，这里会显示 Top 专辑。")
-                            } else {
-                                albums.take(4).forEach { stat ->
-                                    BiliAlbumRow(
-                                        album = stat.album,
-                                        onClick = { onOpenAlbum(stat.album.id) },
-                                        trailingText = TimeUtils.formatHumanDuration(stat.listenedMs),
-                                    )
-                                }
+                            }
+                        } else {
+                            albums.take(4).forEachIndexed { index, stat ->
+                                BiliAlbumRow(
+                                    album = stat.album,
+                                    onClick = { onOpenAlbum(stat.album.id) },
+                                    modifier = rememberListEntranceModifier(index, entranceTracker),
+                                    trailingText = TimeUtils.formatHumanDuration(stat.listenedMs),
+                                )
                             }
                         }
+                    }
 
-                        HomeStatsMode.TRACK_PLAY_COUNT -> {
-                            if (tracks.isEmpty()) {
+                    HomeStatsMode.TRACK_PLAY_COUNT -> {
+                        if (tracks.isEmpty()) {
+                            Box(modifier = rememberListEntranceModifier(0, entranceTracker)) {
                                 SectionEmptyRow("播放一些歌曲后，这里会显示 Top 歌曲。")
-                            } else {
-                                tracks.take(4).forEach { stat ->
-                                    BiliGroupItem(
-                                        title = stat.song.track.title,
-                                        subtitle = "${stat.song.album.artist} · ${stat.song.album.title}",
-                                        onClick = { onOpenAlbum(stat.song.album.id) },
-                                        leading = {
-                                            CoverImage(
-                                                url = stat.song.coverModel(),
-                                                modifier = Modifier.size(48.dp),
-                                                cornerRadius = 12.dp,
-                                            )
-                                        },
-                                        trailing = {
-                                            Text(
-                                                text = "${stat.playCount} 次",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        },
-                                    )
-                                }
+                            }
+                        } else {
+                            tracks.take(4).forEachIndexed { index, stat ->
+                                BiliGroupItem(
+                                    title = stat.song.track.title,
+                                    subtitle = "${stat.song.album.artist} · ${stat.song.album.title}",
+                                    onClick = { onOpenAlbum(stat.song.album.id) },
+                                    modifier = rememberListEntranceModifier(index, entranceTracker),
+                                    leading = {
+                                        CoverImage(
+                                            url = stat.song.coverModel(),
+                                            modifier = Modifier.size(48.dp),
+                                            cornerRadius = 12.dp,
+                                        )
+                                    },
+                                    trailing = {
+                                        Text(
+                                            text = "${stat.playCount} 次",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                )
                             }
                         }
                     }

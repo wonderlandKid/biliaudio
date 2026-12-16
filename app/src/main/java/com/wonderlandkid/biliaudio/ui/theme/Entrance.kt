@@ -2,7 +2,9 @@ package com.wonderlandkid.biliaudio.ui.theme
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,7 +27,7 @@ private const val EntranceTranslationDp = 24f
 fun Modifier.entrance(
     order: Int = 0,
     play: Boolean = true,
-    replayKey: Int = 0,
+    replayKey: Any? = 0,
 ): Modifier = composed {
     // 始终从 0 开始：`play` 在页面首帧后才变 true 时仍能播放完整入场。
     // （v0.8.3 的 bug：play=false 时初始化为 1，之后 play=true 动画从 1→1 无效果，
@@ -55,4 +57,28 @@ fun Modifier.entrance(
         alpha = p
         translationY = (1f - p) * EntranceTranslationDp.dp.toPx()
     }
+}
+
+/** 切换型列表的入场追踪：每轮切换创建一个 tracker，只记录本轮已播放的 order。 */
+@Stable
+internal class EntranceTracker {
+    private val played = mutableSetOf<Int>()
+
+    fun shouldPlay(order: Int): Boolean = played.add(order)
+}
+
+/**
+ * 列表切换入场：复用「淡入 + 上浮」与错峰参数；
+ * 同一 tracker 内滚动回收后重新进入返回静态 Modifier，模式/榜单变化时新建 tracker 重播。
+ */
+@Composable
+internal fun rememberListEntranceModifier(
+    order: Int,
+    tracker: EntranceTracker,
+    maxItems: Int = Int.MAX_VALUE,
+): Modifier {
+    val shouldPlay = remember(tracker, order) {
+        order < maxItems && tracker.shouldPlay(order)
+    }
+    return if (shouldPlay) Modifier.entrance(order = order, replayKey = tracker) else Modifier
 }

@@ -1,15 +1,17 @@
 package com.wonderlandkid.biliaudio.ui.player.lyrics
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +25,7 @@ import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 internal const val LYRIC_RETURN_BUTTON_TEST_TAG = "lyric_return_current"
 private const val LYRIC_RETURN_BUTTON_DESCRIPTION = "回到当前歌词"
+private val LyricsActionMinTouch = 48.dp
 
 /**
  * 歌词底部浮动控件层：来源/偏移固定在右下，回顾按钮在左下；
@@ -90,16 +93,47 @@ private fun LyricReturnButton(
     onClick: () -> Unit,
 ) {
     val currentAbove = state == LyricReturnButtonState.CurrentAbove
-    FilledTonalIconButton(
+    LyricsActionSurface(
         onClick = onClick,
         modifier = Modifier
-            .size(48.dp)
-            .testTag(LYRIC_RETURN_BUTTON_TEST_TAG)
-            .semantics { contentDescription = LYRIC_RETURN_BUTTON_DESCRIPTION },
+            .testTag(LYRIC_RETURN_BUTTON_TEST_TAG),
+        contentDescription = LYRIC_RETURN_BUTTON_DESCRIPTION,
     ) {
         Icon(
             imageVector = if (currentAbove) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
             contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/**
+ * 歌词底部三个操作（回顾当前句 / 来源 / 偏移）共用的圆角矩形表面：
+ * 主题形状、底色、阴影与最小 48dp 触控区统一在这里维护。
+ */
+@Composable
+internal fun LyricsActionSurface(
+    onClick: () -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .defaultMinSize(minWidth = LyricsActionMinTouch, minHeight = LyricsActionMinTouch)
+            .semantics { this.contentDescription = contentDescription },
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        shadowElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Spacing.md),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
         )
     }
 }

@@ -32,9 +32,13 @@ import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.components.horizontalSwipeSwitch
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
+import com.wonderlandkid.biliaudio.ui.theme.EntranceTracker
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import com.wonderlandkid.biliaudio.ui.theme.rememberListEntranceModifier
 import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.util.TimeUtils
+
+private const val STATS_ENTRANCE_MAX_ITEMS = 12
 
 /** 听歌统计（发现 → 听歌统计）。 */
 @Composable
@@ -52,6 +56,7 @@ fun StatsScreen(
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
+    val listEntranceTracker = remember(selectedTab) { EntranceTracker() }
     val labels = listOf("专辑时长", "歌曲次数")
     fun selectTab(index: Int, source: String) {
         val target = index.coerceIn(0, labels.lastIndex)
@@ -74,29 +79,30 @@ fun StatsScreen(
                     onSwipePrevious = { selectTab(selectedTab - 1, "swipe") },
                 ),
         ) {
-            StatsFade(selectedTab) { tab ->
-                StatsSummaryCard(
-                    totalListenedMs = state.totalListenedMs,
-                    totalPlayCount = state.totalPlayCount,
-                    showPlayCount = tab == 1,
-                )
-            }
+            StatsSummaryCard(
+                totalListenedMs = state.totalListenedMs,
+                totalPlayCount = state.totalPlayCount,
+                showPlayCount = selectedTab == 1,
+            )
             BiliContentTabs(
                 labels = labels,
                 selectedIndex = selectedTab,
                 onSelect = { selectTab(it, "tab") },
             )
-            StatsFade(selectedTab) { tab ->
-                when {
-                    state.isLoading -> LoadingBox(modifier = Modifier.fillMaxSize())
-                    tab == 0 -> AlbumStatsList(state.albumStats, onOpenAlbum)
-                    else -> TrackStatsList(
-                        stats = state.trackStats,
-                        currentTrackId = state.currentTrackId,
-                        isPlaying = state.isPlaying,
-                        onPlaySong = viewModel::playSong,
-                    )
-                }
+            when {
+                state.isLoading -> LoadingBox(modifier = Modifier.fillMaxSize())
+                selectedTab == 0 -> AlbumStatsList(
+                    stats = state.albumStats,
+                    onOpenAlbum = onOpenAlbum,
+                    entranceTracker = listEntranceTracker,
+                )
+                else -> TrackStatsList(
+                    stats = state.trackStats,
+                    currentTrackId = state.currentTrackId,
+                    isPlaying = state.isPlaying,
+                    onPlaySong = viewModel::playSong,
+                    entranceTracker = listEntranceTracker,
+                )
             }
         }
     }
@@ -129,7 +135,11 @@ private fun StatsSummaryCard(
 }
 
 @Composable
-private fun AlbumStatsList(stats: List<AlbumListeningUi>, onOpenAlbum: (Long) -> Unit) {
+private fun AlbumStatsList(
+    stats: List<AlbumListeningUi>,
+    onOpenAlbum: (Long) -> Unit,
+    entranceTracker: EntranceTracker,
+) {
     if (stats.isEmpty()) {
         EmptyState(
             title = "还没有听歌数据",
@@ -154,6 +164,11 @@ private fun AlbumStatsList(stats: List<AlbumListeningUi>, onOpenAlbum: (Long) ->
                 subtitle = item.album.artist,
                 durationMs = null,
                 onClick = { onOpenAlbum(item.album.id) },
+                modifier = rememberListEntranceModifier(
+                    order = index,
+                    tracker = entranceTracker,
+                    maxItems = STATS_ENTRANCE_MAX_ITEMS,
+                ),
                 index = index,
                 leading = {
                     CoverImage(
@@ -180,6 +195,7 @@ private fun TrackStatsList(
     currentTrackId: Long?,
     isPlaying: Boolean,
     onPlaySong: (TrackWithAlbum) -> Unit,
+    entranceTracker: EntranceTracker,
 ) {
     if (stats.isEmpty()) {
         EmptyState(
@@ -205,6 +221,11 @@ private fun TrackStatsList(
                 subtitle = "${item.song.album.artist} · ${item.song.album.title}",
                 durationMs = item.song.track.durationMs,
                 onClick = { onPlaySong(item.song) },
+                modifier = rememberListEntranceModifier(
+                    order = index,
+                    tracker = entranceTracker,
+                    maxItems = STATS_ENTRANCE_MAX_ITEMS,
+                ),
                 index = index,
                 isCurrent = item.song.track.id == currentTrackId,
                 isPlaying = isPlaying,

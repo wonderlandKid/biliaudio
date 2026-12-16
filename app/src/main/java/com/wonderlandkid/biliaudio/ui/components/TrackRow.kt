@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,14 +88,23 @@ fun TrackRow(
             Box {
                 leading()
                 if (isCurrent) {
+                    val surface = MaterialTheme.colorScheme.surface
+                    val onSurface = MaterialTheme.colorScheme.onSurface
+                    val indicatorColor = if (surface.luminance() >= onSurface.luminance()) {
+                        surface
+                    } else {
+                        onSurface
+                    }
                     Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(26.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        modifier = Modifier.align(Alignment.Center),
                         contentAlignment = Alignment.Center,
                     ) {
-                        PlayingIndicator(isPlaying, MaterialTheme.colorScheme.onPrimary)
+                        // 封面明暗不定：取主题较亮语义色配细描边，去掉主题色圆底后深浅封面都能分辨。
+                        PlayingIndicator(
+                            isPlaying = isPlaying,
+                            color = indicatorColor,
+                            outlineColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.7f),
+                        )
                     }
                 }
             }
@@ -144,11 +154,16 @@ fun TrackRow(
  * - 暂停：保留静态柱，避免暂停后当前曲目突然消失成序号（列表里“看不出在播哪首”）。
  */
 @Composable
-private fun PlayingIndicator(isPlaying: Boolean, color: Color) {
+private fun PlayingIndicator(
+    isPlaying: Boolean,
+    color: Color,
+    outlineColor: Color? = null,
+) {
     if (!isPlaying) {
         EqualizerBars(
             color = color.copy(alpha = 0.7f),
             heights = listOf(0.42f, 0.65f, 0.5f),
+            outlineColor = outlineColor,
         )
         return
     }
@@ -180,26 +195,35 @@ private fun PlayingIndicator(isPlaying: Boolean, color: Color) {
         ),
         label = "bar3",
     )
-    EqualizerBars(color = color, heights = listOf(h1, h2, h3))
+    EqualizerBars(color = color, heights = listOf(h1, h2, h3), outlineColor = outlineColor)
 }
 
 @Composable
 private fun EqualizerBars(
     color: Color,
     heights: List<Float>,
+    outlineColor: Color? = null,
 ) {
     Row(
         modifier = Modifier.size(20.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.Bottom,
     ) {
         heights.forEach { fraction ->
+            val shape = RoundedCornerShape(2.dp)
             Box(
                 modifier = Modifier
                     .width(3.dp)
                     .fillMaxHeight(fraction.coerceIn(0.15f, 1f))
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(color),
+                    .clip(shape)
+                    .background(color)
+                    .then(
+                        if (outlineColor != null) {
+                            Modifier.border(1.dp, outlineColor, shape)
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
         }
     }
