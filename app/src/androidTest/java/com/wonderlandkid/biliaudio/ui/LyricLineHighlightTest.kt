@@ -36,7 +36,7 @@ class LyricLineHighlightTest {
     val compose = createComposeRule()
 
     @Test
-    fun currentMarkerMovesToTheWordSyncedLineBeforeItsFirstWordFills() {
+    fun currentStateMovesToTheWordSyncedLineWithoutRowDecoration() {
         val activeLine = mutableIntStateOf(0)
         val dark = mutableStateOf(false)
         val frameTime = mutableStateOf(2_000L)
@@ -79,19 +79,19 @@ class LyricLineHighlightTest {
             }
             compose.onNodeWithTag("first").assert(current)
             compose.onNodeWithTag("second").assert(inactive)
-            assertRowDecoration("first", colors.primary.toArgb(), colors.surface.toArgb())
-            assertRowDecoration("second", colors.surface.toArgb(), colors.surface.toArgb())
+            assertNoRowDecoration("first", colors.surface.toArgb())
+            assertNoRowDecoration("second", colors.surface.toArgb())
 
             compose.runOnIdle { activeLine.intValue = 1 }
             compose.onNodeWithTag("first").assert(inactive)
             compose.onNodeWithTag("second").assert(current)
-            assertRowDecoration("first", colors.surface.toArgb(), colors.surface.toArgb())
-            assertRowDecoration("second", colors.primary.toArgb(), colors.surface.toArgb())
+            assertNoRowDecoration("first", colors.surface.toArgb())
+            assertNoRowDecoration("second", colors.surface.toArgb())
         }
     }
 
     @Test
-    fun sungStrokeFillsOnlyTheWordInProgressWithoutMovingWrappedLines() {
+    fun sungSweepFillsOnlyTheWordInProgressWithoutMovingWrappedLines() {
         val frameTime = mutableStateOf(0L)
         val dark = mutableStateOf(false)
         val line = LyricItem.WordsLyric(
@@ -155,11 +155,11 @@ class LyricLineHighlightTest {
         return changed
     }
 
-    private fun assertRowDecoration(tag: String, marker: Int, background: Int) {
+    private fun assertNoRowDecoration(tag: String, background: Int) {
         val row = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
         val markerCenter = (row.width * 5.5f / 176f).roundToInt()
         val middle = row.height / 2
-        assertEquals(marker, row[markerCenter, middle].toArgb())
+        assertEquals(background, row[markerCenter, middle].toArgb())
         assertEquals(background, row[row.width - markerCenter - 1, middle].toArgb())
     }
 }

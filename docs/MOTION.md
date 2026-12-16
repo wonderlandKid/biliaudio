@@ -33,7 +33,7 @@
 | 播放页松手归位 | spring | damping 1.0 / stiffness 380 | 临界阻尼、无过冲；带初速度自然收敛 |
 | 播放页左右分页（封面 ↔ 歌词） | 跟手 | pager 默认 fling 曲线 | 水平滑动切换；封面页的底部进度/控制随页滑动 |
 | 播放页上滑打开当前队列 | 直接触发（M3 默认） | 组件默认 | 仅在完全展开的封面页静止时识别向上拖拽；复用 `ModalBottomSheet`，队列 Sheet 只允许 Hidden/Expanded（等价 `skipPartiallyExpanded=true`，无半展开），支持下拉关闭并保留列表滚动；避开进度条、横滑、歌词滚动、顶部下拉热区与迷你条 |
-| 歌词行高亮（颜色/透明度） | `BiliMotion.LyricsActiveMs`（380ms） | Emphasized | v0.35 起不再缩放字号：当前行主题色填充，非当前行分层透明度 |
+| 歌词行高亮 | `BiliMotion.LyricsEnterMs`（200ms） / `LyricsExitMs`（350ms） | Emphasized | 固定字重，当前行渐亮、上一行淡出。手动浏览增亮复用同一组时长。 |
 | 歌词自动滚动 | `BiliMotion.LyricsScrollMs`（520ms） | Emphasized | 当前行平滑滚动到视口中心（长缓出，Apple Music 手感）；用户手动滚动后暂停 3s 再恢复 |
 | 歌词上下边缘渐隐 | - | 渐变遮罩（DstIn） | 歌词在面板上下边缘淡出，避免生硬截断 |
 | 全屏播放背景流光 | 起步 1250ms、色场轨迹 28 秒平滑循环；换封面沿用 420ms 色板过渡 | Emphasized 平缓起步，色场独立移动并交汇 | 播放期间流动；暂停立即停在当前相位，续播从同一相位继续；系统动画比例实时响应（为 0 时停止相位更新与帧调度，恢复后从当前相位继续）；收起、页面不可见或 App 退到后台时停止相位更新 |

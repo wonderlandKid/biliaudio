@@ -1725,3 +1725,7 @@ BV 与搜索复用同一复核页。导入专辑的导航条目持有草稿和�
 - **决策**：发现预览卡与统计详情共用 `horizontalSwipeSwitch`，只识别水平拖拽超过阈值/快速轻扫后切换，不拦截点击和纵向滚动；发现预览仍通过 `HomeViewModel.setHomeStatsMode` 持久化到 `AppSettings.homeStatsMode`，详情只切换本地选中 Tab。
 - **决策**：完全展开的封面页增加向上滑打开当前队列（`PlayerQueueSwipe.kt`，只接收竖直向上拖拽且起手在顶部下拉热区之外；进度条/分页等子节点先消费时自动放弃）。原队列按钮保留；队列复用现有 `ModalBottomSheet` + `PlaylistPanel`，以 `enabledValues = setOf(Hidden, Expanded)` 等价 `skipPartiallyExpanded=true`，可下拉关闭且保留列表滚动。
 - **影响**：新增 `ui/components/HorizontalSwipeSwitch.kt`、`ui/player/PlayerQueueSwipe.kt`；同步 `OFFLINE_CACHE`、`MOTION`、`PLAYLISTS_STATS`、`UI_ARCHITECTURE`、`DESIGN_SYSTEM`、`DEBUGGING` 与架构守卫；不修改数据结构与持久化格式。
+
+## D97 播放页歌词固定字重（2026-12-16）
+
+v0.110.0 起，主行和译文各自固定字重。用不透明度变化替代描边与侧边标记，逐字扫光复用已测量的字形，避免高亮时换行。手动拖动期间提升其他行可读性，惯性滚动结束 3 秒后恢复跟随。旧的 380ms 高亮时长由进入 200ms、退出 350ms 替代。详见 [歌词](LYRICS.md)。

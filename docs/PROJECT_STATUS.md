@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.109.5）
+# 项目现状与交接（v0.110.0）
 
-> 最后更新：2026-12-16 · 开发版本 v0.109.5。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-16 · 开发版本 v0.110.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.110.0 播放页歌词采用固定字重、逐字渐亮和手动浏览增亮。
 
 v0.109.5 听歌统计双榜切换加入 220ms 交叉淡化。整曲波形按中位高度自适应调整显示对比度。
 
@@ -92,7 +94,7 @@ v0.108.6 修正缓存选线与下载细节：提前收尾从收到首条完整�
 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`。414 项单测通过，Release 构建成功。v0.106.0 的 API 36 临时模拟器通过 5 项设备测试，覆盖裁剪分曲、增益重放、离线与在线路径一致性、频谱及暂停切源。在线路径用测试音频模拟，未实测 B 站网络与手机听感。
 v0.109.0 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。真机视觉与交互待验收。
 v0.109.2 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。未进行真机验证。
-v0.109.5 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，423 项单测全部通过，Release 构建成功。未做真机视觉验收。
+v0.110.0 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，428 项单测全部通过，Release 构建成功。模拟器 LyricLineHighlightTest 两项通过，未做真机视觉验收。
 
 v0.109.4 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，422 项单测通过，Release 构建成功；未进行真机视觉与手势验证。
 

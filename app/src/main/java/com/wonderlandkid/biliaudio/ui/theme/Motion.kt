@@ -38,7 +38,8 @@ object BiliMotion {
     /** 播放键形状变形（圆 ↔ 饼干形），只在播放/暂停切换时触发。 */
     const val PlayShapeMorphMs = 240
 
-    /** 歌词自动滚动到当前行（长缓出）；当前行着色/透明度过渡。 */
+    /** 歌词自动滚动到当前行（长缓出）；当前行/手动浏览强调进入、退出过渡。 */
     const val LyricsScrollMs = 520
-    const val LyricsActiveMs = 380
+    const val LyricsEnterMs = 200
+    const val LyricsExitMs = 350
 }

@@ -1,9 +1,9 @@
 package com.wonderlandkid.biliaudio.ui.player.lyrics
 
-import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,7 +85,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -443,7 +443,7 @@ private fun LyricsEmptyState(
  * 状态：加载中 / 无歌词 / 已关闭 / 有时间轴 / 纯文本。
  * 「Apple Music 感」的三个关键点：
  * 1. 自动滚动用长缓出曲线（[BiliMotion.LyricsScrollMs]）而不是短促跳转，切行时从当前位置平滑重定向；
- * 2. 当前行放大/着色 + 其余行按「已唱/未唱」分透明度，过渡统一走 Emphasized；
+ * 2. 固定字重只变透明度：当前行 200ms 进入 / 350ms 退出，逐字行按真实词时序柔和扫光；
  * 3. 上下边缘用渐变遮罩让歌词自然淡出，不出现生硬截断。
  */
 @Composable
@@ -471,30 +471,47 @@ private fun SyncedLyricsContent(
         derivedStateOf { timeline.indexAt(frameTime.longValue) }
     }
 
-    // 自动滚动状态：用户手动滚动后暂停 3s，再恢复到当前行。
-    var autoScrolling by remember { mutableStateOf(false) }
-    var pauseAutoScrollUntil by remember { mutableLongStateOf(0L) }
+    // 手动浏览持续到松手且惯性停止后 3s；真实 DragInteraction 区分用户与自动滚动。
+    var manualBrowsing by remember { mutableStateOf(false) }
+    var userDragging by remember { mutableStateOf(false) }
+    var browseSession by remember { mutableIntStateOf(0) }
     var initialCentered by remember(timeline) { mutableStateOf(false) }
+    val browseProgress = rememberLyricEmphasis(manualBrowsing)
 
     LaunchedEffect(listState) {
-        // 只认「滚动开始」：程序自动滚动（autoScrolling）不计入；也不能用滚动结束时刻判断，
-        // 否则自动滚动每次收尾都会被误判成用户滚动、导致每行都白等 3 秒。
-        snapshotFlow { listState.isScrollInProgress }
-            .filter { it }
-            .collect {
-                if (!autoScrolling) {
-                    pauseAutoScrollUntil = SystemClock.elapsedRealtime() + AUTO_SCROLL_PAUSE_MS
+        listState.interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> {
+                    userDragging = true
+                    browseSession++
+                    if (!manualBrowsing) {
+                        manualBrowsing = true
+                        Diag.log("Lyrics", "browse enter pauseMs=$AUTO_SCROLL_PAUSE_MS")
+                    }
                 }
+                is DragInteraction.Stop, is DragInteraction.Cancel -> {
+                    userDragging = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(listState, browseSession, manualBrowsing) {
+        if (!manualBrowsing) return@LaunchedEffect
+        snapshotFlow { userDragging || listState.isScrollInProgress }
+            .collectLatest { scrolling ->
+                if (scrolling) return@collectLatest
+                delay(AUTO_SCROLL_PAUSE_MS)
+                if (!manualBrowsing) return@collectLatest
+                manualBrowsing = false
+                Diag.log("Lyrics", "browse exit resume-follow")
             }
     }
 
     LaunchedEffect(listState, timeline) {
-        snapshotFlow { playingIndex to pauseAutoScrollUntil }
-            .collectLatest { (index, pauseUntil) ->
-                if (index < 0 || index !in sortedLines.indices) return@collectLatest
-                val waitMs = pauseUntil - SystemClock.elapsedRealtime()
-                if (waitMs > 0L) delay(waitMs)
-                autoScrolling = true
+        snapshotFlow { playingIndex to manualBrowsing }
+            .collectLatest { (index, browsing) ->
+                if (browsing || index < 0 || index !in sortedLines.indices) return@collectLatest
                 try {
                     if (!initialCentered) {
                         // 首次进入：直接精确居中，避免从列表顶部动画飞过来的廉价感。
@@ -511,8 +528,6 @@ private fun SyncedLyricsContent(
                     // 用户手势抢占滚动动画 / 本 effect 被新的行变化取消，都是正常取消；
                     // 只有整个 effect 真的被销毁时才向上抛（ensureActive 判断）。
                     currentCoroutineContext().ensureActive()
-                } finally {
-                    autoScrolling = false
                 }
             }
     }
@@ -549,6 +564,7 @@ private fun SyncedLyricsContent(
                         currentTimeState = frameTime,
                         isActive = index == playingIndex,
                         onClick = { onSeekToLine(line.time) },
+                        browseProgress = browseProgress,
                     )
                 }
             }

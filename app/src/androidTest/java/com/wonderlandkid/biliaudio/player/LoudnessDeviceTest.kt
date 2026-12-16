@@ -75,7 +75,15 @@ class LoudnessDeviceTest {
                 val store = LoudnessStore(folder)
                 val source = SeekVisualization.Source(Uri.fromFile(file), "test", "30280")
                 val offline = OfflineAnalysis(app, app.container.seekVisualization, store) { false }
-                runBlocking { offline.decodeFile(songs.map { it to source }, 0) { _, _ -> } }
+                runBlocking {
+                    offline.decodeFile(
+                        missing = songs.map { it to source },
+                        epoch = 0,
+                        parallel = false,
+                        progress = {},
+                        finished = { _, _ -> },
+                    )
+                }
                 for ((index, song) in songs.withIndex()) {
                     val result = measure(listOf(store.read(song.key(source.quality))!!))!!
                     assertEquals(values[index]!!, result.lufs, 0.1)
