@@ -111,6 +111,17 @@ internal class SpectrumAnalyzer {
     }
 }
 
+/** 只映射整曲显示副本。中位数偏高时拉开强段差异，限制指数以免放大量化噪声。 */
+internal fun waveDisplayLevels(values: FloatArray): FloatArray {
+    if (values.isEmpty()) return values
+    val median = values.sortedArray()[values.size / 2]
+    val density = ((median - 0.70f) / 0.26f).coerceIn(0f, 1f)
+    if (density == 0f) return values
+    val exponent = 1f + 5f * density * density
+    val ceiling = 1f - 0.08f * density
+    return FloatArray(values.size) { values[it].pow(exponent) * ceiling }
+}
+
 internal fun barLevel(values: FloatArray, bar: Int, count: Int): Float {
     val from = bar * values.size / count
     val to = max(from + 1, (bar + 1) * values.size / count)

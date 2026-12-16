@@ -79,7 +79,7 @@ internal class SeekVisualization(
             Diag.log("Play", "waveform decode failed ${error.javaClass.simpleName}")
             null
         }
-        emit(values)
+        emit(values?.let(::waveDisplayLevels))
     }.flowOn(Dispatchers.IO)
 
     private fun waveFile(track: Track, source: Source): File {

@@ -74,25 +74,29 @@ fun StatsScreen(
                     onSwipePrevious = { selectTab(selectedTab - 1, "swipe") },
                 ),
         ) {
-            StatsSummaryCard(
-                totalListenedMs = state.totalListenedMs,
-                totalPlayCount = state.totalPlayCount,
-                showPlayCount = selectedTab == 1,
-            )
+            StatsFade(selectedTab) { tab ->
+                StatsSummaryCard(
+                    totalListenedMs = state.totalListenedMs,
+                    totalPlayCount = state.totalPlayCount,
+                    showPlayCount = tab == 1,
+                )
+            }
             BiliContentTabs(
                 labels = labels,
                 selectedIndex = selectedTab,
                 onSelect = { selectTab(it, "tab") },
             )
-            when {
-                state.isLoading -> LoadingBox(modifier = Modifier.fillMaxSize())
-                selectedTab == 0 -> AlbumStatsList(state.albumStats, onOpenAlbum)
-                else -> TrackStatsList(
-                    stats = state.trackStats,
-                    currentTrackId = state.currentTrackId,
-                    isPlaying = state.isPlaying,
-                    onPlaySong = viewModel::playSong,
-                )
+            StatsFade(selectedTab) { tab ->
+                when {
+                    state.isLoading -> LoadingBox(modifier = Modifier.fillMaxSize())
+                    tab == 0 -> AlbumStatsList(state.albumStats, onOpenAlbum)
+                    else -> TrackStatsList(
+                        stats = state.trackStats,
+                        currentTrackId = state.currentTrackId,
+                        isPlaying = state.isPlaying,
+                        onPlaySong = viewModel::playSong,
+                    )
+                }
             }
         }
     }

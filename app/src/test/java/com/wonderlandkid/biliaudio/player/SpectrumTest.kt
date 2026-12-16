@@ -7,6 +7,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SpectrumTest {
+    @Test fun denseWaveformsGainContrastWithoutChangingCachedLevels() {
+        val normal = floatArrayOf(0f, 0.4f, 1f)
+        assertSame(normal, waveDisplayLevels(normal))
+        val dense = floatArrayOf(0f, 0.90f, 0.95f, 0.98f, 1f)
+        val bars = waveDisplayLevels(dense)
+        assertEquals(0f, bars.first(), 0f)
+        assertTrue(bars.last() < 1f)
+        assertTrue(bars[3] - bars[1] > 0.2f)
+        assertTrue(bars.indices.drop(1).all { bars[it] > bars[it - 1] })
+        assertEquals(0.95f, dense[2], 0f)
+        assertTrue(waveDisplayLevels(FloatArray(640) { 1f }).all { it in 0.9f..0.93f })
+    }
+
     @Test fun frequencyMovesRightAsPitchRises() {
         fun peak(hz: Int): Int {
             val samples = FloatArray(FFT_SIZE) { sin(2 * PI * hz * it / 48000).toFloat() }

@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.home
 
+import com.wonderlandkid.biliaudio.ui.stats.StatsFade
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -362,45 +363,49 @@ private fun StatsPreviewSection(
                 ),
         ) {
             StatsModeButtons(mode, onModeChange = { switchMode(it, "button") })
-            when (mode) {
-                HomeStatsMode.ALBUM_LISTEN_TIME -> {
-                    if (albums.isEmpty()) {
-                        SectionEmptyRow("播放一些音乐后，这里会显示 Top 专辑。")
-                    } else {
-                        albums.take(4).forEach { stat ->
-                            BiliAlbumRow(
-                                album = stat.album,
-                                onClick = { onOpenAlbum(stat.album.id) },
-                                trailingText = TimeUtils.formatHumanDuration(stat.listenedMs),
-                            )
+            StatsFade(mode) { displayed ->
+                Column {
+                    when (displayed) {
+                        HomeStatsMode.ALBUM_LISTEN_TIME -> {
+                            if (albums.isEmpty()) {
+                                SectionEmptyRow("播放一些音乐后，这里会显示 Top 专辑。")
+                            } else {
+                                albums.take(4).forEach { stat ->
+                                    BiliAlbumRow(
+                                        album = stat.album,
+                                        onClick = { onOpenAlbum(stat.album.id) },
+                                        trailingText = TimeUtils.formatHumanDuration(stat.listenedMs),
+                                    )
+                                }
+                            }
                         }
-                    }
-                }
 
-                HomeStatsMode.TRACK_PLAY_COUNT -> {
-                    if (tracks.isEmpty()) {
-                        SectionEmptyRow("播放一些歌曲后，这里会显示 Top 歌曲。")
-                    } else {
-                        tracks.take(4).forEach { stat ->
-                            BiliGroupItem(
-                                title = stat.song.track.title,
-                                subtitle = "${stat.song.album.artist} · ${stat.song.album.title}",
-                                onClick = { onOpenAlbum(stat.song.album.id) },
-                                leading = {
-                                    CoverImage(
-                                        url = stat.song.coverModel(),
-                                        modifier = Modifier.size(48.dp),
-                                        cornerRadius = 12.dp,
+                        HomeStatsMode.TRACK_PLAY_COUNT -> {
+                            if (tracks.isEmpty()) {
+                                SectionEmptyRow("播放一些歌曲后，这里会显示 Top 歌曲。")
+                            } else {
+                                tracks.take(4).forEach { stat ->
+                                    BiliGroupItem(
+                                        title = stat.song.track.title,
+                                        subtitle = "${stat.song.album.artist} · ${stat.song.album.title}",
+                                        onClick = { onOpenAlbum(stat.song.album.id) },
+                                        leading = {
+                                            CoverImage(
+                                                url = stat.song.coverModel(),
+                                                modifier = Modifier.size(48.dp),
+                                                cornerRadius = 12.dp,
+                                            )
+                                        },
+                                        trailing = {
+                                            Text(
+                                                text = "${stat.playCount} 次",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        },
                                     )
-                                },
-                                trailing = {
-                                    Text(
-                                        text = "${stat.playCount} 次",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
-                            )
+                                }
+                            }
                         }
                     }
                 }
