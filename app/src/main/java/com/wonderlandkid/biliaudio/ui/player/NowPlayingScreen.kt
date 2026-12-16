@@ -203,9 +203,9 @@ internal fun NowPlayingScreen(
     }
 
     if (showPlaylist) {
-        // enabledValues 只保留 Hidden/Expanded，等价于 skipPartiallyExpanded = true；下拉直接关闭。
+        // Material 3 在 currentValue 为 Hidden 时禁用直接拖动。上滑后立即允许反向下拉。
         val sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
+            initialValue = if (playlistOpenSource == "swipe") SheetValue.Expanded else SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         )
         ModalBottomSheet(

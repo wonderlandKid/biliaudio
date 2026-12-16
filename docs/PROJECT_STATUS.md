@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.110.2）
+# 项目现状与交接（v0.110.3）
 
-> 最后更新：2026-12-17 · 开发版本 v0.110.2。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-17 · 开发版本 v0.110.3。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.110.3 恢复 v0.110.1 的封面播放标记，仅移除圆底。上滑打开队列直接进入展开态，按钮入口保留展开动画。
 
 v0.110.2 统计切榜采用列表上浮淡入，歌词操作统一样式，封面播放指示移除圆底。
 
@@ -98,6 +100,8 @@ v0.108.6 修正缓存选线与下载细节：提前收尾从收到首条完整�
 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`。414 项单测通过，Release 构建成功。v0.106.0 的 API 36 临时模拟器通过 5 项设备测试，覆盖裁剪分曲、增益重放、离线与在线路径一致性、频谱及暂停切源。在线路径用测试音频模拟，未实测 B 站网络与手机听感。
 v0.109.0 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。真机视觉与交互待验收。
 v0.109.2 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。未进行真机验证。
+v0.110.3 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，435 项单测全部通过，Release 构建成功。未做设备视觉验收。
+
 v0.110.2 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleDebug :app:assembleDebugAndroidTest` 和 `./gradlew --offline --max-workers=4 :app:assembleRelease`，435 项单测全部通过，Release 构建成功。模拟器界面专项测试通过，未做真机视觉验收。
 
 v0.109.4 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，422 项单测通过，Release 构建成功；未进行真机视觉与手势验证。

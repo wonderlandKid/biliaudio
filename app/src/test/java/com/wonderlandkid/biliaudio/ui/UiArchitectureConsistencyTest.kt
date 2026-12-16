@@ -224,11 +224,11 @@ class UiArchitectureConsistencyTest {
     }
 
     @Test
-    fun `covered current track drops theme circle and keeps outlined equalizer`() {
+    fun `covered current track drops theme circle and keeps original equalizer`() {
         val row = source("components/TrackRow.kt")
         assertFalse("有封面当前曲目不应再叠主题色圆形遮罩", row.contains("colorScheme.primary, CircleShape"))
-        assertFalse("移除 26dp 圆形叠层", row.contains(".size(26.dp)"))
-        assertTrue("封面指示器带细描边以适配深浅封面对比度", row.contains("outlineColor"))
+        assertFalse("保留实心柱，不叠加描边", row.contains(".border("))
+        assertTrue("封面使用原有播放指示色", row.contains("PlayingIndicator(isPlaying, MaterialTheme.colorScheme.onPrimary)"))
         assertTrue("无封面当前曲目保持主题色指示", row.contains("PlayingIndicator(isPlaying, MaterialTheme.colorScheme.primary)"))
     }
 
@@ -242,6 +242,7 @@ class UiArchitectureConsistencyTest {
         assertTrue("原有队列按钮继续可用", screen.contains("onOpenPlaylist = { onOpenPlaylist(\"button\") }"))
         assertTrue("队列复用现有 ModalBottomSheet", screen.contains("ModalBottomSheet("))
         assertTrue("队列复用现有 PlaylistPanel", screen.contains("PlaylistPanel("))
+        assertTrue("上滑打开后立即接受反向拖动", screen.contains("if (playlistOpenSource == \"swipe\") SheetValue.Expanded"))
         assertTrue(
             "队列 Sheet 跳过半展开，只允许 Hidden/Expanded（skipPartiallyExpanded）",
             screen.contains("enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)"),
