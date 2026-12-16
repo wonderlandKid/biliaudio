@@ -50,8 +50,8 @@ v0.108.6 修正缓存选线与下载细节：提前收尾从收到首条完整�
 | APK 产物 | `app/build/outputs/apk/release/app-release.apk`（性能验收/交付，发布放置 `dist/biliaudio-vX.Y.Z-release.apk`）；`app-debug.apk` 仅开发调试 |
 
 **环境注意**
-- 本机 **GitHub 不可达**（因此 Gradle wrapper 使用 `https://mirrors.cloud.tencent.com/gradle/`；
-  B 站 API / 图片 / 媒体 CDN 可直连）。
+- Gradle wrapper 使用 `https://mirrors.cloud.tencent.com/gradle/`；B 站 API / 图片 / 媒体 CDN 可直连。
+  GitHub CLI（`gh`）已登录，可发布 GitHub Release，见 [RELEASE.md](RELEASE.md)。
 - Android Studio 曾出现「Run 报 `com.example.bilibiliplayer` Activity 不存在」：是旧包名 Gradle 模型缓存，
   处理见 [DEBUGGING.md](DEBUGGING.md)（Sync Project with Gradle Files / 改 Launch options）。
 - 模拟器 AVD：`biliaudio_api36`（headless，`scripts/emulator.sh start`）；截图脚本 `scripts/screenshot.sh`。

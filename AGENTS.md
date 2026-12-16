@@ -29,7 +29,22 @@ scripts/screenshot.sh home 8
 
 - 包名 / applicationId：`com.wonderlandkid.biliaudio`；App 名称：**哔哩专辑**
 - 源码入口：`app/src/main/java/com/wonderlandkid/biliaudio/`
-- 本机环境注意：**GitHub 不可达**（Gradle wrapper 已改用腾讯镜像；B 站 API/CDN 可直连）
+- 本机环境注意：Gradle wrapper 使用腾讯镜像；B 站 API/CDN 可直连；GitHub CLI（`gh`）已登录，可直接发 Release（见下）。
+
+## 发版到 GitHub Release（`gh`）
+
+发版完整流程见 [docs/RELEASE.md](docs/RELEASE.md)。打完 tag 并确认 `dist/` 产物后，一键上传：
+
+```bash
+scripts/release.sh                # 上传 dist/biliaudio-vX.Y.Z-release.apk，自动生成 notes
+scripts/release.sh --with-source  # 连 source.zip 一起传（约 180 MB）
+scripts/release.sh --dry-run      # 只打印命令
+```
+
+- 脚本按 `app/build.gradle.kts` 的 `versionName` 得到 tag `vX.Y.Z`，校验 tag 与 APK 后执行 `gh release create ... --generate-notes`；同一 tag 已有 release 会中止。
+- 自动 notes 以上一个**已发布**的 release 为起点（跳过没有 release 的 tag），且只汇总 PR；本仓库直接 push 到 main，所以正文通常只有 `Full Changelog` 对比链接。要具体条目用 `--notes-file`。
+- 同一 tag 可能同时有 Draft 和 Published 两条；删除时按 release ID 调 API（不要 `--cleanup-tag`），命令与验证方法见 [docs/RELEASE.md](docs/RELEASE.md)。
+- `gh auth login` 的一次性码在运行 gh 的终端里，网页只负责输入；先 `gh auth status` 确认已登录。`dist/` 不进仓库。
 
 ## 开发约定（重要）
 
@@ -43,7 +58,8 @@ scripts/screenshot.sh home 8
    debug 包仅开发调试）→ 提交（feat/fix/docs/chore + 详情）
    → annotated tag `vX.Y.Z` → 复制 release 产物到 `dist/biliaudio-vX.Y.Z-release.apk`
    （需要排查时再附 debug）并 `git archive` 生成 `dist/biliaudio-vX.Y.Z-source.zip`
-   （`dist/` 被 .gitignore 忽略，不进仓库）。
+   （`dist/` 被 .gitignore 忽略，不进仓库）→ 推送提交与 tag 后用 `scripts/release.sh`
+   发布 GitHub Release（默认传 APK + 自动 notes；详见 [docs/RELEASE.md](docs/RELEASE.md)）。
 3. **用户偏好**：中文 UI/中文沟通；Material 3 扁平风格。后台毛玻璃只用于静止迷你播放条（Haze）。
    **v0.29.0 曾尝试 Editorial/Spatial/Modern Skeuomorphism 重设计，用户认为过于大胆冒险，v0.30.0 已直接重置回
    v0.28.0 基线（Material 3 扁平 UI）。以后不要主动引入新的视觉语言/设计系统；视觉方向改动必须先获得用户明确批准。**
@@ -201,6 +217,7 @@ scripts/screenshot.sh home 8
 | --- | --- |
 | [docs/LOUDNESS.md](docs/LOUDNESS.md) | 响度测量、自动增益及在线积累 |
 | [docs/TESTING.md](docs/TESTING.md) | 单元测试分类、样例与合并原则 |
+| [docs/RELEASE.md](docs/RELEASE.md) | **发版到 GitHub Release：脚本、gh 命令、自动 notes、删除重复 release、排错** |
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |

@@ -1,6 +1,6 @@
 # B 站接口实测笔记（2026-11 验证）
 
-本机网络可直连 B 站 API、图片 CDN、媒体 CDN；**GitHub 不可达**（所以 Gradle 发行版用腾讯镜像，见 wrapper 配置）。
+本机网络可直连 B 站 API、图片 CDN、媒体 CDN；GitHub 连通性曾受限（所以 Gradle 发行版用腾讯镜像，见 wrapper 配置）；`gh` 现已登录，发 Release 见 [RELEASE.md](RELEASE.md)。
 
 ## 0. 通用请求头
 

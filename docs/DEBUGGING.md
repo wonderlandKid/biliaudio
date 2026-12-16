@@ -185,7 +185,7 @@ IDE 的 Gradle 模型缓存/运行配置没刷新（自动同步可能被关闭�
 
 ### Gradle 下载发行版超时
 
-`services.gradle.org` 会 307 到 GitHub（本机 GitHub 不可达）。wrapper 已改为腾讯镜像：
+`services.gradle.org` 会 307 到 GitHub（本机 GitHub 连通性曾受限）。wrapper 已改为腾讯镜像：
 `gradle/wrapper/gradle-wrapper.properties` 里 `distributionUrl=https\://mirrors.cloud.tencent.com/gradle/gradle-<ver>-bin.zip`。
 新建项目若又指向官方地址，改这一行即可（阿里云备用：`https://mirrors.aliyun.com/macports/distfiles/gradle/`）。
 
