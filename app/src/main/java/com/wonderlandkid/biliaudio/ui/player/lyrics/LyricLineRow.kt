@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -41,6 +40,7 @@ import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.getSentenceContent
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import kotlin.math.roundToLong
 
 /** 空歌词行（纯音乐分行）的占位文案。 */
 internal const val EMPTY_LINE_PLACEHOLDER = "· · ·"
@@ -56,7 +56,9 @@ internal fun LyricLineRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val hasWordTiming = line is LyricItem.WordsLyric && line.words.isNotEmpty()
-    val inactiveAlpha = lyricInactiveAlpha(colors.surface.luminance())
+    val backgroundLuminance = colors.surface.luminance()
+    val inactiveAlpha = lyricInactiveAlpha(backgroundLuminance)
+    val inactiveTranslationAlpha = lyricInactiveTranslationAlpha(backgroundLuminance)
     val activeProgress = rememberLyricEmphasis(isActive)
     val zeroBrowse = remember { mutableStateOf(0f) }
     val browse = browseProgress ?: zeroBrowse
@@ -76,7 +78,7 @@ internal fun LyricLineRow(
         browseProgress = 0f,
     )
     val fallbackTranslationAlpha = lyricTextAlpha(
-        inactiveAlpha = inactiveAlpha,
+        inactiveAlpha = inactiveTranslationAlpha,
         activeAlpha = LYRIC_ACTIVE_TRANSLATION_ALPHA,
         activeProgress = if (isActive) 1f else 0f,
         browseProgress = 0f,
@@ -112,7 +114,7 @@ internal fun LyricLineRow(
                 text = translation,
                 style = translationStyle,
                 color = colors.onSurface,
-                inactiveAlpha = inactiveAlpha,
+                inactiveAlpha = inactiveTranslationAlpha,
                 activeAlpha = LYRIC_ACTIVE_TRANSLATION_ALPHA,
                 activeProgress = activeProgress,
                 browseProgress = browse,
@@ -156,18 +158,16 @@ private fun LyricTextBlock(
     val layoutState = remember(text, style) { mutableStateOf<TextLayoutResult?>(null) }
     val drawModifier = Modifier.drawWithCache {
         val layout = layoutState.value
-        val measuredWords = if (layout != null && words != null) {
-            measureLyricWords(text, words.words, layout)
+        val chains = if (layout != null && words != null) {
+            buildLyricSweepChains(
+                measuredWords = measureLyricWords(text, words.words, layout),
+                minBandPx = LYRIC_SWEEP_MIN_DP.dp.toPx(),
+                maxBandPx = LYRIC_SWEEP_MAX_DP.dp.toPx(),
+            )
         } else {
             emptyList()
         }
-        val sweepWidthPx = lyricSweepWidthPx(
-            fontSizePx = style.fontSize.toPx(),
-            minPx = LYRIC_SWEEP_MIN_DP.dp.toPx(),
-            maxPx = LYRIC_SWEEP_MAX_DP.dp.toPx(),
-        )
-        val filled = Path()
-        val partials = ArrayList<PartialRun>(2)
+        val filledPath = Path()
         onDrawWithContent {
             if (layout == null) {
                 drawContent()
@@ -186,61 +186,37 @@ private fun LyricTextBlock(
 
             val overlayColor = color.copy(alpha = color.alpha * emphasis)
             val now = time?.value
-            if (now == null || measuredWords.isEmpty()) {
+            if (now == null || chains.isEmpty()) {
                 drawText(layout, color = overlayColor)
                 return@onDrawWithContent
             }
 
-            // 已唱词复用同一布局裁切；只有当前词的一个 run 需要柔和渐变，不逐帧重排。
-            filled.reset()
-            var partialCount = 0
-            for (word in measuredWords) {
-                var remaining = word.width * lyricWordProgress(word.startMs, word.endMs, now)
-                for (run in word.runs) {
-                    if (remaining <= 0f) break
-                    val bounds = run.bounds
-                    if (remaining >= bounds.width) {
-                        filled.addRect(bounds)
-                        remaining -= bounds.width
-                    } else {
-                        val partial = partials.getOrNull(partialCount)
-                            ?: PartialRun().also { partials += it }
-                        partial.run = run
-                        partial.progress = (remaining / bounds.width).coerceIn(0f, 1f)
-                        partialCount++
-                        remaining = 0f
-                        break
+            // 已唱与正在扫光共用同一前景透明度和词块遮罩；渐变链在缓存阶段算好，绘制期不重排。
+            filledPath.reset()
+            val transparentOverlay = overlayColor.copy(alpha = 0f)
+            for (index in chains.indices) {
+                val chain = chains[index]
+                if (now >= chain.endMs) {
+                    filledPath.addPath(chain.clipPath)
+                } else if (now > chain.startMs) {
+                    val gradient = lyricSweepGradient(
+                        frontX = chain.frontXAt(now),
+                        sweepWidthPx = chain.bandWidthPx,
+                        rightToLeft = chain.rightToLeft,
+                    )
+                    val brush = Brush.linearGradient(
+                        colors = listOf(transparentOverlay, overlayColor),
+                        start = Offset(gradient.fromX, 0f),
+                        end = Offset(gradient.toX, 0f),
+                    )
+                    // layout 的 TextStyle 带未唱半透明色；显式 alpha=1f 避免 drawText(brush) 继承它导致词尾变暗后突变实心。
+                    clipPath(chain.clipPath) {
+                        drawText(layout, brush = brush, alpha = 1f)
                     }
                 }
             }
-            if (!filled.isEmpty) {
-                clipPath(filled) { drawText(layout, color = overlayColor) }
-            }
-            for (i in 0 until partialCount) {
-                val partial = partials[i]
-                val run = partial.run ?: continue
-                val bounds = run.bounds
-                val gradient = lyricSweepGradient(
-                    left = bounds.left,
-                    right = bounds.right,
-                    progress = partial.progress,
-                    sweepWidthPx = sweepWidthPx,
-                    rightToLeft = run.rightToLeft,
-                )
-                val centerY = (bounds.top + bounds.bottom) / 2f
-                val brush = Brush.linearGradient(
-                    colors = listOf(color.copy(alpha = 0f), overlayColor),
-                    start = Offset(gradient.fromX, centerY),
-                    end = Offset(gradient.toX, centerY),
-                )
-                clipRect(
-                    left = bounds.left,
-                    top = bounds.top,
-                    right = bounds.right,
-                    bottom = bounds.bottom,
-                ) {
-                    drawText(layout, brush = brush)
-                }
+            if (!filledPath.isEmpty) {
+                clipPath(filledPath) { drawText(layout, color = overlayColor) }
             }
         }
     }
@@ -255,15 +231,53 @@ private fun LyricTextBlock(
     )
 }
 
-private class PartialRun {
-    var run: LyricRun? = null
-    var progress: Float = 0f
+private data class LyricRun(
+    val bounds: Rect,
+    val rightToLeft: Boolean,
+    val line: Int,
+)
+
+private data class MeasuredLyricWord(
+    val startMs: Long,
+    val endMs: Long,
+    val runs: List<LyricRun>,
+) {
+    val width = runs.fold(0f) { sum, run -> sum + run.bounds.width }
 }
 
-private data class LyricRun(val bounds: Rect, val rightToLeft: Boolean)
+private class LyricSweepUnit(
+    val bounds: Rect,
+    val rightToLeft: Boolean,
+    val line: Int,
+    val startMs: Long,
+    val endMs: Long,
+    val wordWidthPx: Float,
+) {
+    var startFront = 0f
+    var endFront = 0f
+}
 
-private data class MeasuredLyricWord(val startMs: Long, val endMs: Long, val runs: List<LyricRun>) {
-    val width = runs.fold(0f) { sum, run -> sum + run.bounds.width }
+private class LyricSweepChain(
+    val units: List<LyricSweepUnit>,
+    val clipPath: Path,
+    val startMs: Long,
+    val endMs: Long,
+    val rightToLeft: Boolean,
+    val bandWidthPx: Float,
+) {
+    fun frontXAt(timeMs: Long): Float {
+        var index = 0
+        val last = units.lastIndex
+        while (index < last && timeMs >= units[index].endMs) index++
+        val unit = units[index]
+        val duration = unit.endMs - unit.startMs
+        val progress = if (duration > 0L) {
+            ((timeMs - unit.startMs).toDouble() / duration).toFloat()
+        } else {
+            1f
+        }
+        return lyricSweepFront(unit.startFront, unit.endFront, progress)
+    }
 }
 
 private fun measureLyricWords(
@@ -295,14 +309,127 @@ private fun measureLyricWords(
                         maxOf(previous.bounds.bottom, bounds.bottom),
                     ),
                     rightToLeft = rtl,
+                    line = line,
                 )
             } else {
-                runs += LyricRun(bounds, rightToLeft = rtl)
+                runs += LyricRun(bounds, rightToLeft = rtl, line = line)
             }
             lastLine = line
         }
         MeasuredLyricWord(word.startTime, word.endTime, runs).takeIf { it.width > 0f }
     }
+}
+
+/**
+ * 把真实连续（时间首尾相接、同向同行的相邻词）合成一条扫光链，共用一条平滑移动的渐变带；
+ * 停顿、换行、重叠或阅读方向变化会断开链，保持各自的停顿/跨行/RTL 行为。
+ */
+private fun buildLyricSweepChains(
+    measuredWords: List<MeasuredLyricWord>,
+    minBandPx: Float,
+    maxBandPx: Float,
+): List<LyricSweepChain> {
+    if (measuredWords.isEmpty()) return emptyList()
+    val units = ArrayList<LyricSweepUnit>(measuredWords.size)
+    for (word in measuredWords) {
+        val totalWidth = word.width
+        if (totalWidth <= 0f) continue
+        val duration = (word.endMs - word.startMs).coerceAtLeast(0L)
+        var consumedWidth = 0f
+        for (run in word.runs) {
+            val runWidth = run.bounds.width
+            if (runWidth <= 0f) continue
+            val nextConsumed = consumedWidth + runWidth
+            val unitStart = word.startMs + (duration * (consumedWidth / totalWidth)).roundToLong()
+            val unitEnd = word.startMs + (duration * (nextConsumed / totalWidth)).roundToLong()
+            units += LyricSweepUnit(
+                bounds = run.bounds,
+                rightToLeft = run.rightToLeft,
+                line = run.line,
+                startMs = unitStart,
+                endMs = maxOf(unitEnd, unitStart),
+                wordWidthPx = totalWidth,
+            )
+            consumedWidth = nextConsumed
+        }
+    }
+    if (units.isEmpty()) return emptyList()
+    val chains = ArrayList<LyricSweepChain>()
+    var chainStart = 0
+    while (chainStart < units.size) {
+        var chainEnd = chainStart
+        while (
+            chainEnd + 1 < units.size &&
+            isSameLyricChain(units[chainEnd], units[chainEnd + 1])
+        ) {
+            chainEnd++
+        }
+        chains += createLyricSweepChain(
+            units = ArrayList(units.subList(chainStart, chainEnd + 1)),
+            minBandPx = minBandPx,
+            maxBandPx = maxBandPx,
+        )
+        chainStart = chainEnd + 1
+    }
+    return chains
+}
+
+private fun isSameLyricChain(previous: LyricSweepUnit, next: LyricSweepUnit): Boolean {
+    if (previous.line != next.line || previous.rightToLeft != next.rightToLeft) return false
+    if (!lyricSweepWordsAreContinuous(previous.endMs, next.startMs)) return false
+    if (previous.endMs <= previous.startMs || next.endMs <= next.startMs) return false
+    return if (previous.rightToLeft) {
+        next.bounds.right <= previous.bounds.left + 0.5f
+    } else {
+        next.bounds.left >= previous.bounds.right - 0.5f
+    }
+}
+
+private fun createLyricSweepChain(
+    units: List<LyricSweepUnit>,
+    minBandPx: Float,
+    maxBandPx: Float,
+): LyricSweepChain {
+    val first = units.first()
+    val last = units.last()
+    val rightToLeft = first.rightToLeft
+    val averageWordWidth = units.fold(0f) { acc, unit -> acc + unit.wordWidthPx } / units.size
+    val bandWidthPx = lyricSweepWidthPx(averageWordWidth, minBandPx, maxBandPx)
+    val halfBand = bandWidthPx / 2f
+    val clipPath = Path().apply {
+        for (unit in units) addRect(unit.bounds)
+    }
+    for (index in units.indices) {
+        val unit = units[index]
+        unit.startFront = if (index == 0) {
+            if (rightToLeft) unit.bounds.right + halfBand else unit.bounds.left - halfBand
+        } else {
+            boundaryFront(units[index - 1], unit, rightToLeft)
+        }
+        unit.endFront = if (index == units.lastIndex) {
+            if (rightToLeft) unit.bounds.left - halfBand else unit.bounds.right + halfBand
+        } else {
+            boundaryFront(unit, units[index + 1], rightToLeft)
+        }
+    }
+    return LyricSweepChain(
+        units = units,
+        clipPath = clipPath,
+        startMs = first.startMs,
+        endMs = last.endMs,
+        rightToLeft = rightToLeft,
+        bandWidthPx = bandWidthPx,
+    )
+}
+
+private fun boundaryFront(
+    previous: LyricSweepUnit,
+    next: LyricSweepUnit,
+    rightToLeft: Boolean,
+): Float = if (rightToLeft) {
+    (previous.bounds.left + next.bounds.right) / 2f
+} else {
+    (previous.bounds.right + next.bounds.left) / 2f
 }
 
 internal fun lyricWordProgress(startMs: Long, endMs: Long, timeMs: Long): Float = when {

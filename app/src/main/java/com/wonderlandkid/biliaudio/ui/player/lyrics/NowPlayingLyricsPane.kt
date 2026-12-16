@@ -35,7 +35,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -81,10 +84,12 @@ import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -94,6 +99,11 @@ private const val AUTO_SCROLL_PAUSE_MS = 3_000L
 
 /** 判断当前行是否已居中/居中的容差（像素）。 */
 private const val CENTER_TOLERANCE_PX = 1f
+
+/** 点击其他句后等待 seek 位置更新的最长跟随等待时间。 */
+private const val SEEK_FOLLOW_PENDING_MS = 1_000L
+
+internal const val LYRIC_LIST_TEST_TAG = "lyrics_list"
 
 /**
  * 播放页内嵌歌词（「正在播放」左右滑动切换的第二页）。
@@ -123,9 +133,20 @@ internal fun NowPlayingLyricsPane(
     val playback by session.playback.collectAsStateWithLifecycle()
     val stateMatchesPlayback = state.matchesPlayback(playback)
     val displayedParsed = state.parsed.takeIf { stateMatchesPlayback }
+    val parsed = displayedParsed
+    val showLoading = (playback.trackId != 0L && !stateMatchesPlayback) ||
+        state.isLoading ||
+        (state.isSearching && parsed == null && !state.suppressed)
+    val showSyncedLyrics = !showLoading && !state.suppressed &&
+        parsed != null && parsed.isSynced && parsed.lines.isNotEmpty()
     val snackbarHostState = remember { SnackbarHostState() }
     var showSourceSheet by rememberSaveable { mutableStateOf(false) }
     var showOffsetSheet by rememberSaveable { mutableStateOf(false) }
+    var returnToCurrentState by remember { mutableStateOf(LyricReturnButtonState.Hidden) }
+    var returnToCurrentRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(displayedParsed, showSyncedLyrics) {
+        returnToCurrentState = LyricReturnButtonState.Hidden
+    }
     val timeline = remember(displayedParsed) {
         displayedParsed?.let { LyricsTimeline.of(it.lines) } ?: LyricsTimeline.Empty
     }
@@ -196,14 +217,8 @@ internal fun NowPlayingLyricsPane(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                val parsed = displayedParsed
                 when {
-                    playback.trackId != 0L && !stateMatchesPlayback -> {
-                        LyricsLoadingState()
-                    }
-
-                    state.isLoading ||
-                        (state.isSearching && parsed == null && !state.suppressed) -> {
+                    showLoading -> {
                         LyricsLoadingState()
                     }
 
@@ -231,6 +246,8 @@ internal fun NowPlayingLyricsPane(
                                 timeline = timeline,
                                 currentTimeProvider = lyricTimeProvider,
                                 onSeekToLine = boundSeekToLine,
+                                returnRequest = returnToCurrentRequest,
+                                onReturnStateChange = { returnToCurrentState = it },
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
@@ -260,13 +277,19 @@ internal fun NowPlayingLyricsPane(
             }
         }
 
-        // 右下角浮动控件：歌词来源 / 时间偏移（高度接近播放列表按钮，非胶囊）
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = Spacing.lg, bottom = Spacing.lg),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
+        // 底部浮动控件：左下回顾当前句（仅浏览离开视口时出现），右下歌词来源/时间偏移。
+        LyricsBottomControls(
+            returnState = if (showSyncedLyrics) {
+                returnToCurrentState
+            } else {
+                LyricReturnButtonState.Hidden
+            },
+            onReturnClick = {
+                if (showSyncedLyrics && returnToCurrentState != LyricReturnButtonState.Hidden) {
+                    returnToCurrentRequest++
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             LyricsActionSurface(
                 onClick = openSource,
@@ -447,19 +470,21 @@ private fun LyricsEmptyState(
  * 3. 上下边缘用渐变遮罩让歌词自然淡出，不出现生硬截断。
  */
 @Composable
-private fun SyncedLyricsContent(
+internal fun SyncedLyricsContent(
     timeline: LyricsTimeline,
     currentTimeProvider: () -> Long,
     onSeekToLine: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    returnRequest: Int = 0,
+    onReturnStateChange: (LyricReturnButtonState) -> Unit = {},
+    autoScrollPauseMs: Long = AUTO_SCROLL_PAUSE_MS,
 ) {
-    val sortedLines = timeline.lines
-    val listState = rememberLazyListState()
     val latestTimeProvider = rememberUpdatedState(currentTimeProvider)
-    val frameTime = remember { mutableLongStateOf(currentTimeProvider()) }
+    val frameTime = remember(timeline) { mutableLongStateOf(currentTimeProvider()) }
 
     // 帧级时间：只在歌词区可见/组合期间运行；值不变（暂停）时不会触发任何重组。
-    LaunchedEffect(Unit) {
+    // 250ms 播放 tick 之间的插值由上游 LyricsClock 完成，这里只做帧级采样，不再重复插值。
+    LaunchedEffect(timeline, frameTime) {
         while (true) {
             withFrameNanos { }
             val value = latestTimeProvider.value()
@@ -467,26 +492,75 @@ private fun SyncedLyricsContent(
         }
     }
 
-    val playingIndex by remember(timeline) {
+    val playingIndex = remember(timeline) {
         derivedStateOf { timeline.indexAt(frameTime.longValue) }
     }
+    SyncedLyricsList(
+        timeline = timeline,
+        frameTime = frameTime,
+        playingIndexState = playingIndex,
+        onSeekToLine = onSeekToLine,
+        modifier = modifier,
+        returnRequest = returnRequest,
+        onReturnStateChange = onReturnStateChange,
+        autoScrollPauseMs = autoScrollPauseMs,
+    )
+}
+
+@Composable
+internal fun SyncedLyricsList(
+    timeline: LyricsTimeline,
+    frameTime: State<Long>,
+    playingIndexState: State<Int>,
+    onSeekToLine: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    returnRequest: Int = 0,
+    onReturnStateChange: (LyricReturnButtonState) -> Unit = {},
+    autoScrollPauseMs: Long = AUTO_SCROLL_PAUSE_MS,
+) {
+    val sortedLines = timeline.lines
+    val listState = rememberLazyListState()
+    val playingIndex by playingIndexState
+    val latestOnReturnStateChange = rememberUpdatedState(onReturnStateChange)
+    val latestReturnRequest = rememberUpdatedState(returnRequest)
+    val scope = rememberCoroutineScope()
 
     // 手动浏览持续到松手且惯性停止后 3s；真实 DragInteraction 区分用户与自动滚动。
     var manualBrowsing by remember { mutableStateOf(false) }
     var userDragging by remember { mutableStateOf(false) }
     var browseSession by remember { mutableIntStateOf(0) }
     var initialCentered by remember(timeline) { mutableStateOf(false) }
+    var pendingSeekIndex by remember { mutableStateOf<Int?>(null) }
+    var returnJob by remember { mutableStateOf<Job?>(null) }
+    var lastHandledReturnRequest by remember { mutableIntStateOf(0) }
     val browseProgress = rememberLyricEmphasis(manualBrowsing)
+
+    LaunchedEffect(timeline) {
+        returnJob?.cancel()
+        returnJob = null
+        manualBrowsing = false
+        userDragging = false
+        pendingSeekIndex = null
+        lastHandledReturnRequest = latestReturnRequest.value
+        browseSession++
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { returnJob?.cancel() }
+    }
 
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
                 is DragInteraction.Start -> {
+                    returnJob?.cancel()
+                    returnJob = null
+                    pendingSeekIndex = null
                     userDragging = true
                     browseSession++
                     if (!manualBrowsing) {
                         manualBrowsing = true
-                        Diag.log("Lyrics", "browse enter pauseMs=$AUTO_SCROLL_PAUSE_MS")
+                        Diag.log("Lyrics", "browse enter pauseMs=$autoScrollPauseMs")
                     }
                 }
                 is DragInteraction.Stop, is DragInteraction.Cancel -> {
@@ -501,35 +575,97 @@ private fun SyncedLyricsContent(
         snapshotFlow { userDragging || listState.isScrollInProgress }
             .collectLatest { scrolling ->
                 if (scrolling) return@collectLatest
-                delay(AUTO_SCROLL_PAUSE_MS)
+                delay(autoScrollPauseMs)
                 if (!manualBrowsing) return@collectLatest
                 manualBrowsing = false
                 Diag.log("Lyrics", "browse exit resume-follow")
             }
     }
 
+    LaunchedEffect(playingIndex, pendingSeekIndex) {
+        val pending = pendingSeekIndex ?: return@LaunchedEffect
+        if (playingIndex == pending) {
+            pendingSeekIndex = null
+            return@LaunchedEffect
+        }
+        delay(SEEK_FOLLOW_PENDING_MS)
+        if (pendingSeekIndex == pending) pendingSeekIndex = null
+    }
+
     LaunchedEffect(listState, timeline) {
-        snapshotFlow { playingIndex to manualBrowsing }
-            .collectLatest { (index, browsing) ->
-                if (browsing || index < 0 || index !in sortedLines.indices) return@collectLatest
-                try {
-                    if (!initialCentered) {
-                        // 首次进入：直接精确居中，避免从列表顶部动画飞过来的廉价感。
-                        initialCentered = true
-                        listState.scrollToItem(index)
-                        listState.awaitVisibleItem(index)?.let { item ->
-                            val distance = listState.centerDistance(item)
-                            if (abs(distance) >= CENTER_TOLERANCE_PX) listState.scrollBy(distance)
-                        }
-                    } else {
-                        listState.animateCenterItem(index)
+        snapshotFlow {
+            LyricFollowTarget(
+                playingIndex = playingIndex,
+                browsing = manualBrowsing,
+                pendingSeekIndex = pendingSeekIndex,
+            )
+        }.distinctUntilChanged().collectLatest { target ->
+            if (target.browsing) return@collectLatest
+            val index = target.pendingSeekIndex ?: target.playingIndex
+            if (index < 0 || index !in sortedLines.indices) return@collectLatest
+            try {
+                if (!initialCentered) {
+                    // 首次进入：直接精确居中，避免从列表顶部动画飞过来的廉价感。
+                    initialCentered = true
+                    listState.scrollToItem(index)
+                    listState.awaitVisibleItem(index)?.let { item ->
+                        val distance = listState.centerDistance(item)
+                        if (abs(distance) >= CENTER_TOLERANCE_PX) listState.scrollBy(distance)
                     }
-                } catch (e: CancellationException) {
-                    // 用户手势抢占滚动动画 / 本 effect 被新的行变化取消，都是正常取消；
-                    // 只有整个 effect 真的被销毁时才向上抛（ensureActive 判断）。
-                    currentCoroutineContext().ensureActive()
+                } else {
+                    listState.animateCenterItem(index)
                 }
+            } catch (e: CancellationException) {
+                // 用户手势抢占滚动动画 / 本 effect 被新的行变化取消，都是正常取消；
+                // 只有整个 effect 真的被销毁时才向上抛（ensureActive 判断）。
+                currentCoroutineContext().ensureActive()
             }
+        }
+    }
+
+    LaunchedEffect(returnRequest) {
+        if (returnRequest <= lastHandledReturnRequest) return@LaunchedEffect
+        lastHandledReturnRequest = returnRequest
+        val targetIndex = playingIndex
+        if (!manualBrowsing || targetIndex !in sortedLines.indices) return@LaunchedEffect
+        returnJob?.cancel()
+        returnJob = scope.launch {
+            Diag.log("Lyrics", "return to current index=$targetIndex")
+            listState.animateCenterItemSmooth(targetIndex)
+            if (manualBrowsing) {
+                manualBrowsing = false
+                Diag.log("Lyrics", "return to current done follow")
+            }
+        }
+    }
+
+    val returnState by remember(listState, timeline) {
+        derivedStateOf {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            lyricReturnButtonState(
+                currentIndex = playingIndex,
+                browsing = manualBrowsing,
+                firstVisibleIndex = visible.firstOrNull()?.index,
+                lastVisibleIndex = visible.lastOrNull()?.index,
+                currentVisible = visible.any { it.index == playingIndex },
+            )
+        }
+    }
+    var lastReportedReturnState by remember { mutableStateOf(LyricReturnButtonState.Hidden) }
+    LaunchedEffect(returnState) {
+        val state = returnState
+        latestOnReturnStateChange.value(state)
+        if (state != lastReportedReturnState) {
+            if (state != LyricReturnButtonState.Hidden) {
+                Diag.log(
+                    "Lyrics",
+                    "return button show dir=${if (state == LyricReturnButtonState.CurrentAbove) "up" else "down"}",
+                )
+            } else {
+                Diag.log("Lyrics", "return button hide")
+            }
+            lastReportedReturnState = state
+        }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -544,6 +680,7 @@ private fun SyncedLyricsContent(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .testTag(LYRIC_LIST_TEST_TAG)
                     .lyricsEdgeFade(),
                 horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -563,7 +700,18 @@ private fun SyncedLyricsContent(
                         line = line,
                         currentTimeState = frameTime,
                         isActive = index == playingIndex,
-                        onClick = { onSeekToLine(line.time) },
+                        onClick = {
+                            if (manualBrowsing) {
+                                returnJob?.cancel()
+                                returnJob = null
+                                manualBrowsing = false
+                                pendingSeekIndex = index
+                                Diag.log("Lyrics", "browse exit line-seek")
+                            } else {
+                                pendingSeekIndex = null
+                            }
+                            onSeekToLine(line.time)
+                        },
                         browseProgress = browseProgress,
                     )
                 }
@@ -571,6 +719,12 @@ private fun SyncedLyricsContent(
         }
     }
 }
+
+private data class LyricFollowTarget(
+    val playingIndex: Int,
+    val browsing: Boolean,
+    val pendingSeekIndex: Int?,
+)
 
 /** 无时间轴歌词：静态展示，不跟随进度、不高亮、不可点。 */
 @Composable
@@ -654,21 +808,27 @@ private fun rememberLyricTimeProvider(
 private suspend fun LazyListState.animateCenterItem(index: Int) {
     val visible = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
     if (visible != null) {
-        val distance = centerDistance(visible)
-        if (abs(distance) >= CENTER_TOLERANCE_PX) {
-            animateScrollBy(
-                value = distance,
-                animationSpec = tween(
-                    durationMillis = BiliMotion.LyricsScrollMs,
-                    easing = BiliMotion.Emphasized,
-                ),
-            )
-        }
+        animateCenterDistance(centerDistance(visible))
         return
     }
     scrollToItem(index)
     val settled = awaitVisibleItem(index) ?: return
-    val distance = centerDistance(settled)
+    animateCenterDistance(centerDistance(settled))
+}
+
+/** 点击「回到当前歌词」：目标在远处时也先平滑滚动到视口，再居中，不瞬移。 */
+private suspend fun LazyListState.animateCenterItemSmooth(index: Int) {
+    val visible = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    if (visible != null) {
+        animateCenterDistance(centerDistance(visible))
+        return
+    }
+    animateScrollToItem(index)
+    val settled = awaitVisibleItem(index) ?: return
+    animateCenterDistance(centerDistance(settled))
+}
+
+private suspend fun LazyListState.animateCenterDistance(distance: Float) {
     if (abs(distance) >= CENTER_TOLERANCE_PX) {
         animateScrollBy(
             value = distance,

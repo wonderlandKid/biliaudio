@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.ui.player.lyrics.LyricLineRow
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -143,6 +145,100 @@ class LyricLineHighlightTest {
         }
     }
 
+    @Test
+    fun wordTailReachesFullForegroundWithoutJumpAndSharesBandAcrossContinuousWords() {
+        val frameTime = mutableStateOf(0L)
+        val line = LyricItem.WordsLyric(
+            words = listOf(
+                LyricItem.WordsLyric.WordWithTiming("MMMM", 0L, 1_000L),
+                LyricItem.WordsLyric.WordWithTiming("WWWW", 1_000L, 2_000L),
+            ),
+            translation = emptyList(),
+            startTime = 0L,
+            endTime = 2_000L,
+            key = "continuous",
+            content = "MMMM WWWW",
+        )
+
+        compose.setContent {
+            val colors = lightColorScheme(surface = Color.White, onSurface = Color.Black)
+            MaterialTheme(colorScheme = colors) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
+                    Column(Modifier.width(320.dp).background(colors.surface)) {
+                        LyricLineRow(
+                            line = line,
+                            currentTimeState = frameTime,
+                            isActive = true,
+                            onClick = {},
+                            modifier = Modifier.testTag(line.key),
+                        )
+                    }
+                }
+            }
+        }
+
+        val row = compose.onNodeWithTag(line.key)
+        compose.runOnIdle { frameTime.value = 0L }
+        val start = row.captureToImage().toPixelMap()
+        compose.runOnIdle { frameTime.value = 999L }
+        val beforeBoundary = row.captureToImage().toPixelMap()
+        compose.runOnIdle { frameTime.value = 1_000L }
+        val atBoundary = row.captureToImage().toPixelMap()
+        compose.runOnIdle { frameTime.value = 2_000L }
+        val complete = row.captureToImage().toPixelMap()
+
+        val background = Color.White.toArgb()
+        val occupied = occupiedColumns(complete, background)
+        var firstWordStart = -1
+        var lastWordEnd = -1
+        for (x in occupied.indices) {
+            if (occupied[x]) {
+                if (firstWordStart < 0) firstWordStart = x
+                lastWordEnd = x
+            }
+        }
+        assertTrue(firstWordStart >= 0 && lastWordEnd > firstWordStart)
+        var gapStart = -1
+        var gapLength = 0
+        var x = firstWordStart
+        while (x <= lastWordEnd) {
+            if (!occupied[x]) {
+                val startX = x
+                while (x <= lastWordEnd && !occupied[x]) x++
+                if (x - startX > gapLength) {
+                    gapStart = startX
+                    gapLength = x - startX
+                }
+            } else {
+                x++
+            }
+        }
+        assertTrue("expected a space between the two words", gapStart >= 0 && gapLength > 0)
+        val boundaryX = gapStart + gapLength / 2
+        val secondWordStart = gapStart + gapLength
+
+        // 词尾跨过边界时没有从半透明突然跳到实心。
+        assertTrue(
+            "word boundary should stay continuous, maxDelta=${maxChannelDelta(beforeBoundary, atBoundary)}",
+            maxChannelDelta(beforeBoundary, atBoundary) <= 10,
+        )
+        // 已唱部分到达边界时已是 100% 前景色，而不是半透明叠层。
+        val firstWordLeftEnd = firstWordStart + (boundaryX - firstWordStart) * 2 / 5
+        assertEquals(
+            minBrightness(complete, firstWordStart, firstWordLeftEnd),
+            minBrightness(atBoundary, firstWordStart, firstWordLeftEnd),
+        )
+        // 连续相邻的后一个词在自身进度仍为 0 时已被跨词渐变带点亮。
+        assertTrue(
+            changedPixelsInColumns(
+                before = start,
+                after = atBoundary,
+                startX = secondWordStart,
+                endX = minOf(complete.width - 1, secondWordStart + 16),
+            ) > 0,
+        )
+    }
+
     private fun changedPixels(before: PixelMap, after: PixelMap, startY: Int = 0): Int {
         assertEquals(before.width, after.width)
         assertEquals(before.height, after.height)
@@ -153,6 +249,61 @@ class LyricLineHighlightTest {
             }
         }
         return changed
+    }
+
+    private fun changedPixelsInColumns(
+        before: PixelMap,
+        after: PixelMap,
+        startX: Int,
+        endX: Int,
+    ): Int {
+        var changed = 0
+        for (y in 0 until before.height) {
+            for (x in startX..endX) {
+                if (before[x, y] != after[x, y]) changed++
+            }
+        }
+        return changed
+    }
+
+    private fun maxChannelDelta(before: PixelMap, after: PixelMap): Int {
+        var maxDelta = 0
+        for (y in 0 until before.height) {
+            for (x in 0 until before.width) {
+                val first = before[x, y].toArgb()
+                val second = after[x, y].toArgb()
+                val redDelta = abs(((first shr 16) and 0xFF) - ((second shr 16) and 0xFF))
+                val greenDelta = abs(((first shr 8) and 0xFF) - ((second shr 8) and 0xFF))
+                val blueDelta = abs((first and 0xFF) - (second and 0xFF))
+                maxDelta = maxOf(maxDelta, redDelta, greenDelta, blueDelta)
+            }
+        }
+        return maxDelta
+    }
+
+    private fun occupiedColumns(map: PixelMap, background: Int): BooleanArray {
+        val occupied = BooleanArray(map.width)
+        for (x in 0 until map.width) {
+            for (y in 0 until map.height) {
+                if (map[x, y].toArgb() != background) {
+                    occupied[x] = true
+                    break
+                }
+            }
+        }
+        return occupied
+    }
+
+    private fun minBrightness(map: PixelMap, startX: Int, endX: Int): Int {
+        var minValue = Int.MAX_VALUE
+        for (y in 0 until map.height) {
+            for (x in startX..endX) {
+                val argb = map[x, y].toArgb()
+                val brightness = ((argb shr 16) and 0xFF) + ((argb shr 8) and 0xFF) + (argb and 0xFF)
+                if (brightness < minValue) minValue = brightness
+            }
+        }
+        return minValue
     }
 
     private fun assertNoRowDecoration(tag: String, background: Int) {

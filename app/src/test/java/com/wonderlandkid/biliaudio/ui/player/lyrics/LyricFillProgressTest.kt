@@ -1,6 +1,8 @@
 package com.wonderlandkid.biliaudio.ui.player.lyrics
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyricFillProgressTest {
@@ -23,5 +25,12 @@ class LyricFillProgressTest {
     fun usesStartTimeForInstantaneousOrInvertedTimings() {
         assertEquals(0f, lyricWordProgress(1_000, 999, 999), 0f)
         assertEquals(1f, lyricWordProgress(1_000, 1_000, 1_000), 0f)
+    }
+
+    @Test
+    fun onlyExactlyContiguousWordsShareTheMovingBand() {
+        assertTrue(lyricSweepWordsAreContinuous(previousEndMs = 1_000, nextStartMs = 1_000))
+        assertFalse(lyricSweepWordsAreContinuous(previousEndMs = 1_000, nextStartMs = 1_200))
+        assertFalse(lyricSweepWordsAreContinuous(previousEndMs = 1_000, nextStartMs = 900))
     }
 }
