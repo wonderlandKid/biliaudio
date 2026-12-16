@@ -1,12 +1,17 @@
 package com.wonderlandkid.biliaudio.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 
 /**
  * 全局动效 token。新增动效先在这里加 token，再到 docs/MOTION.md 补表；
  * 曲线选型依据见 docs/MOTION.md。
  */
 object BiliMotion {
+    // 对齐 Pager 手势松手时的吸附参数，按钮翻页也使用相同的像素阈值。
+    val PlayerPageSnap = spring<Float>(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 1f)
+
     // M3 easing（页面转场/退场用；push/pop 固定 500ms，不跟手势速度联动）
     const val SpectrumRiseMs = 50
     const val SpectrumFallMs = 120

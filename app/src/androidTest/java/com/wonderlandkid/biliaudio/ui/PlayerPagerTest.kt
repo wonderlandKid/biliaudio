@@ -40,7 +40,8 @@ class PlayerPagerTest {
         val queue = List(40) { i ->
             val track = Track(
                 id = i + 1L, uid = "test-$i", albumId = 1, index = i,
-                title = "Song $i", startMs = 0, endMs = 60000,
+                title = if (i == 21) "A very long song title that wraps onto two lines" else "Song $i",
+                startMs = 0, endMs = 60000,
             )
             QueueEntry(track, 1, "Album", "Artist", "", albumDurationMs = 60000)
         }
@@ -71,9 +72,15 @@ class PlayerPagerTest {
             }
         }
         compose.onNodeWithContentDescription("当前队列").performClick()
+        compose.onNodeWithText("当前队列").assertDoesNotExist()
         list.performScrollToIndex(20)
+        val bounds = list.fetchSemanticsNode().boundsInRoot
+        val firstRow = compose.onNodeWithText("Song 20")
+        val rowTop = firstRow.fetchSemanticsNode().boundsInRoot.top
         for (i in listOf(21, 22)) {
-            compose.onNodeWithText("Song $i").performClick()
+            compose.onNodeWithText(queue[i].track.title).performClick()
+            assertEquals(bounds, list.fetchSemanticsNode().boundsInRoot)
+            assertEquals(rowTop, firstRow.fetchSemanticsNode().boundsInRoot.top)
             compose.runOnIdle {
                 assertEquals(i, playbackState.value.currentIndex)
                 assertEquals(PlayerPage.Queue, page)

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
@@ -67,6 +68,7 @@ import com.wonderlandkid.biliaudio.ui.layers.smoothStep
 import com.wonderlandkid.biliaudio.ui.player.lyrics.NowPlayingLyricsPane
 import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
+import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Dimens
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.Diag
@@ -203,6 +205,12 @@ private fun NowPlayingBody(
     val pagerState = rememberPagerState(initialPage = initialPage.ordinal) { PlayerPage.entries.size }
     val currentPage = PlayerPage.entries[pagerState.currentPage]
     val scope = rememberCoroutineScope()
+    fun goToPage(page: PlayerPage) {
+        scope.launch {
+            pagerState.animateScrollToPage(page.ordinal, animationSpec = BiliMotion.PlayerPageSnap)
+        }
+    }
+
     val footerReveal = smoothStep(0.76f, 0.96f, progress)
     // 实时频谱订阅提到分页之外：封面页被 Pager 回收时不取消采样，回切沿用当前平滑状态。
     val levels = rememberSeekLevels(state, footerReveal > 0f)
@@ -231,7 +239,7 @@ private fun NowPlayingBody(
 
     BackHandler(enabled = expanded && currentPage != PlayerPage.Cover) {
         Diag.log(DiagTag.NOW_PLAYING, "back ${currentPage.name.lowercase()} → cover")
-        scope.launch { pagerState.animateScrollToPage(PlayerPage.Cover.ordinal) }
+        goToPage(PlayerPage.Cover)
     }
 
     // 全屏标题槽的估算读数需在 composition 中取，measure 阶段不能再读主题/密度。
@@ -324,7 +332,7 @@ private fun NowPlayingBody(
                 onNext = onNext,
                 onPrevious = onPrevious,
                 onCyclePlaybackMode = onCyclePlaybackMode,
-                onOpenPlaylist = { scope.launch { pagerState.animateScrollToPage(PlayerPage.Queue.ordinal) } },
+                onOpenPlaylist = { goToPage(PlayerPage.Queue) },
                 modifier = if (sideMiniControls) {
                     Modifier.graphicsLayer { alpha = sideMiniMediaAlpha }
                         .then(if (compact) Modifier else Modifier.semantics { hideFromAccessibility() })
@@ -342,6 +350,10 @@ private fun NowPlayingBody(
         val pages = subcompose(PlayerSlot.Pager) {
             HorizontalPager(
                 state = pagerState,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    snapAnimationSpec = BiliMotion.PlayerPageSnap,
+                ),
                 userScrollEnabled = expanded,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
@@ -370,7 +382,7 @@ private fun NowPlayingBody(
                             controlsY = controlsY,
                             coverRequestPx = coverRequestPx,
                             onSeek = onSeek,
-                            onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(PlayerPage.Lyrics.ordinal) } },
+                            onOpenLyrics = { goToPage(PlayerPage.Lyrics) },
                             modifier = mediaModifier,
                         )
                     }

@@ -236,7 +236,9 @@ class UiArchitectureConsistencyTest {
     fun `player queue is a peer page and selection does not navigate`() {
         val screen = source("player/NowPlayingScreen.kt")
         assertTrue("启动进入中间页", source("navigation/AppNavHost.kt").contains("mutableStateOf(PlayerPage.Cover)"))
-        assertTrue("队列按钮滑到左页", screen.contains("animateScrollToPage(PlayerPage.Queue.ordinal)"))
+        assertTrue("队列按钮滑到左页", screen.contains("goToPage(PlayerPage.Queue)"))
+        assertTrue("按钮和手势使用相同的吸附动画", screen.contains("animationSpec = BiliMotion.PlayerPageSnap") &&
+            screen.contains("snapAnimationSpec = BiliMotion.PlayerPageSnap"))
         assertTrue("选歌只切换曲目", screen.contains("onSelectQueueIndex = viewModel::jumpToQueueIndex"))
         assertTrue("两侧返回先回封面", screen.contains("BackHandler(enabled = expanded && currentPage != PlayerPage.Cover)"))
         assertFalse("队列不再使用抽屉", screen.contains("ModalBottomSheet("))
