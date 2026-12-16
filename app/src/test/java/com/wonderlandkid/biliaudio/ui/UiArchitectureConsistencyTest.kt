@@ -170,13 +170,13 @@ class UiArchitectureConsistencyTest {
     }
 
     @Test
-    fun `live spectrum stays alive across cover lyrics paging`() {
+    fun `live spectrum stays alive across all player pages`() {
         val screen = source("player/NowPlayingScreen.kt")
         val body = screen.substringAfter("private fun NowPlayingBody(")
             .substringBefore("private fun NowPlayingHeading(")
         assertTrue(
             "实时频谱必须在分页之外订阅，封面页回收时不能取消",
-            body.contains("rememberSeekLevels(state, footerReveal > 0f)"),
+            body.substringBefore("HorizontalPager(").contains("rememberSeekLevels(state, footerReveal > 0f)"),
         )
         assertTrue("封面页应复用提升后的实时频谱状态", body.contains("levels = levels"))
         val media = screen.substringAfter("private fun NowPlayingMedia(")
@@ -233,24 +233,12 @@ class UiArchitectureConsistencyTest {
     }
 
     @Test
-    fun `expanded cover swipe opens queue without partial sheet or gesture conflicts`() {
+    fun `player queue is a peer page and selection does not navigate`() {
         val screen = source("player/NowPlayingScreen.kt")
-        assertTrue("封面页上滑打开当前队列", screen.contains("Modifier.queueSwipeUp("))
-        assertTrue("上滑只在完全展开封面页启用", screen.contains("!lyricsPage && expanded &&"))
-        assertTrue("分页滑动期间不触发队列上滑", screen.contains("!pagerState.isScrollInProgress"))
-        assertTrue("避开顶部下拉热区", screen.contains("statusBarInset + PlayerTopDragZoneHeight"))
-        assertTrue("原有队列按钮继续可用", screen.contains("onOpenPlaylist = { onOpenPlaylist(\"button\") }"))
-        assertTrue("队列复用现有 ModalBottomSheet", screen.contains("ModalBottomSheet("))
-        assertTrue("队列复用现有 PlaylistPanel", screen.contains("PlaylistPanel("))
-        assertTrue("上滑打开后立即接受反向拖动", screen.contains("if (playlistOpenSource == \"swipe\") SheetValue.Expanded"))
-        assertTrue(
-            "队列 Sheet 跳过半展开，只允许 Hidden/Expanded（skipPartiallyExpanded）",
-            screen.contains("enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)"),
-        )
-        val swipe = source("player/PlayerQueueSwipe.kt")
-        assertTrue("队列手势只识别纵向拖拽", swipe.contains("awaitVerticalTouchSlopOrCancellation("))
-        assertFalse("队列手势不能识别横向拖拽", swipe.contains("awaitHorizontalTouchSlopOrCancellation("))
-        val panel = source("player/PlaylistPanel.kt")
-        assertTrue("队列面板保留列表滚动", panel.contains("LazyColumn("))
+        assertTrue("启动进入中间页", source("navigation/AppNavHost.kt").contains("mutableStateOf(PlayerPage.Cover)"))
+        assertTrue("队列按钮滑到左页", screen.contains("animateScrollToPage(PlayerPage.Queue.ordinal)"))
+        assertTrue("选歌只切换曲目", screen.contains("onSelectQueueIndex = viewModel::jumpToQueueIndex"))
+        assertTrue("两侧返回先回封面", screen.contains("BackHandler(enabled = expanded && currentPage != PlayerPage.Cover)"))
+        assertFalse("队列不再使用抽屉", screen.contains("ModalBottomSheet("))
     }
 }

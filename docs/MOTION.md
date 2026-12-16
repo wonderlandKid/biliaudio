@@ -31,8 +31,8 @@
 | 底部导航消失 | 250ms | EmphasizedAccelerate | 高度收缩 + 淡出；迷你条避让同步 |
 | 播放页展开/收起（手指） | 跟手 | 手指位置 | 拖动期间实时；这是交互，不是自动动画 |
 | 播放页松手归位 | spring | damping 1.0 / stiffness 380 | 临界阻尼、无过冲；带初速度自然收敛 |
-| 播放页左右分页（封面 ↔ 歌词） | 跟手 | pager 默认 fling 曲线 | 水平滑动切换；封面页的底部进度/控制随页滑动 |
-| 播放页上滑打开当前队列 | 直接触发（M3 默认） | 组件默认 | 仅在完全展开的封面页静止时识别向上拖拽；复用 `ModalBottomSheet`，队列 Sheet 只允许 Hidden/Expanded（等价 `skipPartiallyExpanded=true`，无半展开），支持下拉关闭并保留列表滚动；避开进度条、横滑、歌词滚动、顶部下拉热区与迷你条 |
+| 播放页左右分页（队列 ↔ 封面 ↔ 歌词） | 跟手 | pager 默认 fling 曲线 | 水平滑动切换；封面页的底部进度/控制随页滑动 |
+| 队列按钮 | Pager 默认 | 与歌词入口一致 | 滑到左页，选歌留在队列。两侧按返回回到封面 |
 | 歌词行高亮 | `BiliMotion.LyricsEnterMs`（200ms） / `LyricsExitMs`（350ms） | Emphasized | 固定字重，当前行渐亮、上一行淡出。手动浏览增亮复用同一组时长。 |
 | 歌词自动滚动 | `BiliMotion.LyricsScrollMs`（520ms） | Emphasized | 当前行平滑滚动到视口中心（长缓出，Apple Music 手感）；用户手动滚动后暂停 3s 再恢复 |
 | 歌词上下边缘渐隐 | - | 渐变遮罩（DstIn） | 歌词在面板上下边缘淡出，避免生硬截断 |

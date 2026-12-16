@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import com.wonderlandkid.biliaudio.ui.player.PlayerPage
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.diagProgress
 import com.wonderlandkid.biliaudio.ui.player.NowPlayingScreen
@@ -63,8 +64,8 @@ internal fun PlayerSurfaceLayer(
     hasTrack: Boolean,
     isPlaying: Boolean,
     playerProgress: Float,
-    playerPage: Int,
-    onPageChanged: (Int) -> Unit,
+    playerPage: PlayerPage,
+    onPageChanged: (PlayerPage) -> Unit,
     onDragTravelChanged: (Float) -> Unit,
     miniBottomPadding: Dp,
     statusBarInset: Dp,

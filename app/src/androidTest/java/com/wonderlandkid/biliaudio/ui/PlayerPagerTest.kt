@@ -1,0 +1,99 @@
+package com.wonderlandkid.biliaudio.ui
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import com.wonderlandkid.biliaudio.data.model.Track
+import com.wonderlandkid.biliaudio.player.PlaybackController
+import com.wonderlandkid.biliaudio.player.PlaybackState
+import com.wonderlandkid.biliaudio.player.QueueEntry
+import com.wonderlandkid.biliaudio.ui.player.NowPlayingScreen
+import com.wonderlandkid.biliaudio.ui.player.NowPlayingViewModel
+import com.wonderlandkid.biliaudio.ui.player.PlayerPage
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class PlayerPagerTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun queueSelectionAndCollapseKeepTheBrowsedPosition() {
+        val queue = List(40) { i ->
+            val track = Track(
+                id = i + 1L, uid = "test-$i", albumId = 1, index = i,
+                title = "Song $i", startMs = 0, endMs = 60000,
+            )
+            QueueEntry(track, 1, "Album", "Artist", "", albumDurationMs = 60000)
+        }
+        fun playback(i: Int) = PlaybackState(queue = queue, currentIndex = i, currentTrack = queue[i].track)
+        val playbackState = MutableStateFlow(playback(0))
+        val pager = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
+        val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        val progress = mutableFloatStateOf(1f)
+        var page = PlayerPage.Cover
+        compose.setContent {
+            val controller = rememberAppContainer().playbackController
+            val model = remember {
+                NowPlayingViewModel(object : PlaybackController by controller {
+                    override val state = playbackState
+                    override fun jumpToQueueIndex(index: Int) { playbackState.value = playback(index) }
+                })
+            }
+            MaterialTheme {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    NowPlayingScreen(
+                        progress = progress.floatValue, initialPage = PlayerPage.Cover,
+                        onPageChanged = { page = it }, compactContentSize = DpSize(maxWidth, 64.dp),
+                        expandedContentSize = DpSize(maxWidth, maxHeight),
+                        statusBarInset = 0.dp, bottomInset = 0.dp, coverRequestPx = 128,
+                        modifier = Modifier.fillMaxSize(), viewModel = model,
+                    )
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("当前队列").performClick()
+        list.performScrollToIndex(20)
+        for (i in listOf(21, 22)) {
+            compose.onNodeWithText("Song $i").performClick()
+            compose.runOnIdle {
+                assertEquals(i, playbackState.value.currentIndex)
+                assertEquals(PlayerPage.Queue, page)
+            }
+        }
+        compose.runOnIdle { progress.floatValue = 0f }
+        compose.runOnIdle { progress.floatValue = 1f }
+        compose.onNodeWithText("Song 20").assertIsDisplayed()
+        list.performTouchInput { swipeLeft() }
+        compose.runOnIdle { assertEquals(PlayerPage.Cover, page) }
+
+        fun backToCover() {
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.runOnIdle { assertEquals(PlayerPage.Cover, page) }
+        }
+        pager.performTouchInput { swipeRight() }
+        compose.onNodeWithText("Song 20").assertIsDisplayed()
+        backToCover()
+        pager.performTouchInput { swipeLeft() }
+        compose.runOnIdle { assertEquals(PlayerPage.Lyrics, page) }
+        backToCover()
+    }
+}

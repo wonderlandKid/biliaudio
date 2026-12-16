@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.110.3**（恢复封面实心播放柱与队列快速下拉）
+- **版本：v0.111.0**（当前队列、封面与歌词三页联动）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**435 个**（v0.110.3；含 16 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
+- 单元测试：**432 个**（v0.111.0；含 16 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.110.3: 435 个，检查点单测由审查方执行）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.111.0: 432 个，检查点单测由审查方执行）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -77,7 +77,7 @@ scripts/screenshot.sh home 8
 6. **歌词（v0.28.0：与播放页合一，参考 SPICaMusic_Android 方案）**：在线多来源歌词 API（优先按歌手和曲名搜索，
    多 P 曲名会去掉「专辑_01_」前缀，匹配不到时补搜原始曲名）→ 按标题、时长和专辑匹配，版本信息不足时以曲名和专辑补搜 LRCLIB →
    Room v6 `lyrics` 表按 `Track.uid` 缓存原文 → `LyricsParser` 解析 LRC / YRC / AMLL-TTML / 纯文本。
-   **歌词是「正在播放」页内左右滑动的第二页**（v0.35：曲名/艺术家在页面顶部共用；歌词页隐藏底部进度/控制），
+   **歌词是「正在播放」页内左右滑动的第三页**（v0.35：曲名/艺术家在页面顶部共用；歌词页隐藏底部进度/控制），
    不是独立路由、也不是覆盖层；返回键在歌词页先回封面页。滚动用 `BiliMotion.LyricsScrollMs` 长缓出 +
    主行固定 Medium 500、译文 Regular 400。切句和逐字进度通过不透明度呈现，不描边、不加竖线。翻阅时用方向按钮回到当前句，保持播放进度。
    逐字歌词依照实际排版的字形与词内时间推进。内容左对齐，配合上下渐隐遮罩；来源/偏移在歌词页右下角；
@@ -117,22 +117,19 @@ scripts/screenshot.sh home 8
      手势只提交普通 back，之后走 NavHost 普通 pop（方向稳定，避免反向扫动/快速浮现）；
    - **一级 Tab 行为平级**：音乐库/设置返回不回到发现，进入退出流程；根 Tab 返回需 2 秒内连续两次
      （第一次 Toast 提示「再返回一次退出应用」）；键盘弹出时 BackHandler 让位给键盘；
-   - 播放页内部是**左右分页**（v0.28.0；v0.33.0 去掉分页指示条）：第 1 页封面/曲名、第 2 页歌词；
+   - 播放页内部是**左右分页**（v0.28.0；v0.33.0 去掉分页指示条）：左侧队列、中间封面（默认）、右侧歌词；
      横向滑动切换；v0.46 起进度/播放控制放在封面页内部，随封面一起横向滑走，歌词页无控制；
-     歌词页按返回先滑回封面页；
+     两侧按返回先滑回封面页；
      迷你条 ↔ 播放页按 D92 共用同一张卡片与播放器布局：卡片边界/圆角/留白随进度插值；
      同一组封面、曲名/艺术家、上一首/播放/下一首在卡片内部随手势重新排布。全屏专有控件随可用
      空间出现。封面由紧凑态与全屏边界随手势直接插值，经过标题时短暂盖在文字前。迷你标题随卡片
      上移渐隐，全屏标题在目标位置渐显，两套排版在透明时交接。
      顶部下拉热区独立常驻，完整展开时从状态栏下方开始（112dp）。
-     歌词左对齐，收起后保留当前页。歌词页沿用标题淡隐交接，封面和基础播放键只在迷你条位置于
+     歌词左对齐，收起后保留当前页。两侧页沿用标题淡隐交接，封面和基础播放键只在迷你条位置于
      收起末段渐显，展开初段反向淡出；
-     实时频谱订阅与平滑状态提升到封面/歌词分页之外，左右翻页回切保持连续，不重启、不清零；
+     实时频谱订阅与平滑状态提升到三页分页之外，左右翻页回切保持连续，不重启、不清零；
      暂停、切歌、收起与后台仍停止采样以节能；
-     完全展开的封面页从下往上滑打开当前队列（原播放列表按钮照常），仅在封面页静止展开时生效；
-     队列复用现有 `ModalBottomSheet` + `PlaylistPanel`，只允许 Hidden/Expanded（等价
-     skipPartiallyExpanded=true），支持下拉关闭且保留列表滚动；手势避开进度条、横向分页、
-     歌词页滚动、顶部 112dp 下拉热区与迷你条；
+     从封面右滑或点击队列按钮进入左页，连续选歌保留队列和滚动位置。见 [三页计划](docs/PLAYER_PAGER_PLAN.md)；
      播放模式为单按钮四态（随机/顺序/列表循环/单曲循环），底部第五个按钮为播放列表；
      曲名/艺术家在页面顶部（曲名默认 34sp，长标题最低 24sp）共用；**全局主题从当前播放封面取种子色**（AppTheme 级别，
      发现/音乐库/设置/详情/播放页/歌词页/底栏统一；按代表色面积取色，彩色用 Fidelity，近灰封面使用灰阶。专辑预览、播放页与歌词页共用基于封面取色的背景。冷启动恢复上次保存的种子色，首次安装使用品牌粉）；进度条为 `PlaybackSeekBar` 的 整曲响度 / 实时频谱轨道（设置 → 播放 → 播放进度条）（拖动 seek）；
@@ -175,7 +172,7 @@ scripts/screenshot.sh home 8
     底栏属于根 Tab 页面自身（`RootTabPage`），不再作为全局 overlay；持久 chrome 只有播放器：
     `Content(0) < Player(300) < Modal(400)`。
     - Content 只保留 NavHost；根 Tab 页面内部预留自己的底栏高度，详情页只预留系统导航 inset；
-    - 页面切换（根 Tab、详情 push/pop、封面↔歌词 Pager）都在 Content 层内部完成，不要给每个页面分配 z 值；
+    - 页面切换（根 Tab、详情 push/pop、队列↔封面↔歌词 Pager）都在 Content 层内部完成，不要给每个页面分配 z 值；
     - `PlayerSurfaceLayer` 是播放器唯一卡片：边界、圆角和留白随进度变化，内容随实际卡片尺寸重排。
       顶部下拉热区作为同层中最后绘制的节点单独保持。
     - `ui/layers/AppLayer.kt` 是唯一深度来源；新增长期覆盖层必须在这里登记。
@@ -207,7 +204,7 @@ scripts/screenshot.sh home 8
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.110.3 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.111.0 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |

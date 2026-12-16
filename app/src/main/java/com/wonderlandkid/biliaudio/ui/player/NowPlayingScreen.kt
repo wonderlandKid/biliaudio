@@ -1,6 +1,4 @@
 package com.wonderlandkid.biliaudio.ui.player
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -14,27 +12,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -67,7 +63,6 @@ import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.diagProgress
-import com.wonderlandkid.biliaudio.ui.layers.PlayerTopDragZoneHeight
 import com.wonderlandkid.biliaudio.ui.layers.smoothStep
 import com.wonderlandkid.biliaudio.ui.player.lyrics.NowPlayingLyricsPane
 import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
@@ -80,11 +75,10 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val COVER_PAGE = 0
-private const val LYRICS_PAGE = 1
+internal enum class PlayerPage { Queue, Cover, Lyrics }
 
 private const val HEADING_SWITCH = 0.42f
-private const val LYRICS_MINI_MEDIA_END = 0.16f
+private const val SIDE_MINI_MEDIA_END = 0.16f
 
 /** 全屏标题与封面同时可读的最小封面边长；低于它时压缩布局或降为单行标题。 */
 private val ExpandedCoverMinSide = 120.dp
@@ -93,12 +87,11 @@ private const val LoadingHintDelayMs = 350L
 
 private enum class PlayerSlot { CompactHeading, ExpandedHeadingSlot, ExpandedHeading, Pager, Controls, More }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NowPlayingScreen(
     progress: Float,
-    initialPage: Int,
-    onPageChanged: (Int) -> Unit,
+    initialPage: PlayerPage,
+    onPageChanged: (PlayerPage) -> Unit,
     compactContentSize: DpSize,
     expandedContentSize: DpSize,
     statusBarInset: Dp,
@@ -113,21 +106,6 @@ internal fun NowPlayingScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val expanded = progress == 1f
     val showLoading = rememberLoadingHint(state, expanded)
-    var showPlaylist by rememberSaveable { mutableStateOf(false) }
-    var playlistOpenSource by remember { mutableStateOf("button") }
-    var playlistPanelOpened by remember { mutableStateOf(false) }
-    LaunchedEffect(showPlaylist) {
-        if (showPlaylist) {
-            playlistPanelOpened = true
-            Diag.log(
-                DiagTag.NOW_PLAYING,
-                "playlist panel OPEN source=$playlistOpenSource queue=${state.queue.size} index=${state.currentIndex}",
-            )
-        } else if (playlistPanelOpened) {
-            Diag.log(DiagTag.NOW_PLAYING, "playlist panel CLOSE")
-        }
-    }
-
     LaunchedEffect(state.currentTrack == null, expanded) {
         if (expanded && state.currentTrack == null) {
             Diag.log(DiagTag.NOW_PLAYING, "empty state: no current track")
@@ -175,10 +153,7 @@ internal fun NowPlayingScreen(
                 onNext = viewModel::next,
                 onPrevious = viewModel::previous,
                 onCyclePlaybackMode = viewModel::cyclePlaybackMode,
-                onOpenPlaylist = { source ->
-                    playlistOpenSource = source
-                    showPlaylist = true
-                },
+                onSelectQueueIndex = viewModel::jumpToQueueIndex,
                 onSwitchAudioSource = viewModel::switchAudioSource,
             )
         }
@@ -201,35 +176,14 @@ internal fun NowPlayingScreen(
             )
         }
     }
-
-    if (showPlaylist) {
-        // Material 3 在 currentValue 为 Hidden 时禁用直接拖动。上滑后立即允许反向下拉。
-        val sheetState = rememberBottomSheetState(
-            initialValue = if (playlistOpenSource == "swipe") SheetValue.Expanded else SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
-        ModalBottomSheet(
-            onDismissRequest = { showPlaylist = false },
-            sheetState = sheetState,
-            dragHandle = null,
-        ) {
-            PlaylistPanel(
-                state = state,
-                onSelectIndex = { index ->
-                    viewModel.jumpToQueueIndex(index)
-                    showPlaylist = false
-                },
-            )
-        }
-    }
 }
 
 @Composable
 private fun NowPlayingBody(
     state: PlaybackState,
     progress: Float,
-    initialPage: Int,
-    onPageChanged: (Int) -> Unit,
+    initialPage: PlayerPage,
+    onPageChanged: (PlayerPage) -> Unit,
     compactContentSize: DpSize,
     expandedContentSize: DpSize,
     statusBarInset: Dp,
@@ -240,20 +194,20 @@ private fun NowPlayingBody(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
-    onOpenPlaylist: (String) -> Unit,
+    onSelectQueueIndex: (Int) -> Unit,
     onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
 ) {
     val entry = state.queue.getOrNull(state.currentIndex)
     val compact = progress == 0f
     val expanded = progress == 1f
-    val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(COVER_PAGE, LYRICS_PAGE)) { 2 }
+    val pagerState = rememberPagerState(initialPage = initialPage.ordinal) { PlayerPage.entries.size }
+    val currentPage = PlayerPage.entries[pagerState.currentPage]
     val scope = rememberCoroutineScope()
     val footerReveal = smoothStep(0.76f, 0.96f, progress)
     // 实时频谱订阅提到分页之外：封面页被 Pager 回收时不取消采样，回切沿用当前平滑状态。
     val levels = rememberSeekLevels(state, footerReveal > 0f)
-    val lyricReveal = smoothStep(0.54f, 0.95f, progress)
-    val lyricMiniMediaAlpha = 1f - smoothStep(0f, LYRICS_MINI_MEDIA_END, progress)
-    val lyricMiniMediaVisible = lyricMiniMediaAlpha > 0f
+    val sideReveal = smoothStep(0.54f, 0.95f, progress)
+    val sideMiniMediaAlpha = 1f - smoothStep(0f, SIDE_MINI_MEDIA_END, progress)
     val rawTitle = state.currentTrack?.title.orEmpty()
     val title = remember(rawTitle) { rawTitle.trim().replace(Regex("\\s+"), " ") }
     val artist = entry?.artist.orEmpty()
@@ -270,23 +224,14 @@ private fun NowPlayingBody(
         Diag.log(DiagTag.NOW_PLAYING, "heading layout=$layout progress=${diagProgress(progress)}")
     }
 
-    LaunchedEffect(pagerState.currentPage) {
-        onPageChanged(pagerState.currentPage)
-        Diag.log(DiagTag.NOW_PLAYING, "page=${if (pagerState.currentPage == LYRICS_PAGE) "lyrics" else "cover"}")
+    LaunchedEffect(currentPage) {
+        onPageChanged(currentPage)
+        Diag.log(DiagTag.NOW_PLAYING, "page=${currentPage.name.lowercase()}")
     }
 
-    LaunchedEffect(pagerState.currentPage, lyricMiniMediaVisible) {
-        if (pagerState.currentPage == LYRICS_PAGE) {
-            Diag.log(
-                DiagTag.NOW_PLAYING,
-                "lyrics mini media visible=$lyricMiniMediaVisible progress=${diagProgress(progress)}",
-            )
-        }
-    }
-
-    BackHandler(enabled = expanded && pagerState.currentPage == LYRICS_PAGE) {
-        Diag.log(DiagTag.NOW_PLAYING, "back lyrics → cover")
-        scope.launch { pagerState.animateScrollToPage(COVER_PAGE) }
+    BackHandler(enabled = expanded && currentPage != PlayerPage.Cover) {
+        Diag.log(DiagTag.NOW_PLAYING, "back ${currentPage.name.lowercase()} → cover")
+        scope.launch { pagerState.animateScrollToPage(PlayerPage.Cover.ordinal) }
     }
 
     // 全屏标题槽的估算读数需在 composition 中取，measure 阶段不能再读主题/密度。
@@ -363,14 +308,14 @@ private fun NowPlayingBody(
         val targetControlsY = (targetSize.height - targetControlsHeight -
             bottomInset.roundToPx() - headingPlan.bottomGapPx)
             .coerceAtLeast(targetContentTop)
-        val lyricMiniControls = !expanded && pagerState.currentPage == LYRICS_PAGE
-        val controlProgress = if (lyricMiniControls) 0f else progress
-        val controlWidth = if (lyricMiniControls) minOf(width, compactContentSize.width.roundToPx()) else width
+        val sideMiniControls = !expanded && currentPage != PlayerPage.Cover
+        val controlProgress = if (sideMiniControls) 0f else progress
+        val controlWidth = if (sideMiniControls) minOf(width, compactContentSize.width.roundToPx()) else width
         val controls = subcompose(PlayerSlot.Controls) {
             ControlsRow(
                 state = state,
                 reflow = controlProgress,
-                extrasAlpha = if (lyricMiniControls) 0f else footerReveal,
+                extrasAlpha = if (sideMiniControls) 0f else footerReveal,
                 interactive = compact || expanded,
                 onTogglePlay = {
                     if (pagerState.isScrollInProgress) Diag.log(DiagTag.NOW_PLAYING, "play tap during pager settle")
@@ -379,9 +324,9 @@ private fun NowPlayingBody(
                 onNext = onNext,
                 onPrevious = onPrevious,
                 onCyclePlaybackMode = onCyclePlaybackMode,
-                onOpenPlaylist = { onOpenPlaylist("button") },
-                modifier = if (lyricMiniControls) {
-                    Modifier.graphicsLayer { alpha = lyricMiniMediaAlpha }
+                onOpenPlaylist = { scope.launch { pagerState.animateScrollToPage(PlayerPage.Queue.ordinal) } },
+                modifier = if (sideMiniControls) {
+                    Modifier.graphicsLayer { alpha = sideMiniMediaAlpha }
                         .then(if (compact) Modifier else Modifier.semantics { hideFromAccessibility() })
                 } else Modifier,
             )
@@ -392,40 +337,31 @@ private fun NowPlayingBody(
             .coerceAtLeast(0)
         val controlsY = lerp(compactControlsY, targetControlsY, controlProgress)
             .coerceIn(0, (height - controls.height).coerceAtLeast(0))
-        val lyricTop = targetContentTop.toDp() * progress
+        val sideTop = targetContentTop.toDp() * progress
+        val showSideContent = progress >= 0.45f
         val pages = subcompose(PlayerSlot.Pager) {
             HorizontalPager(
                 state = pagerState,
                 userScrollEnabled = expanded,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
-                val lyricsPage = page == LYRICS_PAGE
-                val queueSwipeModifier = if (
-                    !lyricsPage && expanded &&
-                    pagerState.currentPage == COVER_PAGE && !pagerState.isScrollInProgress
-                ) {
-                    Modifier.queueSwipeUp(
-                        minStartY = statusBarInset + PlayerTopDragZoneHeight,
-                        onSwipeUp = { onOpenPlaylist("swipe") },
-                    )
-                } else {
-                    Modifier
-                }
-                Box(Modifier.fillMaxSize().then(queueSwipeModifier)) {
-                    if (!lyricsPage || !expanded) {
-                        // 歌词转场只在紧凑位置渐显封面和控件。提前组合可预热封面。
-                        val mediaModifier = if (lyricsPage) {
+                val pageType = PlayerPage.entries[page]
+                val sidePage = pageType != PlayerPage.Cover
+                Box(Modifier.fillMaxSize()) {
+                    if (!sidePage || !expanded) {
+                        // 两侧页转场只在紧凑位置渐显封面和控件。提前组合可预热封面。
+                        val mediaModifier = if (sidePage) {
                             Modifier
                                 .size(compactContentSize)
-                                .graphicsLayer { alpha = lyricMiniMediaAlpha }
+                                .graphicsLayer { alpha = sideMiniMediaAlpha }
                                 .then(if (compact) Modifier else Modifier.semantics { hideFromAccessibility() })
                         } else {
                             Modifier.fillMaxSize()
                         }
                         NowPlayingMedia(
                             state = state,
-                            progress = if (lyricsPage) 0f else progress,
-                            footerReveal = if (lyricsPage) 0f else footerReveal,
+                            progress = if (sidePage) 0f else progress,
+                            footerReveal = if (sidePage) 0f else footerReveal,
                             levels = levels,
                             miniHeight = compactContentSize.height,
                             targetSize = targetSize,
@@ -434,18 +370,33 @@ private fun NowPlayingBody(
                             controlsY = controlsY,
                             coverRequestPx = coverRequestPx,
                             onSeek = onSeek,
-                            onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(LYRICS_PAGE) } },
+                            onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(PlayerPage.Lyrics.ordinal) } },
                             modifier = mediaModifier,
                         )
                     }
-                    if (lyricsPage && progress >= 0.45f) {
-                        NowPlayingLyricsPane(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(top = lyricTop, bottom = bottomInset * progress)
-                                .graphicsLayer { alpha = lyricReveal }
-                                .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() }),
-                        )
+                    if (sidePage) {
+                        val sideModifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = sideTop, bottom = bottomInset * progress)
+                            .graphicsLayer { alpha = sideReveal }
+                            .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() })
+                        if (pageType == PlayerPage.Queue) {
+                            // 队列内容在收起末段移除，列表位置保留在分页作用域。
+                            val listState = rememberLazyListState(
+                                initialFirstVisibleItemIndex = (state.currentIndex - 1).coerceAtLeast(0),
+                            )
+                            if (!showSideContent) return@Box
+                            PlaylistPanel(
+                                listState = listState,
+                                queue = state.queue,
+                                currentIndex = state.currentIndex,
+                                isPlaying = state.isPlaying,
+                                onSelectIndex = onSelectQueueIndex,
+                                modifier = sideModifier,
+                            )
+                        } else if (showSideContent) {
+                            NowPlayingLyricsPane(modifier = sideModifier)
+                        }
                     }
                 }
             }
@@ -467,8 +418,8 @@ private fun NowPlayingBody(
             // 封面经过标题时由绘制顺序处理遮挡。
             pages.placeRelative(0, 0)
             // 真实按钮和封面页一起移动，触摸独立于 Pager 的惯性滚动。
-            val controlsX = if (lyricMiniControls) 0 else {
-                (pagerState.getOffsetDistanceInPages(COVER_PAGE) * width).roundToInt()
+            val controlsX = if (sideMiniControls) 0 else {
+                (pagerState.getOffsetDistanceInPages(PlayerPage.Cover.ordinal) * width).roundToInt()
             }
             if (controlsX + controls.width > 0 && controlsX < width) {
                 controls.placeRelative(controlsX, controlsY)

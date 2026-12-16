@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawing
 
+import com.wonderlandkid.biliaudio.ui.player.PlayerPage
 import com.wonderlandkid.biliaudio.ui.layers.PlayerSurfaceLayer
 
 import com.wonderlandkid.biliaudio.ui.layers.AppLayerHost
@@ -263,8 +264,8 @@ fun AppNavHost() {
     var playerProgress by remember { mutableFloatStateOf(0f) }
     var playerDragTravelPx by remember { mutableFloatStateOf(0f) }
     var playerOpenTarget by rememberSaveable { mutableStateOf(false) }
-    // 收起时记住当前页（0 封面 / 1 歌词），重新拉起时恢复同一页。
-    var playerPage by rememberSaveable { mutableIntStateOf(0) }
+    // 收起时记住当前页，重新拉起时恢复同一页。
+    var playerPage by rememberSaveable { mutableStateOf(PlayerPage.Cover) }
     var settleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     fun animatePlayerTo(open: Boolean, velocity: Float = 0f, source: String = "click") {

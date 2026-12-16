@@ -36,10 +36,8 @@
 - **T2 一律用 `BiliDetailScaffold`**（或复杂页面至少用 `BiliTopBar`）；当前无例外。
   禁止在页面里手写 `Row { IconButton(back); Text(title) }` 式顶栏；
 - **T3 不使用 T1/T2 模板**：全屏、insets、关闭手势都由页面自己管；
-  歌词是「正在播放」页内部左右滑动的第二页（v0.28.0 起），不是独立路由/覆盖层，底部进度与控制不跟页；
-  完全展开的封面页可从下往上滑打开当前队列（原队列按钮保留），队列复用 `ModalBottomSheet` + `PlaylistPanel`，
-  只允许 Hidden/Expanded（等价 `skipPartiallyExpanded=true`），可下拉关闭且保留列表滚动；
-  上滑手势不覆盖进度条、横滑、歌词页滚动、顶部下拉热区与迷你条；
+  播放器使用当前队列、封面、歌词三个水平分页。进度与控制跟随中间页。队列按钮滑向左页，点歌不离开队列。
+  两侧按返回先回封面。顶部下拉收起，保留页码和队列滚动位置。
 - **T4 不要再复制一套 `ModalBottomSheet` 的配置**，优先复用现有组件。
 
 ## 2. 层级页面模板
@@ -178,7 +176,7 @@ fun BiliDetailScaffold(
 | 诊断日志 | T2 | `BiliDetailScaffold` |
 | 扫码登录 | T2 | `BiliDetailScaffold` |
 | 正在播放 | T3 | 页面自管 |
-| 正在播放（封面页 ↔ 歌词页，`ui/player/lyrics/`） | T3 | 页面自管（内部左右分页） |
+| 正在播放（当前队列 ↔ 封面页 ↔ 歌词页，`ui/player/lyrics/`） | T3 | 页面自管（内部左右分页） |
 | 播放列表/封面选择/确认 | T4 | ModalBottomSheet/AlertDialog |
 
 

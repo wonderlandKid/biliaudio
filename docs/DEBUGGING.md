@@ -52,7 +52,6 @@
    `playerCoverBounds` 在两个布局端点间插值，始终保持正方形。
 4. **歌词页恢复或返回异常**：核对 `[NowPlaying] page=lyrics/cover` 与
    `back lyrics → cover`。在歌词页收起并重开时应恢复歌词，按返回键应先回封面。
-   `lyrics mini media visible` 记录迷你封面及播放键进入或离开末段显隐区。
 5. **冷启动没有恢复上次播放**：看 `[Play] session RESTORE …` / `session restore SKIP/FAILED`：
    - 没有 `session RESTORE` → 本地没有会话（首次安装/之前从未播放/被清除数据）；
    - `SKIP: album missing` → 上次专辑已被删除，会话自动清空（符合预期）；
@@ -72,7 +71,7 @@
     艺术家目录批量导入后，结果会列出未导入的专辑和原因；可单独选择失败的专辑目录重试。日志 `[Import] local folder imported=...` 汇总成功/跳过/失败数量。
     诊断日志 `Play` 的 `local audio ERROR` 记录专辑 ID、队列位置和错误码。
 12. **播放渐变与流光**：手动暂停时查看 `[Play] pause fade` 及随后 `playWhenReady=false`，检查 `[Surface] glow resume/paused`、`glow static animations=off` 及相位。若背景始终显示占位色，查看 `[Theme] cover appearance unavailable`；成功加载后有 `cover appearance updated neutral=...`。
-13. **播放队列上滑/关闭异常**：确认当前在完全展开的封面页（非歌词页、非迷你条、分页未滑动），且起手位置避开顶部 112dp 下拉热区；`[NowPlaying] playlist panel OPEN source=swipe` 表示上滑已触发，`source=button` 表示原队列按钮。队列 Sheet 在 `NowPlayingScreen` 以 `enabledValues = setOf(Hidden, Expanded)` 跳过半展开（等价 `skipPartiallyExpanded=true`）；下拉关闭由 `ModalBottomSheet` 接管，队列列表使用 `PlaylistPanel` 的 `LazyColumn` 保留滚动；进度条会先消费触摸，左右分页不会触发上滑。
+13. **队列切页异常**：从封面右滑或点击队列按钮检查 `[NowPlaying] page=queue`。连续点歌只应出现 `cmd jump queueIndex`，不应切回封面。按返回应出现 `back queue → cover` 和 `page=cover`。
 
 ## 2. 歌词相关
 

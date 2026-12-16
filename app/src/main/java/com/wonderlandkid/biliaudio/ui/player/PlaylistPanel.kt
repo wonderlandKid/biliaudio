@@ -5,10 +5,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -21,24 +21,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.wonderlandkid.biliaudio.player.PlaybackState
+import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
-/**
- * 播放列表面板：当前队列（通常是当前专辑的全部分曲，也支持跨专辑搜索队列）。
- *
- * - 当前曲高亮 + 正在播放标识；
- * - 点击任意曲目跳转（[PlaybackController.jumpToQueueIndex]）；
- * - 由「正在播放」页用 ModalBottomSheet 承载。
- */
 @Composable
-fun PlaylistPanel(
-    state: PlaybackState,
+internal fun PlaylistPanel(
+    listState: LazyListState,
+    queue: List<QueueEntry>,
+    currentIndex: Int,
+    isPlaying: Boolean,
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val currentEntry = state.queue.getOrNull(state.currentIndex)
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -60,21 +55,14 @@ fun PlaylistPanel(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = buildString {
-                        append(state.queue.size)
-                        append(" 首")
-                        currentEntry?.albumTitle?.takeIf { it.isNotBlank() }?.let {
-                            append(" · ")
-                            append(it)
-                        }
-                    },
+                    text = "${queue.size} 首",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-        if (state.queue.isEmpty()) {
+        if (queue.isEmpty()) {
             Text(
                 text = "当前队列为空",
                 style = MaterialTheme.typography.bodyMedium,
@@ -82,10 +70,11 @@ fun PlaylistPanel(
                 modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xxl),
             )
         } else {
-            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                 itemsIndexed(
-                    items = state.queue,
+                    items = queue,
                     key = { _, entry -> entry.track.id },
+                    contentType = { _, _ -> "queueTrack" },
                 ) { index, entry ->
                     TrackRow(
                         title = entry.track.title,
@@ -99,8 +88,8 @@ fun PlaylistPanel(
                         durationMs = entry.durationMs,
                         onClick = { onSelectIndex(index) },
                         index = index,
-                        isCurrent = index == state.currentIndex,
-                        isPlaying = state.isPlaying,
+                        isCurrent = index == currentIndex,
+                        isPlaying = isPlaying,
                     )
                 }
             }

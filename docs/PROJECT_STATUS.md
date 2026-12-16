@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.110.3）
+# 项目现状与交接（v0.111.0）
 
-> 最后更新：2026-12-17 · 开发版本 v0.110.3。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-17 · 开发版本 v0.111.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.111.0 当前队列移到封面左侧，歌词在右侧。点歌留在队列，收起再展开保留位置。见 [三页计划](PLAYER_PAGER_PLAN.md)。
 
 v0.110.3 恢复 v0.110.1 的封面播放标记，仅移除圆底。上滑打开队列直接进入展开态，按钮入口保留展开动画。
 
@@ -65,12 +67,12 @@ v0.108.6 修正缓存选线与下载细节：提前收尾从收到首条完整�
 | **自定义专辑封面** | ✅ | 导入预览/专辑详情可「换封面」：相册上传、网易云搜索、恢复 B 站封面；本地文件存储优先 |
 | 分曲编辑（手动/播放打点/文本导入/排序/保存） | ✅ | 未分割专辑显示「未分割」空态 |
 | 播放（ExoPlayer 分曲裁剪、专辑连续、单曲点播） | ✅ | 点歌/专辑播放=单专辑队列；「播放全部歌曲」=全库；艺术家页「随机播放」为预先洗牌的跨专辑队列 |
-| 播放列表（当前专辑分曲展开、跳转） | ✅ | NowPlaying 播放列表面板；完全展开封面页上滑或原按钮打开，下拉关闭且 Sheet 跳过半展开 |
+| 播放列表（当前专辑分曲展开、跳转） | ✅ | 封面右滑或点队列按钮进入左页，选歌后保留列表位置 |
 | 本地专辑导入 | ✅ 实现 | 导入专辑 → 本地导入，可选择专辑文件夹或包含多张专辑的艺术家文件夹；直接读取原文件，批量结果逐张列出 |
 | 后台播放 + MediaSession 通知 + 锁屏控制 | ✅ | Android 13+ 通知权限已申请 |
 | 响度归一化 | ✅ | [播放设置与分析行为](LOUDNESS.md) |
-| 播放进度条 | ✅ | 设置 → 播放 → 播放进度条，可选整曲响度或实时频谱；实时频谱封面/歌词翻页连续，暂停/切歌/收起/后台停止采样 |
-| **在线歌词（SPICaMusic 方案）** | ✅ | 与播放页合一：封面页 ↔ 歌词页左右滑动（无「看歌词」按钮）；在线多来源匹配 + Room 缓存 + 来源选择/时间偏移 + 逐行/逐字渐变填充 + Apple Music 式平滑滚动；v0.99.0 用位置离散事件重锚回跳，修复同文异时切行重绘 |
+| 播放进度条 | ✅ | 设置 → 播放 → 播放进度条，可选整曲响度或实时频谱；实时频谱三页翻页连续，暂停/切歌/收起/后台停止采样 |
+| **在线歌词（SPICaMusic 方案）** | ✅ | 与播放页合一：队列 ↔ 封面页 ↔ 歌词页左右滑动（无「看歌词」按钮）；在线多来源匹配 + Room 缓存 + 来源选择/时间偏移 + 逐行/逐字渐变填充 + Apple Music 式平滑滚动；v0.99.0 用位置离散事件重锚回跳，修复同文异时切行重绘 |
 | **桌面歌词** | ✅ | 默认关闭，API 26+；双语当前行，超出设定宽度按时标横向滚动；调色盘调整颜色、字号和宽度；设置开关黑色遮罩、固定宽度和覆盖译文；按水平中心、主歌词行定位；支持键盘避让、媒体卡片三态控制和锁定穿透；外观和位置保存在设备本地 |
 | **响度管理** | ✅ | 设置中可查看曲目测量结果、管理扫描与增益上限，目标三档使用 M3 Expressive 连接按钮组。专辑与歌单更多菜单提供响度归一化。 |
 | **艺术家歌曲折叠与随机播放** | ✅ | 歌曲区默认折叠、标题行展开，独立随机播放；稳定 uid 去重、同名不同专辑保留；随机模式按可见队列遍历，普通队列恢复默认随机序 |
@@ -100,6 +102,8 @@ v0.108.6 修正缓存选线与下载细节：提前收尾从收到首条完整�
 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`。414 项单测通过，Release 构建成功。v0.106.0 的 API 36 临时模拟器通过 5 项设备测试，覆盖裁剪分曲、增益重放、离线与在线路径一致性、频谱及暂停切源。在线路径用测试音频模拟，未实测 B 站网络与手机听感。
 v0.109.0 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。真机视觉与交互待验收。
 v0.109.2 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。未进行真机验证。
+v0.111.0 运行 `./gradlew --offline --max-workers=3 :app:testDebugUnitTest --rerun :app:assembleDebug :app:assembleDebugAndroidTest` 和 `./gradlew --offline --max-workers=4 :app:assembleRelease`。432 项单测和模拟器 PlayerPagerTest 通过，Release 构建成功。返回通过 Activity 分发器验证，实际系统手势与真机频谱观感待验。
+
 v0.110.3 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，435 项单测全部通过，Release 构建成功。未做设备视觉验收。
 
 v0.110.2 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleDebug :app:assembleDebugAndroidTest` 和 `./gradlew --offline --max-workers=4 :app:assembleRelease`，435 项单测全部通过，Release 构建成功。模拟器界面专项测试通过，未做真机视觉验收。
@@ -128,7 +132,7 @@ v0.107.1 真机复现 16 首停滞，定位到首尾缺段。兼容后已完成�
 ## 7. 关键设计约束
 
 - **播放**。分曲继承专辑艺术家与封面。普通分曲按时间裁剪，多 P 按实际来源播放。缓存按分 P 共享，见 [音频缓存与频谱](OFFLINE_CACHE.md)。
-- **歌词**。封面与歌词左右分页，进度和播放控制随封面页移出。在线匹配、导入与本地管理见 [歌词](LYRICS.md)。
+- **歌词**。队列、封面与歌词左右分页，进度和播放控制随封面页移出。在线匹配、导入与本地管理见 [歌词](LYRICS.md)。
 - **数据**。[音乐库归档](LIBRARY_ARCHIVE.md) 与 [歌单和听歌统计](PLAYLISTS_STATS.md) 分开备份。音频缓存和歌词不随音乐库归档迁移。
 - **界面**。遵守 [Material 3 Expressive 组件规范](DESIGN_SYSTEM.md) 与 [动效约定](MOTION.md)。一级 Tab 瞬时切换，详情页水平进出，迷你条与全屏播放器共用布局。毛玻璃仅用于静止迷你条。
 - **性能与日志**。列表只观察去重后的播放高亮状态，避免进度刷新触发重排。诊断只记录状态变化和异常，详见 [排障手册](DEBUGGING.md)。
@@ -161,7 +165,7 @@ app/src/main/java/com/wonderlandkid/biliaudio
 │   ├── home/ library/ album/           发现、音乐库、专辑详情、分曲编辑（含文本导入）
 │   ├── imports/                        BV/搜索/归档导入、分割点文本识别预览
 │   ├── login/ settings/                扫码登录、设置、备份恢复、诊断日志
-│   └── player/                         正在播放（封面/歌词左右分页）、播放列表面板、歌词组件（lyrics/）
+│   └── player/                         正在播放（队列/封面/歌词左右分页）、播放列表面板、歌词组件（lyrics/）
 └── util/Diag.kt                       诊断日志（内存环形 + Logcat BiliDiag）
 ```
 
