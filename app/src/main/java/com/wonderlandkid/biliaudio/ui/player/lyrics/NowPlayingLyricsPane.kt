@@ -111,7 +111,7 @@ internal const val LYRIC_LIST_TEST_TAG = "lyrics_list"
  * - 状态：加载中 / 无歌词（重新搜索、导入本地）/ 已关闭歌词（恢复）/ 纯文本歌词（静态展示）；
  * - 弹层：来源面板 [LyricsSourceSheet]、偏移面板 [LyricsOffsetSheet]。
  *
- * 歌词在播放页内，不再是独立覆盖层：返回键在歌词页时先切回封面页（由 NowPlayingScreen 处理）。
+ * 歌词与队列、封面平级，返回由 PlayerSurfaceLayer 统一收起。
  */
 @Composable
 internal fun NowPlayingLyricsPane(

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.model.Track
@@ -59,6 +60,8 @@ class PlayerPagerTest {
                     override fun jumpToQueueIndex(index: Int) { playbackState.value = playback(index) }
                 })
             }
+            // 模拟外层的收起回调，分页拦截返回时该回调不会触发。
+            BackHandler(enabled = progress.floatValue > 0f) { progress.floatValue = 0f }
             MaterialTheme {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     NowPlayingScreen(
@@ -86,21 +89,24 @@ class PlayerPagerTest {
                 assertEquals(PlayerPage.Queue, page)
             }
         }
-        compose.runOnIdle { progress.floatValue = 0f }
-        compose.runOnIdle { progress.floatValue = 1f }
-        compose.onNodeWithText("Song 20").assertIsDisplayed()
-        list.performTouchInput { swipeLeft() }
-        compose.runOnIdle { assertEquals(PlayerPage.Cover, page) }
-
-        fun backToCover() {
+        fun collapseAndRestore(expected: PlayerPage) {
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-            compose.runOnIdle { assertEquals(PlayerPage.Cover, page) }
+            compose.runOnIdle {
+                assertEquals(0f, progress.floatValue, 0f)
+                assertEquals(expected, page)
+                progress.floatValue = 1f
+            }
+            compose.runOnIdle { assertEquals(expected, page) }
         }
+
+        collapseAndRestore(PlayerPage.Queue)
+        firstRow.assertIsDisplayed()
+        list.performTouchInput { swipeLeft() }
+        collapseAndRestore(PlayerPage.Cover)
         pager.performTouchInput { swipeRight() }
-        compose.onNodeWithText("Song 20").assertIsDisplayed()
-        backToCover()
+        firstRow.assertIsDisplayed()
         pager.performTouchInput { swipeLeft() }
-        compose.runOnIdle { assertEquals(PlayerPage.Lyrics, page) }
-        backToCover()
+        pager.performTouchInput { swipeLeft() }
+        collapseAndRestore(PlayerPage.Lyrics)
     }
 }

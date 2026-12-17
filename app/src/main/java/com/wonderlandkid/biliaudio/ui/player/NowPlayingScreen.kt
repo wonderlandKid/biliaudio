@@ -1,6 +1,5 @@
 package com.wonderlandkid.biliaudio.ui.player
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -235,11 +234,6 @@ private fun NowPlayingBody(
     LaunchedEffect(currentPage) {
         onPageChanged(currentPage)
         Diag.log(DiagTag.NOW_PLAYING, "page=${currentPage.name.lowercase()}")
-    }
-
-    BackHandler(enabled = expanded && currentPage != PlayerPage.Cover) {
-        Diag.log(DiagTag.NOW_PLAYING, "back ${currentPage.name.lowercase()} → cover")
-        goToPage(PlayerPage.Cover)
     }
 
     // 全屏标题槽的估算读数需在 composition 中取，measure 阶段不能再读主题/密度。

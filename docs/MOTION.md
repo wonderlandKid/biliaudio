@@ -31,7 +31,7 @@
 | 底部导航消失 | 250ms | EmphasizedAccelerate | 高度收缩 + 淡出；迷你条避让同步 |
 | 播放页展开/收起（手指） | 跟手 | 手指位置 | 拖动期间实时；这是交互，不是自动动画 |
 | 播放页松手归位 | spring | damping 1.0 / stiffness 380 | 临界阻尼、无过冲；带初速度自然收敛 |
-| 播放页左右分页（队列 ↔ 封面 ↔ 歌词） | 跟手 | `BiliMotion.PlayerPageSnap` | 拖动跟随手指，松手吸附与队列按钮、点封面、返回共用 MediumLow 刚度和 1 px 停止阈值。手势保留松手速度 |
+| 播放页左右分页（队列 ↔ 封面 ↔ 歌词） | 跟手 | `BiliMotion.PlayerPageSnap` | 拖动跟随手指，松手吸附与队列按钮、点封面共用 MediumLow 刚度和 1 px 停止阈值。手势保留松手速度 |
 | 歌词行高亮 | `BiliMotion.LyricsEnterMs`（200ms） / `LyricsExitMs`（350ms） | Emphasized | 固定字重，当前行渐亮、上一行淡出。手动浏览增亮复用同一组时长。 |
 | 歌词自动滚动 | `BiliMotion.LyricsScrollMs`（520ms） | Emphasized | 当前行平滑滚动到视口中心（长缓出，Apple Music 手感）；用户手动滚动后暂停 3s 再恢复 |
 | 歌词上下边缘渐隐 | - | 渐变遮罩（DstIn） | 歌词在面板上下边缘淡出，避免生硬截断 |

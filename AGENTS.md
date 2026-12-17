@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.111.1**（队列布局与分页动效统一）
+- **版本：v0.111.2**（播放器三页统一返回收起）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**432 个**（v0.111.1；含 16 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
+- 单元测试：**432 个**（v0.111.2；含 16 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.111.1: 432 个，检查点单测由审查方执行）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.111.2: 432 个，检查点单测由审查方执行）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -94,7 +94,7 @@ scripts/release.sh --dry-run      # 只打印命令
    多 P 曲名会去掉「专辑_01_」前缀，匹配不到时补搜原始曲名）→ 按标题、时长和专辑匹配，版本信息不足时以曲名和专辑补搜 LRCLIB →
    Room v6 `lyrics` 表按 `Track.uid` 缓存原文 → `LyricsParser` 解析 LRC / YRC / AMLL-TTML / 纯文本。
    **歌词是「正在播放」页内左右滑动的第三页**（v0.35：曲名/艺术家在页面顶部共用；歌词页隐藏底部进度/控制），
-   不是独立路由、也不是覆盖层；返回键在歌词页先回封面页。滚动用 `BiliMotion.LyricsScrollMs` 长缓出 +
+   不是独立路由、也不是覆盖层；返回键直接收起播放器。滚动用 `BiliMotion.LyricsScrollMs` 长缓出 +
    主行固定 Medium 500、译文 Regular 400。切句和逐字进度通过不透明度呈现，不描边、不加竖线。翻阅时用方向按钮回到当前句，保持播放进度。
    逐字歌词依照实际排版的字形与词内时间推进。内容左对齐，配合上下渐隐遮罩；来源/偏移在歌词页右下角；
    支持来源选择、本地导入、时间偏移、逐行/逐字高亮。
@@ -135,7 +135,7 @@ scripts/release.sh --dry-run      # 只打印命令
      （第一次 Toast 提示「再返回一次退出应用」）；键盘弹出时 BackHandler 让位给键盘；
    - 播放页内部是**左右分页**（v0.28.0；v0.33.0 去掉分页指示条）：左侧队列、中间封面（默认）、右侧歌词；
      横向滑动切换；v0.46 起进度/播放控制放在封面页内部，随封面一起横向滑走，歌词页无控制；
-     两侧按返回先滑回封面页；
+     三页按返回均直接收起，重新展开保留原页；
      迷你条 ↔ 播放页按 D92 共用同一张卡片与播放器布局：卡片边界/圆角/留白随进度插值；
      同一组封面、曲名/艺术家、上一首/播放/下一首在卡片内部随手势重新排布。全屏专有控件随可用
      空间出现。封面由紧凑态与全屏边界随手势直接插值，经过标题时短暂盖在文字前。迷你标题随卡片
@@ -221,7 +221,7 @@ scripts/release.sh --dry-run      # 只打印命令
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.111.1 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.111.2 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（分域 bundle + 单分享文件）** |

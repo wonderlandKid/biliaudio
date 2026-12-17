@@ -240,7 +240,9 @@ class UiArchitectureConsistencyTest {
         assertTrue("按钮和手势使用相同的吸附动画", screen.contains("animationSpec = BiliMotion.PlayerPageSnap") &&
             screen.contains("snapAnimationSpec = BiliMotion.PlayerPageSnap"))
         assertTrue("选歌只切换曲目", screen.contains("onSelectQueueIndex = viewModel::jumpToQueueIndex"))
-        assertTrue("两侧返回先回封面", screen.contains("BackHandler(enabled = expanded && currentPage != PlayerPage.Cover)"))
+        assertFalse("播放器分页不拦截返回", screen.contains("BackHandler("))
+        assertTrue("三页共用外层收起逻辑", source("layers/PlayerSurfaceLayer.kt")
+            .contains("BackHandler(enabled = !compact) { onClose() }"))
         assertFalse("队列不再使用抽屉", screen.contains("ModalBottomSheet("))
     }
 }

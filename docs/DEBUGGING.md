@@ -50,8 +50,7 @@
 3. **中途叠影、封面变形或元素越界**：在开始、半程和接近全屏的位置停住手指，检查紧凑行重排为
    全屏布局的过程。卡片边界和裁剪在 `PlayerSurfaceLayer`。封面经标题时会短暂盖住文字，路径由
    `playerCoverBounds` 在两个布局端点间插值，始终保持正方形。
-4. **歌词页恢复或返回异常**：核对 `[NowPlaying] page=lyrics/cover` 与
-   `back lyrics → cover`。在歌词页收起并重开时应恢复歌词，按返回键应先回封面。
+4. **歌词页恢复或返回异常**：从歌词页按返回时，应看到 `card phase=compact`，重新展开时仍为歌词页。
 5. **冷启动没有恢复上次播放**：看 `[Play] session RESTORE …` / `session restore SKIP/FAILED`：
    - 没有 `session RESTORE` → 本地没有会话（首次安装/之前从未播放/被清除数据）；
    - `SKIP: album missing` → 上次专辑已被删除，会话自动清空（符合预期）；
@@ -71,7 +70,7 @@
     艺术家目录批量导入后，结果会列出未导入的专辑和原因；可单独选择失败的专辑目录重试。日志 `[Import] local folder imported=...` 汇总成功/跳过/失败数量。
     诊断日志 `Play` 的 `local audio ERROR` 记录专辑 ID、队列位置和错误码。
 12. **播放渐变与流光**：手动暂停时查看 `[Play] pause fade` 及随后 `playWhenReady=false`，检查 `[Surface] glow resume/paused`、`glow static animations=off` 及相位。若背景始终显示占位色，查看 `[Theme] cover appearance unavailable`；成功加载后有 `cover appearance updated neutral=...`。
-13. **队列切页异常**：从封面右滑或点击队列按钮检查 `[NowPlaying] page=queue`。连续点歌只应出现 `cmd jump queueIndex`，不应切回封面。按返回应出现 `back queue → cover` 和 `page=cover`。
+13. **队列切页异常**：从封面右滑或点击队列按钮检查 `[NowPlaying] page=queue`。连续点歌只应出现 `cmd jump queueIndex`，不应切回封面。按返回应出现 `card phase=compact` 并保留 `page=Queue`。
 
 ## 2. 歌词相关
 
