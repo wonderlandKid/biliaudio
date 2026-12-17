@@ -443,7 +443,8 @@ fun VideoPreviewCard(
                     val segments = state.splitSegments
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "已识别 ${segments.size} 个分割点 · 跳过 ${parsed?.skippedLines?.size ?: 0} 行",
+                            text = if (state.fromChapters) "已识别 ${segments.size} 个视频章节，可编辑"
+                            else "已识别 ${segments.size} 个分割点 · 跳过 ${parsed?.skippedLines?.size ?: 0} 行",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (segments.isEmpty()) {
                                 MaterialTheme.colorScheme.error

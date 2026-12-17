@@ -1,12 +1,14 @@
 package com.wonderlandkid.biliaudio.data.impl
 
 import com.wonderlandkid.biliaudio.data.model.BiliApiException
+import com.wonderlandkid.biliaudio.data.model.SegmentSpec
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
 import com.wonderlandkid.biliaudio.data.net.BiliApi
 import com.wonderlandkid.biliaudio.data.net.BiliTextUtils
 import com.wonderlandkid.biliaudio.data.net.BiliUrlParser
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
+import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -36,6 +38,15 @@ class BiliRepositoryImpl(private val biliApi: BiliApi) : BiliRepository {
             is BiliUrlParser.VideoRef.Aid -> biliApi.videoInfo(aid = target.aid)
             is BiliUrlParser.VideoRef.ShortUrl -> throw BiliApiException("短链接解析失败，请改用 BV 号导入")
         }
+    }
+
+    override suspend fun previewChapters(info: BiliVideoInfo): List<SegmentSpec> = try {
+        biliApi.chapters(info).also { Diag.log("Import", "video chapters count=${it.size}") }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Diag.log("Import", "chapters unavailable: ${e.javaClass.simpleName}")
+        emptyList()
     }
 
     override suspend fun searchVideos(keyword: String, page: Int): List<BiliVideoSearchItem> =

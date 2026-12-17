@@ -3,6 +3,7 @@ package com.wonderlandkid.biliaudio.data.net
 import android.util.Log
 import com.wonderlandkid.biliaudio.data.model.BiliApiException
 import com.wonderlandkid.biliaudio.data.model.BiliPage
+import com.wonderlandkid.biliaudio.data.model.SegmentSpec
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
 import com.wonderlandkid.biliaudio.util.Diag
@@ -88,6 +89,14 @@ class BiliApi(
                 // buvid 获取失败不影响未登录场景的 view / playurl
             }
         }
+    }
+
+    internal suspend fun chapters(info: BiliVideoInfo): List<SegmentSpec> {
+        val page = info.pages.singleOrNull() ?: return emptyList()
+        val params = mapOf("bvid" to info.bvid, "cid" to page.cid.toString())
+        val request = buildGet(apiUrl("/x/player/v2", params))
+        val body = execute(request, optional = true)
+        return decodeBody<ChapterResponse>(body).segments(info.durationMs)
     }
 
     /** 登录态 + wbi 密钥：`/x/web-interface/nav`（未登录 code=-101，但 data.wbi_img 仍可用）。 */
@@ -386,15 +395,18 @@ class BiliApi(
      * 执行请求：限速 → 执行 → Set-Cookie 落盘 → 返回 body。
      * IOException / HTTP 412 / 429 会重试 1 次；其他 HTTP 错误直接抛 [BiliApiException]。
      */
-    private suspend fun execute(request: Request): String {
+    private suspend fun execute(request: Request, optional: Boolean = false): String {
+        val attempts = if (optional) 1 else MAX_ATTEMPTS
         var lastError: Exception? = null
         val path = request.url.encodedPath
         val startMs = System.currentTimeMillis()
-        for (attempt in 0 until MAX_ATTEMPTS) {
+        for (attempt in 0 until attempts) {
             throttle()
             try {
                 val body = withContext(Dispatchers.IO) {
-                    client.newCall(request).execute().use { response ->
+                    val call = client.newCall(request)
+                    if (optional) call.timeout().timeout(3, java.util.concurrent.TimeUnit.SECONDS)
+                    call.execute().use { response ->
                         cookieStore.parseAndStore(response.headers("Set-Cookie"))
                         val responseBody = response.body.string()
                         when {
@@ -416,11 +428,11 @@ class BiliApi(
             } catch (e: BiliApiException) {
                 lastError = e
                 Diag.log(TAG, "GET $path attempt=$attempt FAIL(${e.code ?: "-"}) in ${System.currentTimeMillis() - startMs}ms: ${e.message}")
-                if (attempt < MAX_ATTEMPTS - 1) delay(RETRY_DELAY_MS)
+                if (attempt < attempts - 1) delay(RETRY_DELAY_MS)
             } catch (e: IOException) {
                 lastError = e
                 Diag.log(TAG, "GET $path attempt=$attempt IO_ERROR in ${System.currentTimeMillis() - startMs}ms: ${e.message}")
-                if (attempt < MAX_ATTEMPTS - 1) delay(RETRY_DELAY_MS)
+                if (attempt < attempts - 1) delay(RETRY_DELAY_MS)
             }
         }
         val detail = lastError?.message?.takeIf { it.isNotBlank() }

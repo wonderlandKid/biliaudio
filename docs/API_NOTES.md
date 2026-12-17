@@ -157,3 +157,9 @@ GET https://api.bilibili.com/x/web-interface/wbi/search/type?search_type=video&k
 - 搜索响应：`result.albums[]`，字段 `id / name / picUrl / artists[].name`。
 - 注意：接口没有稳定性承诺；失败时 App 静默降级为空结果（只影响在线搜封面）；
   不要下载超大图（App 限制 8MB，保存时长边缩到 ≤1080 再 JPEG 压缩）。
+
+### 单 P 视频章节（v0.112.0）
+
+仅在 BV、链接或搜索导入预览时请求一次 `GET /x/player/v2?bvid=…&cid=…`，网络超时 3 秒。取 `data.view_points` 中 `type=2` 的章节，按 `from`（秒）排序，`content` 作为曲名。至少两章，起点不能重复或越界。结束位置沿用分割点规则。请求失败、解析异常或文本回读不一致时不自动填入。批量导入、刷新已有专辑和播放均不发起该请求。
+
+样例 `BV1GV411M7oL`（cid 1182196950）共 8 章，测试样例只保存章节字段。

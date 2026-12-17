@@ -6,6 +6,7 @@ import com.wonderlandkid.biliaudio.data.model.AlbumWithTracks
 import com.wonderlandkid.biliaudio.data.model.AppSettings
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.model.BatchImportReport
+import com.wonderlandkid.biliaudio.data.model.SegmentSpec
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
 import com.wonderlandkid.biliaudio.data.model.CoverCandidate
@@ -95,6 +96,8 @@ interface AlbumCoverRepository {
 /** B 站视频信息 / 搜索。 */
 interface BiliRepository {
     suspend fun previewVideo(bvidOrUrl: String): BiliVideoInfo
+
+    suspend fun previewChapters(info: BiliVideoInfo): List<SegmentSpec> = emptyList()
     suspend fun searchVideos(keyword: String, page: Int = 1): List<BiliVideoSearchItem>
 }
 

@@ -80,6 +80,8 @@ data class VideoImportState(
     val importedTrackCount: Int = 0,
     /** 可选的分曲文本（评论区歌名 + 时间点），实时解析成分割点 */
     val splitText: String = "",
+    val splitEdited: Boolean = false,
+    val fromChapters: Boolean = false,
     /** [SplitTextParser] 的解析结果；文本为空时为 null */
     val splitParse: SplitTextParser.Result? = null,
     /** 分曲文本的时间格式（手动指定可消除 1:03 这类歧义） */
@@ -140,13 +142,25 @@ internal class PreviewRequestTracker {
 }
 
 /** 预览成功：远端标题/艺术家只初始化当前草稿中用户没编辑过的字段。 */
-internal fun VideoImportState.withPreviewInfo(info: BiliVideoInfo): VideoImportState = copy(
+internal fun VideoImportState.withPreviewInfo(
+    info: BiliVideoInfo,
+    chapters: List<SegmentSpec> = emptyList(),
+): VideoImportState = copy(
     isParsing = false,
     info = info,
     albumTitle = if (titleEdited) albumTitle else info.title,
     artist = if (artistEdited) artist else info.ownerName,
     importMode = if (info.pages.size > 1) ImportMode.MULTI_PAGE else ImportMode.SINGLE_VIDEO,
-)
+).let { preview ->
+    if (splitEdited || splitText.isNotEmpty() || info.pages.size != 1 || chapters.isEmpty()) return@let preview
+    val text = chapters.joinToString("\n") {
+        val seconds = it.startMs / 1000
+        "%02d:%02d:%02d %s".format(java.util.Locale.ROOT, seconds / 3600, seconds / 60 % 60, seconds % 60, it.title)
+    }
+    val parsed = SplitTextParser.parse(text, splitTimeFormat)
+    if (parsed.toSegmentSpecs() != chapters) preview
+    else preview.copy(splitText = text, splitParse = parsed, fromChapters = true)
+}
 
 internal fun VideoImportState.withPreviewError(message: String): VideoImportState =
     copy(isParsing = false, parseError = message)
@@ -346,12 +360,13 @@ class ImportViewModel(
         bvPreviewJob = viewModelScope.launch {
             try {
                 val info = withContext(Dispatchers.IO) { biliRepository.previewVideo(input) }
+                val chapters = biliRepository.previewChapters(info)
                 val current = _uiState.value.bv
                 if (bvPreviewRequests.isCurrent(request, current)) {
                     if (current.titleEdited || current.artistEdited) {
                         Diag.log("Import", "preview keeps edited fields draft=${request.draftId}")
                     }
-                    _uiState.update { it.copy(bv = it.bv.withPreviewInfo(info)) }
+                    _uiState.update { it.copy(bv = it.bv.withPreviewInfo(info, chapters)) }
                 } else {
                     Diag.log("Import", "ignore stale bv preview")
                 }
@@ -673,12 +688,13 @@ class ImportViewModel(
         searchPreviewJob = viewModelScope.launch {
             try {
                 val info = withContext(Dispatchers.IO) { biliRepository.previewVideo(draft.input) }
+                val chapters = biliRepository.previewChapters(info)
                 val current = _uiState.value.searchPreview
                 if (current != null && searchPreviewRequests.isCurrent(request, current)) {
                     if (current.titleEdited || current.artistEdited) {
                         Diag.log("Import", "search preview keeps edited fields draft=${request.draftId}")
                     }
-                    updateSearchPreview { it.withPreviewInfo(info) }
+                    updateSearchPreview { it.withPreviewInfo(info, chapters) }
                 } else {
                     Diag.log("Import", "ignore stale search preview")
                 }
@@ -792,6 +808,8 @@ class ImportViewModel(
     /** 更新分曲文本并重新解析（解析是纯文本操作，很快，直接主线程）。 */
     private fun VideoImportState.withSplitText(text: String): VideoImportState = copy(
         splitText = text,
+        splitEdited = true,
+        fromChapters = false,
         splitParse = if (text.isBlank()) null else SplitTextParser.parse(text, splitTimeFormat),
     )
 

@@ -3,6 +3,9 @@ package com.wonderlandkid.biliaudio.ui.imports
 import com.wonderlandkid.biliaudio.data.model.BiliPage
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.ImportMode
+import com.wonderlandkid.biliaudio.data.net.BiliJson
+import com.wonderlandkid.biliaudio.data.net.ChapterResponse
+import com.wonderlandkid.biliaudio.data.net.segments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -152,5 +155,22 @@ class ImportDraftOwnershipTest {
         searchTracker.newDraftId()
         searchTracker.begin(searchTracker.newDraftId())
         assertTrue(bvTracker.isCurrent(bvRequest, VideoImportState(input = "BV1GJ411x7h7", draftId = bvDraftId)))
+    }
+
+    @Test
+    fun `真实章节可编辑且不会覆盖清空或多P草稿`() {
+        val json = requireNotNull(javaClass.getResource("/BV1GV411M7oL-chapters.json")).readText()
+        val video = info().copy(durationMs = 2292000L)
+        val response = BiliJson.instance.decodeFromString<ChapterResponse>(json)
+        val chapters = response.segments(video.durationMs)
+        val preview = VideoImportState().withPreviewInfo(video, chapters)
+        assertTrue(preview.fromChapters)
+        assertEquals(listOf(0L, 111L, 393L, 689L, 1169L, 1411L, 1963L, 2127L),
+            preview.splitSegments.map { it.startMs / 1000 })
+        assertEquals("Scuttle Buttin", preview.splitSegments.first().title)
+        assertEquals("Stang's Swang", preview.splitSegments.last().title)
+        assertTrue(response.segments(2127000L).isEmpty())
+        assertTrue(VideoImportState(splitEdited = true).withPreviewInfo(video, chapters).splitText.isEmpty())
+        assertTrue(VideoImportState().withPreviewInfo(info(pageCount = 2), chapters).splitText.isEmpty())
     }
 }
