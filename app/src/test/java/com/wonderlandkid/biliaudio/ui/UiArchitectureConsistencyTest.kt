@@ -228,8 +228,11 @@ class UiArchitectureConsistencyTest {
         val row = source("components/TrackRow.kt")
         assertFalse("有封面当前曲目不应再叠主题色圆形遮罩", row.contains("colorScheme.primary, CircleShape"))
         assertFalse("保留实心柱，不叠加描边", row.contains(".border("))
-        assertTrue("封面使用原有播放指示色", row.contains("PlayingIndicator(isPlaying, MaterialTheme.colorScheme.onPrimary)"))
-        assertTrue("无封面当前曲目保持主题色指示", row.contains("PlayingIndicator(isPlaying, MaterialTheme.colorScheme.primary)"))
+        val indicator = row.substringAfter("private fun PlayingIndicator(").substringBefore("/**")
+        assertTrue("播放指示统一使用主题色", indicator.contains("val color = MaterialTheme.colorScheme.primary"))
+        assertTrue("三柱在封面中央对齐", row.contains("Box(contentAlignment = Alignment.Center)") &&
+            indicator.contains("Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)") &&
+            indicator.contains("verticalAlignment = Alignment.CenterVertically"))
     }
 
     @Test

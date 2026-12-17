@@ -83,21 +83,12 @@ fun TrackRow(
             )
         }
         if (leading != null) {
-            Box {
+            Box(contentAlignment = Alignment.Center) {
                 leading()
-                if (isCurrent) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(26.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        PlayingIndicator(isPlaying, MaterialTheme.colorScheme.onPrimary)
-                    }
-                }
+                if (isCurrent) PlayingIndicator(isPlaying)
             }
         } else if (isCurrent) {
-            PlayingIndicator(isPlaying, MaterialTheme.colorScheme.primary)
+            PlayingIndicator(isPlaying)
         } else if (index == null) {
             Icon(
                 imageVector = Icons.Rounded.MusicNote,
@@ -142,7 +133,8 @@ fun TrackRow(
  * - 暂停：保留静态柱，避免暂停后当前曲目突然消失成序号（列表里“看不出在播哪首”）。
  */
 @Composable
-private fun PlayingIndicator(isPlaying: Boolean, color: Color) {
+private fun PlayingIndicator(isPlaying: Boolean) {
+    val color = MaterialTheme.colorScheme.primary
     if (!isPlaying) {
         EqualizerBars(
             color = color.copy(alpha = 0.7f),
@@ -188,8 +180,8 @@ private fun EqualizerBars(
 ) {
     Row(
         modifier = Modifier.size(20.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         heights.forEach { fraction ->
             Box(
