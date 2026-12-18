@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
+import com.wonderlandkid.biliaudio.player.spectrum.SeekStyle
 import com.wonderlandkid.biliaudio.ui.navigation.LocalMiniPlayerContentInset
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -897,20 +898,24 @@ private fun AccountCard(
 @Composable
 private fun SeekVisualizationCard() {
     val visualization = com.wonderlandkid.biliaudio.ui.rememberAppContainer().seekVisualization
-    val live by visualization.realtime.collectAsStateWithLifecycle()
+    val selected by visualization.style.collectAsStateWithLifecycle()
     SettingsCard {
         BiliGroupHeader(
             icon = Icons.Rounded.GraphicEq,
             title = "播放进度条",
-            subtitle = "两种样式均可点按或拖动跳转",
+            subtitle = "均可点按或拖动跳转",
         )
-        listOf(false, true).forEach { realtime ->
+        SeekStyle.entries.forEach { style ->
+            val (label, description) = when (style) {
+                SeekStyle.LOUDNESS -> "整曲响度" to "按时间显示本地和已缓存歌曲的响度，未缓存时显示装饰波形"
+                SeekStyle.LIVE -> "实时频谱" to "随当前声音变化，从低频到高频排列"
+                SeekStyle.WAVE -> "波浪进度条" to "已播放部分随播放起伏，暂停时变为直线"
+            }
             BiliGroupItem(
-                title = if (realtime) "实时频谱" else "整曲响度",
-                subtitle = if (realtime) "随当前声音变化，从低频到高频排列"
-                    else "按时间显示本地和已缓存歌曲的响度，未缓存时显示装饰波形",
-                onClick = { visualization.setRealtime(realtime) },
-                trailing = { RadioButton(selected = realtime == live, onClick = null) },
+                title = label,
+                subtitle = description,
+                onClick = { visualization.setStyle(style) },
+                trailing = { RadioButton(selected = style == selected, onClick = null) },
             )
         }
     }

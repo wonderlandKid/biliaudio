@@ -1,5 +1,11 @@
 package com.wonderlandkid.biliaudio.ui.player
 
+import com.wonderlandkid.biliaudio.player.spectrum.SeekStyle
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Spacer
@@ -131,9 +137,12 @@ private fun rememberLiveLevels(playing: Boolean, discontinuity: Long): State<Flo
 }
 
 @Composable
-internal fun rememberSeekLevels(state: PlaybackState, visible: Boolean): State<FloatArray?> {
+internal fun rememberSeekLevels(state: PlaybackState, visible: Boolean): State<FloatArray?>? {
     val visualization = rememberAppContainer().seekVisualization
-    val live by visualization.realtime.collectAsStateWithLifecycle()
+    val style by visualization.style.collectAsStateWithLifecycle()
+    // 波浪不订阅音频。空 State 表示波浪，State 内的空值表示响度尚未加载。
+    if (style == SeekStyle.WAVE) return null
+    val live = style == SeekStyle.LIVE
     val track = state.currentTrack
     if (!visible || track == null) return rememberUpdatedState(if (live) quiet else null)
     return androidx.compose.runtime.key(track.uid, track.playbackStartMs, track.durationMs, live) {
@@ -147,7 +156,8 @@ internal fun rememberSeekLevels(state: PlaybackState, visible: Boolean): State<F
 
 @Composable
 internal fun PlaybackSeekBar(
-    levels: State<FloatArray?>,
+    levels: State<FloatArray?>?,
+    isPlaying: Boolean,
     trackUid: String?,
     onPreview: (Long?) -> Unit,
     positionMs: Long,
@@ -196,15 +206,32 @@ internal fun PlaybackSeekBar(
     }
 
     val played = MaterialTheme.colorScheme.primary
+    val trackModifier = modifier
+        .fillMaxWidth()
+        .padding(horizontal = Spacing.xs)
+        .height(SeekBarHeight)
+        .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) }
+        .then(seekGesture)
+    if (levels == null) {
+        val stroke = Stroke(width = with(LocalDensity.current) { 7.dp.toPx() })
+        Box(trackModifier, contentAlignment = Alignment.CenterStart) {
+            LinearWavyProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth(),
+                color = played,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                stroke = stroke,
+                trackStroke = stroke,
+                // 暂停只收振幅，切换 waveSpeed 会让波浪短暂反向。
+                amplitude = { if (isPlaying) 1f else 0f },
+                wavelength = 26.dp,
+            )
+        }
+        return
+    }
     val remaining = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
     Spacer(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.xs)
-            .height(SeekBarHeight)
-            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) }
-            .then(seekGesture)
-            .drawWithCache {
+        modifier = trackModifier.drawWithCache {
                 val count = (size.width / 6.dp.toPx()).toInt().coerceIn(1, 160)
                 val pitch = size.width / count
                 val radius = minOf(2.dp.toPx(), pitch * 0.34f)

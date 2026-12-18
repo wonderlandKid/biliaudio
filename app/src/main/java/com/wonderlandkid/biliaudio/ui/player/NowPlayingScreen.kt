@@ -483,7 +483,7 @@ private fun NowPlayingMedia(
     state: PlaybackState,
     progress: Float,
     footerReveal: Float,
-    levels: State<FloatArray?>,
+    levels: State<FloatArray?>?,
     miniHeight: Dp,
     targetSize: IntSize,
     targetContentTop: Int,
@@ -562,7 +562,7 @@ private fun NowPlayingMedia(
 @Composable
 private fun NowPlayingSeekArea(
     state: PlaybackState,
-    levels: State<FloatArray?>,
+    levels: State<FloatArray?>?,
     enabled: Boolean,
     onSeek: (Long) -> Unit,
 ) {
@@ -586,6 +586,7 @@ private fun NowPlayingSeekArea(
     val displayed = preview.value ?: target ?: state.positionMs
     Column {
         PlaybackSeekBar(
+            isPlaying = state.isPlaying,
             levels = levels,
             trackUid = state.currentTrack?.uid,
             onPreview = {

@@ -23,20 +23,25 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.security.MessageDigest
 
+internal enum class SeekStyle { LOUDNESS, LIVE, WAVE }
+
 internal class SeekVisualization(
     private val context: Context,
     private val albums: AlbumRepository,
     private val cache: AudioCacheRepository,
 ) {
     private val preferences = context.getSharedPreferences("seek_visualization", Context.MODE_PRIVATE)
-    private val live = MutableStateFlow(preferences.getBoolean("live", false))
-    val realtime = live.asStateFlow()
+    private val selected = MutableStateFlow(
+        SeekStyle.entries.find { it.name == preferences.getString("style", null) }
+            ?: if (preferences.getBoolean("live", false)) SeekStyle.LIVE else SeekStyle.LOUDNESS,
+    )
+    val style = selected.asStateFlow()
     internal val decoder = Mutex()
 
-    fun setRealtime(value: Boolean) {
-        preferences.edit().putBoolean("live", value).apply()
-        live.value = value
-        Diag.log("Play", "seek visualization live=$value")
+    fun setStyle(value: SeekStyle) {
+        preferences.edit().putString("style", value.name).apply()
+        selected.value = value
+        Diag.log("Play", "seek visualization style=$value")
     }
 
     internal data class Source(val uri: Uri, val revision: String, val quality: String)

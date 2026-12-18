@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.112.0）
+# 项目现状与交接（v0.112.1）
 
-> 最后更新：2026-12-18 · 开发版本 v0.112.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-18 · 开发版本 v0.112.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.112.1 恢复波浪进度条选项，升级保留旧选择。
 
 v0.112.0 单专辑预览按视频章节预填分曲文本，保留手动编辑和清空。
 
@@ -79,7 +81,7 @@ v0.108.6 修正缓存选线与下载细节：提前收尾从收到首条完整�
 | 本地专辑导入 | ✅ 实现 | 导入专辑 → 本地导入，可选择专辑文件夹或包含多张专辑的艺术家文件夹；直接读取原文件，批量结果逐张列出 |
 | 后台播放 + MediaSession 通知 + 锁屏控制 | ✅ | Android 13+ 通知权限已申请 |
 | 响度归一化 | ✅ | [播放设置与分析行为](LOUDNESS.md) |
-| 播放进度条 | ✅ | 设置 → 播放 → 播放进度条，可选整曲响度或实时频谱；实时频谱三页翻页连续，暂停/切歌/收起/后台停止采样 |
+| 播放进度条 | ✅ | 设置 → 播放 → 播放进度条，可选整曲响度、实时频谱或波浪进度条；实时频谱三页翻页连续，暂停/切歌/收起/后台停止采样 |
 | **在线歌词（SPICaMusic 方案）** | ✅ | 与播放页合一：队列 ↔ 封面页 ↔ 歌词页左右滑动（无「看歌词」按钮）；在线多来源匹配 + Room 缓存 + 来源选择/时间偏移 + 逐行/逐字渐变填充 + Apple Music 式平滑滚动；v0.99.0 用位置离散事件重锚回跳，修复同文异时切行重绘 |
 | **桌面歌词** | ✅ | 默认关闭，API 26+；双语当前行，超出设定宽度按时标横向滚动；调色盘调整颜色、字号和宽度；设置开关黑色遮罩、固定宽度和覆盖译文；按水平中心、主歌词行定位；支持键盘避让、媒体卡片三态控制和锁定穿透；外观和位置保存在设备本地 |
 | **响度管理** | ✅ | 设置中可查看曲目测量结果、管理扫描与增益上限，目标三档使用 M3 Expressive 连接按钮组。专辑与歌单更多菜单提供响度归一化。 |
@@ -110,6 +112,8 @@ v0.108.6 修正缓存选线与下载细节：提前收尾从收到首条完整�
 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`。414 项单测通过，Release 构建成功。v0.106.0 的 API 36 临时模拟器通过 5 项设备测试，覆盖裁剪分曲、增益重放、离线与在线路径一致性、频谱及暂停切源。在线路径用测试音频模拟，未实测 B 站网络与手机听感。
 v0.109.0 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。真机视觉与交互待验收。
 v0.109.2 运行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest --rerun :app:assembleRelease`，414 项单测全部通过，Release 构建成功。未进行真机验证。
+v0.112.1 运行 `./gradlew --offline --max-workers=3 :app:testDebugUnitTest --rerun :app:assembleRelease`，433 项单测通过，Release 构建成功。波浪动效未实机验收。
+
 v0.112.0 运行 `./gradlew --offline --max-workers=3 :app:testDebugUnitTest --rerun :app:assembleRelease`，433 项单测通过，Release 构建成功。使用实际章节响应验证分曲，未做真机导入。
 
 v0.111.3 运行 `./gradlew --offline --max-workers=3 :app:testDebugUnitTest --rerun :app:assembleRelease`，432 项单测通过，Release 构建成功。动条视觉效果待实机确认。
