@@ -224,7 +224,7 @@ internal abstract class LyricsSessionFixture {
             seekToTrackMs = positionMs
         }
 
-        override fun seekToAlbumPosition(albumPositionMs: Long) = Unit
+        override fun previewAlbumAt(albumId: Long, albumPositionMs: Long) = Unit
         override fun jumpToQueueIndex(index: Int) = Unit
         override fun setRepeatMode(mode: RepeatMode) = Unit
         override fun cycleRepeatMode() = Unit

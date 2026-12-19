@@ -330,9 +330,7 @@ class SplitEditorViewModel(
      * 用于试听某个分割点（保存前也能大致对位置）。
      */
     fun previewFrom(albumPositionMs: Long) {
-        val position = albumPositionMs.coerceAtLeast(0L)
-        playbackController.playAlbum(albumId)
-        playbackController.seekToAlbumPosition(position)
+        playbackController.previewAlbumAt(albumId, albumPositionMs)
     }
 
     /** 保存分割点：校验 → 生成 Track 列表 → [AlbumRepository.replaceTracks]。 */

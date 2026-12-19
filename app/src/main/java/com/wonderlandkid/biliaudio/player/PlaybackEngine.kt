@@ -603,41 +603,21 @@ class PlaybackEngine private constructor(
         persistSession()
     }
 
-    override fun seekToAlbumPosition(albumPositionMs: Long) {
-        if (pendingRestore != null) {
-            resumeRestoredSession(autoPlay = false) { seekToAlbumPosition(albumPositionMs) }
-            return
-        }
-        invalidateFlacRecovery("seek album")
-        Diag.log(TAG, "cmd seek album position=${albumPositionMs}ms")
-        val currentEntry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
-        val albumDuration = currentEntry.albumDurationMs.coerceAtLeast(currentEntry.durationMs)
-        val target = PlaybackMapping.clampAlbumPosition(albumPositionMs, albumDuration)
-        val localPosition = target - currentEntry.track.startMs
-        if (localPosition in 0L..currentEntry.durationMs) {
-            Diag.log(
-                TAG,
-                "cmd seek album → index=${player.currentMediaItemIndex} local=${localPosition}ms",
-            )
-            player.seekTo(localPosition)
-        } else {
-            // 目标落在本专辑别的曲目上：跳队列 + 曲内定位
-            val targetIndex = PlaybackMapping.findQueueIndexAtAlbumPosition(
-                entries = queueEntries,
-                albumId = currentEntry.albumId,
-                albumPositionMs = target,
-            )
-            if (targetIndex < 0) {
-                Diag.log(TAG, "cmd seek album → target index not found, dropped (target=${target}ms)")
-                return
+    override fun previewAlbumAt(albumId: Long, albumPositionMs: Long) {
+        launchOperation {
+            val album = requireAlbum(albumId)
+            val entries = albumQueue(album)
+            val target = PlaybackMapping.clampAlbumPosition(albumPositionMs, album.durationMs)
+            val start = PlaybackMapping.previewStart(entries, albumId, target)
+            Diag.log(TAG, "preview album=$albumId target=$target start=$start")
+            // 草稿可能落在已保存曲目未覆盖的前奏里，此时直接试听整段音频。
+            if (start == null) {
+                val whole = PlaybackMapping.buildQueueEntries(album, listOf(wholeAlbumTrack(album)))
+                startQueue(whole, mapOf(albumId to album), 0, target)
+            } else {
+                startQueue(entries, mapOf(albumId to album), start.index, start.positionMs)
             }
-            val targetEntry = queueEntries[targetIndex]
-            val targetLocal = (target - targetEntry.track.startMs)
-                .coerceIn(0L, targetEntry.durationMs.coerceAtLeast(0L))
-            Diag.log(TAG, "cmd seek album → jump index=$targetIndex local=${targetLocal}ms")
-            player.seekTo(targetIndex, targetLocal)
         }
-        publishProgress()
     }
 
     override fun jumpToQueueIndex(index: Int) {

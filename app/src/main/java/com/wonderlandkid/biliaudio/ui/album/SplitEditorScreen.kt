@@ -74,7 +74,7 @@ import com.wonderlandkid.biliaudio.ui.theme.Dimens
  * - 已有分割点列表（时间 + 歌名），可编辑 / 删除 / 按时间排序；
  * - 新增分割点：手动输入 `mm:ss` 或点「用当前位置」取播放器专辑绝对进度（四舍五入到 0.5s）；
  * - 保存前校验严格递增 / 不超专辑时长，通过后调用 [com.wonderlandkid.biliaudio.data.repository.AlbumRepository.replaceTracks]；
- * - 提供试听预览（[com.wonderlandkid.biliaudio.player.PlaybackController.playAlbum] + `seekToAlbumPosition`）。
+ * - 提供试听预览（[com.wonderlandkid.biliaudio.player.PlaybackController.previewAlbumAt]）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

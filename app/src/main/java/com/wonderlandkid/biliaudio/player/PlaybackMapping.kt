@@ -154,7 +154,7 @@ internal object PlaybackMapping {
     /**
      * 在同专辑队列中查找包含 [albumPositionMs] 的曲目下标；找不到返回 -1。
      *
-     * 用于歌词页按“专辑绝对进度”定位：目标可能落在别的曲目上。
+     * 分割点恰好落在边界时归入下一首。
      */
     fun findQueueIndexAtAlbumPosition(
         entries: List<QueueEntry>,
@@ -164,6 +164,14 @@ internal object PlaybackMapping {
         entry.albumId == albumId &&
             albumPositionMs >= entry.track.startMs &&
             albumPositionMs < entry.track.endMs
+    }
+
+    data class PreviewStart(val index: Int, val positionMs: Long)
+
+    fun previewStart(entries: List<QueueEntry>, albumId: Long, targetMs: Long): PreviewStart? {
+        val index = findQueueIndexAtAlbumPosition(entries, albumId, targetMs)
+        val entry = entries.getOrNull(index) ?: return null
+        return PreviewStart(index, targetMs - entry.track.startMs)
     }
 
     /** 把专辑绝对进度收敛到 [0, albumDurationMs - 1]，避免落在最后一首的 endMs 边界之外。 */
