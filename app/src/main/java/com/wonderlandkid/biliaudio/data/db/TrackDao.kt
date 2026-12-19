@@ -2,7 +2,6 @@ package com.wonderlandkid.biliaudio.data.db
 
 import androidx.room.Dao
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
@@ -22,11 +21,9 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE id = :trackId")
     suspend fun getById(trackId: Long): TrackEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAll(tracks: List<TrackEntity>)
-
+    /** 不使用 REPLACE：uid 冲突会误删其他专辑的曲目，事务应整体回滚。 */
     @Insert
-    suspend fun insertArchiveTracks(tracks: List<TrackEntity>)
+    suspend fun insertAll(tracks: List<TrackEntity>)
 
     @Query("DELETE FROM tracks WHERE albumId = :albumId")
     suspend fun deleteByAlbum(albumId: Long)

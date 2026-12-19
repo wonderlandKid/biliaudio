@@ -87,9 +87,7 @@
 3. **歌词错位**：歌词页右上角偏移面板 ±0.1s/±0.5s 调整（正数=歌词提前），会持久化到 Room `lyrics.delayMs`。
 4. **关闭歌词后想恢复**：来源面板 →「恢复自动匹配」（清快照后重新在线匹配）；
    快照仍在 Room `lyrics` 表（按 trackUid），不需要重装。
-5. **在线接口是 HTTP 第三方服务**：App 仅通过 `res/xml/network_security_config.xml` 放行该域名，
-   若日志/Logcat 出现 `CLEARTEXT communication ... not permitted` 说明域名配置失效（服务换 IP 需同步改配置）。
-   接口失败不影响播放与本地导入。
+5. **在线歌词请求失败**时，先核对网易云 HTTPS 请求和 LRCLIB 补查结果，区分无候选、无同步原文和网络失败。无需增加明文网络例外。详见[歌词说明](LYRICS.md)。
 
 > 逐字 KaraOK（YRC/TTML）在真机尚未用逐字源验证；在线源目前是 LRC（行级时间轴），逐行高亮正常。
 

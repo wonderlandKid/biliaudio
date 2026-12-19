@@ -1,11 +1,11 @@
 # 单元测试导航
 
-从 [测试源码](../app/src/test/java/com/wonderlandkid/biliaudio/) 按业务包查找。以下为 v0.113.0 的 435 个 JUnit 测试方法，一行输入样例不单独计数。
+从 [测试源码](../app/src/test/java/com/wonderlandkid/biliaudio/) 按业务包查找。以下为 v0.113.1 的 438 个 JUnit 测试方法，一行输入样例不单独计数。
 
 | 目录 | 项数 | 关注点 |
 | --- | ---: | --- |
 | data/lyrics | 91 | 歌词格式、译文、匹配、时钟和时间轴 |
-| data/impl | 107 | 导入、缓存、归档、备份和旧数据清理 |
+| data/impl | 105 | 导入、缓存、归档、备份和曲目身份 |
 | data/net | 42 | 链接、签名、登录、音轨选择和接口解析 |
 | player 根目录 | 44 | 播放队列、分曲、错误提示、恢复、音量与频谱 |
 | player/loudness | 14 | 输出电平、 参考音、双门限、覆盖、增益与 PCM 边界 |
@@ -15,8 +15,9 @@
 | ui/components | 2 | 统计横向滑动方向判定 |
 | ui/theme | 15 | 统计列表入场、封面取色、流光和对比度 |
 | ui/imports、ui/library、ui/lyrics | 16 | 视频章节、导入草稿、艺术家队列、歌词导入键 |
+| ui/album、ui/playlist | 4 | 分 P 刷新和跨搜索选择 |
 | ui 根目录 | 16 | UI 架构守卫（含频谱连续性、统计滑动、队列分页与连续选歌） |
-| util | 11 | 时间工具和应用可见性 |
+| util | 12 | 时间工具和应用可见性 |
 
 ## 如何添加用例
 

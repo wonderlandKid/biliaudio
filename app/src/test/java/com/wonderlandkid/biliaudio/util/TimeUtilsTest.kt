@@ -65,6 +65,21 @@ class TimeUtilsTest {
     }
 
     @Test
+    fun `拒绝溢出与非有限数字`() {
+        for (input in listOf(
+            "99999999999999999999",
+            "9223372036854775807",
+            "9223372036854775807:00",
+            "1:NaN",
+            "1:Infinity",
+            "1:1e300",
+            "1:99999999999999999999",
+        )) {
+            assertNull("应拒绝 '$input'", TimeUtils.parseTimeToMs(input))
+        }
+    }
+
+    @Test
     fun `parseBiliDurationText works`() {
         assertEquals(235_000L, TimeUtils.parseBiliDurationText("3:55"))
         assertEquals(0L, TimeUtils.parseBiliDurationText(""))

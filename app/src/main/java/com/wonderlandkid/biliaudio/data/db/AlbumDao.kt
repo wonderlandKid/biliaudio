@@ -2,7 +2,6 @@ package com.wonderlandkid.biliaudio.data.db
 
 import androidx.room.Dao
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
@@ -30,11 +29,9 @@ interface AlbumDao {
     @Query("SELECT * FROM albums ORDER BY createdAt ASC")
     suspend fun getAll(): List<AlbumEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(album: AlbumEntity): Long
-
+    /** 不使用 REPLACE：冲突会先删除旧专辑并级联清空分曲、歌单条目和统计。 */
     @Insert
-    suspend fun insertNew(album: AlbumEntity): Long
+    suspend fun insert(album: AlbumEntity): Long
 
     @Update
     suspend fun update(album: AlbumEntity)

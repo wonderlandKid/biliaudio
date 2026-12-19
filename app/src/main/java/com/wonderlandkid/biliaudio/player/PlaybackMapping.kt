@@ -1,8 +1,10 @@
 package com.wonderlandkid.biliaudio.player
 
 import android.net.Uri
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.UnstableApi
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
@@ -96,6 +98,7 @@ internal object PlaybackMapping {
     }
 
     /** 规格 → Media3 MediaItem（含裁剪配置与通知栏元数据）。 */
+    @OptIn(UnstableApi::class)
     fun toMediaItem(spec: TrackPlaySpec, artworkData: ByteArray?, localArtworkPath: String? = null): MediaItem {
         val metadataBuilder = MediaMetadata.Builder()
             .setTitle(spec.title)

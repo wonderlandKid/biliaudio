@@ -54,13 +54,19 @@ class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    val settingsRepository: SettingsRepository = SettingsRepositoryImpl(appContext)
+
+    init {
+        // 在构造会写启动日志的仓库（如 AuthRepositoryImpl）前应用持久化日志开关。
+        Diag.enabled = settingsRepository.settings.value.diagnosticLogsEnabled
+    }
+
     // ---------------- 网络 / 数据层 ----------------
 
     val cookieStore: CookieStore = CookieStore(appContext)
 
     private val biliApi: BiliApi = BiliApi(cookieStore)
 
-    val settingsRepository: SettingsRepository = SettingsRepositoryImpl(appContext)
     internal val desktopLyricsAppearance = DesktopLyricsAppearancePreferences(appContext)
 
     val biliRepository: BiliRepository = BiliRepositoryImpl(biliApi)
@@ -179,9 +185,6 @@ class AppContainer(context: Context) {
         normalization
         appScope.launch {
             runCatching { authRepository.refresh() }
-            // 清理旧版本遗留的「整张专辑占位曲」（新版未分割专辑应显示 0 首）
-            runCatching { albumRepository.cleanupLegacyPlaceholderTracks() }
-                .onSuccess { removed -> if (removed > 0) Diag.log("App", "legacy placeholder cleaned=$removed") }
         }
     }
 }

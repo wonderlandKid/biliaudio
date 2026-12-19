@@ -41,7 +41,6 @@ class BiliAudioApp : Application(), SingletonImageLoader.Factory {
         registerActivityLifecycleCallbacks(appVisibility)
         container = AppContainer(this)
         container.warmUp()
-        Diag.enabled = container.settingsRepository.settings.value.diagnosticLogsEnabled
         Diag.log("App", "启动 " + Diag.deviceInfo(this))
     }
 

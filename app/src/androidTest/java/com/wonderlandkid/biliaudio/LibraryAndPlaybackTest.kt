@@ -21,9 +21,13 @@ import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.net.LyricsApiClient
 import com.wonderlandkid.biliaudio.data.repository.LocalLyricsImport
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.AlbumImportRequest
+import com.wonderlandkid.biliaudio.data.model.BiliPage
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
+import com.wonderlandkid.biliaudio.data.model.ImportResult
 import com.wonderlandkid.biliaudio.data.model.ResolvedStreams
+import com.wonderlandkid.biliaudio.data.model.SegmentSpec
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
@@ -90,6 +94,48 @@ class LibraryAndPlaybackTest {
             assertEquals("retained", repo.getTracks(retainedId).single().uid)
             assertEquals("retained", playlists.getEntries(playlistId).single().trackUid)
             assertEquals(listOf(retainedId), repo.albums.first().map { it.id })
+        }
+    }
+
+    @Test
+    fun unsplitHasNoTracksAndExplicitSameNameSegmentIsRetained() = runBlocking {
+        withDatabase { db ->
+            val importBili = object : BiliRepository {
+                override suspend fun previewVideo(bvidOrUrl: String): BiliVideoInfo = BiliVideoInfo(
+                    bvid = bvidOrUrl,
+                    aid = 1L,
+                    title = "专辑A",
+                    coverUrl = "",
+                    durationMs = 213_000L,
+                    ownerName = "UP主",
+                    pages = listOf(BiliPage(page = 1, cid = 1L, title = "P1", durationMs = 213_000L)),
+                )
+                override suspend fun searchVideos(keyword: String, page: Int): List<BiliVideoSearchItem> = emptyList()
+            }
+            val repo = AlbumRepositoryImpl(db, importBili)
+
+            val unsplit = repo.importAlbum(AlbumImportRequest(bvidOrUrl = "BV1GJ411x7h7"))
+            assertTrue(unsplit is ImportResult.Success)
+            val unsplitSuccess = unsplit as ImportResult.Success
+            assertEquals(0, unsplitSuccess.trackCount)
+            assertTrue(repo.getTracks(unsplitSuccess.albumId).isEmpty())
+
+            val sameName = repo.importAlbum(
+                AlbumImportRequest(
+                    bvidOrUrl = "BV17x411w7KC",
+                    segments = listOf(SegmentSpec(startMs = 0L, title = "专辑A")),
+                ),
+            )
+            assertTrue(sameName is ImportResult.Success)
+            val sameNameSuccess = sameName as ImportResult.Success
+            assertEquals(1, sameNameSuccess.trackCount)
+            val original = repo.getTracks(sameNameSuccess.albumId).single()
+            val kept = AlbumRepositoryImpl(db, importBili).getTracks(sameNameSuccess.albumId).single()
+            assertEquals("专辑A", kept.title)
+            assertEquals(0L, kept.startMs)
+            assertEquals(213_000L, kept.endMs)
+            assertEquals(original.uid, kept.uid)
+            assertTrue(kept.uid.isNotBlank())
         }
     }
 

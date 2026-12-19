@@ -309,6 +309,12 @@ private fun PlaylistTrackRow(
     )
 }
 
+/** 确认添加时按完整候选过滤，避免搜索过滤隐藏已选项并保持候选顺序。 */
+internal fun selectedSongsInOrder(
+    candidates: List<TrackWithAlbum>,
+    selectedUids: Set<String>,
+): List<TrackWithAlbum> = candidates.filter { it.track.uid in selectedUids }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddSongsSheet(
@@ -408,7 +414,7 @@ private fun AddSongsSheet(
             }
             Button(
                 onClick = {
-                    onConfirm(filtered.filter { it.track.uid in selected })
+                    onConfirm(selectedSongsInOrder(songs, selected))
                 },
                 enabled = selected.isNotEmpty(),
                 modifier = Modifier

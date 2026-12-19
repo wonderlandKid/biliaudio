@@ -209,13 +209,7 @@ internal class SettingsViewModel(
         viewModelScope.launch {
             try {
                 val text = withContext(Dispatchers.IO) {
-                    val input = appContext.contentResolver.openInputStream(uri)
-                        ?: throw IOException("无法读取所选文件")
-                    input.use { stream ->
-                        val bytes = ByteArrayOutputStream().also { output -> stream.copyTo(output) }
-                        if (bytes.size() > MAX_USER_DATA_BYTES) throw IOException("文件过大")
-                        bytes.toByteArray().toString(Charsets.UTF_8)
-                    }
+                    readDocumentBytes(uri, MAX_USER_DATA_BYTES).toString(Charsets.UTF_8)
                 }
                 val report = withContext(Dispatchers.IO) {
                     userDataBackupRepository.importJson(text)
@@ -290,7 +284,7 @@ internal class SettingsViewModel(
     }
 
     /** 读取单个 SAF 文档的字节（带大小上限）。 */
-    private fun readDocumentBytes(uri: Uri): ByteArray {
+    private fun readDocumentBytes(uri: Uri, maxBytes: Int = MAX_TREE_FILE_BYTES): ByteArray {
         val input = appContext.contentResolver.openInputStream(uri)
             ?: throw IOException("无法读取文件")
         input.use { stream ->
@@ -301,8 +295,8 @@ internal class SettingsViewModel(
                 val read = stream.read(buffer)
                 if (read < 0) break
                 total += read
-                if (total > MAX_TREE_FILE_BYTES) {
-                    throw IOException("单个文件超过 ${MAX_TREE_FILE_BYTES / 1024 / 1024} MB 限制")
+                if (total > maxBytes) {
+                    throw IOException("单个文件超过 ${maxBytes / 1024 / 1024} MB 限制")
                 }
                 output.write(buffer, 0, read)
             }

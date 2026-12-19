@@ -23,7 +23,7 @@
 | `playlists` | 歌单 id / 名称 / createdAt / updatedAt |
 | `playlist_entries` | 歌单条目：playlistId + **trackUid** + albumId + position |
 
-- 用 **trackUid**（跨重导入/重编辑稳定）而不是自增 trackId 引用歌曲；
+- 用 **trackUid**（手动编辑透传，重导按音源匹配，见 [CP01](review/CP01.md)）而不是自增 trackId 引用歌曲；
 - `(playlistId, trackUid)` 唯一，重复添加会被忽略；
 - playlistId 外键级联删除；albumId 外键级联删除（删专辑时清理歌单条目）；
 - 追加歌曲时 position 递增；删除后允许空位。

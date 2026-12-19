@@ -793,8 +793,15 @@ internal class DesktopLyricsController(
             var right = insets.systemWindowInsetRight
             @Suppress("DEPRECATION")
             var bottom = insets.systemWindowInsetBottom
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.cutout?.let { cutout ->
+                    left = maxOf(left, cutout.safeInsetLeft)
+                    top = maxOf(top, cutout.safeInsetTop)
+                    right = maxOf(right, cutout.safeInsetRight)
+                    bottom = maxOf(bottom, cutout.safeInsetBottom)
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                insets.displayCutout?.let { cutout ->
                     left = maxOf(left, cutout.safeInsetLeft)
                     top = maxOf(top, cutout.safeInsetTop)
                     right = maxOf(right, cutout.safeInsetRight)

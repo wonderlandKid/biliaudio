@@ -25,7 +25,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** 诊断日志域标签（data 层导入链路）。 */
@@ -90,13 +89,31 @@ class AlbumRepositoryImpl(
         database.withTransaction {
             val now = System.currentTimeMillis()
             val entity = album.toEntity()
-            val albumId = if (entity.id > 0L) {
-                albumDao.update(entity.copy(updatedAt = now))
+            val previous = if (entity.id > 0L) {
+                albumDao.getById(entity.id) ?: throw IllegalStateException("专辑不存在或已被删除")
+            } else {
+                null
+            }
+            val albumId = if (previous != null) {
+                albumDao.update(
+                    entity.copy(
+                        // 重复导入保留自定义封面；事务内读取可避免覆盖并发更换的新路径。
+                        coverLocalPath = entity.coverLocalPath?.takeIf { it.isNotBlank() }
+                            ?: previous.coverLocalPath,
+                        updatedAt = now,
+                    ),
+                )
                 entity.id
             } else {
                 albumDao.insert(entity.copy(createdAt = entity.createdAt.takeIf { it > 0L } ?: now, updatedAt = now))
             }
-            rewriteTracks(albumId, tracks)
+            rewriteTracks(
+                albumId = albumId,
+                tracks = tracks,
+                oldAlbumCid = previous?.cid ?: entity.cid,
+                newAlbumCid = entity.cid,
+                preferExplicitUid = true,
+            )
             albumId
         }
 
@@ -109,20 +126,40 @@ class AlbumRepositoryImpl(
 
     override suspend fun replaceTracks(albumId: Long, tracks: List<Track>) {
         database.withTransaction {
-            rewriteTracks(albumId, tracks)
-            albumDao.getById(albumId)?.let { album ->
-                albumDao.update(album.copy(updatedAt = System.currentTimeMillis()))
-            }
+            val album = albumDao.getById(albumId)
+                ?: throw IllegalStateException("专辑不存在或已被删除")
+            rewriteTracks(
+                albumId = albumId,
+                tracks = tracks,
+                oldAlbumCid = album.cid,
+                newAlbumCid = album.cid,
+                preferExplicitUid = true,
+            )
+            albumDao.update(album.copy(updatedAt = System.currentTimeMillis()))
         }
     }
 
-    // 同一事务内只复用本专辑的行号，响度缓存还会校验音源、时长和音质。
-    private suspend fun rewriteTracks(albumId: Long, tracks: List<Track>) {
-        val previous = trackDao.getByAlbum(albumId).associateBy { it.startMs }
+    // 同一事务内复用本专辑行号，响度缓存还会校验音源、时长和音质。
+    private suspend fun rewriteTracks(
+        albumId: Long,
+        tracks: List<Track>,
+        oldAlbumCid: Long,
+        newAlbumCid: Long,
+        preferExplicitUid: Boolean,
+    ) {
+        val previous = trackDao.getByAlbum(albumId)
+        val matches = matchPreviousTracks(
+            albumId = albumId,
+            oldAlbumCid = oldAlbumCid,
+            newAlbumCid = newAlbumCid,
+            previous = previous,
+            incoming = tracks,
+            preferExplicitUid = preferExplicitUid,
+        )
         trackDao.deleteByAlbum(albumId)
         if (tracks.isNotEmpty()) {
             trackDao.insertAll(tracks.mapIndexed { index, track ->
-                track.forRewrite(albumId, index, previous[track.startMs]).toEntity()
+                track.forRewrite(albumId, index, matches[index]).toEntity()
             })
         }
     }
@@ -146,23 +183,18 @@ class AlbumRepositoryImpl(
                 val current = albumDao.getBySourceKey(album.source, album.bvid, album.page)
                 check((current?.id ?: 0L) == album.id) { "专辑已变化，请重新导入" }
                 val id = when {
-                    current == null -> albumDao.insertNew(album.toEntity())
+                    current == null -> albumDao.insert(album.toEntity())
                     write.tracksOnly -> current.id
                     else -> current.id.also { albumDao.update(album.toEntity()) }
                 }
                 write.tracks?.let { tracks ->
-                    val oldUids = trackDao.getByAlbum(id).associate { it.startMs to it.uid }
-                    trackDao.deleteByAlbum(id)
-                    if (tracks.isNotEmpty()) {
-                        trackDao.insertArchiveTracks(tracks.mapIndexed { index, track ->
-                            track.copy(
-                                id = 0L,
-                                albumId = id,
-                                index = index,
-                                uid = oldUids[track.startMs] ?: track.uid,
-                            ).toEntity()
-                        })
-                    }
+                    rewriteTracks(
+                        albumId = id,
+                        tracks = tracks,
+                        oldAlbumCid = current?.cid ?: album.cid,
+                        newAlbumCid = album.cid,
+                        preferExplicitUid = false,
+                    )
                 }
                 id
             }
@@ -201,21 +233,6 @@ class AlbumRepositoryImpl(
         albumDao.markPlayed(albumId, System.currentTimeMillis())
     }
 
-    override suspend fun cleanupLegacyPlaceholderTracks(): Int {
-        var removed = 0
-        albums.first().forEach { album ->
-            val tracks = getTracks(album.id)
-            if (isLegacyPlaceholder(album, tracks)) {
-                database.withTransaction { trackDao.deleteByAlbum(album.id) }
-                removed++
-                Diag.log(TAG, "cleanup legacy placeholder album=${album.id} bvid=${album.bvid} title=${album.title}")
-            }
-        }
-        if (removed > 0) Diag.log(TAG, "cleanup legacy placeholder tracks removed=$removed")
-        return removed
-    }
-
-
     override fun searchSongs(query: String): Flow<List<TrackWithAlbum>> {
         val trimmed = query.trim()
         return songs.map { list ->
@@ -253,7 +270,7 @@ class AlbumRepositoryImpl(
         val input = request.bvidOrUrl.trim()
         if (input.isEmpty()) return ImportResult.Failure(request.bvidOrUrl, "请输入 BV 号或视频链接")
         val importStartMs = System.currentTimeMillis()
-        Diag.log(TAG, "import START input=$input mode=${request.mode} segments=${request.segments.size}")
+        Diag.log(TAG, "import START mode=${request.mode} segments=${request.segments.size}")
 
         val info = try {
             biliRepository.previewVideo(input)
@@ -276,18 +293,14 @@ class AlbumRepositoryImpl(
         val cid = page.cid
         if (cid <= 0L) return ImportResult.Failure(input, "该视频缺少可播放的分 P 信息，可能已失效")
 
-        val durationMs = info.durationMs.takeIf { it > 0L } ?: page.durationMs
+        val durationMs = page.durationMs.takeIf { it > 0L }
+            ?: if (info.pages.size == 1) info.durationMs else 0L
         if (durationMs <= 0L) return ImportResult.Failure(input, "视频时长异常，无法导入")
 
         val albumTitle = request.albumTitle?.trim()?.takeIf { it.isNotEmpty() }
             ?: if (pageNo > 1 && page.title.isNotBlank()) "${info.title} P${pageNo}" else info.title
         val artist = request.artist?.trim()?.takeIf { it.isNotEmpty() } ?: info.ownerName
-        val segmentSpecs = buildSegments(request.segments, durationMs, albumTitle)
-        val tracks = segmentSpecs.mapIndexed { index, segment ->
-            val endMs = segmentSpecs.getOrNull(index + 1)?.startMs ?: durationMs
-            Track(id = 0L, albumId = 0L, index = index, title = segment.title, startMs = segment.startMs, endMs = endMs)
-        }
-
+        val segmentSpecs = buildSegments(request.segments, durationMs)
         val existing = getAlbumBySourceKey(SOURCE_BILIBILI, info.bvid, pageNo)
         val now = System.currentTimeMillis()
         val album = Album(
@@ -306,19 +319,72 @@ class AlbumRepositoryImpl(
             playCount = existing?.playCount ?: 0,
         )
         return try {
-            val albumId = saveAlbumWithTracks(album, tracks)
-            Diag.log(
-                TAG,
-                "import DONE input=$input bvid=${info.bvid} albums id=$albumId " +
-                    "tracks=${tracks.size} durationMs=$durationMs in ${System.currentTimeMillis() - importStartMs}ms",
-            )
-            ImportResult.Success(albumId = albumId, albumTitle = albumTitle, trackCount = tracks.size)
+            if (segmentSpecs.isEmpty() && existing != null) {
+                val (albumId, trackCount) = updateAlbumMetadataKeepingTracks(album)
+                Diag.log(
+                    TAG,
+                    "import KEEP_TRACKS bvid=${info.bvid} albums id=$albumId " +
+                        "tracks=$trackCount durationMs=$durationMs in ${System.currentTimeMillis() - importStartMs}ms",
+                )
+                ImportResult.Success(albumId = albumId, albumTitle = albumTitle, trackCount = trackCount)
+            } else {
+                val tracks = segmentSpecs.mapIndexed { index, segment ->
+                    val endMs = segmentSpecs.getOrNull(index + 1)?.startMs ?: durationMs
+                    Track(
+                        id = 0L,
+                        albumId = 0L,
+                        index = index,
+                        title = segment.title,
+                        startMs = segment.startMs,
+                        endMs = endMs,
+                    )
+                }
+                val albumId = saveAlbumWithTracks(album, tracks)
+                Diag.log(
+                    TAG,
+                    "import DONE bvid=${info.bvid} albums id=$albumId " +
+                        "tracks=${tracks.size} durationMs=$durationMs in ${System.currentTimeMillis() - importStartMs}ms",
+                )
+                ImportResult.Success(albumId = albumId, albumTitle = albumTitle, trackCount = tracks.size)
+            }
+        } catch (e: ImportConflict) {
+            ImportResult.Failure(input, e.message ?: "无法保留原有分曲")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             ImportResult.Failure(input, "保存专辑失败：${e.message ?: "数据库错误"}")
         }
     }
+
+    /** 无分曲重导已有专辑：事务内校验旧曲后只更新元信息，避免覆盖并发编辑。 */
+    private suspend fun updateAlbumMetadataKeepingTracks(album: Album): Pair<Long, Int> =
+        database.withTransaction {
+            val previous = albumDao.getById(album.id)
+                ?: throw ImportConflict("专辑不存在或已被删除")
+            val oldTracks = trackDao.getByAlbum(album.id)
+            if (oldTracks.isNotEmpty()) {
+                if (previous.cid != album.cid) {
+                    throw ImportConflict("视频音源已变化，请同时提供分曲后重新导入")
+                }
+                if (oldTracks.any { it.sourceCid > 0L }) {
+                    throw ImportConflict("多 P 专辑请按分 P 导入，或提供分曲覆盖")
+                }
+                if (oldTracks.any { it.endMs > album.durationMs }) {
+                    throw ImportConflict("视频时长变短，无法保留原有分曲")
+                }
+            }
+            val entity = album.toEntity()
+            albumDao.update(
+                entity.copy(
+                    coverLocalPath = entity.coverLocalPath?.takeIf { it.isNotBlank() } ?: previous.coverLocalPath,
+                    createdAt = previous.createdAt,
+                    updatedAt = System.currentTimeMillis(),
+                    lastPlayedAt = previous.lastPlayedAt,
+                    playCount = previous.playCount,
+                ),
+            )
+            album.id to oldTracks.size
+        }
 
     /**
      * 多 P 视频导入：每个分 P 一首曲目。
@@ -383,7 +449,7 @@ class AlbumRepositoryImpl(
             val albumId = saveAlbumWithTracks(album, tracks)
             Diag.log(
                 TAG,
-                "import MULTI_PAGE DONE input=$input bvid=${info.bvid} albums id=$albumId " +
+                "import MULTI_PAGE DONE bvid=${info.bvid} albums id=$albumId " +
                     "pages=${pages.size} durationMs=$totalDurationMs in ${System.currentTimeMillis() - importStartMs}ms",
             )
             ImportResult.Success(albumId = albumId, albumTitle = albumTitle, trackCount = tracks.size)
@@ -424,7 +490,7 @@ class AlbumRepositoryImpl(
      *   避免导入后出现一个需要手动删除的「整张专辑占位曲」）；
      * - 指定分割点 → 按开始时间排序、去重、裁剪到视频时长内，每首结束于下一首开始（最后一首到视频结束）。
      */
-    private fun buildSegments(requested: List<SegmentSpec>, durationMs: Long, albumTitle: String): List<SegmentSpec> {
+    private fun buildSegments(requested: List<SegmentSpec>, durationMs: Long): List<SegmentSpec> {
         if (requested.isEmpty()) return emptyList()
         val normalized = requested
             .filter { it.startMs in 0 until durationMs }
@@ -443,27 +509,70 @@ class AlbumRepositoryImpl(
         /** 批量导入两条之间的额外等待（BiliApi 请求节流之外）。 */
         const val BATCH_IMPORT_INTERVAL_MS = 350L
     }
+
+    private class ImportConflict(message: String) : Exception(message)
 }
 
-/**
- * 判断是否为旧版「整张专辑占位曲」：
- * 专辑下只有 1 条曲目、从 0 开始、覆盖到专辑结束、且标题等于专辑名。
- */
-internal fun isLegacyPlaceholder(album: Album, tracks: List<Track>): Boolean {
-    if (album.isLocal || tracks.size != 1) return false
-    val only = tracks.first()
-    return only.startMs == 0L &&
-        only.endMs >= album.durationMs &&
-        only.title.trim() == album.title.trim()
-}
-
-internal fun Track.forRewrite(albumId: Long, index: Int, previous: TrackEntity?): Track {
-    val old = previous?.takeIf { it.albumId == albumId && it.startMs == startMs }
-    val stableUid = uid.ifBlank { old?.uid.orEmpty() }
+internal fun Track.forRewrite(
+    albumId: Long,
+    index: Int,
+    previous: TrackEntity?,
+): Track {
+    val old = previous?.takeIf { it.albumId == albumId && it.uid.isNotBlank() }
+    val stableUid = old?.uid ?: uid
     return copy(
         id = old?.takeIf { it.uid == stableUid }?.id ?: 0L,
         uid = stableUid,
         albumId = albumId,
         index = index,
     )
+}
+
+/**
+ * 匹配重写前后的曲目身份：普通编辑显式 UID 优先；归档优先按同源单流起点/多 P 唯一 sourceCid
+ * 保留本机身份，未匹配才回退到归档 UID。新旧两侧重复 CID/起点都不按顺序猜测。
+ */
+internal fun matchPreviousTracks(
+    albumId: Long,
+    oldAlbumCid: Long,
+    newAlbumCid: Long,
+    previous: List<TrackEntity>,
+    incoming: List<Track>,
+    preferExplicitUid: Boolean,
+): List<TrackEntity?> {
+    val oldTracks = previous.filter { it.albumId == albumId && it.uid.isNotBlank() }
+    val used = HashSet<Long>()
+    val matches = arrayOfNulls<TrackEntity>(incoming.size)
+
+    fun claim(index: Int, old: TrackEntity?) {
+        if (old != null && matches[index] == null && used.add(old.id)) matches[index] = old
+    }
+    if (preferExplicitUid) {
+        val oldByUid = oldTracks.associateBy { it.uid }
+        incoming.forEachIndexed { index, track ->
+            if (track.uid.isNotBlank()) claim(index, oldByUid[track.uid])
+        }
+    }
+    val oldSingle = if (oldAlbumCid == newAlbumCid) {
+        oldTracks.filter { it.sourceCid <= 0L }.groupBy { it.startMs }
+    } else {
+        emptyMap<Long, List<TrackEntity>>()
+    }
+    val oldMulti = oldTracks.filter { it.sourceCid > 0L }.groupBy { it.sourceCid }
+    val candidateIndices = incoming.indices.filter {
+        !preferExplicitUid || incoming[it].uid.isBlank()
+    }
+    candidateIndices.filter { incoming[it].sourceCid <= 0L }
+        .groupBy { incoming[it].startMs }
+        .forEach { (startMs, indices) ->
+            val index = indices.singleOrNull() ?: return@forEach
+            claim(index, oldSingle[startMs]?.singleOrNull())
+        }
+    candidateIndices.filter { incoming[it].sourceCid > 0L }
+        .groupBy { incoming[it].sourceCid }
+        .forEach { (cid, indices) ->
+            val index = indices.singleOrNull() ?: return@forEach
+            claim(index, oldMulti[cid]?.singleOrNull())
+        }
+    return matches.asList()
 }

@@ -1,8 +1,10 @@
 package com.wonderlandkid.biliaudio.player
 
 import android.content.Context
+import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.DecoderInputBuffer
 
 internal object PlaybackSourcePreference {
@@ -29,6 +31,7 @@ internal fun playbackRetrySource(
 }
 
 /** Media3 在样本超过解码器输入缓冲时抛出的异常（公开类型，可在错误回调中识别）。 */
+@OptIn(UnstableApi::class)
 internal fun isFlacInputBufferTooSmall(error: Throwable): Boolean =
     generateSequence(error) { current -> current.cause }
         .any { it is DecoderInputBuffer.InsufficientCapacityException }

@@ -10,6 +10,7 @@ import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.util.TimeUtils
 import com.wonderlandkid.biliaudio.player.DraftPlayback
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -26,6 +27,8 @@ data class SegmentDraft(
     val key: Long,
     val startMs: Long,
     val title: String,
+    /** 已有曲目的显式 UID；新草稿为空，移动边界时由它保持身份。 */
+    val uid: String = "",
 )
 
 /** 分曲编辑页 UI 状态。 */
@@ -116,7 +119,14 @@ class SplitEditorViewModel(
             }
             val drafts = albumRepository.getTracks(albumId)
                 .sortedBy { track -> track.startMs }
-                .map { track -> SegmentDraft(key = nextDraftKey(), startMs = track.startMs, title = track.title) }
+                .map { track ->
+                    SegmentDraft(
+                        key = nextDraftKey(),
+                        startMs = track.startMs,
+                        title = track.title,
+                        uid = track.uid,
+                    )
+                }
             _uiState.update {
                 it.copy(isLoading = false, album = album, segments = drafts)
             }
@@ -429,8 +439,8 @@ class SplitEditorViewModel(
             }
             return
         }
+        _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isSaving = true) }
             try {
                 val tracks = segments.toTracks(album)
                 albumRepository.replaceTracks(albumId, tracks)
@@ -438,6 +448,9 @@ class SplitEditorViewModel(
                 _uiState.update {
                     it.copy(isSaving = false, saved = true, message = "已保存 ${tracks.size} 个分割点")
                 }
+            } catch (cancellation: CancellationException) {
+                _uiState.update { it.copy(isSaving = false) }
+                throw cancellation
             } catch (throwable: Exception) {
                 _uiState.update {
                     it.copy(

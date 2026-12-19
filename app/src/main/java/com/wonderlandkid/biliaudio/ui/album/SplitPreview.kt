@@ -7,6 +7,7 @@ enum class PreviewEdge { HEAD, TAIL }
 
 internal fun List<SegmentDraft>.toTracks(album: Album) = mapIndexed { index, draft ->
     Track(
+        uid = draft.uid,
         albumId = album.id,
         index = index,
         title = draft.title.trim().ifBlank { "曲目 ${index + 1}" },

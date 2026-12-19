@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.album
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,7 @@ import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
 import com.wonderlandkid.biliaudio.ui.theme.Dimens
+import kotlinx.coroutines.launch
 
 /**
  * 分曲编辑页：把整段专辑音频按时间点切成歌曲。
@@ -96,7 +99,16 @@ fun SplitEditorScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var editingKey by remember { mutableStateOf<Long?>(null) }
+    val requestBack: () -> Unit = {
+        if (state.isSaving) {
+            scope.launch { snackbarHostState.showSnackbar("正在保存分割点，请稍候") }
+        } else {
+            onBack()
+        }
+    }
+    BackHandler(enabled = state.isSaving, onBack = requestBack)
 
     LaunchedEffect(state.saved) {
         if (state.saved) onSaved()
@@ -108,7 +120,7 @@ fun SplitEditorScreen(
     }
 
     BiliDetailScaffold(
-        onBack = onBack,
+        onBack = requestBack,
         title = "编辑分割点",
         modifier = modifier,
         snackbarHostState = snackbarHostState,
@@ -133,7 +145,7 @@ fun SplitEditorScreen(
                 description = "可能已被删除，无法编辑分割点",
                 modifier = Modifier.padding(innerPadding),
                 actionLabel = "返回",
-                onAction = onBack,
+                onAction = requestBack,
             )
 
             else -> SplitEditorContent(
@@ -160,6 +172,11 @@ fun SplitEditorScreen(
         EditSegmentDialog(
             draft = editingDraft,
             albumDurationMs = state.album?.durationMs ?: 0L,
+            existingStartMs = state.segments
+                .asSequence()
+                .filter { draft -> draft.key != editingDraft.key }
+                .map { draft -> draft.startMs }
+                .toSet(),
             onDismiss = { editingKey = null },
             onConfirm = { startMs, title ->
                 viewModel.updateSegment(editingDraft.key, startMs, title)
@@ -579,6 +596,7 @@ private fun SegmentRow(
 private fun EditSegmentDialog(
     draft: SegmentDraft,
     albumDurationMs: Long,
+    existingStartMs: Set<Long>,
     onDismiss: () -> Unit,
     onConfirm: (startMs: Long, title: String) -> Unit,
 ) {
@@ -625,6 +643,7 @@ private fun EditSegmentDialog(
                     when {
                         parsed == null -> errorText = "时间格式不正确，请输入 mm:ss"
                         parsed < 0L -> errorText = "时间不能为负数"
+                        parsed in existingStartMs -> errorText = "该时间点已存在，请换一个"
                         parsed >= albumDurationMs -> errorText = "不能超过专辑总时长"
                         else -> onConfirm(parsed, titleText)
                     }

@@ -43,7 +43,9 @@ class PlaybackMappingTest {
         assertFalse(key == Song(album(), updated.copy(endMs = 60_100)).key("30280"))
         assertFalse(key == Song(album(), updated).key("30251"))
         assertFalse(key == Song(album().copy(cid = 999), updated).key("30280"))
-        assertEquals(0L, input.copy(startMs = 100).forRewrite(1, 0, old.toEntity()).id)
+        val moved = input.copy(startMs = 100).forRewrite(1, 0, old.toEntity())
+        assertEquals(42L, moved.id)
+        assertFalse(key == Song(album(), moved).key("30280"))
         assertEquals(0L, input.forRewrite(2, 0, old.toEntity()).id)
     }
 

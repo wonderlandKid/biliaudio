@@ -312,7 +312,9 @@ class LibraryArchiveCodec(
                 page = 1,
                 title = item.albumTitle,
                 artist = item.artist,
-                segments = item.segments.map { ArchiveSegment(startMs = it.startMs, title = it.title) },
+                segments = item.segments.takeIf { it.isNotEmpty() }?.map {
+                    ArchiveSegment(startMs = it.startMs, title = it.title)
+                },
             )
         }
         return LibraryArchive.create(kind = ArchiveKind.LIBRARY, albums = albums)

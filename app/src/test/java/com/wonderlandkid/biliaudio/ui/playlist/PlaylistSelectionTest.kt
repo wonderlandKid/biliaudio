@@ -1,0 +1,28 @@
+package com.wonderlandkid.biliaudio.ui.playlist
+
+import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.Track
+import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlaylistSelectionTest {
+    private fun song(uid: String) = TrackWithAlbum(
+        track = Track(uid = uid, albumId = 1L, index = 0, title = uid, startMs = 0L, endMs = 1_000L),
+        album = Album(bvid = "BV1", cid = 1L, title = "专辑", artist = "歌手", coverUrl = "", durationMs = 1_000L),
+    )
+
+    @Test
+    fun `confirmation uses full candidates in order and keeps hidden selections`() {
+        val candidates = listOf(song("a"), song("b"), song("c"))
+        val selected = linkedSetOf("c", "a")
+        val visibleAfterSearch = candidates.filter { it.track.uid == "b" }
+        assertTrue(visibleAfterSearch.none { it.track.uid in selected })
+        assertEquals(
+            listOf("a", "c"),
+            selectedSongsInOrder(candidates, selected).map { it.track.uid },
+        )
+        assertTrue(selectedSongsInOrder(candidates, emptySet()).isEmpty())
+    }
+}

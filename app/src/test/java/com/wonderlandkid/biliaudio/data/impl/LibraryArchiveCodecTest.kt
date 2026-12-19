@@ -169,6 +169,12 @@ class LibraryArchiveCodecTest {
     }
 
     @Test
+    fun `legacy batch without segments keeps segments unspecified`() {
+        val album = codec.parse("BV1GJ411x7h7 某专辑").archive.albums.single()
+        assertNull(album.segments)
+    }
+
+    @Test
     fun `sample segment json is parseable`() {
         val parsed = codec.parse(codec.sampleSegmentJson())
         assertEquals(ArchiveKind.SEGMENTS, parsed.archive.kind)

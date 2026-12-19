@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wonderlandkid.biliaudio.data.impl.LocalAlbumImporter
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.net.StreamSelector
@@ -331,31 +332,25 @@ class AlbumDetailViewModel(
     }
 
     fun refreshVideoInfo() {
-        val album = _uiState.value.album ?: return
-        if (_uiState.value.run { isRefreshing || isSavingInfo || isDeleting }) return
+        val state = _uiState.value
+        val album = state.album ?: return
+        if (state.isRefreshing || state.isSavingInfo || state.isDeleting) return
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true) }
             try {
                 val info = biliRepository.previewVideo(album.bvid)
                 val current = albumRepository.getAlbum(albumId) ?: error("专辑不存在")
-                albumRepository.updateAlbum(
-                    current.copy(
-                        coverUrl = info.coverUrl,
-                        durationMs = info.durationMs,
-                        cid = info.pages.firstOrNull()?.cid ?: current.cid,
-                        page = info.pages.firstOrNull()?.page ?: current.page,
-                        pageCount = info.pages.size,
-                        updatedAt = System.currentTimeMillis(),
-                    ),
-                )
-                _uiState.update { it.copy(isRefreshing = false, message = "视频信息已刷新") }
+                val tracks = albumRepository.getTracks(albumId)
+                albumRepository.updateAlbum(refreshedAlbum(current, info, tracks))
+                _uiState.update { it.copy(message = "视频信息已刷新") }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
             } catch (throwable: Exception) {
                 _uiState.update {
-                    it.copy(
-                        isRefreshing = false,
-                        message = "刷新失败：${throwable.message ?: "未知错误"}",
-                    )
+                    it.copy(message = "刷新失败：${throwable.message ?: "未知错误"}")
                 }
+            } finally {
+                _uiState.update { it.copy(isRefreshing = false) }
             }
         }
     }
@@ -548,4 +543,32 @@ class AlbumDetailViewModel(
     fun consumeMessage() {
         _uiState.update { it.copy(message = null) }
     }
+}
+
+/** 刷新视频信息：保留当前分 P 与 cid，缺失或换源直接拒绝；多 P 专辑保留累计时长。 */
+internal fun refreshedAlbum(current: Album, info: BiliVideoInfo, tracks: List<Track>): Album {
+    val page = info.pages.firstOrNull { it.page == current.page }
+        ?: throw IllegalStateException("视频缺少第 ${current.page} 个分 P，可能已失效")
+    if (current.cid <= 0L || page.cid <= 0L) {
+        throw IllegalStateException("视频缺少可用的分 P 信息，无法刷新")
+    }
+    if (page.cid != current.cid) {
+        throw IllegalStateException("视频音源已变化，请重新导入")
+    }
+    val durationMs = if (tracks.any { it.hasOwnSource }) {
+        current.durationMs
+    } else {
+        val pageDuration = page.durationMs.takeIf { it > 0L }
+            ?: info.durationMs.takeIf { info.pages.size == 1 && it > 0L }
+            ?: throw IllegalStateException("视频时长异常，无法刷新")
+        if (tracks.any { it.endMs > pageDuration }) {
+            throw IllegalStateException("视频时长不足以覆盖现有曲目，请重新分割后再刷新")
+        }
+        pageDuration
+    }
+    return current.copy(
+        coverUrl = info.coverUrl,
+        pageCount = info.pages.size,
+        durationMs = durationMs,
+    )
 }

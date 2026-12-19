@@ -44,7 +44,7 @@ internal fun CurrentCard() {
     val output by app.normalization.output.collectAsStateWithLifecycle()
     val current by remember(app) {
         app.playbackController.state.map { it.currentTrack }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = app.playbackController.state.value.currentTrack)
+    }.collectAsStateWithLifecycle(initialValue = null)
     val info = output?.takeIf { it.song.track.id == current?.id && it.song.album.id == current?.albumId }
     var details by rememberSaveable { mutableStateOf(false) }
     BiliGroup {
@@ -82,7 +82,7 @@ internal fun CurrentLoudnessSheet(close: () -> Unit) {
     val output by app.normalization.output.collectAsStateWithLifecycle()
     val track by remember(app) {
         app.playbackController.state.map { it.currentTrack }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = app.playbackController.state.value.currentTrack)
+    }.collectAsStateWithLifecycle(initialValue = null)
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberLoudnessSheetState(), dragHandle = null) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.lg)) {
             val info = output?.takeIf { it.song.track.id == track?.id && it.song.album.id == track?.albumId }

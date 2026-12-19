@@ -21,6 +21,7 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -236,11 +237,11 @@ class PlaybackService : MediaSessionService() {
                         return super.onCustomCommand(session, controller, command, args)
                     }
                     if (!desktopLyricsMediaSupported(Build.VERSION.SDK_INT)) {
-                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+                        return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
                     }
                     if (!isSystemMediaController(session, controller)) {
                         Diag.log(DIAG_TAG, "desktop lyrics button rejected package=${controller.packageName}")
-                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
+                        return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
                     }
                     performDesktopLyricsAction()
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))

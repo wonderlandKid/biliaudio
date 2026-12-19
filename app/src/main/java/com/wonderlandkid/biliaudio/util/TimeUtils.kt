@@ -57,19 +57,31 @@ object TimeUtils {
     fun parseTimeToMs(text: String): Long? {
         val raw = text.trim()
         if (raw.isEmpty()) return null
-        if (raw.matches(Regex("^\\d+$"))) return raw.toLong() * 1000
+        if (raw.all { it in '0'..'9' }) {
+            val seconds = raw.toLongOrNull() ?: return null
+            return seconds.checkedMultiply(1000)
+        }
         val parts = raw.split(':')
         if (parts.size !in 2..3) return null
-        return try {
-            val seconds = parts.last().replace(',', '.').toDouble()
-            val minutes = parts[parts.size - 2].toLong()
-            val hours = if (parts.size == 3) parts[0].toLong() else 0L
-            if (seconds < 0 || minutes < 0 || hours < 0) return null
-            hours * 3_600_000 + minutes * 60_000 + (seconds * 1000).roundToLong()
-        } catch (_: NumberFormatException) {
-            null
-        }
+        val seconds = parts.last().replace(',', '.').toDoubleOrNull() ?: return null
+        if (!seconds.isFinite() || seconds < 0) return null
+        val secondsMsDouble = seconds * 1000.0
+        if (!secondsMsDouble.isFinite() || secondsMsDouble >= Long.MAX_VALUE.toDouble()) return null
+        val minutes = parts[parts.size - 2].toLongOrNull() ?: return null
+        val hours = if (parts.size == 3) parts[0].toLongOrNull() ?: return null else 0L
+        if (minutes < 0 || hours < 0) return null
+        val minutesMs = minutes.checkedMultiply(60_000) ?: return null
+        val hoursMs = hours.checkedMultiply(3_600_000) ?: return null
+        val secondsMs = secondsMsDouble.roundToLong()
+        var total = hoursMs
+        if (total > Long.MAX_VALUE - minutesMs) return null
+        total += minutesMs
+        if (total > Long.MAX_VALUE - secondsMs) return null
+        return total + secondsMs
     }
+
+    private fun Long.checkedMultiply(factor: Long): Long? =
+        if (this != 0L && this > Long.MAX_VALUE / factor) null else this * factor
 
     /** 解析 "3:55" 这类 B 站时长文本。 */
     fun parseBiliDurationText(text: String): Long {
