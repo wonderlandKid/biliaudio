@@ -1,22 +1,14 @@
 package com.wonderlandkid.biliaudio.player.lyrics
 
-import androidx.compose.runtime.Immutable
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsMatcher
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsParser
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsSourcePreferences
-import com.wonderlandkid.biliaudio.data.lyrics.preferredTranslation
-import com.wonderlandkid.biliaudio.data.model.LyricItem
-import com.wonderlandkid.biliaudio.data.lyrics.LyricsText
-import com.wonderlandkid.biliaudio.data.lyrics.lyricsLegacyKey
-import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.data.model.ParsedLyrics
 import com.wonderlandkid.biliaudio.data.model.StoredLyrics
-import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.repository.LyricsRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
-import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,97 +25,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/**
- * 当前曲歌词的共享状态（播放页与后续桌面歌词共用同一份）。
- *
- * 只有 [CurrentLyricsSession] 会加载、自动匹配和写库；消费者只读 [uiState]，避免两处各自搜索。
- * 数据流与匹配规则见 docs/LYRICS.md；生命周期与验收见 docs/DESKTOP_LYRICS_PLAN.md CP2。
- */
-@Immutable
-data class LyricsUiState(
-    val trackUid: String = "",
-    val trackId: Long = 0L,
-    val title: String = "",
-    val artist: String = "",
-    val isLoading: Boolean = true,
-    val errorMessage: String? = null,
-    val parsed: ParsedLyrics? = null,
-    val rawText: String = "",
-    val sourceType: LyricSourceType = LyricSourceType.NONE,
-    val sourceName: String = "",
-    val localSourceName: String? = null,
-    val prefersOnline: Boolean = false,
-    val isManual: Boolean = false,
-    val delayMs: Long = 0L,
-    val suppressed: Boolean = false,
-    val candidates: List<OnlineLyricCandidate> = emptyList(),
-    val selectedCandidateId: Long? = null,
-    val recommendedCandidateId: Long? = null,
-    val candidateFormats: Map<Long, String> = emptyMap(),
-    val isSearching: Boolean = false,
-    val searchError: String? = null,
-    val message: String? = null,
-)
-
-/** 歌词时间推进所需的播放状态（不含解析结果，避免进度 tick 触发歌词重建）。 */
-@Immutable
-data class LyricsPlaybackState(
-    val trackUid: String = "",
-    val trackId: Long = 0L,
-    val isPlaying: Boolean = false,
-    val isLoading: Boolean = false,
-    val positionMs: Long = 0L,
-    val trackDurationMs: Long = 0L,
-    /** 与播放位置一起发布的离散事件序号；变化时歌词时钟允许直接回退重锚。 */
-    val positionDiscontinuitySeq: Long = 0L,
-)
-
-/**
- * 当前曲目的完整身份：`Track.uid` 为空时存储键会回退到 `album:<id>`，
- * 因此迟到结果必须比对整个 key（含 trackId/startMs），不能只看存储键。
- */
-internal data class LyricsTrackKey(
-    val uid: String,
-    val legacyUid: String?,
-    val trackId: Long,
-    val startMs: Long,
-    val title: String,
-    val artist: String,
-    val albumTitle: String,
-    val durationMs: Long,
-) {
-    val isLive: Boolean get() = LyricsMatcher.isLive(title) || LyricsMatcher.isLive(albumTitle)
-}
-
-/** 从播放状态生成当前歌词身份；队列项提供展示用艺术家/专辑。 */
-internal fun PlaybackState.toLyricsTrackKey(): LyricsTrackKey {
-    val track = currentTrack.takeIf { previewOwner == null }
-    val entry = queue.getOrNull(currentIndex)
-    return LyricsTrackKey(
-        uid = track?.lyricsOwnKey().orEmpty(),
-        legacyUid = track?.lyricsLegacyKey(),
-        trackId = track?.id ?: 0L,
-        startMs = track?.startMs ?: 0L,
-        title = track?.title.orEmpty(),
-        artist = entry?.artist?.takeIf { it.isNotBlank() } ?: entry?.albumTitle.orEmpty(),
-        albumTitle = entry?.albumTitle.orEmpty(),
-        durationMs = track?.durationMs?.takeIf { it > 0L } ?: trackDurationMs,
-    )
-}
-
-/** 歌词状态与播放状态是否属于同一曲目（不同曲目即使位置/播放标志相同也不能配对）。 */
-internal fun LyricsUiState.matchesPlayback(playback: LyricsPlaybackState): Boolean =
-    trackId != 0L && trackId == playback.trackId
-
-/**
- * 本地导入发起时的目标快照：文件选择/读取期间切歌时，用它判断是否还允许写入。
- * UI 只负责持有并原样传回，不读取内部字段。
- */
-class LyricsImportTarget internal constructor(
-    internal val key: LyricsTrackKey,
-    internal val delayMs: Long,
-)
 
 /**
  * 进程级当前曲歌词会话。
@@ -321,7 +222,7 @@ class CurrentLyricsSession(
         val legacy = withContext(ioDispatcher) {
             runCatching { lyricsRepository.getStored(legacyUid) }.getOrNull()
         } ?: return null
-        return if (legacy.isManual || legacy.suppressed || legacy.sourceType == LyricSourceType.LOCAL_FILE) {
+        return if (isReusableLegacyStored(legacy)) {
             legacy to legacyUid
         } else {
             null
@@ -338,10 +239,13 @@ class CurrentLyricsSession(
         val ownPreference = sourcePreferences.preference(key.uid)
         // 旧 album 偏好只服务于「当前读到的就是旧共享行」；
         // 本曲自己的本地行（例如批量导入）不能继承旧专辑的在线优先值。
-        val legacyPreference = key.legacyUid
-            ?.takeIf { activeStoredUid == it }
-            ?.let(sourcePreferences::preference)
-        val prefersOnline = local != null && (ownPreference ?: legacyPreference ?: false)
+        val prefersOnline = resolvePrefersOnline(
+            stored = stored,
+            legacyUid = key.legacyUid,
+            activeStoredUid = activeStoredUid,
+            ownPreference = ownPreference,
+            preference = sourcePreferences::preference,
+        )
         updateIfCurrent(version, key) {
             it.copy(localSourceName = local?.sourceName, prefersOnline = prefersOnline, delayMs = stored?.delayMs ?: 0L)
         }
@@ -363,8 +267,7 @@ class CurrentLyricsSession(
             return
         }
 
-        val wrongLiveVersion = key.isLive && stored?.sourceType == LyricSourceType.ONLINE &&
-            !stored.isManual && !LyricsMatcher.isLive(stored.sourceName)
+        val wrongLiveVersion = key.isOutdatedLiveStored(stored)
         if (!prefersOnline && !wrongLiveVersion && stored != null && stored.rawLyrics.isNotBlank()) {
             val parsed = parseOnDefault(stored.rawLyrics)
             if (!isCurrent(version, key)) return
@@ -506,14 +409,11 @@ class CurrentLyricsSession(
      * 曲名召回后用现有专辑和时长判断版本；信息不足时才按曲名和专辑补搜。
      */
     private suspend fun searchCandidatePool(key: LyricsTrackKey): CandidatePoolResult {
-        val cleanedTitle = LyricsText.cleanTitle(key.title).ifBlank { key.title.trim() }
-        val rawTitle = key.title.trim()
-        val live = key.isLive
-        val artist = key.artist.trim().takeUnless { it == key.albumTitle }.orEmpty()
-        val title = if (live && !LyricsMatcher.isLive(cleanedTitle)) "$cleanedTitle Live" else cleanedTitle
-        val queries = linkedSetOf(title to artist, rawTitle to artist)
-        if (key.albumTitle.isNotBlank()) queries.add(title to key.albumTitle)
-        queries.add(title to "")
+        val plan = key.buildSearchPlan()
+        val cleanedTitle = plan.cleanedTitle
+        val live = plan.live
+        val artist = plan.artist
+        val queries = plan.queries
         val merged = LinkedHashMap<Long, OnlineLyricCandidate>()
         val formats = mutableMapOf<Long, String>()
         val quality = mutableMapOf<Long, Int>()
@@ -524,12 +424,11 @@ class CurrentLyricsSession(
                 if (parsed.isEmpty) continue
                 merged[candidate.id] = candidate
                 formats[candidate.id] = parsed.formatLabel()
-                quality[candidate.id] = (if (parsed.hasTranslation()) 2 else 0) +
-                    (if (parsed.lines.any { it is LyricItem.WordsLyric }) 1 else 0)
+                quality[candidate.id] = parsed.candidateQuality()
             }
         }
         fun bestMatch() = LyricsMatcher.bestMatch(
-            merged.values.toList(), cleanedTitle, key.durationMs, live, key.albumTitle, artist, quality,
+            merged.values.toList(), cleanedTitle, key.durationMs, live, plan.albumTitle, artist, quality,
         )
 
         var failed = false
@@ -550,15 +449,15 @@ class CurrentLyricsSession(
             collect(results)
             matched = bestMatch()
             if (matched != null && (matched.artist.equals(artist, true) ||
-                    LyricsMatcher.isConfidentAlbumMatch(matched, cleanedTitle, key.durationMs, key.albumTitle)) &&
-                ((quality[matched.id] ?: 0) >= 2 || hint == key.albumTitle)
+                    LyricsMatcher.isConfidentAlbumMatch(matched, cleanedTitle, key.durationMs, plan.albumTitle)) &&
+                ((quality[matched.id] ?: 0) >= 2 || hint == plan.albumTitle)
             ) break
             if (index < queries.size - 1) {
                 Diag.log(TAG, "no confident match, retry title query uid=${key.uid}")
             }
         }
-        val album = key.albumTitle.trim()
-        val fallbackTitle = if (live) LyricsMatcher.liveBaseTitle(cleanedTitle) else cleanedTitle
+        val album = plan.albumTitle.trim()
+        val fallbackTitle = plan.fallbackTitle
         if (fallbackTitle.isNotBlank() && album.isNotEmpty() &&
             !LyricsMatcher.isConfidentAlbumMatch(matched, cleanedTitle, key.durationMs, album)
         ) {
@@ -578,12 +477,10 @@ class CurrentLyricsSession(
         }
         // 同一份歌词优先显示已选版本，其次保留最匹配的版本。
         val state = _uiState.value
-        val selected = when {
-            state.prefersOnline -> merged[sourcePreferences.candidateId(key.uid)]
-            state.sourceType == LyricSourceType.ONLINE -> merged[state.selectedCandidateId]
-            else -> null
+        val selected = state.selectExistingCandidate(merged) {
+            sourcePreferences.candidateId(key.uid)
         }
-        val candidates = (listOfNotNull(selected, matched) + merged.values).distinctBy { it.rawLyrics.trim() }
+        val candidates = orderOnlineCandidates(selected, matched, merged.values)
         return CandidatePoolResult(candidates, matched, failed, formats)
     }
 
@@ -934,17 +831,6 @@ class CurrentLyricsSession(
         return parsed
     }
 
-    private fun PlaybackState.toLyricsPlaybackState(): LyricsPlaybackState =
-        LyricsPlaybackState(
-            trackUid = currentTrack?.lyricsOwnKey().orEmpty(),
-            trackId = currentTrack?.id ?: 0L,
-            isPlaying = isPlaying,
-            isLoading = isLoading,
-            positionMs = positionMs,
-            trackDurationMs = trackDurationMs,
-            positionDiscontinuitySeq = positionDiscontinuitySeq,
-        )
-
     companion object {
         private const val TAG = "Lyrics"
 
@@ -957,22 +843,3 @@ class CurrentLyricsSession(
 /** 在渲染歌词行时绑定曲目 ID；迟到的点击闭包不会读取最新会话状态。 */
 internal fun boundLineSeek(session: CurrentLyricsSession, trackId: Long): (Long) -> Unit =
     { lineTimeMs -> session.seekToLine(trackId, lineTimeMs) }
-
-/** 来源面板/顶栏展示用的候选名称。 */
-internal fun OnlineLyricCandidate.sourceLabel(): String =
-    buildString {
-        if (artist.isNotBlank()) append("$artist - ")
-        append(name)
-        if (!LyricsMatcher.isLive(name) && LyricsMatcher.isLive(album)) append(" · $album")
-    }
-
-private fun ParsedLyrics.hasTranslation() = lines.any { it.preferredTranslation() != null }
-
-private fun ParsedLyrics.formatLabel(): String {
-    val timing = when {
-        lines.any { it is LyricItem.WordsLyric } -> "逐字"
-        isSynced -> "同步"
-        else -> "文本"
-    }
-    return if (hasTranslation()) "双语 · $timing" else "原文 · $timing"
-}

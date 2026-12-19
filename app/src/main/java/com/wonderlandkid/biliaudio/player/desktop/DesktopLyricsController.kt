@@ -29,8 +29,6 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsTimeline
 import com.wonderlandkid.biliaudio.data.model.AppSettings
-import com.wonderlandkid.biliaudio.data.model.LyricItem
-import com.wonderlandkid.biliaudio.data.model.ParsedLyrics
 import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
@@ -92,8 +90,7 @@ internal class DesktopLyricsController(
         scrollFramePending = false
         refreshScroll()
     }
-    private var cachedItem: LyricItem? = null
-    private var cachedContent: DesktopLyricsContent? = null
+    private val lineResolver = DesktopLyricsLineResolver()
     private var previewWidthPercent: Int? = null
     private var addFailedUntilMs = 0L
     private var dragging = false
@@ -104,8 +101,6 @@ internal class DesktopLyricsController(
 
     private var sessionHandle: AutoCloseable? = null
     private var started = false
-    private var parsedCache: ParsedLyrics? = null
-    private var timelineCache: LyricsTimeline = LyricsTimeline.Empty
     /** 输入法可见高度（display 坐标，0 = 未显示）；用于临时把词窗抬到键盘上方。 */
     private var imeBottomPx = 0
     private val imePollRunnable = object : Runnable {
@@ -238,6 +233,19 @@ internal class DesktopLyricsController(
         keyguardLocked = keyguardManager?.isKeyguardLocked ?: false
         touchSlop = ViewConfiguration.get(appContext).scaledTouchSlop
 
+        registerListeners()
+        launchObservers()
+        Diag.log(
+            TAG,
+            "controller start permission=$permissionGranted interactive=$screenInteractive " +
+                "keyguard=$keyguardLocked locked=$locked " +
+                "threshold=${resolveMaxObscuringOpacity()} lockedAlpha=${lockedAlphaNow()}",
+        )
+        updateSessionConsumer()
+        render()
+    }
+
+    private fun registerListeners() {
         player.addListener(playerListener)
         runCatching {
             val filter = IntentFilter().apply {
@@ -268,7 +276,9 @@ internal class DesktopLyricsController(
         runCatching {
             displayManager?.registerDisplayListener(displayListener, mainHandler)
         }.onFailure { Diag.log(TAG, "register display listener failed", it) }
+    }
 
+    private fun launchObservers() {
         scope.launch {
             settings.collect { value ->
                 val enabledChanged = enabled != value.desktopLyricsEnabled
@@ -309,14 +319,6 @@ internal class DesktopLyricsController(
                 render()
             }
         }
-        Diag.log(
-            TAG,
-            "controller start permission=$permissionGranted interactive=$screenInteractive " +
-                "keyguard=$keyguardLocked locked=$locked " +
-                "threshold=${resolveMaxObscuringOpacity()} lockedAlpha=${lockedAlphaNow()}",
-        )
-        updateSessionConsumer()
-        render()
     }
 
     fun stop() {
@@ -363,7 +365,7 @@ internal class DesktopLyricsController(
             delayMs = lyrics.delayMs,
             durationMs = playback.trackDurationMs,
         )
-        val line = currentLine(playback, lyrics, lyricTimeMs)
+        val line = lineResolver.currentLine(playback, lyrics, lyricTimeMs)
         val input = DesktopLyricsDisplayInput(
             enabled = enabled,
             permissionGranted = permissionGranted,
@@ -430,45 +432,6 @@ internal class DesktopLyricsController(
         return (keyboardTop - safe.top).coerceAtLeast(0)
     }
 
-    private fun currentLine(playback: PlaybackState, lyrics: LyricsUiState, timeMs: Long): DesktopLine? {
-        val track = playback.currentTrack ?: return null
-        if (lyrics.trackId != track.id || lyrics.suppressed) return null
-        val parsed = lyrics.parsed ?: return null
-        if (!parsed.isSynced || parsed.lines.isEmpty()) return null
-        val timeline = timelineFor(parsed)
-        val index = timeline.indexAt(timeMs)
-        val item = timeline.lines.getOrNull(index) ?: return null
-        val content = contentFor(item) ?: return null
-        val nextTime = timeline.lines.getOrNull(index + 1)?.time
-        val trackEnd = playback.trackDurationMs.takeIf { it > 0L }?.let { duration ->
-            LyricsTimeline.effectiveTimeMs(duration, lyrics.delayMs, duration)
-        }
-        val endMs = when {
-            nextTime != null && trackEnd != null -> minOf(nextTime, trackEnd)
-            nextTime != null -> nextTime
-            trackEnd != null -> trackEnd
-            else -> maxOf(item.time + DEFAULT_LAST_LINE_MS, (item as? LyricItem.WordsLyric)?.endTime ?: 0L)
-        }
-        return DesktopLine(track.id, item, content, endMs.coerceAtLeast(item.time))
-    }
-
-    /** 同一行持续数秒时避免每个播放状态 tick 重做译文选择和内容模型。 */
-    private fun contentFor(item: LyricItem): DesktopLyricsContent? {
-        if (item === cachedItem) return cachedContent
-        val content = desktopLyricsContent(item)
-        cachedItem = item
-        cachedContent = content
-        return content
-    }
-
-    private fun timelineFor(parsed: ParsedLyrics): LyricsTimeline {
-        if (parsed !== parsedCache) {
-            parsedCache = parsed
-            timelineCache = LyricsTimeline.of(parsed.lines)
-        }
-        return timelineCache
-    }
-
     private fun showOrUpdate(line: DesktopLine, timeMs: Long) {
         val now = SystemClock.elapsedRealtime()
         if (now < addFailedUntilMs) return
@@ -494,6 +457,10 @@ internal class DesktopLyricsController(
             return
         }
 
+        addWindow(line, timeMs, now)
+    }
+
+    private fun addWindow(line: DesktopLine, timeMs: Long, now: Long) {
         // 添加前再读一次实际授权；系统撤权时已有窗口由 AppOps/系统回收兜底。
         if (!Settings.canDrawOverlays(appContext)) {
             permissionGranted = false
@@ -1028,19 +995,11 @@ internal class DesktopLyricsController(
     private var dragDownRawY = 0f
     private var touchSlop = 0
 
-    private data class DesktopLine(
-        val trackId: Long,
-        val item: LyricItem,
-        val content: DesktopLyricsContent,
-        val endMs: Long,
-    )
-
     private companion object {
         const val TAG = "DesktopLyrics"
         const val ADD_FAIL_BACKOFF_MS = 5_000L
         const val IME_POLL_INTERVAL_MS = 150L
         const val DEFAULT_BOTTOM_MARGIN_DP = 240f
         const val PALETTE_GAP_DP = 4f
-        const val DEFAULT_LAST_LINE_MS = 4_000L
     }
 }

@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.113.2）
+# 项目现状与交接（v0.113.3）
 
-> 最后更新：2026-12-20 · 开发版本 v0.113.2。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-20 · 开发版本 v0.113.3。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.113.3 按业务拆分设置、专辑、导入和歌词页面，隔离播放统计、音量渐变与导航手势状态。见[可读性重构与验收](READABILITY_PLAN.md)。
 
 v0.113.2 清理未使用代码，统一媒体请求头、根页面注册、导入卡片和部分设置处理。见[精简验收](review/S09.md)，历史问题仍以 [CP14](review/CP14.md) 为准。
 

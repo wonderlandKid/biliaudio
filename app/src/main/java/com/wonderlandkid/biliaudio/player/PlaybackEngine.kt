@@ -79,12 +79,6 @@ class PlaybackEngine private constructor(
 
         /** 进度刷新间隔。 */
         private const val PROGRESS_TICK_MS = 250L
-        private const val PLAY_FADE_MS = 240L
-        private const val PAUSE_FADE_MS = 180L
-        private const val FADE_STEP_MS = 16L
-
-        /** 收听时长先内存累计，每累计约 5 秒落库一次，避免每 250ms 写 DB。 */
-        private const val STATS_FLUSH_MS = 5_000L
 
         /** 播放中保存「上次会话」的节流间隔（暂停/切歌/seek 会立即保存）。 */
         private const val SESSION_SAVE_INTERVAL_MS = 5_000L
@@ -136,6 +130,17 @@ class PlaybackEngine private constructor(
 
     /** 已恢复但尚未真正 prepare 的会话；用户播放/跳转/seek 时才解析音频流。 */
     private var pendingRestore: PendingRestore? = null
+
+    private data class BeforePreview(
+        val state: PlaybackState,
+        val albums: Map<Long, Album>,
+        val context: String,
+        val preShuffled: Boolean,
+        val pending: PendingRestore?,
+    )
+
+    /** 草稿试听前的现场快照，非 null 即处于试听态（同时短路统计/会话）。 */
+    private var beforePreview: BeforePreview? = null
 
     /** 上次保存会话的时间（5 秒节流）。 */
     private var lastSessionSavedAtMs = 0L
@@ -264,6 +269,11 @@ class PlaybackEngine private constructor(
     /** 供 [PlaybackService] 构建 MediaSession 使用（同一个 ExoPlayer 实例）。 */
     internal val exoPlayer: ExoPlayer get() = player
 
+    private val fader = PlaybackVolumeFader(
+        scope = scope,
+        applyVolume = { player.volume = it },
+    )
+
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
@@ -282,14 +292,15 @@ class PlaybackEngine private constructor(
     /** 当前曲目是否已经因 FLAC 输入缓冲不足切到普通音质（每条曲目最多一次）。 */
     private var recoveredFromFlacBufferForCurrentItem = false
 
-    /** 最近一次记录“播放中”的曲目，避免同一首歌重复累加播放次数。 */
-    private var lastRecordedTrackId: Long? = null
-
-    // ---- 收听时长统计（内存累计，定期落库） ----
-    private var statsTrackUid: String? = null
-    private var statsAlbumId: Long? = null
-    private var statsPendingMs = 0L
-    private var statsLastTickMs = 0L
+    private val statsTracker = PlaybackStatsTracker(
+        scope = scope,
+        isPreviewing = { beforePreview != null },
+        onTrackPlayed = { albumId, trackId -> albumRepository.markPlayed(albumId, trackId) },
+        onTrackStarted = { albumId, trackUid -> statsRepository.recordTrackStarted(albumId, trackUid) },
+        onListeningTime = { albumId, trackUid, deltaMs ->
+            statsRepository.addListeningTime(albumId, trackUid, deltaMs)
+        },
+    )
 
     // ---- 诊断计时（Diag tag = "Play"，避免噪音：每首歌切换最多 2~3 行） ----
 
@@ -308,41 +319,10 @@ class PlaybackEngine private constructor(
     /** 前台播放服务是否已拉起过（避免重复日志）。 */
     private var serviceStartLogged = false
 
-    private var fadeGain = 0f
-    private var fadeJob: Job? = null
-    private var pauseRequested = false
-
-    private fun updateVolume() {
-        player.volume = fadeGain
-    }
-
-    private fun fadeVolumeTo(target: Float, durationMs: Long, onComplete: () -> Unit = {}) {
-        fadeJob?.cancel()
-        val initial = fadeGain
-        fadeJob = scope.launch {
-            val start = SystemClock.elapsedRealtime()
-            while (fadeGain != target) {
-                val fraction = ((SystemClock.elapsedRealtime() - start).toFloat() / durationMs).coerceIn(0f, 1f)
-                val eased = fraction * fraction * (3f - 2f * fraction)
-                fadeGain = if (fraction == 1f) target else initial + (target - initial) * eased
-                updateVolume()
-                if (fraction < 1f) delay(FADE_STEP_MS)
-            }
-            onComplete()
-        }
-    }
-
-    private fun resetFade() {
-        fadeJob?.cancel()
-        pauseRequested = false
-        fadeGain = 0f
-        updateVolume()
-    }
-
     init {
         player.addListener(PlayerEvents())
         player.addAnalyticsListener(AudioCodecEvents())
-        updateVolume()
+        fader.syncVolume()
         startProgressTicker()
         restoreLastSession()
     }
@@ -459,7 +439,7 @@ class PlaybackEngine private constructor(
             ensureServiceStarted()
             return
         }
-        val goingToPlay = !player.playWhenReady || pauseRequested
+        val goingToPlay = !player.playWhenReady || fader.pauseRequested
         Diag.log(
             TAG,
             "cmd togglePlayPause → ${if (goingToPlay) "play" else "pause"} " +
@@ -474,9 +454,9 @@ class PlaybackEngine private constructor(
             return
         }
         if (queueEntries.isEmpty()) return
-        if (pauseRequested) {
-            pauseRequested = false
-            fadeVolumeTo(1f, PLAY_FADE_MS)
+        if (fader.pauseRequested) {
+            fader.clearPauseRequested()
+            fader.fadeTo(1f, PlaybackVolumeFader.PLAY_FADE_MS)
         }
         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition(0)
         if (player.playbackState == Player.STATE_IDLE) {
@@ -496,21 +476,21 @@ class PlaybackEngine private constructor(
     }
 
     override fun pause() {
-        if (pendingRestore != null || pauseRequested) return
-        if (!player.isPlaying || fadeGain == 0f) {
+        if (pendingRestore != null || fader.pauseRequested) return
+        if (!player.isPlaying || fader.gain == 0f) {
             pauseImmediately()
             return
         }
-        pauseRequested = true
+        fader.markPauseRequested()
         Diag.log(TAG, "pause fade index=${player.currentMediaItemIndex}")
-        fadeVolumeTo(0f, PAUSE_FADE_MS) {
-            pauseRequested = false
+        fader.fadeTo(0f, PlaybackVolumeFader.PAUSE_FADE_MS) {
+            fader.clearPauseRequested()
             player.pause()
         }
     }
 
     internal fun pauseImmediately() {
-        resetFade()
+        fader.reset()
         player.pause()
     }
 
@@ -603,15 +583,6 @@ class PlaybackEngine private constructor(
         persistSession()
     }
 
-    private data class BeforePreview(
-        val state: PlaybackState,
-        val albums: Map<Long, Album>,
-        val context: String,
-        val preShuffled: Boolean,
-        val pending: PendingRestore?,
-    )
-
-    private var beforePreview: BeforePreview? = null
     private var queueAlbums = emptyMap<Long, Album>()
     private var queueContext = "other"
 
@@ -739,7 +710,7 @@ class PlaybackEngine private constructor(
         val items = List(player.mediaItemCount) { player.getMediaItemAt(it) }
         val position = player.currentPosition
         // 淡出期间 playWhenReady 仍为 true，切源前先兑现用户的暂停请求。
-        if (pauseRequested) pauseImmediately()
+        if (fader.pauseRequested) pauseImmediately()
         val wasPlaying = player.playWhenReady
         invalidateFlacRecovery("source switch")
         audio.requested = source
@@ -868,11 +839,7 @@ class PlaybackEngine private constructor(
         val safeIndex = startIndex.coerceIn(0, items.lastIndex)
         val safePosition = startPositionMs.coerceAtLeast(0L)
 
-        flushListeningStats()
-        statsTrackUid = null
-        statsAlbumId = null
-        statsPendingMs = 0L
-        statsLastTickMs = 0L
+        statsTracker.resetListeningStats()
         if (preview != null) {
             player.shuffleModeEnabled = false
             player.repeatMode = if (preview.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -890,11 +857,11 @@ class PlaybackEngine private constructor(
         recoveredFromFlacBufferForCurrentItem = false
         sourceAttemptGeneration++
         itemAudioOverride = null
-        lastRecordedTrackId = if (restoring) entries[safeIndex].track.id else null
+        statsTracker.resetRecordedTrack(if (restoring) entries[safeIndex].track.id else null)
         itemStartedAtMs = System.currentTimeMillis()
         itemReadyLogged = false
         itemBufferingLogged = false
-        resetFade()
+        fader.reset()
         if (!autoPlay) player.pause()
         queuePreShuffled = preShuffled
         player.setMediaItems(items, safeIndex, safePosition)
@@ -902,7 +869,9 @@ class PlaybackEngine private constructor(
         player.prepare()
         if (autoPlay) {
             player.play()
-            if (player.isPlaying && fadeGain == 0f) fadeVolumeTo(1f, PLAY_FADE_MS)
+            if (player.isPlaying && fader.gain == 0f) {
+                fader.fadeTo(1f, PlaybackVolumeFader.PLAY_FADE_MS)
+            }
         }
 
         val entry = entries[safeIndex]
@@ -928,7 +897,7 @@ class PlaybackEngine private constructor(
                 "startPos=${safePosition}ms albumMs=${entry.albumDurationMs} clips=${clipSummary(specs)} " +
                 "preShuffled=$preShuffled ids=${queueIdSummary(entries)}",
         )
-        recordPlayed(entry)
+        statsTracker.recordPlayed(entry)
         if (autoPlay) ensureServiceStarted()
         persistSession()
     }
@@ -986,7 +955,7 @@ class PlaybackEngine private constructor(
                     session.positionMs.coerceIn(0L, duration)
                 }
                 queueEntries = entries
-                lastRecordedTrackId = entry.track.id
+                statsTracker.seedRestoredTrack(entry.track.id)
                 pendingRestore = PendingRestore(
                     albumId = album.id,
                     entries = entries,
@@ -1100,52 +1069,18 @@ class PlaybackEngine private constructor(
             while (isActive) {
                 if (player.isPlaying) {
                     publishProgress()
-                    accumulateListeningStats()
+                    statsTracker.accumulateListeningStats {
+                        queueEntries.getOrNull(player.currentMediaItemIndex)
+                    }
                     if (SystemClock.elapsedRealtime() - lastSessionSavedAtMs >= SESSION_SAVE_INTERVAL_MS) {
                         persistSession()
                     }
                 } else {
-                    flushListeningStats()
-                    statsLastTickMs = 0L
+                    statsTracker.flushListeningStats()
+                    statsTracker.resetTickAnchor()
                 }
                 delay(PROGRESS_TICK_MS)
             }
-        }
-    }
-
-    /** 按真实经过时间累计当前曲目收听时长；每 5 秒落库一次。 */
-    private fun accumulateListeningStats() {
-        if (beforePreview != null) return
-        val entry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
-        val uid = statsUidOf(entry)
-        val now = SystemClock.elapsedRealtime()
-        val last = statsLastTickMs
-        if (statsTrackUid != uid || statsAlbumId != entry.albumId) {
-            flushListeningStats()
-            statsTrackUid = uid
-            statsAlbumId = entry.albumId
-            statsPendingMs = 0L
-        }
-        statsLastTickMs = now
-        if (last <= 0L) return
-        val delta = (now - last).coerceIn(0L, PROGRESS_TICK_MS * 4)
-        statsPendingMs += delta
-        if (statsPendingMs >= STATS_FLUSH_MS) flushListeningStats()
-    }
-
-    /** 把内存里累计的收听时长异步落库；清空 pending。 */
-    private fun flushListeningStats() {
-        val uid = statsTrackUid ?: return
-        val albumId = statsAlbumId ?: return
-        val delta = statsPendingMs
-        statsPendingMs = 0L
-        if (delta <= 0L) return
-        scope.launch {
-            runCatching { statsRepository.addListeningTime(albumId, uid, delta) }
-                .onFailure {
-                    Diag.log("Stats", "addListeningTime FAILED album=$albumId delta=${delta}ms", it)
-                    Log.w(TAG, "写入收听时长失败", it)
-                }
         }
     }
 
@@ -1186,27 +1121,6 @@ class PlaybackEngine private constructor(
             )
         }
     }
-
-    /** 记录最近播放（同一首歌在一次会话内只记一次，避免重复累加）。 */
-    private fun recordPlayed(entry: QueueEntry?) {
-        if (beforePreview != null) return
-        if (entry == null || entry.track.id == lastRecordedTrackId) return
-        lastRecordedTrackId = entry.track.id
-        val trackUid = statsUidOf(entry)
-        scope.launch {
-            runCatching {
-                albumRepository.markPlayed(entry.albumId, entry.track.id)
-                statsRepository.recordTrackStarted(entry.albumId, trackUid)
-            }.onFailure {
-                Diag.log("Stats", "recordPlayed FAILED album=${entry.albumId} track=${entry.track.id}", it)
-                Log.w(TAG, "记录播放统计失败", it)
-            }
-        }
-    }
-
-    /** 统计用的稳定 uid：未分割专辑的虚拟曲目用 album:<id>。 */
-    private fun statsUidOf(entry: QueueEntry): String =
-        entry.track.uid.ifBlank { "album:${entry.albumId}" }
 
     private fun ensureServiceStarted() {
         if (!serviceStartLogged) {
@@ -1379,10 +1293,7 @@ class PlaybackEngine private constructor(
     private inner class PlayerEvents : Player.Listener {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            flushListeningStats()
-            statsTrackUid = null
-            statsAlbumId = null
-            statsLastTickMs = 0L
+            statsTracker.onItemTransition()
             retriedForCurrentItem = false
             recoveredFromFlacBufferForCurrentItem = false
             if (itemAudioOverride?.mediaId != mediaItem?.mediaId) itemAudioOverride = null
@@ -1392,7 +1303,7 @@ class PlaybackEngine private constructor(
             publishCurrentItem()
             persistSession()
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
-                recordPlayed(queueEntries.getOrNull(player.currentMediaItemIndex))
+                statsTracker.recordPlayed(queueEntries.getOrNull(player.currentMediaItemIndex))
                 // 播放列表首次装载已由 startQueue 记录，这里只记录真正的切歌（自动/手动/跳转）
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
                     val index = player.currentMediaItemIndex
@@ -1427,13 +1338,13 @@ class PlaybackEngine private constructor(
             _state.update { it.copy(isPlaying = isPlaying) }
             if (!isPlaying) persistSession()
             if (isPlaying) {
-                if (!pauseRequested) fadeVolumeTo(1f, PLAY_FADE_MS)
+                if (!fader.pauseRequested) fader.fadeTo(1f, PlaybackVolumeFader.PLAY_FADE_MS)
                 ensureServiceStarted()
-                statsLastTickMs = 0L
+                statsTracker.resetTickAnchor()
             } else {
-                if (!pauseRequested) resetFade()
-                flushListeningStats()
-                statsLastTickMs = 0L
+                if (!fader.pauseRequested) fader.reset()
+                statsTracker.flushListeningStats()
+                statsTracker.resetTickAnchor()
                 publishProgress()
             }
         }

@@ -28,6 +28,13 @@ class UiArchitectureConsistencyTest {
     private fun source(relativePath: String): String =
         File(uiRoot, relativePath).readText()
 
+    // 设置首页的分区会拆到独立文件，新增分区也要接受同一组检查。
+    private fun settingsSource(): String =
+        File(uiRoot, "settings").walkTopDown()
+            .filter { it.isFile && it.name.startsWith("Settings") && it.extension == "kt" }
+            .sortedBy { it.name }
+            .joinToString("\n") { it.readText() }
+
     private fun allKotlin(): List<File> =
         uiRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
 
@@ -102,13 +109,13 @@ class UiArchitectureConsistencyTest {
 
     @Test
     fun `settings cards use shared header`() {
-        val settings = source("settings/SettingsScreen.kt")
+        val settings = settingsSource()
         val cards = Regex("""SettingsNavigationCard\s*\(([^)]*)\)""").findAll(settings)
             .map { it.groupValues[1] }.toList()
         for (destination in listOf("Login", "CacheManagement", "LyricsManagement", "Loudness", "Diagnostics")) {
             assertTrue("$destination 必须复用独立跳转卡片", cards.any { "onClick = onOpen$destination," in it })
         }
-        val card = settings.substringAfter("private fun SettingsNavigationCard(").substringBefore("\n}")
+        val card = settings.substringAfter("fun SettingsNavigationCard(").substringBefore("\n}")
         assertTrue(card.contains("BiliGroup(contentPadding = PaddingValues(0.dp))"))
         assertTrue(card.contains("BiliNavigationRow("))
         assertTrue("设置卡片首行必须使用 BiliGroupHeader", settings.contains("BiliGroupHeader("))
@@ -117,7 +124,7 @@ class UiArchitectureConsistencyTest {
 
     @Test
     fun `settings single actions use the whole row`() {
-        val settings = source("settings/SettingsScreen.kt")
+        val settings = settingsSource()
         assertFalse("备份动作不应再在右侧放「选择文件夹」小按钮", settings.contains("Text(\"选择文件夹\")"))
         assertTrue("导出动作应由整行触发", settings.contains("onClick = onExportTreeClick"))
         assertTrue("恢复动作应由整行触发", settings.contains("onClick = onImportTreeClick"))
