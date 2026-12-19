@@ -25,7 +25,6 @@ import okhttp3.Request
  */
 class NetEaseCoverApi(
     private val client: OkHttpClient = defaultClient(),
-    private val json: Json = Json { ignoreUnknownKeys = true; isLenient = true },
 ) {
 
     suspend fun searchAlbums(query: String, limit: Int = 20): List<CoverCandidate> =

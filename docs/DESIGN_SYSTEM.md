@@ -26,7 +26,6 @@
 | 容器族 | 实现 | 内容槽 | 说明 |
 | --- | --- | --- | --- |
 | **Section** | `BiliSection` | `ColumnScope`（任意 Composable） | 区块标题 + 操作 + 内容；`container = Card`（默认，卡片）或 `Plain`（直接放页面背景，适合网格/编辑式列表） |
-| **Shelf** | `BiliShelf` | `LazyListScope`（任意横向 item） | 带标题栏的横向滚动区；专辑卡、榜单卡、歌单卡、自定义卡都可以放 |
 | **CardGroup** | `BiliGroup` + `BiliGroupHeader` + `BiliGroupItem` | `ColumnScope` | 卡片分组；`BiliGroupItem` 只是常用「行」helper，不是唯一允许内容 |
 | **Grid** | 页面级：`LazyVerticalGrid` 或 `BiliSection(Plain) { chunked 行 }` | 自定义 | 网格分区目前允许页面自定（有 letter 分组等特殊需求） |
 | **Rank / Stat** | 组合 `BiliGroupItem`/`BiliGroupHeader`/自定义行 | 任意 | 统计/榜单没有独立模板，允许页面组合容器 |
@@ -82,7 +81,7 @@
 | `BiliSection` | **页面区块**：统一左右留白 + 区块标题/操作 + 分组卡片 | 发现页四区块；不要再 `BiliGroup(modifier=Modifier.padding(horizontal=...))` |
 | `BiliGroup` | 整组设置/表单/汇总卡片背景、圆角、内边距、整卡点击 | 纯容器；不作为普通内容列表的逐行背景 |
 | `BiliGroupHeader` | 卡片首行：22dp 图标 + bodyLarge 标题 + bodySmall 副标题 + 可选 trailing | 设置卡片、歌单与听歌统计备份、统计汇总 |
-| `BiliGroupSectionTitle` | 组外小节标题（设置页 SectionTitle） | 不要自写 titleMedium/primary 文本 |
+| `BiliGroupSectionTitle` | 组外小节标题（设置页等统一） | 不要自写 titleMedium/primary 文本 |
 | `BiliGroupDivider` | 组内分割线 | 不要逐条猜间距 |
 
 ### 2.3 行 / 条目
@@ -121,7 +120,8 @@
 | token | 内容 | 规则 |
 | --- | --- | --- |
 | `BiliLayout.pageHorizontal` | 页面左右留白 16dp | 所有页面级左右 padding |
-| `BiliLayout.sectionGap` / `sectionHeaderVertical` | 区块间距 | `BiliSection` 内部使用 |
+| `BiliLayout.listContentPadding` | 标准列表内容留白：左右 `pageHorizontal`、顶部 `Spacing.sm`、底部 `pageBottom` | 已用于 `LyricsManagementScreen`、`PlaylistsScreen`、`CacheManagementScreen` 三处；`RecentAlbumsScreen` 与 `StatsScreen` 双榜受架构守卫约束保留现有字面量 |
+| `BiliLayout.sectionHeaderVertical` | 区块间距 | `BiliSection` 内部使用 |
 | `BiliLayout.groupItemHorizontal/vertical` | 组内条目 padding | `BiliGroupItem` 内部使用 |
 | `BiliLayout.leadingIconSize` | 22dp | 组头图标 |
 | `BiliLayout.listCoverSize/Corner` | 48dp / 12dp | 专辑行封面 |
@@ -145,7 +145,7 @@
 
 这些不是“漏改”，而是**领域专用内容**，不属于通用 group/item 类：
 
-- 导入页的预览卡片、登录页二维码卡片：内容形态专用；页面壳已经是 T2 模板；
+- 导入页私有容器：`ui/imports/ImportComponents.kt` 文件内 `ImportCard` 统一 `ImportLoadingCard`、`VideoPreviewCard`、`ArchiveModeSelector`、`ArchivePreviewCard`、`ArchiveImportReportCard` 五处卡片（满宽 + `extraLarge` + `surfaceContainerHigh`）；`SearchResultRow` 与 `ArchivePreviewItemRow` 保持专用不套用；登录页二维码卡片仍为内容形态专用，页面壳已经是 T2 模板；
 - 专辑详情的 Hero/封面大图、分曲编辑的时间轴行：专用媒体组件；页面壳/顶栏已统一；
 - 播放页/歌词页：T3 沉浸页，按设计自管；
 - 封面选择/播放列表等 T4 弹层：组件自身状态；

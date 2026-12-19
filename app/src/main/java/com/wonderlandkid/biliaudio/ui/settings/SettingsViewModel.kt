@@ -326,33 +326,17 @@ internal class SettingsViewModel(
     }
 
     /** 桌面歌词开关（设备本地；悬浮窗授权由设置页负责引导）。 */
-    fun setDesktopLyricsEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            try {
-                settingsRepository.setDesktopLyricsEnabled(enabled)
-                Diag.log("Settings", "desktop lyrics enabled=$enabled")
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Diag.log("Settings", "save desktopLyrics FAILED", t)
-                _messages.tryEmit("保存桌面歌词设置失败：${t.message ?: "未知错误"}")
-            }
-        }
-    }
+    fun setDesktopLyricsEnabled(enabled: Boolean) = launchSettingsUpdate(
+        successLog = "desktop lyrics enabled=$enabled",
+        failureLog = "save desktopLyrics FAILED",
+        failureMessage = "保存桌面歌词设置失败",
+    ) { settingsRepository.setDesktopLyricsEnabled(enabled) }
 
-    fun setDesktopLyricsLocked(locked: Boolean) {
-        viewModelScope.launch {
-            try {
-                settingsRepository.setDesktopLyricsLocked(locked)
-                Diag.log("Settings", "desktop lyrics locked=$locked")
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Diag.log("Settings", "save desktopLyricsLocked FAILED", t)
-                _messages.tryEmit("保存桌面歌词锁定失败：${t.message ?: "未知错误"}")
-            }
-        }
-    }
+    fun setDesktopLyricsLocked(locked: Boolean) = launchSettingsUpdate(
+        successLog = "desktop lyrics locked=$locked",
+        failureLog = "save desktopLyricsLocked FAILED",
+        failureMessage = "保存桌面歌词锁定失败",
+    ) { settingsRepository.setDesktopLyricsLocked(locked) }
 
     fun setDesktopLyricsBackgroundEnabled(enabled: Boolean) {
         desktopLyricsAppearancePreferences.setBackgroundEnabled(enabled)
@@ -369,46 +353,24 @@ internal class SettingsViewModel(
         Diag.log("Settings", "desktop lyrics background covers translation=$covers")
     }
 
-    fun resetDesktopLyricsPosition() {
-        viewModelScope.launch {
-            try {
-                settingsRepository.setDesktopLyricsPosition(null, null)
-                Diag.log("Settings", "desktop lyrics position reset")
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Diag.log("Settings", "reset desktopLyricsPosition FAILED", t)
-                _messages.tryEmit("恢复桌面歌词位置失败：${t.message ?: "未知错误"}")
-            }
-        }
-    }
+    fun resetDesktopLyricsPosition() = launchSettingsUpdate(
+        successLog = "desktop lyrics position reset",
+        failureLog = "reset desktopLyricsPosition FAILED",
+        failureMessage = "恢复桌面歌词位置失败",
+    ) { settingsRepository.setDesktopLyricsPosition(null, null) }
 
-    fun setAudioQuality(preference: AudioQualityPreference) {
-        viewModelScope.launch {
-            try {
-                settingsRepository.setAudioQuality(preference)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Diag.log("Settings", "save audioQuality FAILED", t)
-                _messages.tryEmit("保存音质设置失败：${t.message ?: "未知错误"}")
-            }
-        }
-    }
+    fun setAudioQuality(preference: AudioQualityPreference) = launchSettingsUpdate(
+        successLog = null,
+        failureLog = "save audioQuality FAILED",
+        failureMessage = "保存音质设置失败",
+    ) { settingsRepository.setAudioQuality(preference) }
 
     /** @param dark null = 跟随系统，false = 浅色，true = 深色 */
-    fun setDarkTheme(dark: Boolean?) {
-        viewModelScope.launch {
-            try {
-                settingsRepository.setDarkTheme(dark)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Diag.log("Settings", "save darkTheme FAILED", t)
-                _messages.tryEmit("保存外观设置失败：${t.message ?: "未知错误"}")
-            }
-        }
-    }
+    fun setDarkTheme(dark: Boolean?) = launchSettingsUpdate(
+        successLog = null,
+        failureLog = "save darkTheme FAILED",
+        failureMessage = "保存外观设置失败",
+    ) { settingsRepository.setDarkTheme(dark) }
 
     fun logout() {
         viewModelScope.launch {
@@ -420,6 +382,26 @@ internal class SettingsViewModel(
             } catch (t: Throwable) {
                 Diag.log("Auth", "logout FAILED", t)
                 _messages.tryEmit("退出登录失败：${t.message ?: "未知错误"}")
+            }
+        }
+    }
+
+    /** 统一设置写入：保留逐项成功日志与失败提示，取消继续上抛。 */
+    private fun launchSettingsUpdate(
+        successLog: String?,
+        failureLog: String,
+        failureMessage: String,
+        update: suspend () -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                update()
+                if (successLog != null) Diag.log("Settings", successLog)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Diag.log("Settings", failureLog, t)
+                _messages.tryEmit("$failureMessage：${t.message ?: "未知错误"}")
             }
         }
     }

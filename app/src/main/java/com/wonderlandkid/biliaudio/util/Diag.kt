@@ -24,9 +24,6 @@ object Diag {
     private val wallClock = ThreadLocal.withInitial {
         SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
     }
-    private val fileClock = ThreadLocal.withInitial {
-        SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
-    }
 
     /** 进程启动时间（用于日志里的相对耗时）。 */
     private val processStartMs = System.currentTimeMillis()
@@ -49,20 +46,6 @@ object Diag {
                 while (buffer.size > MAX_LINES) buffer.removeFirst()
             }
             Log.i(TAG, line)
-        }
-    }
-
-    /** 业务事件（建议 tag 用域名：Api/Play/Service/Import/Archive…）。 */
-    fun event(tag: String, message: String) = log(tag, message)
-
-    /** 便捷记录耗时：`Diag.span("Video") { ... }`。 */
-    inline fun <T> span(tag: String, label: String, block: () -> T): T {
-        val start = System.currentTimeMillis()
-        return try {
-            block().also { log(tag, "$label done in ${System.currentTimeMillis() - start}ms") }
-        } catch (t: Throwable) {
-            log(tag, "$label failed after ${System.currentTimeMillis() - start}ms", t)
-            throw t
         }
     }
 

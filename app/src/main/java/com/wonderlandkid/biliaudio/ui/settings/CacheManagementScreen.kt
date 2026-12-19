@@ -2,7 +2,6 @@ package com.wonderlandkid.biliaudio.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -119,12 +118,7 @@ fun CacheManagementScreen(
 
             else -> LazyColumn(
                 modifier = body,
-                contentPadding = PaddingValues(
-                    start = BiliLayout.pageHorizontal,
-                    end = BiliLayout.pageHorizontal,
-                    top = Spacing.sm,
-                    bottom = BiliLayout.pageBottom,
-                ),
+                contentPadding = BiliLayout.listContentPadding,
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 item(key = "summary") {

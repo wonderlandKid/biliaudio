@@ -72,12 +72,12 @@ fun BiliDetailScaffold(
 
 - 播放页/歌词页：沉浸全屏、自己的 insets 和手势；
 - ModalBottomSheet/AlertDialog：属于 T4；
-- 页面内嵌的局部卡片：用 `Surface`/`SettingsCard` 等组件，不是页面模板。
+- 页面内嵌的局部卡片：用 `Surface`/`BiliGroup`（导入页用文件私有 `ImportCard`）等组件，不是页面模板。
 
 ## 2.1 内容组合（v0.32.0）
 
 导航拓扑是严格的树；页面内容不是。页面内部用容器族自由组合：
-`BiliSection`（Box：Card / Plain）+ `BiliShelf` + `BiliGroup`/`BiliGroupItem` + 页面专属业务块，
+`BiliSection`（Box：Card / Plain）+ `BiliGroup`/`BiliGroupItem` + 页面专属业务块，
 内容槽接受任意 Composable（不是只能放 item）。容器族说明见 [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) §1.1。
 页面专属业务块不等于视觉实验：字体/页头/整体版式仍按严格 M3 规范，视觉例外必须先登记。
 
@@ -107,7 +107,7 @@ fun BiliDetailScaffold(
 | `SearchField` / `SearchBarEntry` | `ui/components/Common.kt` | 胶囊搜索框/入口 |
 | `TrackRow` / `AlbumCard` / `CoverImage` | `ui/components/` | 列表行/卡片/封面 |
 | `EmptyState` / `LoadingBox` | `ui/components/Common.kt` | 空态/加载态 |
-| `SettingsCard` 等 | 页面内私有 | 设置分类卡片（如后续多页复用再上提） |
+| `ImportCard` | `ui/imports/ImportComponents.kt`（文件私有） | 导入页五处卡片容器（加载/视频预览/归档模式/归档预览/导入报告），不跨页复用 |
 
 尺寸、圆角、间距统一用 `ui/theme/Tokens.kt`（`Spacing`/`Dimens`）；动效统一用
 `ui/theme/Motion.kt` 的 `BiliMotion` + `Entrance.kt`，不要页面内散写时长/曲线。
@@ -116,9 +116,11 @@ fun BiliDetailScaffold(
 
 - 分组容器统一 `BiliGroup`：`Dimens.cardCorner` 圆角 + `surfaceContainerHigh` + 标准内边距；
 - 组内行统一 `BiliGroupItem`：leading/标题/副标题/trailing 的间距、字体、点击裁剪与点击态只维护一份；
-- `SettingsCard` 已委托给 `BiliGroup`；设置卡片、响度表单、导入/登录预览与统计/缓存汇总卡使用同一套卡片模板；
+- 设置分类卡片直接使用 `BiliGroup`（不再保留页面私有别名）；设置卡片、响度表单、登录预览与统计/缓存汇总卡使用同一套卡片模板；
+- 导入页卡片统一复用该文件私有 `ImportCard`（`SearchResultRow` 与 `ArchivePreviewItemRow` 保持专用）；
 - 普通内容列表（缓存管理、歌词管理、我的歌单、最近播放、统计榜单、音乐库等）使用透明行直接落在页面底色上，
   不逐行包 `BiliGroup`；折叠分组用 `BiliFolderRow`（缩进 + 展开箭头/状态表达层级），保留选中反馈与操作按钮；
+- 标准列表内容留白用 `BiliLayout.listContentPadding`（左右 `pageHorizontal`、顶 `Spacing.sm`、底 `pageBottom`）；已用于 `LyricsManagementScreen`、`PlaylistsScreen`、`CacheManagementScreen` 三处，`RecentAlbumsScreen` 与 `StatsScreen` 双榜由架构守卫锁定保留字面量；
 - 组内自定义内容（如统计时长条、缓存音频 chips）只允许在 **BiliGroup 容器内部**做业务排版，
   不重新定义卡片背景/圆角/阴影；
 - 列表行统一复用 `TrackRow`/`SongRow`；页面壳统一 T2 模板；空态/加载态统一 `EmptyState`/`LoadingBox`。
@@ -144,6 +146,7 @@ fun BiliDetailScaffold(
 ## 5. 导航/返回/动画规则（摘要）
 
 - 一级 Tab：瞬时切换，内容入场；三个 Tab 行为平级；
+- 根 Tab 注册：`AppNavHost` 内的局部 `NavGraphBuilder.rootTabComposable(route, content)` 仅用于 `Routes.HOME`、`Routes.LIBRARY`、`Routes.SETTINGS` 三个 T1 根 Tab，统一瞬时转场、`Page(applyMiniInset = false)` 与 `RootTabPage` 包裹及底栏状态/高度回调；不用于详情页/其他路由，也不跨重组缓存状态；
 - 层级页：push 新页从右整页进入、旧页整页向左退出；pop 当前页整页向右退出、上一页从左整页回位；
   Tab↔详情也走这条；Tab↔Tab 才瞬时；**固定 500ms**；无 alpha/scale；
 - 所有动画时长/曲线见 [MOTION.md](MOTION.md)；禁止匀速/LinearEasing，导航动画不跟手速联动；

@@ -1,8 +1,8 @@
 package com.wonderlandkid.biliaudio
 
 import android.app.Application
-import com.wonderlandkid.biliaudio.data.net.BiliConstants
 import com.wonderlandkid.biliaudio.di.AppContainer
+import com.wonderlandkid.biliaudio.player.MediaHttp
 import com.wonderlandkid.biliaudio.util.AppVisibility
 import com.wonderlandkid.biliaudio.util.Diag
 import coil3.ImageLoader
@@ -26,13 +26,7 @@ class BiliAudioApp : Application(), SingletonImageLoader.Factory {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
-            .addInterceptor { chain ->
-                val request = chain.request().newBuilder()
-                    .header("User-Agent", BiliConstants.USER_AGENT)
-                    .header("Referer", BiliConstants.REFERER)
-                    .build()
-                chain.proceed(request)
-            }
+            .addInterceptor(MediaHttp.mediaHeadersInterceptor)
             .build()
     }
 

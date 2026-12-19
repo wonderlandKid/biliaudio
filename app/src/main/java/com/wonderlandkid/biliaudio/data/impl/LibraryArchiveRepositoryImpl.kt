@@ -132,7 +132,6 @@ class LibraryArchiveRepositoryImpl internal constructor(
             settings = settings,
             playlists = null,
             coverBytes = coverBytes,
-            appVersion = BuildConfig.VERSION_NAME,
         ).also { Diag.log(TAG, "archive export bundle files=${it.size}") }
     }
 

@@ -399,20 +399,7 @@ class ImportViewModel(
             try {
                 // 防御性切 IO：即使实现层未自行切线程，也不会阻塞主线程
                 val result = withContext(Dispatchers.IO) {
-                    albumRepository.importAlbum(
-                        AlbumImportRequest(
-                            bvidOrUrl = info.bvid,
-                            albumTitle = state.albumTitle.trim().ifBlank { null },
-                            artist = state.artist.trim().ifBlank { null },
-                            mode = state.importMode,
-                            // 多 P 模式不使用分曲文本；单视频模式空文本 → 未分割专辑
-                            segments = if (state.importMode == ImportMode.MULTI_PAGE) {
-                                emptyList()
-                            } else {
-                                state.splitSegments
-                            },
-                        ),
-                    )
+                    albumRepository.importAlbum(buildAlbumImportRequest(state, info))
                 }
                 when (result) {
                     is ImportResult.Success -> {
@@ -748,20 +735,7 @@ class ImportViewModel(
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    albumRepository.importAlbum(
-                        AlbumImportRequest(
-                            bvidOrUrl = info.bvid,
-                            albumTitle = state.albumTitle.trim().ifBlank { null },
-                            artist = state.artist.trim().ifBlank { null },
-                            mode = state.importMode,
-                            // 多 P 模式不使用分曲文本；单视频模式空文本 → 未分割专辑
-                            segments = if (state.importMode == ImportMode.MULTI_PAGE) {
-                                emptyList()
-                            } else {
-                                state.splitSegments
-                            },
-                        ),
-                    )
+                    albumRepository.importAlbum(buildAlbumImportRequest(state, info))
                 }
                 when (result) {
                     is ImportResult.Success -> {
@@ -861,6 +835,16 @@ class ImportViewModel(
         } else {
             "导入成功：《$albumTitle》，共 $trackCount 首"
         }
+
+    private fun buildAlbumImportRequest(state: VideoImportState, info: BiliVideoInfo): AlbumImportRequest =
+        AlbumImportRequest(
+            bvidOrUrl = info.bvid,
+            albumTitle = state.albumTitle.trim().ifBlank { null },
+            artist = state.artist.trim().ifBlank { null },
+            mode = state.importMode,
+            // 多 P 模式不使用分曲文本；单视频模式空文本 → 未分割专辑
+            segments = if (state.importMode == ImportMode.MULTI_PAGE) emptyList() else state.splitSegments,
+        )
 
     private inline fun updateSearchPreview(crossinline transform: (VideoImportState) -> VideoImportState) {
         _uiState.update { state ->

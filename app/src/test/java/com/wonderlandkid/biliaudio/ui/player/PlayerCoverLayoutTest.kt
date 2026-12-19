@@ -67,7 +67,6 @@ class PlayerCoverLayoutTest {
         val plan = headingPlan(
             viewportHeightPx = 1080,
             twoLineHeightPx = 555,
-            oneLineHeightPx = 335,
             estimatedSeekAreaPx = 231,
         )
 
@@ -77,13 +76,11 @@ class PlayerCoverLayoutTest {
     private fun headingPlan(
         viewportHeightPx: Int,
         twoLineHeightPx: Int = 280,
-        oneLineHeightPx: Int = 170,
         estimatedSeekAreaPx: Int = 187,
     ) = expandedHeadingPlan(
         viewportHeightPx = viewportHeightPx,
         headingY = 88,
         twoLineHeightPx = twoLineHeightPx,
-        oneLineHeightPx = oneLineHeightPx,
         controlsHeightPx = 220,
         bottomInsetPx = 0,
         estimatedSeekAreaPx = estimatedSeekAreaPx,

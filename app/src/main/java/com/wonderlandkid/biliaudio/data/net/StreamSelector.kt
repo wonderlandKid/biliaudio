@@ -55,8 +55,7 @@ object StreamSelector {
         // 按偏好从高到低尝试；AUTO 取最高可用
         val preferredOrder = when (preference) {
             AudioQualityPreference.HI_RES -> listOf(HI_RES_ID, 30280, 30232, 30216)
-            AudioQualityPreference.AUTO -> listOf(30280, 30232, 30216)
-            AudioQualityPreference.HIGH -> listOf(30280, 30232, 30216)
+            AudioQualityPreference.AUTO, AudioQualityPreference.HIGH -> listOf(30280, 30232, 30216)
             AudioQualityPreference.MEDIUM -> listOf(30232, 30216)
             AudioQualityPreference.LOW -> listOf(30216)
         }

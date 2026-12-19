@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.113.1）
+# 项目现状与交接（v0.113.2）
 
-> 最后更新：2026-12-19 · 开发版本 v0.113.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-20 · 开发版本 v0.113.2。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.113.2 清理未使用代码，统一媒体请求头、根页面注册、导入卡片和部分设置处理。见[精简验收](review/S09.md)，历史问题仍以 [CP14](review/CP14.md) 为准。
 
 v0.113.1 保护重复导入的分曲与封面，修复分 P 时长和歌单跨搜索选择。[全库审查](CODEBASE_REVIEW_PLAN.md)已完成 CP00–14。见[结果、风险和修复顺序](review/CP14.md)。下方版本矩阵仍描述 v0.113.0。
 

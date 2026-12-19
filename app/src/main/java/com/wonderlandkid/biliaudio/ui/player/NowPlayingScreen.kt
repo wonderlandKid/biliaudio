@@ -266,7 +266,6 @@ private fun NowPlayingBody(
             viewportHeightPx = targetSize.height,
             headingY = fullHeadingY,
             twoLineHeightPx = twoLineSlot.height,
-            oneLineHeightPx = oneLineSlot.height,
             controlsHeightPx = ExpandedPlayControlSize.roundToPx(),
             bottomInsetPx = bottomInset.roundToPx(),
             estimatedSeekAreaPx = estimatedSeekAreaPx,

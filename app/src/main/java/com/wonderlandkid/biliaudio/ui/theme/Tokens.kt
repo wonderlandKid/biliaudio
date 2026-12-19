@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.theme
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -85,12 +86,11 @@ object Dimens {
  * 页面/组件统一布局 token（v0.24.0）。
  *
  * 页面里禁止再按心情写 padding 数字；横向页面留白统一 [pageHorizontal]，
- * 区块间距 [sectionGap]，列表封面/图标尺寸 [listCoverSize]/[leadingIconSize]。
+ * 列表封面/图标尺寸 [listCoverSize]/[leadingIconSize]。
  */
 object BiliLayout {
     val pageHorizontal = Spacing.lg
     val pageBottom = Spacing.xxl
-    val sectionGap = Spacing.md
     val sectionHeaderVertical = Spacing.md
     /** 卡片内条目/胶囊按钮的左右留白（v0.69.0：12→16，避免按钮贴卡片边界）。 */
     val groupItemHorizontal = Spacing.lg
@@ -103,4 +103,11 @@ object BiliLayout {
     val listCoverCorner = 14.dp
     /** 迷你条实际占用的内容高度（悬浮层，不含底部导航/系统栏）。 */
     val miniPlayerContentInset = 72.dp
+    /** 标准列表内容留白：左右页面边距、顶部 8dp、底部常规间距。 */
+    val listContentPadding = PaddingValues(
+        start = pageHorizontal,
+        end = pageHorizontal,
+        top = Spacing.sm,
+        bottom = pageBottom,
+    )
 }

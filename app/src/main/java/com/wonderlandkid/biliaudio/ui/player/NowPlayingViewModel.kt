@@ -21,10 +21,6 @@ class NowPlayingViewModel(
 
     fun togglePlayPause() = controller.togglePlayPause()
 
-    fun play() = controller.play()
-
-    fun pause() = controller.pause()
-
     fun next() = controller.next()
 
     fun previous() = controller.previous()
@@ -37,11 +33,6 @@ class NowPlayingViewModel(
 
     /** 合并后的播放模式按钮（随机 / 顺序 / 列表循环 / 单曲循环）。 */
     fun cyclePlaybackMode() = controller.cyclePlaybackMode()
-
-    fun cycleRepeatMode() = controller.cycleRepeatMode()
-
-    fun toggleShuffle() = controller.toggleShuffle()
-
 
     fun switchAudioSource(source: PlaybackAudioSource) = controller.switchAudioSource(source)
 

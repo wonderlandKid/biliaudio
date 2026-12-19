@@ -19,7 +19,6 @@ internal fun expandedHeadingPlan(
     viewportHeightPx: Int,
     headingY: Int,
     twoLineHeightPx: Int,
-    oneLineHeightPx: Int,
     controlsHeightPx: Int,
     bottomInsetPx: Int,
     estimatedSeekAreaPx: Int,

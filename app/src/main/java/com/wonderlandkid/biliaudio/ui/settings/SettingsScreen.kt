@@ -15,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -261,7 +260,7 @@ fun SettingsScreen(
             item(key = "playback_title", contentType = "section_title") {
                 SettingsPadded(
                     entranceOrder = rememberFirstScreenEntranceOrder(0, firstScreenEntrance),
-                ) { SectionTitle("播放") }
+                ) { BiliGroupSectionTitle("播放") }
             }
             item(key = "audio_quality", contentType = "audio_quality") {
                 SettingsPadded(
@@ -325,7 +324,7 @@ fun SettingsScreen(
             }
             if (hasDesktopLyrics) {
                 item(key = "desktop_lyrics_title", contentType = "section_title") {
-                    SettingsPadded { SectionTitle("桌面歌词") }
+                    SettingsPadded { BiliGroupSectionTitle("桌面歌词") }
                 }
                 item(key = "desktop_lyrics", contentType = "desktop_lyrics") {
                     SettingsPadded {
@@ -361,7 +360,7 @@ fun SettingsScreen(
                 }
             }
             item(key = "appearance_title", contentType = "section_title") {
-                SettingsPadded { SectionTitle("外观") }
+                SettingsPadded { BiliGroupSectionTitle("外观") }
             }
             item(key = "dark_theme", contentType = "dark_theme") {
                 SettingsPadded {
@@ -372,7 +371,7 @@ fun SettingsScreen(
                 }
             }
             item(key = "storage_title", contentType = "section_title") {
-                SettingsPadded { SectionTitle("存储") }
+                SettingsPadded { BiliGroupSectionTitle("存储") }
             }
             item(key = "cache_management", contentType = "cache_management") {
                 SettingsPadded {
@@ -395,7 +394,7 @@ fun SettingsScreen(
                 }
             }
             item(key = "backup_title", contentType = "section_title") {
-                SettingsPadded { SectionTitle("备份与恢复") }
+                SettingsPadded { BiliGroupSectionTitle("备份与恢复") }
             }
             item(key = "backup_restore", contentType = "backup_restore") {
                 SettingsPadded {
@@ -424,7 +423,7 @@ fun SettingsScreen(
                 }
             }
             item(key = "diagnostics_title", contentType = "section_title") {
-                SettingsPadded { SectionTitle("诊断与维护") }
+                SettingsPadded { BiliGroupSectionTitle("诊断与维护") }
             }
             item(key = "diagnostics_toggle", contentType = "diagnostics_toggle") {
                 SettingsPadded {
@@ -773,20 +772,6 @@ private fun DesktopLyricsOptionsCard(
     }
 }
 
-@Composable
-private fun SectionTitle(title: String) {
-    BiliGroupSectionTitle(title = title)
-}
-
-/** 设置卡片统一走通用分组模板。 */
-@Composable
-private fun SettingsCard(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    BiliGroup(modifier = modifier, content = content)
-}
-
 /** 账号卡片：未登录 → 去登录；已登录 → 头像/昵称/退出。 */
 @Composable
 private fun AccountCard(
@@ -803,7 +788,7 @@ private fun AccountCard(
         )
         return
     }
-    SettingsCard {
+    BiliGroup {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -899,7 +884,7 @@ private fun AccountCard(
 private fun SeekVisualizationCard() {
     val visualization = com.wonderlandkid.biliaudio.ui.rememberAppContainer().seekVisualization
     val selected by visualization.style.collectAsStateWithLifecycle()
-    SettingsCard {
+    BiliGroup {
         BiliGroupHeader(
             icon = Icons.Rounded.GraphicEq,
             title = "播放进度条",
@@ -927,7 +912,7 @@ private fun AudioQualityCard(
     selected: AudioQualityPreference,
     onSelect: (AudioQualityPreference) -> Unit,
 ) {
-    SettingsCard {
+    BiliGroup {
         BiliGroupHeader(
             icon = Icons.Rounded.GraphicEq,
             title = "音质",
@@ -989,7 +974,7 @@ private fun DarkThemeCard(
         Triple("浅色", false, "始终使用浅色主题"),
         Triple("深色", true, "始终使用深色主题"),
     )
-    SettingsCard {
+    BiliGroup {
         BiliGroupHeader(
             icon = Icons.Rounded.DarkMode,
             title = "深色模式",
@@ -1283,7 +1268,7 @@ private fun UserDataBackupCard(
     onExport: () -> Unit,
     onImport: () -> Unit,
 ) {
-    SettingsCard {
+    BiliGroup {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

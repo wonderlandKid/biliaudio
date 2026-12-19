@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -104,11 +105,11 @@ fun InfoPill(
     }
 }
 
-/** 加载态卡片（解析/预览/导入中）。 */
+/** 导入流程共用卡片容器。 */
 @Composable
-fun ImportLoadingCard(
-    text: String,
+private fun ImportCard(
     modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -116,7 +117,17 @@ fun ImportLoadingCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
-    ) {
+        content = content,
+    )
+}
+
+/** 加载态卡片（解析/预览/导入中）。 */
+@Composable
+fun ImportLoadingCard(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    ImportCard(modifier = modifier) {
         Row(
             modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
@@ -245,13 +256,7 @@ fun VideoPreviewCard(
     // 草稿身份变化时才用草稿值重新初始化，导入提交仍以 ViewModel 中同步后的最新文本为准。
     var titleField by remember(draftKey) { mutableStateOf(TextFieldValue(state.albumTitle)) }
     var artistField by remember(draftKey) { mutableStateOf(TextFieldValue(state.artist)) }
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-    ) {
+    ImportCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
@@ -628,13 +633,7 @@ fun ArchiveModeSelector(
     onSelect: (ArchiveImportMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-    ) {
+    ImportCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
@@ -734,13 +733,7 @@ fun ArchivePreviewCard(
     preview: ArchivePreview,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-    ) {
+    ImportCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -834,13 +827,7 @@ fun ArchiveImportReportCard(
     report: ArchiveImportReport,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-    ) {
+    ImportCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),

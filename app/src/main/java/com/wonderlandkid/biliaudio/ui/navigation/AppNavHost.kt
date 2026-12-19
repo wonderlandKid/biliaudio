@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -494,6 +495,29 @@ fun AppNavHost() {
     // 保证滚到底时最后一项仍能停在迷你条上方。
     val tabBottomExtra = barHeightDp
 
+    fun NavGraphBuilder.rootTabComposable(
+        route: String,
+        content: @Composable () -> Unit,
+    ) {
+        composable(
+            route,
+            enterTransition = { tabEnterTransition() },
+            exitTransition = { tabExitTransition() },
+            popEnterTransition = { tabPopEnterTransition() },
+            popExitTransition = { ExitTransition.None },
+        ) {
+            Page(applyMiniInset = false) {
+                RootTabPage(
+                    contentBottom = tabBottomExtra,
+                    currentTab = currentTab,
+                    onSelect = { switchTab(it) },
+                    onHeightMeasured = { px -> onBottomBarHeightMeasured(px) },
+                    content = content,
+                )
+            }
+        }
+    }
+
     AppLayerHost(modifier = pointerWatcher) {
         CompositionLocalProvider(
             LocalMiniPlayerContentInset provides miniPlayerContentInset,
@@ -526,84 +550,39 @@ fun AppNavHost() {
                 predictivePopExitTransition = { ExitTransition.None },
             ) {
                 // ---------------- Tabs（按 Tab 顺序左右滑动） ----------------
-                composable(
-                    Routes.HOME,
-                    enterTransition = { tabEnterTransition() },
-                    exitTransition = { tabExitTransition() },
-                    popEnterTransition = { tabPopEnterTransition() },
-                    popExitTransition = { ExitTransition.None },
-                ) {
-                    Page(applyMiniInset = false) {
-                        RootTabPage(
-                            contentBottom = tabBottomExtra,
-                            currentTab = currentTab,
-                            onSelect = { switchTab(it) },
-                            onHeightMeasured = { px -> onBottomBarHeightMeasured(px) },
-                        ) {
-                        HomeScreen(
-                            listState = homeListState,
-                            onOpenAlbum = { albumId -> navController.navigate(Routes.album(albumId)) },
-                            onOpenLogin = { navController.navigate(Routes.LOGIN) },
-                            onOpenImport = { navController.navigate(Routes.IMPORT) },
-                            onOpenPlaylists = { navController.navigate(Routes.PLAYLISTS) },
-                            onOpenPlaylist = { playlistId ->
-                                navController.navigate(Routes.playlist(playlistId))
-                            },
-                            onOpenStats = { navController.navigate(Routes.STATS) },
-                            onOpenRecentAlbums = { navController.navigate(Routes.RECENT_ALBUMS) },
-                        )
-                        }
-                    }
+                rootTabComposable(Routes.HOME) {
+                    HomeScreen(
+                        listState = homeListState,
+                        onOpenAlbum = { albumId -> navController.navigate(Routes.album(albumId)) },
+                        onOpenLogin = { navController.navigate(Routes.LOGIN) },
+                        onOpenImport = { navController.navigate(Routes.IMPORT) },
+                        onOpenPlaylists = { navController.navigate(Routes.PLAYLISTS) },
+                        onOpenPlaylist = { playlistId ->
+                            navController.navigate(Routes.playlist(playlistId))
+                        },
+                        onOpenStats = { navController.navigate(Routes.STATS) },
+                        onOpenRecentAlbums = { navController.navigate(Routes.RECENT_ALBUMS) },
+                    )
                 }
-                composable(
-                    Routes.LIBRARY,
-                    enterTransition = { tabEnterTransition() },
-                    exitTransition = { tabExitTransition() },
-                    popEnterTransition = { tabPopEnterTransition() },
-                    popExitTransition = { ExitTransition.None },
-                ) {
-                    Page(applyMiniInset = false) {
-                        RootTabPage(
-                            contentBottom = tabBottomExtra,
-                            currentTab = currentTab,
-                            onSelect = { switchTab(it) },
-                            onHeightMeasured = { px -> onBottomBarHeightMeasured(px) },
-                        ) {
-                        LibraryScreen(
-                            songsListState = librarySongsListState,
-                            albumsGridState = libraryAlbumsGridState,
-                            artistsListState = libraryArtistsListState,
-                            onOpenAlbum = { albumId -> navController.navigate(Routes.album(albumId)) },
-                            onOpenArtist = { artistName -> navController.navigate(Routes.artist(artistName)) },
-                        )
-                        }
-                    }
+                rootTabComposable(Routes.LIBRARY) {
+                    LibraryScreen(
+                        songsListState = librarySongsListState,
+                        albumsGridState = libraryAlbumsGridState,
+                        artistsListState = libraryArtistsListState,
+                        onOpenAlbum = { albumId -> navController.navigate(Routes.album(albumId)) },
+                        onOpenArtist = { artistName -> navController.navigate(Routes.artist(artistName)) },
+                    )
                 }
-                composable(
-                    Routes.SETTINGS,
-                    enterTransition = { tabEnterTransition() },
-                    exitTransition = { tabExitTransition() },
-                    popEnterTransition = { tabPopEnterTransition() },
-                    popExitTransition = { ExitTransition.None },
-                ) {
-                    Page(applyMiniInset = false) {
-                        RootTabPage(
-                            contentBottom = tabBottomExtra,
-                            currentTab = currentTab,
-                            onSelect = { switchTab(it) },
-                            onHeightMeasured = { px -> onBottomBarHeightMeasured(px) },
-                        ) {
-                        SettingsScreen(
-                            onOpenLogin = { navController.navigate(Routes.LOGIN) },
-                            onOpenBackupImport = { navController.navigate(Routes.IMPORT_ARCHIVE) },
-                            onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
-                            onOpenLyricsManagement = { navController.navigate(Routes.LYRICS_MANAGEMENT) },
-                            onOpenCacheManagement = { navController.navigate(Routes.CACHE_MANAGEMENT) },
-                            onOpenLoudness = { navController.navigate(LoudnessPage.Home.route) },
-                            listState = settingsListState,
-                        )
-                        }
-                    }
+                rootTabComposable(Routes.SETTINGS) {
+                    SettingsScreen(
+                        onOpenLogin = { navController.navigate(Routes.LOGIN) },
+                        onOpenBackupImport = { navController.navigate(Routes.IMPORT_ARCHIVE) },
+                        onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
+                        onOpenLyricsManagement = { navController.navigate(Routes.LYRICS_MANAGEMENT) },
+                        onOpenCacheManagement = { navController.navigate(Routes.CACHE_MANAGEMENT) },
+                        onOpenLoudness = { navController.navigate(LoudnessPage.Home.route) },
+                        listState = settingsListState,
+                    )
                 }
 
                 // ---------------- 艺术家 / 专辑 / 分曲（右进右出） ----------------

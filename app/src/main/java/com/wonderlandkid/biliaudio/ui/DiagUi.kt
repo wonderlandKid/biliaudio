@@ -20,9 +20,6 @@ internal object DiagTag {
     /** 播放页内部：封面/歌词分页、播放列表面板、seek、播放模式。 */
     const val NOW_PLAYING = "NowPlaying"
 
-    /** 全局主题：封面取色种子变化。 */
-    const val THEME = "Theme"
-
     /** 听歌统计：预览口径与详情榜单切换。 */
     const val STATS = "Stats"
 }

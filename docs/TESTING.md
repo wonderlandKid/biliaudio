@@ -1,13 +1,13 @@
 # 单元测试导航
 
-从 [测试源码](../app/src/test/java/com/wonderlandkid/biliaudio/) 按业务包查找。以下为 v0.113.1 的 438 个 JUnit 测试方法，一行输入样例不单独计数。
+从 [测试源码](../app/src/test/java/com/wonderlandkid/biliaudio/) 按业务包查找。以下为 v0.113.2 的 439 个 JUnit 测试方法，一行输入样例不单独计数。
 
 | 目录 | 项数 | 关注点 |
 | --- | ---: | --- |
 | data/lyrics | 91 | 歌词格式、译文、匹配、时钟和时间轴 |
 | data/impl | 105 | 导入、缓存、归档、备份和曲目身份 |
 | data/net | 42 | 链接、签名、登录、音轨选择和接口解析 |
-| player 根目录 | 44 | 播放队列、分曲、错误提示、恢复、音量与频谱 |
+| player 根目录 | 45 | 播放队列、分曲、错误提示、恢复、音量与频谱 |
 | player/loudness | 14 | 输出电平、 参考音、双门限、覆盖、增益与 PCM 边界 |
 | player/lyrics | 29 | 歌词会话生命周期、兼容性、播放同步和来源 |
 | player/desktop | 23 | 桌面歌词显示、位置、滚动和通知操作 |

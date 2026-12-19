@@ -29,7 +29,6 @@ object Routes {
     const val ARG_ARTIST_NAME = "artistName"
 
     fun artist(artistName: String): String = "artist/" + android.net.Uri.encode(artistName)
-    const val PLAYER = "player"
     const val IMPORT_REVIEW = "import_review/{source}"
     const val ARG_IMPORT_SOURCE = "source"
     fun importReview(source: String): String = "import_review/$source"

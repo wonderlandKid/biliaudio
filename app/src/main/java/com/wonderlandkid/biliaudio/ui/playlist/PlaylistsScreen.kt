@@ -2,7 +2,6 @@ package com.wonderlandkid.biliaudio.ui.playlist
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -77,12 +76,7 @@ fun PlaylistsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentPadding = PaddingValues(
-                    start = BiliLayout.pageHorizontal,
-                    end = BiliLayout.pageHorizontal,
-                    top = Spacing.sm,
-                    bottom = BiliLayout.pageBottom,
-                ),
+                contentPadding = BiliLayout.listContentPadding,
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 items(items = playlists, key = { it.id }) { playlist ->

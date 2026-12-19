@@ -38,7 +38,6 @@ class ArchiveBundleCodec(
         settings: ArchiveSettingsDocument?,
         playlists: PlaylistsArchive?,
         coverBytes: Map<String, ByteArray>,
-        appVersion: String? = null,
     ): List<ArchiveTreeEntry> {
         val normalizedLibrary = libraryCodec.validateAndNormalize(library)
         val files = ArrayList<ArchiveManifestFile>()

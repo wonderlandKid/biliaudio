@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -203,12 +202,7 @@ internal fun LyricsManagementScreen(onBack: () -> Unit) {
             )
             else -> LazyColumn(
                 modifier = body,
-                contentPadding = PaddingValues(
-                    start = BiliLayout.pageHorizontal,
-                    end = BiliLayout.pageHorizontal,
-                    top = Spacing.sm,
-                    bottom = BiliLayout.pageBottom,
-                ),
+                contentPadding = BiliLayout.listContentPadding,
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 artists.forEach { (artist, albums) ->
