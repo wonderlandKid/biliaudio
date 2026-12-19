@@ -98,7 +98,7 @@ internal data class LyricsTrackKey(
 
 /** 从播放状态生成当前歌词身份；队列项提供展示用艺术家/专辑。 */
 internal fun PlaybackState.toLyricsTrackKey(): LyricsTrackKey {
-    val track = currentTrack
+    val track = currentTrack.takeIf { previewOwner == null }
     val entry = queue.getOrNull(currentIndex)
     return LyricsTrackKey(
         uid = track?.lyricsOwnKey().orEmpty(),

@@ -55,6 +55,7 @@ enum class PlaybackAudioSource(val label: String) {
 
 @Immutable
 data class PlaybackState(
+    val previewOwner: String? = null,
     val currentTrack: Track? = null,
     val currentAlbumId: Long? = null,
     val queue: List<QueueEntry> = emptyList(),
@@ -126,7 +127,8 @@ interface PlaybackController {
     fun seekToTrackPosition(positionMs: Long)
 
     /** 从专辑绝对时间启动试听，允许尚未保存的分割点。 */
-    fun previewAlbumAt(albumId: Long, albumPositionMs: Long)
+    fun previewDraft(draft: DraftPlayback)
+    fun finishPreview(owner: String, saved: Boolean)
 
     /** 跳转到队列第 [index] 首（播放列表面板点选用）。 */
     fun jumpToQueueIndex(index: Int)

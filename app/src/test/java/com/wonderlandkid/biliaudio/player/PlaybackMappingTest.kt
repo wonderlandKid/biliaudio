@@ -4,6 +4,10 @@ import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.LOCAL_ALBUM_SOURCE
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
+import com.wonderlandkid.biliaudio.ui.album.*
+import com.wonderlandkid.biliaudio.data.db.toEntity
+import com.wonderlandkid.biliaudio.data.impl.forRewrite
+import com.wonderlandkid.biliaudio.player.loudness.Song
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,6 +21,31 @@ import org.junit.Test
  * 这里验证其纯数据前驱 [TrackPlaySpec]，可在 JVM 上稳定运行）。
  */
 class PlaybackMappingTest {
+
+    @Test fun draftEdgesFollowTheNextUnsavedStartAndStopExactlyAtIt() {
+        val tracks = listOf(SegmentDraft(1, 0, "A"), SegmentDraft(2, 60_100, "B")).toTracks(album())
+        val tail = tracks.first().boundary(PreviewEdge.TAIL, 180_000)
+        assertEquals(52_100L, tail.startMs)
+        assertEquals(tracks.last().startMs, tail.endMs)
+        val head = tracks.last().boundary(PreviewEdge.HEAD, 180_000)
+        assertEquals(55_100L, head.startMs)
+        assertEquals(65_100L, head.endMs)
+        assertEquals(0L, tracks.first().boundary(PreviewEdge.HEAD, 180_000).startMs)
+        assertEquals(0L, tracks.first().copy(endMs = 500).boundary(PreviewEdge.TAIL, 180_000).startMs)
+    }
+
+    @Test fun reimportReusesLoudnessOnlyForMatchingAudio() {
+        val old = track(42, 0, 0, 60_000).copy(uid = "stable")
+        val input = old.copy(id = 0, uid = "", title = "新标题")
+        val updated = input.forRewrite(1, 0, old.toEntity())
+        val key = Song(album(), old).key("30280")
+        assertEquals(key, Song(album(), updated).key("30280"))
+        assertFalse(key == Song(album(), updated.copy(endMs = 60_100)).key("30280"))
+        assertFalse(key == Song(album(), updated).key("30251"))
+        assertFalse(key == Song(album().copy(cid = 999), updated).key("30280"))
+        assertEquals(0L, input.copy(startMs = 100).forRewrite(1, 0, old.toEntity()).id)
+        assertEquals(0L, input.forRewrite(2, 0, old.toEntity()).id)
+    }
 
     private fun album(
         id: Long = 1L,

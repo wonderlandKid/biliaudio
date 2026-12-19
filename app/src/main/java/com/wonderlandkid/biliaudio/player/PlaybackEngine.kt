@@ -603,21 +603,70 @@ class PlaybackEngine private constructor(
         persistSession()
     }
 
-    override fun previewAlbumAt(albumId: Long, albumPositionMs: Long) {
-        launchOperation {
-            val album = requireAlbum(albumId)
-            val entries = albumQueue(album)
-            val target = PlaybackMapping.clampAlbumPosition(albumPositionMs, album.durationMs)
-            val start = PlaybackMapping.previewStart(entries, albumId, target)
-            Diag.log(TAG, "preview album=$albumId target=$target start=$start")
-            // 草稿可能落在已保存曲目未覆盖的前奏里，此时直接试听整段音频。
-            if (start == null) {
-                val whole = PlaybackMapping.buildQueueEntries(album, listOf(wholeAlbumTrack(album)))
-                startQueue(whole, mapOf(albumId to album), 0, target)
-            } else {
-                startQueue(entries, mapOf(albumId to album), start.index, start.positionMs)
-            }
+    private data class BeforePreview(
+        val state: PlaybackState,
+        val albums: Map<Long, Album>,
+        val context: String,
+        val preShuffled: Boolean,
+        val pending: PendingRestore?,
+    )
+
+    private var beforePreview: BeforePreview? = null
+    private var queueAlbums = emptyMap<Long, Album>()
+    private var queueContext = "other"
+
+    override fun previewDraft(draft: DraftPlayback) {
+        restoreJob?.cancel()
+        operationJob?.cancel()
+        if (beforePreview == null) {
+            if (pendingRestore == null) publishProgress()
+            beforePreview = BeforePreview(_state.value, queueAlbums, queueContext, queuePreShuffled, pendingRestore)
         }
+        Diag.log(TAG, "preview album=${draft.album.id} loop=${draft.loop} count=${draft.tracks.size}")
+        startQueue(
+            PlaybackMapping.buildQueueEntries(draft.album, draft.tracks),
+            mapOf(draft.album.id to draft.album), draft.index, draft.positionMs,
+            autoPlay = draft.play, preview = draft,
+        )
+    }
+
+    override fun finishPreview(owner: String, saved: Boolean) {
+        val old = beforePreview ?: return
+        if (_state.value.previewOwner != owner) return
+        Diag.log(TAG, "preview finish saved=$saved")
+        if (saved) {
+            val album = queueAlbums.values.single()
+            launchOperation {
+                val entries = albumQueue(album)
+                val track = _state.value.currentTrack ?: return@launchOperation
+                val target = PlaybackMapping.clampAlbumPosition(
+                    track.startMs + player.currentPosition, album.durationMs,
+                )
+                val start = PlaybackMapping.previewStart(entries, album.id, target)
+                startQueue(entries, mapOf(album.id to album), start?.index ?: 0,
+                    start?.positionMs ?: 0L, autoPlay = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
+                    restoring = true)
+            }
+        } else if (old.state.queue.isEmpty() || old.pending != null) {
+            player.pause()
+            player.clearMediaItems()
+            restorePlaybackMode(old.state)
+            queueEntries = old.state.queue
+            queueSources = emptyMap()
+            queueAlbums = old.albums
+            pendingRestore = old.pending
+            _state.value = old.state.copy(isLoading = false)
+            beforePreview = null
+        } else {
+            startQueue(old.state.queue, old.albums, old.state.currentIndex, old.state.positionMs,
+                autoPlay = old.state.playWhenReady, preShuffled = old.preShuffled,
+                contextKey = old.context, restoring = true)
+        }
+    }
+
+    private fun restorePlaybackMode(state: PlaybackState) {
+        player.repeatMode = state.repeatMode.toPlayerRepeatMode()
+        player.shuffleModeEnabled = state.shuffle
     }
 
     override fun jumpToQueueIndex(index: Int) {
@@ -790,6 +839,8 @@ class PlaybackEngine private constructor(
         autoPlay: Boolean = true,
         preShuffled: Boolean = false,
         contextKey: String = "album:${entries.first().albumId}",
+        preview: DraftPlayback? = null,
+        restoring: Boolean = false,
     ) {
         val generation = ++queueGeneration
         val sources = mutableMapOf<Uri, AudioSource>()
@@ -804,7 +855,7 @@ class PlaybackEngine private constructor(
             track.uid to uri.toString()
         }
         val specs = PlaybackMapping.buildPlaySpecsForTracks(entries, urls)
-        val plans = normalization?.Queue(entries.map { Song(albums.getValue(it.albumId), it.track) }, contextKey)
+        val plans = normalization?.takeIf { preview == null }?.Queue(entries.map { Song(albums.getValue(it.albumId), it.track) }, contextKey)
             ?.tickets().orEmpty()
         tickets = specs.map { it.mediaId }.zip(plans).toMap()
         val items = specs.map { spec ->
@@ -822,6 +873,15 @@ class PlaybackEngine private constructor(
         statsAlbumId = null
         statsPendingMs = 0L
         statsLastTickMs = 0L
+        if (preview != null) {
+            player.shuffleModeEnabled = false
+            player.repeatMode = if (preview.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        } else {
+            beforePreview?.let { restorePlaybackMode(it.state) }
+            beforePreview = null
+        }
+        queueAlbums = albums
+        queueContext = contextKey
         queueEntries = entries
         queueSources = sources
         pendingRestore = null
@@ -830,7 +890,7 @@ class PlaybackEngine private constructor(
         recoveredFromFlacBufferForCurrentItem = false
         sourceAttemptGeneration++
         itemAudioOverride = null
-        lastRecordedTrackId = null
+        lastRecordedTrackId = if (restoring) entries[safeIndex].track.id else null
         itemStartedAtMs = System.currentTimeMillis()
         itemReadyLogged = false
         itemBufferingLogged = false
@@ -847,6 +907,7 @@ class PlaybackEngine private constructor(
 
         val entry = entries[safeIndex]
         _state.value = PlaybackState(
+            previewOwner = preview?.owner,
             currentTrack = entry.track,
             currentAlbumId = entry.albumId,
             queue = entries,
@@ -1011,6 +1072,7 @@ class PlaybackEngine private constructor(
 
     /** 保存当前播放会话（轻量 JSON，5 秒节流；暂停/切歌/seek/播完会立即保存）。 */
     private fun persistSession() {
+        if (beforePreview != null || _state.value.previewOwner != null) return
         val snapshot = _state.value
         val track = snapshot.currentTrack ?: return
         val albumId = snapshot.currentAlbumId ?: return
@@ -1053,6 +1115,7 @@ class PlaybackEngine private constructor(
 
     /** 按真实经过时间累计当前曲目收听时长；每 5 秒落库一次。 */
     private fun accumulateListeningStats() {
+        if (beforePreview != null) return
         val entry = queueEntries.getOrNull(player.currentMediaItemIndex) ?: return
         val uid = statsUidOf(entry)
         val now = SystemClock.elapsedRealtime()
@@ -1126,6 +1189,7 @@ class PlaybackEngine private constructor(
 
     /** 记录最近播放（同一首歌在一次会话内只记一次，避免重复累加）。 */
     private fun recordPlayed(entry: QueueEntry?) {
+        if (beforePreview != null) return
         if (entry == null || entry.track.id == lastRecordedTrackId) return
         lastRecordedTrackId = entry.track.id
         val trackUid = statsUidOf(entry)

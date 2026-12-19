@@ -224,7 +224,8 @@ internal abstract class LyricsSessionFixture {
             seekToTrackMs = positionMs
         }
 
-        override fun previewAlbumAt(albumId: Long, albumPositionMs: Long) = Unit
+        override fun previewDraft(draft: com.wonderlandkid.biliaudio.player.DraftPlayback) = Unit
+        override fun finishPreview(owner: String, saved: Boolean) = Unit
         override fun jumpToQueueIndex(index: Int) = Unit
         override fun setRepeatMode(mode: RepeatMode) = Unit
         override fun cycleRepeatMode() = Unit

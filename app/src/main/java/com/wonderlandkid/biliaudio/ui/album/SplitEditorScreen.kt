@@ -74,7 +74,7 @@ import com.wonderlandkid.biliaudio.ui.theme.Dimens
  * - 已有分割点列表（时间 + 歌名），可编辑 / 删除 / 按时间排序；
  * - 新增分割点：手动输入 `mm:ss` 或点「用当前位置」取播放器专辑绝对进度（四舍五入到 0.5s）；
  * - 保存前校验严格递增 / 不超专辑时长，通过后调用 [com.wonderlandkid.biliaudio.data.repository.AlbumRepository.replaceTracks]；
- * - 提供试听预览（[com.wonderlandkid.biliaudio.player.PlaybackController.previewAlbumAt]）。
+ * - 提供试听预览（[com.wonderlandkid.biliaudio.player.PlaybackController.previewDraft]）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -147,7 +147,9 @@ fun SplitEditorScreen(
                 onOpenTextImport = viewModel::openTextImport,
                 onEditSegment = { key -> editingKey = key },
                 onDeleteSegment = viewModel::deleteSegment,
-                onPreviewSegment = viewModel::previewFrom,
+                onPreviewSegment = viewModel::preview,
+                onNudge = viewModel::nudge,
+                onLoop = viewModel::toggleLoop,
                 modifier = Modifier.padding(innerPadding),
             )
         }
@@ -196,7 +198,9 @@ private fun SplitEditorContent(
     onOpenTextImport: () -> Unit,
     onEditSegment: (Long) -> Unit,
     onDeleteSegment: (Long) -> Unit,
-    onPreviewSegment: (Long) -> Unit,
+    onPreviewSegment: (Long?, PreviewEdge?) -> Unit,
+    onNudge: (Long, Long) -> Unit,
+    onLoop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -210,7 +214,7 @@ private fun SplitEditorContent(
             AlbumSummaryCard(
                 album = album,
                 segmentCount = state.segments.size,
-                onPreviewAlbum = { onPreviewSegment(0L) },
+                onPreviewAlbum = { onPreviewSegment(null, null) },
             )
         }
         item(key = "addPanel") {
@@ -253,7 +257,14 @@ private fun SplitEditorContent(
                     isCurrent = isCurrent,
                     onEdit = { onEditSegment(draft.key) },
                     onDelete = { onDeleteSegment(draft.key) },
-                    onPreview = { onPreviewSegment(draft.startMs) },
+                    onPreview = { onPreviewSegment(draft.key, it) },
+                    loop = state.loopEdges,
+                    onLoop = onLoop,
+                    onNudge = { tail, delta ->
+                        val target = state.segments.getOrNull(if (tail) index + 1 else index)
+                        if (target != null) onNudge(target.key, delta)
+                    },
+                    last = index == state.segments.lastIndex,
                 )
             }
         }
@@ -443,7 +454,11 @@ private fun SegmentRow(
     isCurrent: Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onPreview: () -> Unit,
+    onPreview: (PreviewEdge?) -> Unit,
+    loop: Boolean,
+    onLoop: () -> Unit,
+    onNudge: (Boolean, Long) -> Unit,
+    last: Boolean,
 ) {
     val containerColor = if (isCurrent) {
         MaterialTheme.colorScheme.primaryContainer
@@ -464,65 +479,96 @@ private fun SegmentRow(
         color = containerColor,
         contentColor = contentColor,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm + 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isCurrent) {
-                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)
-                        } else {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
+        Column {
+            var edge by remember(draft.key) { mutableStateOf<PreviewEdge?>(null) }
+            Row(
+                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm + 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                Text(
-                    text = "${index + 1}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isCurrent) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isCurrent) {
+                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)
+                            } else {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "${index + 1}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isCurrent) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = draft.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${formatSplitTime(draft.startMs)} → ${formatSplitTime(endMs)}" +
+                            "   ·   ${TimeUtils.formatDuration(endMs - draft.startMs)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isCurrent) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = { onPreview(null) }, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = "从此处试听",
+                        tint = if (isCurrent) contentColor else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "删除",
+                        tint = if (isCurrent) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = draft.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${formatSplitTime(draft.startMs)} → ${formatSplitTime(endMs)}" +
-                        "   ·   ${TimeUtils.formatDuration(endMs - draft.startMs)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isCurrent) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TextButton(onClick = { edge = PreviewEdge.HEAD; onPreview(edge) }) { Text("听开头") }
+                TextButton(onClick = { edge = PreviewEdge.TAIL; onPreview(edge) }) { Text("听结尾") }
+                TextButton(onClick = onLoop) { Text(if (loop) "循环开" else "循环关") }
             }
-            IconButton(onClick = onPreview, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = "从此处试听",
-                    tint = if (isCurrent) contentColor else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "删除",
-                    tint = if (isCurrent) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+            edge?.let { selected ->
+                val tail = selected == PreviewEdge.TAIL
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(onClick = { edge = null }) {
+                        Text(if (tail && last) "专辑终点 · 收起" else
+                            "调整${if (tail) "结尾" else "开头"} ${formatSplitTime(if (tail) endMs else draft.startMs)} · 收起")
+                    }
+                }
+                if (!tail || !last) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        for (delta in listOf(-1000L, -100L, 100L, 1000L)) {
+                            TextButton(onClick = { onNudge(tail, delta) }, contentPadding = PaddingValues(0.dp)) {
+                                Text(when (delta) {
+                                    -1000L -> "−1 秒"
+                                    -100L -> "−0.1 秒"
+                                    100L -> "+0.1 秒"
+                                    else -> "+1 秒"
+                                })
+                            }
+                        }
+                    }
+                }
             }
         }
     }

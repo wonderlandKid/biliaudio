@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.data.impl
 
 import androidx.room.withTransaction
+import com.wonderlandkid.biliaudio.data.db.TrackEntity
 import com.wonderlandkid.biliaudio.data.db.AlbumEntity
 import com.wonderlandkid.biliaudio.data.db.AppDatabase
 import com.wonderlandkid.biliaudio.data.db.toEntity
@@ -95,24 +96,7 @@ class AlbumRepositoryImpl(
             } else {
                 albumDao.insert(entity.copy(createdAt = entity.createdAt.takeIf { it > 0L } ?: now, updatedAt = now))
             }
-            // 重写分曲时按 startMs 保留已有 uid（稳定 ID 不因重新导入/编辑而改变）
-            val oldUids = if (entity.id > 0L) {
-                trackDao.getByAlbum(albumId).associate { it.startMs to it.uid }
-            } else {
-                emptyMap()
-            }
-            trackDao.deleteByAlbum(albumId)
-            if (tracks.isNotEmpty()) {
-                trackDao.insertAll(
-                    tracks.mapIndexed { index, track ->
-                        track.copy(
-                            albumId = albumId,
-                            index = index,
-                            uid = track.uid.ifBlank { oldUids[track.startMs].orEmpty() },
-                        ).toEntity().copy(id = 0L)
-                    },
-                )
-            }
+            rewriteTracks(albumId, tracks)
             albumId
         }
 
@@ -125,22 +109,21 @@ class AlbumRepositoryImpl(
 
     override suspend fun replaceTracks(albumId: Long, tracks: List<Track>) {
         database.withTransaction {
-            val oldUids = trackDao.getByAlbum(albumId).associate { it.startMs to it.uid }
-            trackDao.deleteByAlbum(albumId)
-            if (tracks.isNotEmpty()) {
-                trackDao.insertAll(
-                    tracks.mapIndexed { index, track ->
-                        track.copy(
-                            albumId = albumId,
-                            index = index,
-                            uid = track.uid.ifBlank { oldUids[track.startMs].orEmpty() },
-                        ).toEntity().copy(id = 0L)
-                    },
-                )
-            }
+            rewriteTracks(albumId, tracks)
             albumDao.getById(albumId)?.let { album ->
                 albumDao.update(album.copy(updatedAt = System.currentTimeMillis()))
             }
+        }
+    }
+
+    // 同一事务内只复用本专辑的行号，响度缓存还会校验音源、时长和音质。
+    private suspend fun rewriteTracks(albumId: Long, tracks: List<Track>) {
+        val previous = trackDao.getByAlbum(albumId).associateBy { it.startMs }
+        trackDao.deleteByAlbum(albumId)
+        if (tracks.isNotEmpty()) {
+            trackDao.insertAll(tracks.mapIndexed { index, track ->
+                track.forRewrite(albumId, index, previous[track.startMs]).toEntity()
+            })
         }
     }
 
@@ -472,4 +455,15 @@ internal fun isLegacyPlaceholder(album: Album, tracks: List<Track>): Boolean {
     return only.startMs == 0L &&
         only.endMs >= album.durationMs &&
         only.title.trim() == album.title.trim()
+}
+
+internal fun Track.forRewrite(albumId: Long, index: Int, previous: TrackEntity?): Track {
+    val old = previous?.takeIf { it.albumId == albumId && it.startMs == startMs }
+    val stableUid = uid.ifBlank { old?.uid.orEmpty() }
+    return copy(
+        id = old?.takeIf { it.uid == stableUid }?.id ?: 0L,
+        uid = stableUid,
+        albumId = albumId,
+        index = index,
+    )
 }

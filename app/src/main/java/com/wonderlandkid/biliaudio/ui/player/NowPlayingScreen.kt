@@ -217,7 +217,7 @@ private fun NowPlayingBody(
     val sideMiniMediaAlpha = 1f - smoothStep(0f, SIDE_MINI_MEDIA_END, progress)
     val rawTitle = state.currentTrack?.title.orEmpty()
     val title = remember(rawTitle) { rawTitle.trim().replace(Regex("\\s+"), " ") }
-    val artist = entry?.artist.orEmpty()
+    val artist = (if (state.previewOwner != null) "试听中 · " else "") + entry?.artist.orEmpty()
     val album = entry?.albumTitle.orEmpty()
     val useExpandedHeading = progress >= HEADING_SWITCH
     val headingOpacity = if (useExpandedHeading) {

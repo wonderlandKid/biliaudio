@@ -8,6 +8,11 @@ import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.util.TimeUtils
+import com.wonderlandkid.biliaudio.player.DraftPlayback
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +30,7 @@ data class SegmentDraft(
 
 /** 分曲编辑页 UI 状态。 */
 data class SplitEditorUiState(
+    val loopEdges: Boolean = false,
     val isLoading: Boolean = true,
     val album: Album? = null,
     val segments: List<SegmentDraft> = emptyList(),
@@ -85,9 +91,17 @@ class SplitEditorViewModel(
     /** 草稿 key 自增器（只在主线程/VM 内部使用） */
     private var nextDraftKey = 1L
 
+    private val owner = java.util.UUID.randomUUID().toString()
+    private var refresh: Job? = null
+    private var selectedKey: Long? = null
+    private var edge: PreviewEdge? = null
+
     init {
         viewModelScope.launch { loadAlbum() }
         viewModelScope.launch { observePlayback() }
+        viewModelScope.launch {
+            uiState.map { it.segments }.distinctUntilChanged().collect { scheduleRefresh() }
+        }
     }
 
     private suspend fun loadAlbum() {
@@ -325,12 +339,68 @@ class SplitEditorViewModel(
         }
     }
 
-    /**
-     * 预览播放：播放整张专辑并跳到指定的专辑绝对时间点。
-     * 用于试听某个分割点（保存前也能大致对位置）。
-     */
-    fun previewFrom(albumPositionMs: Long) {
-        playbackController.previewAlbumAt(albumId, albumPositionMs)
+    fun nudge(key: Long, delta: Long) {
+        val state = uiState.value
+        val index = state.segments.indexOfFirst { it.key == key }
+        val draft = state.segments.getOrNull(index) ?: return
+        val target = draft.startMs + delta
+        val min = state.segments.getOrNull(index - 1)?.startMs?.plus(1) ?: 0L
+        val end = state.segments.getOrNull(index + 1)?.startMs ?: state.album?.durationMs ?: return
+        if (target in min until end) updateSegment(key, target, draft.title)
+        else _uiState.update { it.copy(message = "不能越过相邻分割点或专辑边界") }
+    }
+
+    fun toggleLoop() {
+        _uiState.update { it.copy(loopEdges = !it.loopEdges) }
+        if (edge != null) scheduleRefresh()
+    }
+
+    private fun scheduleRefresh() {
+        refresh?.cancel()
+        if (playbackController.state.value.previewOwner != owner) return
+        refresh = viewModelScope.launch {
+            delay(180)
+            val current = playbackController.state.value
+            if (current.previewOwner != owner || uiState.value.isSaving) return@launch
+            playDraft(current.albumPositionMs, current.playWhenReady && current.positionMs < current.trackDurationMs)
+        }
+    }
+
+    fun preview(key: Long?, mode: PreviewEdge?) {
+        refresh?.cancel()
+        selectedKey = key
+        edge = mode
+        playDraft(null, true)
+    }
+
+    private fun playDraft(position: Long?, play: Boolean) {
+        val state = uiState.value
+        val album = state.album ?: return
+        if (state.isSaving) return
+        val tracks = state.segments.toTracks(album)
+        val index = state.segments.indexOfFirst { it.key == selectedKey }
+        val selected = tracks.getOrNull(index)
+        if (selected == null) edge = null
+        val mode = edge
+        val queue = when {
+            selected != null && mode != null -> listOf(selected.boundary(mode, album.durationMs))
+            tracks.firstOrNull()?.startMs != 0L -> listOf(
+                Track(albumId = albumId, index = -1, title = if (tracks.isEmpty()) album.title else "前奏",
+                    startMs = 0, endMs = tracks.firstOrNull()?.startMs ?: album.durationMs)
+            ) + tracks
+            else -> tracks
+        }.mapIndexed { i, track ->
+            track.copy(id = Long.MIN_VALUE + i, uid = "preview:$owner:$i", index = i)
+        }
+        val target = (if (mode != null) queue.first().startMs else position ?: selected?.startMs ?: 0L)
+            .coerceIn(0L, album.durationMs - 1)
+        val start = queue.indexOfFirst { target < it.endMs }.coerceAtLeast(0)
+        playbackController.previewDraft(DraftPlayback(owner, album, queue, start,
+            target - queue[start].startMs, mode != null && state.loopEdges, play))
+    }
+
+    override fun onCleared() {
+        if (!uiState.value.saved) playbackController.finishPreview(owner, saved = false)
     }
 
     /** 保存分割点：校验 → 生成 Track 列表 → [AlbumRepository.replaceTracks]。 */
@@ -362,16 +432,9 @@ class SplitEditorViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true) }
             try {
-                val tracks = segments.mapIndexed { index, segment ->
-                    Track(
-                        albumId = albumId,
-                        index = index,
-                        title = segment.title.trim().ifBlank { "曲目 ${index + 1}" },
-                        startMs = segment.startMs,
-                        endMs = segments.getOrNull(index + 1)?.startMs ?: album.durationMs,
-                    )
-                }
+                val tracks = segments.toTracks(album)
                 albumRepository.replaceTracks(albumId, tracks)
+                playbackController.finishPreview(owner, saved = true)
                 _uiState.update {
                     it.copy(isSaving = false, saved = true, message = "已保存 ${tracks.size} 个分割点")
                 }
