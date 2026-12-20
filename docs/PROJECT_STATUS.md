@@ -5,6 +5,8 @@
 
 ## 1. 当前状态
 
+[最后一轮精简](FINAL_SIMPLIFICATION.md)已将冷恢复和新队列准备统一交给 PlaybackEngine.preparation。排查歌词时区分 loading（加载或手选）和 searching（刷新候选），两者由 CurrentLyricsSession 在换曲时取消。页面消息看 ui/template/BiliPageTemplates.kt 的 rememberMessageHost，文件大小校验看 util/BoundedInput.kt。
+
 **本地架构分支，未发布**。版本号沿用 v0.113.3。[检查点记录](ARCHITECTURE_V2_PLAN.md)含迁移边界及验证范围。接手时从[源码根目录](../app/src/main/java/com/wonderlandkid/biliaudio/)进入。
 
 | 任务 | 最短阅读路径 | 回归入口 |

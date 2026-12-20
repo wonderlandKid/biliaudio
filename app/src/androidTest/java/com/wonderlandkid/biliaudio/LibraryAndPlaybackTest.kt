@@ -12,6 +12,7 @@ import com.wonderlandkid.biliaudio.data.db.AppDatabase
 import com.wonderlandkid.biliaudio.data.db.PlaylistEntity
 import com.wonderlandkid.biliaudio.data.db.PlaylistEntryEntity
 import com.wonderlandkid.biliaudio.data.impl.AlbumRepositoryImpl
+import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.impl.ArchiveAlbumWrite
 import com.wonderlandkid.biliaudio.data.impl.AudioCacheRepositoryImpl
 import com.wonderlandkid.biliaudio.data.impl.PlaybackStatsRepositoryImpl
@@ -175,9 +176,19 @@ class LibraryAndPlaybackTest {
             val previous = store.load()
             val restored = repository.getTracks(first.id).single()
             store.save(PlaybackSession(first.id, restored.id, 0, 0, 500, shuffle = true))
+            // 冷恢复正常读取。只挂起首次播放的读取，确保第二次点击发生在准备阶段。
+            val resumeGate = CompletableDeferred<Unit>()
+            val controlledRepository = object : AlbumRepository by repository {
+                var holdResume = false
+
+                override suspend fun getAlbum(albumId: Long): Album? {
+                    if (holdResume) resumeGate.await()
+                    return repository.getAlbum(albumId)
+                }
+            }
             val engine = withContext(Dispatchers.Main) {
                 PlaybackEngine(
-                    context, scope, repository, resolver,
+                    context, scope, controlledRepository, resolver,
                     AudioCacheRepositoryImpl(cacheContext(directory), resolver), PlaybackStatsRepositoryImpl(db),
                     normalization = (context.applicationContext as BiliAudioApp).container.normalization,
                     startService = { /* 测试引擎只使用临时库，不启动生产服务。 */ },
@@ -191,12 +202,14 @@ class LibraryAndPlaybackTest {
                     engine.cyclePlaybackMode()
                     assertEquals(false, store.load()?.shuffle)
                     assertEquals(0, engine.exoPlayer.mediaItemCount)
+                    controlledRepository.holdResume = true
                     engine.togglePlayPause()
                     assertTrue(engine.state.value.showPause)
                     engine.togglePlayPause()
                     assertTrue(!engine.state.value.isLoading)
                     assertTrue(!engine.state.value.playWhenReady)
                     assertEquals(0, engine.exoPlayer.mediaItemCount)
+                    resumeGate.complete(Unit)
                     engine.seekToTrackPosition(750)
                     withTimeout(10_000) { engine.state.first { it.positionMs == 750L && !it.isLoading } }
                     assertEquals(PlaybackMode.SEQUENTIAL, engine.state.value.playbackMode)
