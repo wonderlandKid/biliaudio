@@ -264,7 +264,7 @@ class UiArchitectureConsistencyTest {
         assertTrue("队列按钮滑到左页", screen.contains("goToPage(PlayerPage.Queue)"))
         assertTrue("按钮和手势使用相同的吸附动画", screen.contains("animationSpec = BiliMotion.PlayerPageSnap") &&
             screen.contains("snapAnimationSpec = BiliMotion.PlayerPageSnap"))
-        assertTrue("选歌只切换曲目", screen.contains("onSelectQueueIndex = viewModel::jumpToQueueIndex"))
+        assertTrue("选歌只切换曲目", screen.contains("onSelectQueueIndex = controller::jumpToQueueIndex"))
         assertFalse("播放器分页不拦截返回", screen.contains("BackHandler("))
         assertTrue("三页共用外层收起逻辑", source("layers/PlayerSurfaceLayer.kt")
             .contains("BackHandler(enabled = !compact) { onClose() }"))

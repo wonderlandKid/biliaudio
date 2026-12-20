@@ -567,12 +567,6 @@ class CurrentLyricsSession(
         playbackController.seekToTrackPosition(target)
     }
 
-    fun togglePlayPause() = playbackController.togglePlayPause()
-
-    fun next() = playbackController.next()
-
-    fun previous() = playbackController.previous()
-
     // ------------------------------------------------------------------
     // 本地歌词 / 关闭 / 恢复
     // ------------------------------------------------------------------

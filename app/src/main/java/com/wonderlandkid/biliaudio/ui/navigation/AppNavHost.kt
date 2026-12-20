@@ -76,8 +76,6 @@ import com.wonderlandkid.biliaudio.ui.library.LibraryScreen
 import com.wonderlandkid.biliaudio.ui.login.LoginScreen
 import com.wonderlandkid.biliaudio.ui.lyrics.AlbumLyricsImportScreen
 import com.wonderlandkid.biliaudio.ui.lyrics.LyricsManagementScreen
-import com.wonderlandkid.biliaudio.player.highlight
-import com.wonderlandkid.biliaudio.player.highlights
 import com.wonderlandkid.biliaudio.ui.player.PlayerPage
 import com.wonderlandkid.biliaudio.ui.playlist.PlaylistDetailScreen
 import com.wonderlandkid.biliaudio.ui.playlist.PlaylistsScreen
@@ -110,9 +108,7 @@ fun AppNavHost() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val container = rememberAppContainer()
-    val playback = container.playbackController.state
-    val playbackState by remember(playback) { playback.highlights() }
-        .collectAsStateWithLifecycle(initialValue = playback.value.highlight())
+    val playbackState by container.playbackHighlight.collectAsStateWithLifecycle()
     val hasTrack = playbackState.trackId != null
 
     val showChrome = currentRoute in RootTabRoutes

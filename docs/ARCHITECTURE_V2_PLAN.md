@@ -174,3 +174,9 @@ BV 和搜索的复核页共用 ImportReviewSource 与六种编辑操作，远端
 ### CP07 · 导航和组装
 
 AppContainer 唯一持有进程级播放引擎。PlaybackService 从同一容器取引擎，服务销毁只移除监听、暂停并释放媒体会话。测试引擎独立创建、释放，不启动真实服务。导航用同一份根 Tab 映射，艺术家和歌单列表补齐迷你条。492/492 JVM 通过，含路由守卫。
+
+### CP08 · 清理结果
+
+播放页直接使用 PlaybackController，删除 NowPlayingViewModel 转发、未调用的模式命令、歌词会话的播放控制和发现页两条无消费者的计数订阅。导航从容器订阅去重后的 playbackHighlight，保留冷启动初值，避免在组合中同步读取 StateFlow.value。
+
+相对 37bb262，生产 Kotlin 41,872 → 41,686（净减 186 行，约 0.44%），JVM 测试净增 183 行，仪器测试净增 29 行。PlaybackEngine 1,246 → 1,057，CurrentLyricsSession 832 → 749，ImportViewModel 581 → 504。规则提取后仍要保留执行和错误处理，总量未达到原估算。scripts/readability.sh 对照原基线通过。

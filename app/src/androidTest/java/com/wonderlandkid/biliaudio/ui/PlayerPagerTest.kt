@@ -26,7 +26,6 @@ import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.ui.player.NowPlayingScreen
-import com.wonderlandkid.biliaudio.ui.player.NowPlayingViewModel
 import com.wonderlandkid.biliaudio.ui.player.PlayerPage
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -55,10 +54,10 @@ class PlayerPagerTest {
         compose.setContent {
             val controller = rememberAppContainer().playbackController
             val model = remember {
-                NowPlayingViewModel(object : PlaybackController by controller {
+                object : PlaybackController by controller {
                     override val state = playbackState
                     override fun jumpToQueueIndex(index: Int) { playbackState.value = playback(index) }
-                })
+                }
             }
             // 模拟外层的收起回调，分页拦截返回时该回调不会触发。
             BackHandler(enabled = progress.floatValue > 0f) { progress.floatValue = 0f }
@@ -69,7 +68,7 @@ class PlayerPagerTest {
                         onPageChanged = { page = it }, compactContentSize = DpSize(maxWidth, 64.dp),
                         expandedContentSize = DpSize(maxWidth, maxHeight),
                         statusBarInset = 0.dp, bottomInset = 0.dp, coverRequestPx = 128,
-                        modifier = Modifier.fillMaxSize(), viewModel = model,
+                        modifier = Modifier.fillMaxSize(), controller = model,
                     )
                 }
             }

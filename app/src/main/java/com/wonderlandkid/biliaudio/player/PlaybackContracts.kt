@@ -131,10 +131,6 @@ interface PlaybackController {
     /** 跳转到队列第 [index] 首（播放列表面板点选用）。 */
     fun jumpToQueueIndex(index: Int)
 
-    fun setRepeatMode(mode: RepeatMode)
-    fun cycleRepeatMode()
-    fun toggleShuffle()
-
     /** 合并后的播放模式按钮：随机 → 顺序 → 列表循环 → 单曲循环 → 随机。 */
     fun cyclePlaybackMode()
 

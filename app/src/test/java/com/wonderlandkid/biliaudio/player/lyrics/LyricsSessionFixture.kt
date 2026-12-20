@@ -13,7 +13,6 @@ import com.wonderlandkid.biliaudio.data.repository.LyricsRepository
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
-import com.wonderlandkid.biliaudio.player.RepeatMode
 import com.wonderlandkid.biliaudio.player.QueueEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -229,9 +228,6 @@ internal abstract class LyricsSessionFixture {
         override fun previewDraft(draft: com.wonderlandkid.biliaudio.player.DraftPlayback) = Unit
         override fun finishPreview(owner: String, saved: Boolean) = Unit
         override fun jumpToQueueIndex(index: Int) = Unit
-        override fun setRepeatMode(mode: RepeatMode) = Unit
-        override fun cycleRepeatMode() = Unit
-        override fun toggleShuffle() = Unit
         override fun cyclePlaybackMode() = Unit
         override fun dismissError() = Unit
     }

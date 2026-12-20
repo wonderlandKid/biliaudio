@@ -38,8 +38,6 @@ import kotlinx.coroutines.launch
 @Immutable
 data class HomeUiState(
     val isLoading: Boolean = true,
-    val songCount: Int = 0,
-    val albumCount: Int = 0,
     /** 随机专辑（最多 4 张） */
     val randomAlbums: List<Album> = emptyList(),
     /** 我的歌单预览（最多 4 个） */
@@ -65,8 +63,6 @@ class HomeViewModel(
     statsRepository: PlaybackStatsRepository,
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
-
-    private data class LibraryCounts(val songCount: Int, val albumCount: Int)
 
     private val shuffleTick = MutableStateFlow(0)
 
@@ -103,26 +99,18 @@ class HomeViewModel(
         .distinctUntilChanged()
 
     val uiState: StateFlow<HomeUiState> = run {
-        val countsFlow = combine(
-            albumRepository.albums,
-            albumRepository.songs,
-        ) { albums, songs ->
-            LibraryCounts(songCount = songs.size, albumCount = albums.size)
-        }
-
         val baseFlow = combine(
             albumRepository.recentAlbums,
             randomAlbumsFlow,
-            countsFlow,
             authRepository.authState,
             playlistRepository.playlists,
-        ) { recentAlbums, randomAlbums, counts, authState, playlists ->
-            BaseHome(
+        ) { recentAlbums, randomAlbums, authState, playlists ->
+            HomeUiState(
                 recentAlbums = recentAlbums.take(HOME_SECTION_LIMIT),
                 randomAlbums = randomAlbums,
-                counts = counts,
+                playlistCount = playlists.size,
                 isLoggedIn = authState is AuthState.LoggedIn,
-                playlists = playlists,
+                playlists = playlists.take(HOME_SECTION_LIMIT),
             )
         }
 
@@ -132,18 +120,11 @@ class HomeViewModel(
             statsTracksFlow,
             statsModeFlow,
         ) { base, statsAlbums, statsTracks, statsMode ->
-            HomeUiState(
+            base.copy(
                 isLoading = false,
-                songCount = base.counts.songCount,
-                albumCount = base.counts.albumCount,
-                randomAlbums = base.randomAlbums,
-                playlists = base.playlists.take(HOME_SECTION_LIMIT),
-                playlistCount = base.playlists.size,
                 statsAlbums = statsAlbums,
                 statsTracks = statsTracks,
                 statsMode = statsMode,
-                recentAlbums = base.recentAlbums,
-                isLoggedIn = base.isLoggedIn,
             )
         }
             .catch { throwable ->
@@ -173,14 +154,6 @@ class HomeViewModel(
             runCatching { settingsRepository.setHomeStatsMode(mode) }
         }
     }
-
-    private data class BaseHome(
-        val recentAlbums: List<Album>,
-        val randomAlbums: List<Album>,
-        val counts: LibraryCounts,
-        val isLoggedIn: Boolean,
-        val playlists: List<Playlist>,
-    )
 
     private companion object {
         const val HOME_SECTION_LIMIT = 4

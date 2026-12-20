@@ -1,5 +1,10 @@
 package com.wonderlandkid.biliaudio.di
 
+import com.wonderlandkid.biliaudio.player.highlight
+import com.wonderlandkid.biliaudio.player.highlights
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+
 import android.content.Context
 import com.wonderlandkid.biliaudio.data.impl.LocalAlbumImporterImpl
 import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter
@@ -167,6 +172,11 @@ class AppContainer(context: Context) {
 
     val playbackController: PlaybackController
         get() = playbackEngine
+
+    internal val playbackHighlight by lazy {
+        val state = playbackController.state
+        state.highlights().stateIn(appScope, SharingStarted.Eagerly, state.value.highlight())
+    }
 
     /**
      * 当前曲歌词的唯一读取方（页面与桌面歌词共享）。

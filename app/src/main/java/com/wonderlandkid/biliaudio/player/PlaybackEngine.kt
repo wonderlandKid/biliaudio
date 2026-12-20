@@ -493,22 +493,6 @@ class PlaybackEngine internal constructor(
         play()
     }
 
-    override fun setRepeatMode(mode: RepeatMode) {
-        Diag.log(TAG, "cmd repeatMode=${mode.name}")
-        player.repeatMode = mode.toPlayerRepeatMode()
-        persistSession()
-    }
-
-    override fun cycleRepeatMode() {
-        setRepeatMode(_state.value.repeatMode.nextRepeatMode())
-    }
-
-    override fun toggleShuffle() {
-        Diag.log(TAG, "cmd toggleShuffle → ${!player.shuffleModeEnabled}")
-        player.shuffleModeEnabled = !player.shuffleModeEnabled
-        persistSession()
-    }
-
     override fun cyclePlaybackMode() {
         Diag.log(TAG, "cmd cyclePlaybackMode from=${_state.value.playbackMode}")
         restorePlaybackMode(_state.value.nextPlaybackMode())
@@ -1070,10 +1054,4 @@ private fun Int.toAppRepeatMode(): RepeatMode = when (this) {
     Player.REPEAT_MODE_ALL -> RepeatMode.ALL
     Player.REPEAT_MODE_ONE -> RepeatMode.ONE
     else -> RepeatMode.OFF
-}
-
-private fun RepeatMode.nextRepeatMode(): RepeatMode = when (this) {
-    RepeatMode.OFF -> RepeatMode.ALL
-    RepeatMode.ALL -> RepeatMode.ONE
-    RepeatMode.ONE -> RepeatMode.OFF
 }
