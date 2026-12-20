@@ -184,3 +184,20 @@ AppContainer 唯一持有进程级播放引擎。PlaybackService 从同一容器
 ### CP09 · 维护交接
 
 [项目交接](PROJECT_STATUS.md)列出切歌、匹配和导入的入口及测试。[测试导航](TESTING.md)根据 XML 重新核对各组用例。相同策略的边界用表格，取消、重入和失败保留独立断言。引擎所有权见 [D101](DECISIONS.md)，歌词请求归属见[歌词说明](LYRICS.md)。
+
+### CP10 · 本地验收
+
+代码 bb5e744。审查方用 JBR、离线 Gradle 和 2 个 worker 执行 :app:testDebugUnitTest --rerun（492 通过，零跳过）、:app:assembleDebug 和 :app:assembleDebugAndroidTest。隔离 API 36 模拟器运行 AndroidJUnitRunner，41 项全部通过，含离线首曲、缓存升级与取消、响度、桌面歌词换行及三页恢复。首次集成运行在 R8 中断，重跑 :app:lintDebug :app:assembleRelease 成功。lint 0 错误，74 警告、4 提示，与原报告计数相同。apksigner 校验通过，签名与旧版一致。
+
+真机 23113RKC6C，保留同一曲库，旧包与 37bb262 本地基线 APK 哈希一致。两版均为 Release，连续三次 am start -S -W，再在发现页上下滑动三轮，退后台 5 秒取 PSS。
+
+| 指标 | 旧版 | 本地新版 |
+| --- | --- | --- |
+| TotalTime（ms） | 214 / 241 / 223 | 489 / 256 / 234 |
+| gfxinfo 帧时间 P50 / P95 / P99（ms） | 6 / 9 / 13 | 6 / 10 / 13 |
+| Janky frames | 1 / 1286 | 1 / 1218 |
+| 后台 PSS（KiB） | 86030 | 73654 |
+
+新版首轮紧接安装，启动中位数 223 → 256 ms。单机小样本和单次内存快照无法证明稳定回归或改善。两版播放 In Step，连续两次下一首、两次上一首，各次等待约 240 ms 后读取媒体会话，均为 PLAYING，依次 Tightrope、Let Me Love You Baby、Tightrope、Crossfire。新版实看发现页、专辑、队列、封面、双语歌词，歌词页返回收起，后台媒体键播放和暂停正常。试播可能增加少量播放统计。
+
+未覆盖真实外网故障、SAF 授权中断、长时间后台、真机悬浮窗和响度全库重扫。交付 dist/biliaudio-local-architecture-v2-release.apk 与同名前缀 source.zip，沿用 0.113.3（205），未推送或发布。
