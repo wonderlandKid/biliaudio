@@ -34,6 +34,9 @@ import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackEngine
+import com.wonderlandkid.biliaudio.player.PlaybackMode
+import com.wonderlandkid.biliaudio.player.PlaybackSession
+import com.wonderlandkid.biliaudio.player.PlaybackSessionStore
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -144,7 +147,9 @@ class LibraryAndPlaybackTest {
     fun cachedFirstTrackPlaysWithAnUnresolvableLaterSource() = runBlocking {
         withDatabase { db ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-            val first = album("BV1GJ411x7h7", 8877).copy(id = 111)
+            val repository = AlbumRepositoryImpl(db, bili)
+            val firstId = repository.saveAlbumWithTracks(album("BV1GJ411x7h7", 8877), listOf(track("resume")))
+            val first = checkNotNull(repository.getAlbum(firstId))
             val later = album("BV17x411w7KC", 8878).copy(id = 222)
             val directory = isolatedDirectory()
             val onlineFixture = File(directory, "online.wav").apply { writeBytes(silentWave()) }
@@ -166,9 +171,13 @@ class LibraryAndPlaybackTest {
             metadata.outputStream().use { output ->
                 Properties().apply { setProperty("albumId", first.id.toString()) }.store(output, null)
             }
+            val store = PlaybackSessionStore(context)
+            val previous = store.load()
+            val restored = repository.getTracks(first.id).single()
+            store.save(PlaybackSession(first.id, restored.id, 0, 0, 500, shuffle = true))
             val engine = withContext(Dispatchers.Main) {
                 PlaybackEngine.getOrCreate(
-                    context, scope, AlbumRepositoryImpl(db, bili), resolver,
+                    context, scope, repository, resolver,
                     AudioCacheRepositoryImpl(cacheContext(directory), resolver), PlaybackStatsRepositoryImpl(db),
                     normalization = (context.applicationContext as BiliAudioApp).container.normalization,
                 )
@@ -176,6 +185,23 @@ class LibraryAndPlaybackTest {
             try {
                 withContext(Dispatchers.Main) {
                     engine.exoPlayer.setAudioAttributes(AudioAttributes.DEFAULT, false)
+                    withTimeout(5_000) { engine.state.first { it.currentTrack?.uid == restored.uid } }
+                    assertEquals(PlaybackMode.SHUFFLE, engine.state.value.playbackMode)
+                    engine.cyclePlaybackMode()
+                    assertEquals(false, store.load()?.shuffle)
+                    assertEquals(0, engine.exoPlayer.mediaItemCount)
+                    engine.togglePlayPause()
+                    assertTrue(engine.state.value.showPause)
+                    engine.togglePlayPause()
+                    assertTrue(!engine.state.value.isLoading)
+                    assertTrue(!engine.state.value.playWhenReady)
+                    assertEquals(0, engine.exoPlayer.mediaItemCount)
+                    engine.seekToTrackPosition(750)
+                    withTimeout(10_000) { engine.state.first { it.positionMs == 750L && !it.isLoading } }
+                    assertEquals(PlaybackMode.SEQUENTIAL, engine.state.value.playbackMode)
+                    assertTrue(!engine.exoPlayer.playWhenReady)
+                    assertNull(db.trackStatsDao().getByUid(restored.uid))
+
                     engine.playSongs(listOf(
                         TrackWithAlbum(track("first").copy(id = 111, albumId = first.id), first),
                         TrackWithAlbum(track("later").copy(id = 222, albumId = later.id), later),
@@ -208,6 +234,7 @@ class LibraryAndPlaybackTest {
                 withContext(Dispatchers.Main) {
                     engine.pause()
                     scope.cancel()
+                    if (previous == null) store.clear() else store.save(previous)
                 }
                 directory.deleteRecursively()
             }

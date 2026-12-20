@@ -75,6 +75,20 @@ class PlaybackRestorePolicyTest {
         )
     }
 
+    @Test
+    fun pausedModeChangesSurviveSessionSaveWithoutChangingPosition() {
+        val queue = PlaybackQueue(listOf(entry(10, 0, 0)), emptyMap(), "album:1")
+        var state = queue.initialState(0, 750, RepeatMode.ALL, shuffle = true)
+        for (expected in listOf(PlaybackMode.SEQUENTIAL, PlaybackMode.LOOP_ALL, PlaybackMode.LOOP_ONE, PlaybackMode.SHUFFLE)) {
+            val saved = checkNotNull(state.nextPlaybackMode().sessionAt(100))
+            state = queue.initialState(0, saved.positionMs, saved.repeatMode, saved.shuffle)
+            assertEquals(expected, state.playbackMode)
+            assertEquals(750L, state.positionMs)
+            assertEquals(false, state.playWhenReady)
+        }
+        assertEquals(null, state.copy(previewOwner = "draft").sessionAt(101))
+    }
+
     private fun entry(
         id: Long,
         index: Int,

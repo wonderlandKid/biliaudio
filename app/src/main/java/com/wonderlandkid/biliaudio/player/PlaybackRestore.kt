@@ -18,3 +18,28 @@ internal object PlaybackRestore {
         else session.positionMs.coerceIn(0L, duration)
     }
 }
+
+internal fun PlaybackState.nextPlaybackMode(): PlaybackState {
+    val next = playbackMode.next()
+    val repeat = when (next) {
+        PlaybackMode.LOOP_ALL -> RepeatMode.ALL
+        PlaybackMode.LOOP_ONE -> RepeatMode.ONE
+        PlaybackMode.SHUFFLE, PlaybackMode.SEQUENTIAL -> RepeatMode.OFF
+    }
+    return copy(repeatMode = repeat, shuffle = next == PlaybackMode.SHUFFLE)
+}
+
+internal fun PlaybackState.sessionAt(nowMs: Long): PlaybackSession? {
+    if (previewOwner != null || queue.isEmpty()) return null
+    val track = currentTrack ?: return null
+    return PlaybackSession(
+        albumId = currentAlbumId ?: return null,
+        trackId = track.id,
+        trackStartMs = track.startMs,
+        trackIndex = track.index,
+        positionMs = positionMs.coerceAtLeast(0L),
+        repeatMode = repeatMode,
+        shuffle = shuffle,
+        savedAtEpochMs = nowMs,
+    )
+}

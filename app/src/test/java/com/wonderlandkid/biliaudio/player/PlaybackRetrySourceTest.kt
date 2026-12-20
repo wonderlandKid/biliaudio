@@ -5,8 +5,38 @@ import com.wonderlandkid.biliaudio.player.PlaybackAudioSource.LOCAL
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource.ONLINE
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.advanceUntilIdle
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PlaybackRetrySourceTest {
+    @Test
+    fun switchingAwayAndBackCancelsOldRetryEvenForIdenticalMediaIds() = runTest {
+        val recovery = PlaybackRecovery(this)
+        val events = mutableListOf<String>()
+        recovery.schedule(flac = false) { events += "old A" }
+        recovery.cancel()
+        recovery.schedule(flac = true) { events += "B" }
+        recovery.cancel()
+        recovery.schedule(flac = false) { events += "new A" }
+        advanceUntilIdle()
+        assertEquals(listOf("new A"), events)
+    }
+
+    @Test
+    fun codecFallbackWinsAndReentrantCallbacksKeepTheirOwnJob() = runTest {
+        val recovery = PlaybackRecovery(this)
+        val events = mutableListOf<String>()
+        recovery.schedule(flac = false) { events += "obsolete" }
+        recovery.schedule(flac = true) {
+            events += "codec"
+            recovery.schedule(flac = false) { events += "new item" }
+        }
+        recovery.schedule(flac = false) { events += "duplicate" }
+        advanceUntilIdle()
+        assertEquals(listOf("codec", "new item"), events)
+    }
+
     @Test
     fun runtimeErrorKeepsTheOpenedSource() {
         val error = PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK

@@ -176,9 +176,8 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun stop() {
-                playbackEngine.cancelPendingFlacRecovery("media session stop")
                 Diag.log(DIAG_TAG, "session stop index=$currentMediaItemIndex")
-                super.stop()
+                playbackEngine.stopFromSession()
             }
 
             // 传统媒体会话的上一首/下一首也应直接切换曲目。

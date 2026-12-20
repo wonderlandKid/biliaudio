@@ -28,7 +28,7 @@ class PlaybackStatsTrackerTest {
         runCurrent()
         assertTrue(events.isEmpty())
 
-        tracker.seedRestoredTrack(10L)
+        tracker.resetRecordedTrack(10L)
         tracker.recordPlayed(entry(10, "u10"))
         runCurrent()
         assertTrue(events.isEmpty())

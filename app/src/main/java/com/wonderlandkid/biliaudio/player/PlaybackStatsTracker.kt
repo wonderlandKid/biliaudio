@@ -39,10 +39,6 @@ internal class PlaybackStatsTracker(
     private var pendingListeningMs = 0L
     private var lastTickAtMs = 0L
 
-    fun seedRestoredTrack(trackId: Long) {
-        lastRecordedTrackId = trackId
-    }
-
     fun resetRecordedTrack(restoringTrackId: Long?) {
         lastRecordedTrackId = restoringTrackId
     }
