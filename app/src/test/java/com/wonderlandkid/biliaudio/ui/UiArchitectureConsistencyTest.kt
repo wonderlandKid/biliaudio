@@ -5,6 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.wonderlandkid.biliaudio.ui.imports.ImportTab
+import com.wonderlandkid.biliaudio.ui.components.MainTab
+import com.wonderlandkid.biliaudio.ui.navigation.Routes
+import com.wonderlandkid.biliaudio.ui.navigation.miniPlayerRoutes
+import com.wonderlandkid.biliaudio.ui.navigation.tabsByRoute
 import java.io.File
 
 /**
@@ -148,9 +152,20 @@ class UiArchitectureConsistencyTest {
     }
 
     @Test
+    fun playbackDestinationsKeepControlsWhileImportAndLoginStayClear() {
+        assertEquals(MainTab.entries.toSet(), tabsByRoute.values.toSet())
+        assertEquals(MainTab.entries.size, tabsByRoute.size)
+        val playable = listOf(Routes.ARTIST, Routes.ALBUM, Routes.PLAYLISTS, Routes.PLAYLIST_DETAIL,
+            Routes.STATS, Routes.RECENT_ALBUMS, Routes.SPLIT_EDITOR)
+        assertTrue(miniPlayerRoutes.containsAll(tabsByRoute.keys + playable))
+        assertFalse(Routes.IMPORT in miniPlayerRoutes || Routes.LOGIN in miniPlayerRoutes)
+    }
+
+    @Test
     fun `detail lists leave mini player inset to the navigation shell`() {
         val pages = listOf(
             "home/RecentAlbumsScreen.kt",
+            "library/ArtistDetailScreen.kt",
             "playlist/PlaylistDetailScreen.kt",
             "stats/StatsScreen.kt",
         )

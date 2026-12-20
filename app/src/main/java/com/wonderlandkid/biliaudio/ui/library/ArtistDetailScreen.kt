@@ -47,6 +47,7 @@ import com.wonderlandkid.biliaudio.ui.components.SectionHeader
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
+import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
 
@@ -120,7 +121,7 @@ private fun ArtistDetailContent(
     val albumRows = state.albums.chunked(2)
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = Spacing.xxl),
+        contentPadding = PaddingValues(bottom = BiliLayout.pageBottom),
     ) {
         item(key = "hero") { ArtistHero(state = state) }
         item(key = "albumsHeader") {

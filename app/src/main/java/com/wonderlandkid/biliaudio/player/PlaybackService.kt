@@ -115,11 +115,12 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val playbackEngine = obtainEngine()
-        if (playbackEngine == null) {
-            // 理论上不会发生：服务只由播放引擎拉起；兜底避免空指针崩溃
-            Log.w(TAG, "播放引擎尚未初始化，播放服务退出")
-            Diag.log(DIAG_TAG, "service onCreate FAILED: engine not initialized → stopSelf")
+        val app = application as BiliAudioApp
+        val appContainer = app.container
+        val playbackEngine = try {
+            appContainer.playbackEngine
+        } catch (error: Exception) {
+            Diag.log(DIAG_TAG, "service engine init failed: ${error.javaClass.simpleName}", error)
             stopSelf()
             return
         }
@@ -251,7 +252,6 @@ class PlaybackService : MediaSessionService() {
         // 本 App 的 UI 不创建 MediaController（只通过单例引擎控制 ExoPlayer），
         // 所以这里主动把 session 注册给服务：注册后 Media3 才会根据播放状态生成/更新
         // 媒体通知并调用 startForeground（否则 startForegroundService 会超时崩溃）。
-        val appContainer = (application as BiliAudioApp).container
         settingsRepository = appContainer.settingsRepository
         // 必须在 addSession 触发媒体通知控制器连接前设置好按钮偏好，
         // 否则 onConnect 时平台自定义布局为空，后续不会再重新生成 custom action。
@@ -265,7 +265,7 @@ class PlaybackService : MediaSessionService() {
                 lyricsSession = appContainer.currentLyrics,
                 settingsRepository = appContainer.settingsRepository,
                 appearancePreferences = appContainer.desktopLyricsAppearance,
-                appForeground = (application as BiliAudioApp).appVisibility.isForeground,
+                appForeground = app.appVisibility.isForeground,
             ).also { controller ->
                 desktopLyricsController = controller
                 controller.start()
@@ -440,15 +440,6 @@ class PlaybackService : MediaSessionService() {
             .build()
         session.setAvailableCommands(controller, sessionCommands, commands)
         Diag.log(DIAG_TAG, "notification skip hidePrevious=$hidePrevious hideNext=$hideNext")
-    }
-
-    /** 从进程内单例或 AppContainer 取播放引擎（服务与 UI 共用同一个 ExoPlayer）。 */
-    private fun obtainEngine(): PlaybackEngine? {
-        PlaybackEngine.peek()?.let { return it }
-        return runCatching {
-            val app = application as BiliAudioApp
-            app.container.playbackController as? PlaybackEngine
-        }.getOrNull()
     }
 
     /** 媒体通知点击后回到应用主界面。 */

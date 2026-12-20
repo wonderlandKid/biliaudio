@@ -99,9 +99,6 @@ internal val LocalMiniPlayerContentInset = compositionLocalOf { 0.dp }
 /** 详情页 Page 的迷你条留白（路由相关）：只有当前目的地会显示迷你条时才预留。 */
 internal val LocalPageMiniInset = compositionLocalOf { 0.dp }
 
-private val MiniPlayerOnlyRoutes =
-    setOf(Routes.ALBUM, Routes.SPLIT_EDITOR, Routes.PLAYLIST_DETAIL, Routes.STATS, Routes.RECENT_ALBUMS)
-
 /**
  * 应用导航壳：NavHost + 播放器图层 + 迷你条 inset。
  * 页面转场/手势/insets 约定见 docs/MOTION.md 与 docs/UI_ARCHITECTURE.md。
@@ -119,7 +116,7 @@ fun AppNavHost() {
     val hasTrack = playbackState.trackId != null
 
     val showChrome = currentRoute in RootTabRoutes
-    val showMiniPlayer = showChrome || currentRoute in MiniPlayerOnlyRoutes
+    val showMiniPlayer = currentRoute in miniPlayerRoutes
 
     val hazeState = rememberHazeState()
     val scope = rememberCoroutineScope()
@@ -167,11 +164,7 @@ fun AppNavHost() {
         isTrackMissing = { playbackState.trackId == null },
     )
 
-    val currentTab = when (currentRoute) {
-        Routes.HOME -> MainTab.HOME
-        Routes.LIBRARY -> MainTab.LIBRARY
-        else -> MainTab.SETTINGS
-    }
+    val currentTab = tabsByRoute[currentRoute] ?: MainTab.SETTINGS
 
     fun switchTab(tab: MainTab) {
         Diag.log(
@@ -180,11 +173,7 @@ fun AppNavHost() {
         )
         // 展开/收起过程中切 Tab 先收起，避免留下半展开的覆盖层。
         if (surface.progress > 0.001f) surface.animateTo(false, source = "switchTab")
-        val route = when (tab) {
-            MainTab.HOME -> Routes.HOME
-            MainTab.LIBRARY -> Routes.LIBRARY
-            MainTab.SETTINGS -> Routes.SETTINGS
-        }
+        val route = tabsByRoute.entries.first { it.value == tab }.key
         if (route == currentRoute) return
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }

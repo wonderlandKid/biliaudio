@@ -10,9 +10,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavBackStackEntry
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 
-/** 一级 Tab 路由集合：平级瞬切与滚动位置恢复共用同一份定义。 */
-internal val RootTabRoutes = setOf(Routes.HOME, Routes.LIBRARY, Routes.SETTINGS)
-
 // 层级页面进出都移动整屏宽度，方向相反，共用缓动曲线。
 private val PageSlideSpec = tween<IntOffset>(
     durationMillis = BiliMotion.PageTransitionMs,

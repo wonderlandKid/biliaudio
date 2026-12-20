@@ -1,5 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.navigation
 
+import com.wonderlandkid.biliaudio.ui.components.MainTab
+
 object Routes {
     const val HOME = "home"
     const val LIBRARY = "library"
@@ -41,3 +43,15 @@ object Routes {
 
     const val ARG_ALBUM_ID = "albumId"
 }
+
+internal val tabsByRoute = mapOf(
+    Routes.HOME to MainTab.HOME,
+    Routes.LIBRARY to MainTab.LIBRARY,
+    Routes.SETTINGS to MainTab.SETTINGS,
+)
+internal val RootTabRoutes = tabsByRoute.keys
+
+internal val miniPlayerRoutes = RootTabRoutes + setOf(
+    Routes.ARTIST, Routes.ALBUM, Routes.SPLIT_EDITOR,
+    Routes.PLAYLISTS, Routes.PLAYLIST_DETAIL, Routes.STATS, Routes.RECENT_ALBUMS,
+)

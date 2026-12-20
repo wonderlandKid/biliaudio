@@ -176,10 +176,11 @@ class LibraryAndPlaybackTest {
             val restored = repository.getTracks(first.id).single()
             store.save(PlaybackSession(first.id, restored.id, 0, 0, 500, shuffle = true))
             val engine = withContext(Dispatchers.Main) {
-                PlaybackEngine.getOrCreate(
+                PlaybackEngine(
                     context, scope, repository, resolver,
                     AudioCacheRepositoryImpl(cacheContext(directory), resolver), PlaybackStatsRepositoryImpl(db),
                     normalization = (context.applicationContext as BiliAudioApp).container.normalization,
+                    startService = { /* 测试引擎只使用临时库，不启动生产服务。 */ },
                 )
             }
             try {
@@ -234,6 +235,7 @@ class LibraryAndPlaybackTest {
                 withContext(Dispatchers.Main) {
                     engine.pause()
                     scope.cancel()
+                    engine.exoPlayer.release()
                     if (previous == null) store.clear() else store.save(previous)
                 }
                 directory.deleteRecursively()

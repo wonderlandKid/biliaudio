@@ -152,8 +152,8 @@ class AppContainer(context: Context) {
     }
 
     /** 进程内唯一播放引擎（持有 ExoPlayer），懒加载避免启动即初始化音频栈。 */
-    private val playbackEngine: PlaybackEngine by lazy {
-        PlaybackEngine.getOrCreate(
+    internal val playbackEngine: PlaybackEngine by lazy {
+        PlaybackEngine(
             context = appContext,
             scope = appScope,
             albumRepository = albumRepository,

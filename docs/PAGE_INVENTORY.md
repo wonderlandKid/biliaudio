@@ -169,3 +169,7 @@ v0.31.0 曾尝试放宽以下规则来实现发现页杂志式版式；**v0.31.1
 5. loading/empty/error 三态齐全；内容行可播放可高亮；
 6. 需要新例外 → 先在本文 §5 登记并在 PR/提交说明里写原因；
 7. 跑全量单测（含 `UiArchitectureConsistencyTest`），Light/Dark 各走一遍。
+
+### 架构分支的迷你播放器路由
+
+根 Tab、艺术家、专辑、分割编辑、我的歌单、歌单详情、听歌统计和最近播放共用 Routes.kt 的 miniPlayerRoutes。详情页的 Page 同步预留底部间距。导入和登录不显示播放器。UiArchitectureConsistencyTest 校验路由集合。

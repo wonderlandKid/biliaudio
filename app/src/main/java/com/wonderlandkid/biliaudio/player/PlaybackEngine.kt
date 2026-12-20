@@ -52,15 +52,16 @@ import org.json.JSONException
 
 /** 单例播放引擎：唯一 ExoPlayer + 专辑分曲队列 + PlaybackState；语义见 docs/DESIGN.md 与 docs/DECISIONS.md。 */
 @androidx.annotation.OptIn(UnstableApi::class)
-class PlaybackEngine private constructor(
+class PlaybackEngine internal constructor(
     context: Context,
     private val scope: CoroutineScope,
     private val albumRepository: AlbumRepository,
     private val streamResolver: MediaStreamResolver,
     private val audioCacheRepository: AudioCacheRepository,
     private val statsRepository: PlaybackStatsRepository,
-    private val preferOnlinePlayback: () -> Boolean,
+    private val preferOnlinePlayback: () -> Boolean = { false },
     private val normalization: Normalization?,
+    private val startService: (Context) -> Unit = { PlaybackService.ensureStarted(it) },
 ) : PlaybackController {
 
     companion object {
@@ -68,35 +69,6 @@ class PlaybackEngine private constructor(
         private const val PROGRESS_TICK_MS = 250L
         /** 播放中保存「上次会话」的节流间隔（暂停/切歌/seek 会立即保存）。 */
         private const val SESSION_SAVE_INTERVAL_MS = 5_000L
-
-        @Volatile
-        private var instance: PlaybackEngine? = null
-
-        /** 获取（或创建）进程内唯一的播放引擎，由 AppContainer 装配。 */
-        internal fun getOrCreate(
-            context: Context,
-            scope: CoroutineScope,
-            albumRepository: AlbumRepository,
-            streamResolver: MediaStreamResolver,
-            audioCacheRepository: AudioCacheRepository,
-            statsRepository: PlaybackStatsRepository,
-            preferOnlinePlayback: () -> Boolean = { false },
-            normalization: Normalization? = null,
-        ): PlaybackEngine = instance ?: synchronized(this) {
-            instance ?: PlaybackEngine(
-                context = context.applicationContext,
-                scope = scope,
-                albumRepository = albumRepository,
-                streamResolver = streamResolver,
-                audioCacheRepository = audioCacheRepository,
-                statsRepository = statsRepository,
-                preferOnlinePlayback = preferOnlinePlayback,
-                normalization = normalization,
-            ).also { instance = it }
-        }
-
-        /** 已创建则返回实例，供 [PlaybackService] 复用同一个 ExoPlayer。 */
-        fun peek(): PlaybackEngine? = instance
     }
 
     private val appContext: Context = context.applicationContext
@@ -850,7 +822,7 @@ class PlaybackEngine private constructor(
             serviceStartLogged = true
             Diag.log(TAG, "startForegroundService → PlaybackService（开始播放/后台播放）")
         }
-        runCatching { PlaybackService.ensureStarted(appContext) }.onFailure {
+        runCatching { startService(appContext) }.onFailure {
             Diag.log("Service", "startForegroundService FAILED: ${it.javaClass.simpleName}: ${it.message}", it)
         }
     }
