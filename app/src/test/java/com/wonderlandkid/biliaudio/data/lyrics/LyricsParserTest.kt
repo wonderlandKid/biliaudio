@@ -3,7 +3,6 @@ package com.wonderlandkid.biliaudio.data.lyrics
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,31 +70,18 @@ class LyricsParserTest {
     }
 
     @Test
-    fun parse_blankReturnsChineseError() {
-        val parsed = LyricsParser.parse("  \n\t ")
-
-        assertTrue(parsed.isEmpty)
-        assertFalse(parsed.isSynced)
-        assertNotNull(parsed.parseError)
-        assertTrue(parsed.parseError!!.isNotBlank())
-    }
-
-    @Test
-    fun parse_brokenXmlReturnsErrorWithoutThrowing() {
-        val parsed = LyricsParser.parse("<?xml version=\"1.0\"?><tt><body><div><p>")
-
-        assertTrue(parsed.isEmpty)
-        assertFalse(parsed.isSynced)
-        assertNotNull(parsed.parseError)
-    }
-
-    @Test
-    fun parse_yrcWithoutWordTimingReturnsError() {
-        // 行头合法、有逐字标记但没有字文本 → 识别为 YRC 但解析不出歌词行
-        val parsed = LyricsParser.parse("[0,100](0,50,0)")
-
-        assertTrue(parsed.isEmpty)
-        assertNotNull(parsed.parseError)
+    fun malformedInputReturnsAnErrorWithoutLines() {
+        val invalid = mapOf(
+            "空白" to "  \n\t ",
+            "XML 未闭合" to "<?xml version=\"1.0\"?><tt><body><div><p>",
+            "YRC 缺少字文本" to "[0,100](0,50,0)",
+        )
+        for ((reason, raw) in invalid) {
+            val parsed = LyricsParser.parse(raw)
+            assertTrue(reason, parsed.isEmpty)
+            assertFalse(reason, parsed.isSynced)
+            assertFalse(reason, parsed.parseError.isNullOrBlank())
+        }
     }
 
     @Test
@@ -119,43 +105,31 @@ class LyricsParserTest {
     // ---------------- isValid: 本地导入校验 ----------------
 
     @Test
-    fun isValid_acceptsMatchingExtensionAndContent() {
-        assertTrue(LyricsParser.isValid("[00:01.00]hi", "song.lrc"))
-        assertTrue(LyricsParser.isValid("[0,100](0,50,0)好", "song.yrc"))
-        assertTrue(
-            LyricsParser.isValid(
-                "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"1\">hi</p></div></body></tt>",
-                "song.ttml",
-            ),
+    fun localFilesAcceptSupportedExtensionsRegardlessOfCase() {
+        val ttml = """<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1">hi</p></div></body></tt>"""
+        val valid = mapOf(
+            "song.lrc" to "[00:01.00]hi",
+            "SONG.LRC" to "[00:01.00]hi",
+            "song.yrc" to "[0,100](0,50,0)好",
+            "song.ttml" to ttml,
+            "song.xml" to ttml,
+            "song.TTML2" to ttml,
+            "song.txt" to "任意一句\n另一句",
+            "没有扩展名" to "任意一句",
         )
-        assertTrue(
-            LyricsParser.isValid(
-                "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"1\">hi</p></div></body></tt>",
-                "song.xml",
-            ),
-        )
-        assertTrue(LyricsParser.isValid("任意一句\n另一句", "song.txt"))
-        assertTrue(LyricsParser.isValid("任意一句", "没有扩展名"))
+        for ((name, raw) in valid) assertTrue(name, LyricsParser.isValid(raw, name))
     }
 
     @Test
-    fun isValid_rejectsWrongContentOrUnknownExtension() {
-        // LRC 扩展名但没有时间轴
-        assertFalse(LyricsParser.isValid("没有时间轴", "song.lrc"))
-        // YRC 扩展名但内容是 LRC
-        assertFalse(LyricsParser.isValid("[00:01.00]hi", "song.yrc"))
-        // TTML 扩展名但内容不是 TTML
-        assertFalse(LyricsParser.isValid("plain text", "song.ttml"))
-        // 未知扩展名
-        assertFalse(LyricsParser.isValid("[00:01.00]hi", "song.ass"))
-        // 空文本
-        assertFalse(LyricsParser.isValid("", "song.txt"))
-        assertFalse(LyricsParser.isValid("   \n ", "song.txt"))
-    }
-
-    @Test
-    fun isValid_isCaseInsensitiveForExtension() {
-        assertTrue(LyricsParser.isValid("[00:01.00]hi", "SONG.LRC"))
-        assertTrue(LyricsParser.isValid("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"1\">hi</p></div></body></tt>", "song.TTML2"))
+    fun localFilesRejectEmptyMismatchedOrUnknownFormats() {
+        val invalid = listOf(
+            "song.lrc" to "没有时间轴",
+            "song.yrc" to "[00:01.00]hi",
+            "song.ttml" to "plain text",
+            "song.ass" to "[00:01.00]hi",
+            "song.txt" to "",
+            "song.txt" to "   \n ",
+        )
+        for ((name, raw) in invalid) assertFalse("$name length=${raw.length}", LyricsParser.isValid(raw, name))
     }
 }

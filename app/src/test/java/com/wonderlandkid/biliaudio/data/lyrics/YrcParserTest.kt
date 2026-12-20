@@ -57,12 +57,6 @@ class YrcParserTest {
     }
 
     @Test
-    fun parseToLyricItems_returnsEmptyForBlankInput() {
-        assertTrue(YrcParser.parseToLyricItems("").isEmpty())
-        assertTrue(YrcParser.parseToLyricItems("   \n\t").isEmpty())
-    }
-
-    @Test
     fun parseToLyricItems_ignoresLinesThatAreNotYrc() {
         val yrc = """
             [00:01.00]普通 LRC 行
@@ -79,18 +73,8 @@ class YrcParserTest {
     }
 
     @Test
-    fun parseToLyricItems_skipsLineWithInvalidWordTiming() {
-        // 第一个逐字标记缺少时间字段 → 该行无法可靠解析，整行跳过（与参考实现一致）
-        val yrc = "[0,100]()坏(0,50,0)好"
-
-        val items = YrcParser.parseToLyricItems(yrc)
-
-        assertTrue(items.isEmpty())
-    }
-
-    @Test
-    fun parseToLyricItems_neverThrowsForGarbage() {
-        val items = YrcParser.parseToLyricItems("((((]]]][0,](,,)(((")
-        assertTrue(items.isEmpty())
+    fun emptyOrMalformedYrcProducesNoLines() {
+        val invalid = listOf("", "   \n\t", "[0,100]()坏(0,50,0)好", "((((]]]][0,](,,)(((")
+        for (raw in invalid) assertTrue("input='$raw'", YrcParser.parseToLyricItems(raw).isEmpty())
     }
 }

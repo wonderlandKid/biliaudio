@@ -38,10 +38,12 @@ class PlaybackRetrySourceTest {
     }
 
     @Test
-    fun runtimeErrorKeepsTheOpenedSource() {
+    fun runtimeErrorPrefersOpenedSourceThenAvailableCache() {
         val error = PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK
         assertEquals(LOCAL, playbackRetrySource(error, LOCAL, hasLocalCache = true))
         assertEquals(ONLINE, playbackRetrySource(error, ONLINE, hasLocalCache = true))
+        assertEquals(LOCAL, playbackRetrySource(error, null, hasLocalCache = true))
+        assertEquals(ONLINE, playbackRetrySource(error, null, hasLocalCache = false))
     }
 
     @Test
@@ -50,12 +52,5 @@ class PlaybackRetrySourceTest {
         val error = PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
         assertEquals(LOCAL, playbackRetrySource(error, ONLINE, hasLocalCache = true))
         assertEquals(ONLINE, playbackRetrySource(error, ONLINE, hasLocalCache = false))
-    }
-
-    @Test
-    fun runtimeErrorBeforeOpeningASourceUsesCacheIfAvailable() {
-        val error = PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK
-        assertEquals(LOCAL, playbackRetrySource(error, null, hasLocalCache = true))
-        assertEquals(ONLINE, playbackRetrySource(error, null, hasLocalCache = false))
     }
 }
