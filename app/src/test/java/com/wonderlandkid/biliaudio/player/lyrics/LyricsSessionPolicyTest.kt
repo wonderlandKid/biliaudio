@@ -147,7 +147,6 @@ class LyricsSessionPolicyTest {
     fun candidateSelection_andOrderingKeepExistingPriority() {
         val a = candidate(1, "[00:01]A")
         val b = candidate(2, "[00:01]B")
-        val merged = linkedMapOf(1L to a, 2L to b)
         var preferredCalls = 0
         val preferred: () -> Long? = {
             preferredCalls++
@@ -158,20 +157,20 @@ class LyricsSessionPolicyTest {
             LyricsUiState(
                 sourceType = LyricSourceType.LOCAL_FILE,
                 selectedCandidateId = 2L,
-            ).selectExistingCandidate(merged, preferred),
+            ).existingCandidateId(preferred),
         )
         assertEquals(0, preferredCalls)
         assertEquals(
-            a,
-            LyricsUiState(prefersOnline = true).selectExistingCandidate(merged, preferred),
+            a.id,
+            LyricsUiState(prefersOnline = true).existingCandidateId(preferred),
         )
         assertEquals(1, preferredCalls)
         assertEquals(
-            b,
+            b.id,
             LyricsUiState(
                 sourceType = LyricSourceType.ONLINE,
                 selectedCandidateId = 2L,
-            ).selectExistingCandidate(merged, preferred),
+            ).existingCandidateId(preferred),
         )
         assertEquals(1, preferredCalls)
 

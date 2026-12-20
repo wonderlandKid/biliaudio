@@ -1,6 +1,5 @@
 package com.wonderlandkid.biliaudio.player.lyrics
 
-import com.wonderlandkid.biliaudio.data.lyrics.LyricsMatcher
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsParser
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsSourcePreferences
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
@@ -61,7 +60,6 @@ class CurrentLyricsSession(
     private var searchJob: Job? = null
     private var generation = 0L
     private var currentKey: LyricsTrackKey? = null
-    private var loadedKey: LyricsTrackKey? = null
     private var needsReload = false
     private var activeStoredUid: String? = null
     private var skipNextLocalUpdateUid: String? = null
@@ -106,9 +104,11 @@ class CurrentLyricsSession(
             private var closed = false
 
             override fun close() {
-                if (closed) return
-                closed = true
-                release()
+                synchronized(lock) {
+                    if (closed) return
+                    closed = true
+                    release()
+                }
             }
         }
     }
@@ -116,21 +116,19 @@ class CurrentLyricsSession(
     private fun hasConsumers(): Boolean = synchronized(lock) { consumers > 0 }
 
     private fun release() {
-        synchronized(lock) {
-            if (consumers == 0) return
-            consumers--
-            if (consumers > 0) return
-            trackingJob?.cancel()
-            trackingJob = null
-            val state = _uiState.value
-            if (state.isLoading || state.isSearching || loadJob?.isActive == true || searchJob?.isActive == true) {
-                needsReload = true
-            }
-            loadJob?.cancel()
-            loadJob = null
-            searchJob?.cancel()
-            searchJob = null
+        if (consumers == 0) return
+        consumers--
+        if (consumers > 0) return
+        trackingJob?.cancel()
+        trackingJob = null
+        val state = _uiState.value
+        if (state.isLoading || state.isSearching || loadJob?.isActive == true || searchJob?.isActive == true) {
+            needsReload = true
         }
+        loadJob?.cancel()
+        loadJob = null
+        searchJob?.cancel()
+        searchJob = null
     }
 
     private fun startTrackingLocked() {
@@ -148,7 +146,7 @@ class CurrentLyricsSession(
             clearTrack(key)
             return
         }
-        if (!needsReload && key == currentKey && key == loadedKey) return
+        if (!needsReload && key == currentKey) return
         load(key)
     }
 
@@ -201,10 +199,10 @@ class CurrentLyricsSession(
      * 旧版本的自动匹配行归属不明，直接忽略，避免同专辑曲目串歌词。
      */
     private suspend fun readStored(key: LyricsTrackKey): Pair<StoredLyrics, String>? {
-        val own = ioOrNull { lyricsRepository.getStored(key.uid) }
+        val own = withContext(ioDispatcher) { lyricsRepository.getStored(key.uid) }
         if (own != null) return own to key.uid
         val legacyUid = key.legacyUid ?: return null
-        val legacy = ioOrNull { lyricsRepository.getStored(legacyUid) } ?: return null
+        val legacy = withContext(ioDispatcher) { lyricsRepository.getStored(legacyUid) } ?: return null
         return if (isReusableLegacyStored(legacy)) {
             legacy to legacyUid
         } else {
@@ -252,7 +250,7 @@ class CurrentLyricsSession(
 
         val wrongLiveVersion = key.isOutdatedLiveStored(stored)
         if (!prefersOnline && !wrongLiveVersion && stored != null && stored.rawLyrics.isNotBlank()) {
-            val parsed = parseOnDefault(stored.rawLyrics)
+            val parsed = parseForDisplay(stored.rawLyrics)
             if (!isCurrent(version, key)) return
             if (parsed.lines.isNotEmpty()) {
                 updateIfCurrent(version, key) {
@@ -278,7 +276,7 @@ class CurrentLyricsSession(
         if (prefersOnline) {
             val candidate = sessionCandidates[key.uid]
             if (candidate != null) {
-                val parsed = parseOnDefault(candidate.rawLyrics)
+                val parsed = parseForDisplay(candidate.rawLyrics)
                 if (parsed.lines.isNotEmpty()) {
                     updateIfCurrent(version, key) {
                         it.copy(
@@ -330,7 +328,7 @@ class CurrentLyricsSession(
         val restored = candidates.firstOrNull { it.id == preferred }
         val matched = restored ?: pool.matched
         if (matched != null) {
-            val parsed = parseOnDefault(matched.rawLyrics)
+            val parsed = parseForDisplay(matched.rawLyrics)
             if (!isCurrent(version, key)) return
             if (parsed.lines.isNotEmpty()) {
                 val saved = ioOrNull {
@@ -386,91 +384,10 @@ class CurrentLyricsSession(
         }
     }
 
-    /**
-     * 曲名召回后用现有专辑和时长判断版本；信息不足时才按曲名和专辑补搜。
-     */
     private suspend fun searchCandidatePool(key: LyricsTrackKey): CandidatePoolResult {
-        val plan = key.buildSearchPlan()
-        val cleanedTitle = plan.cleanedTitle
-        val live = plan.live
-        val artist = plan.artist
-        val queries = plan.queries
-        val merged = LinkedHashMap<Long, OnlineLyricCandidate>()
-        val formats = mutableMapOf<Long, String>()
-        val quality = mutableMapOf<Long, Int>()
-        suspend fun collect(results: List<OnlineLyricCandidate>) {
-            for (candidate in results) {
-                if (candidate.id in merged) continue
-                val parsed = parseOnDefault(candidate.rawLyrics)
-                if (parsed.isEmpty) continue
-                merged[candidate.id] = candidate
-                formats[candidate.id] = parsed.formatLabel()
-                quality[candidate.id] = parsed.candidateQuality()
-            }
-        }
-        fun bestMatch() = LyricsMatcher.bestMatch(
-            merged.values.toList(), cleanedTitle, key.durationMs, live, plan.albumTitle, artist, quality,
-        )
-
-        var failed = false
-        var matched: OnlineLyricCandidate? = null
-        for ((index, request) in queries.withIndex()) {
-            val (query, hint) = request
-            val results = withContext(ioDispatcher) {
-                try {
-                    lyricsRepository.searchOnline(query, hint)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    failed = true
-                    Diag.log(TAG, "search online failed q=$query: ${e.javaClass.simpleName}: ${e.message}", e)
-                    emptyList()
-                }
-            }
-            collect(results)
-            matched = bestMatch()
-            if (matched != null && (matched.artist.equals(artist, true) ||
-                    LyricsMatcher.isConfidentAlbumMatch(matched, cleanedTitle, key.durationMs, plan.albumTitle)) &&
-                ((quality[matched.id] ?: 0) >= 2 || hint == plan.albumTitle)
-            ) break
-            if (index < queries.size - 1) {
-                Diag.log(TAG, "no confident match, retry title query uid=${key.uid}")
-            }
-        }
-        val album = plan.albumTitle.trim()
-        val fallbackTitle = plan.fallbackTitle
-        if (fallbackTitle.isNotBlank() && album.isNotEmpty() &&
-            !LyricsMatcher.isConfidentAlbumMatch(matched, cleanedTitle, key.durationMs, album)
-        ) {
-            Diag.log(TAG, "try album lyrics search uid=${key.uid}")
-            val extra = withContext(ioDispatcher) {
-                lyricsRepository.searchLrclib(fallbackTitle, album, live)
-            }
-            collect(extra)
-            matched = bestMatch()
-        }
-        if (live && matched == null && fallbackTitle.isNotBlank()) {
-            val extra = withContext(ioDispatcher) {
-                lyricsRepository.searchLrclib(fallbackTitle, album = "", live = true)
-            }
-            collect(extra)
-            matched = bestMatch()
-        }
-        // 同一份歌词优先显示已选版本，其次保留最匹配的版本。
-        val state = _uiState.value
-        val selected = state.selectExistingCandidate(merged) {
-            sourcePreferences.candidateId(key.uid)
-        }
-        val candidates = orderOnlineCandidates(selected, matched, merged.values)
-        return CandidatePoolResult(candidates, matched, failed, formats)
+        val selectedId = _uiState.value.existingCandidateId { sourcePreferences.candidateId(key.uid) }
+        return withContext(ioDispatcher) { LyricsSearch(lyricsRepository, key).run(selectedId) }
     }
-
-    private data class CandidatePoolResult(
-        val candidates: List<OnlineLyricCandidate>,
-        val matched: OnlineLyricCandidate?,
-        val failed: Boolean,
-        val formats: Map<Long, String>,
-    )
 
     // ------------------------------------------------------------------
     // 用户动作：来源 / 偏移 / 播放控制
@@ -536,7 +453,7 @@ class CurrentLyricsSession(
         val version = supersedePendingLoads()
         loadJob = scope.launch {
             try {
-                val parsed = parseOnDefault(candidate.rawLyrics)
+                val parsed = parseForDisplay(candidate.rawLyrics)
                 if (parsed.lines.isEmpty()) {
                     updateIfCurrent(version, key) {
                         it.copy(isLoading = false, isSearching = false, message = "歌词为空或无法解析")
@@ -550,7 +467,7 @@ class CurrentLyricsSession(
                 val activeUid = activeStoredUid
                 val sharedLocal = activeUid
                     ?.takeIf { it != uid }
-                    ?.let { storageUid -> ioOrNull { lyricsRepository.getStored(storageUid) } }
+                    ?.let { storageUid -> withContext(ioDispatcher) { lyricsRepository.getStored(storageUid) } }
                     ?.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE && it.rawLyrics.isNotBlank() }
 
                 if (sharedLocal != null) skipNextLocalUpdateUid = uid
@@ -789,7 +706,6 @@ class CurrentLyricsSession(
     private fun beginTrack(key: LyricsTrackKey): Long {
         val version = supersedePendingLoads()
         currentKey = key
-        loadedKey = key
         needsReload = false
         activeStoredUid = null
         return version
@@ -805,11 +721,18 @@ class CurrentLyricsSession(
 
     private suspend fun <T> ioOrNull(block: suspend () -> T): T? =
         withContext(ioDispatcher) {
-            runCatching { block() }.getOrNull()
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Diag.log(TAG, "lyrics write failed: ${error.javaClass.simpleName}")
+                null
+            }
         }
 
     /** 同一份原文只解析一次；进度 tick 不触发解析。 */
-    private suspend fun parseOnDefault(raw: String): ParsedLyrics {
+    private suspend fun parseForDisplay(raw: String): ParsedLyrics {
         val cached = cachedParsed
         if (cached != null && cachedRaw == raw) return cached
         val parsed = withContext(ioDispatcher) { LyricsParser.parse(raw) }

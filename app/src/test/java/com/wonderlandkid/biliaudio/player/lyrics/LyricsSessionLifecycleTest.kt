@@ -15,6 +15,18 @@ import org.junit.Test
 internal class LyricsSessionLifecycleTest : LyricsSessionFixture() {
 
     @Test
+    fun failedReadDoesNotStartOnlineSearchOrReplaceLocalLyrics() = runTest {
+        val h = harness(playbackState(track(1)))
+        h.repository.failRead = true
+        val handle = h.session.acquire()
+        pump()
+        assertEquals(0, h.repository.searchCalls)
+        assertEquals(0, h.repository.saveCalls)
+        assertEquals("歌词加载失败，请重试", h.session.uiState.value.errorMessage)
+        handle.close()
+    }
+
+    @Test
     fun withoutConsumer_trackChangeDoesNotLoadOrSearch() = runTest {
         val h = harness(playbackState(track(1)))
 

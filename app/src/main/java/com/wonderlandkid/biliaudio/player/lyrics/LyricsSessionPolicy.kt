@@ -61,12 +61,11 @@ internal fun LyricsTrackKey.isOutdatedLiveStored(stored: StoredLyrics?): Boolean
         !stored.isManual && !LyricsMatcher.isLive(stored.sourceName)
 
 /** 同一份候选池优先显示已选版本，其次保留最匹配版本。 */
-internal fun LyricsUiState.selectExistingCandidate(
-    merged: Map<Long, OnlineLyricCandidate>,
+internal fun LyricsUiState.existingCandidateId(
     preferredCandidateId: () -> Long?,
-): OnlineLyricCandidate? = when {
-    prefersOnline -> preferredCandidateId()?.let(merged::get)
-    sourceType == LyricSourceType.ONLINE -> selectedCandidateId?.let(merged::get)
+): Long? = when {
+    prefersOnline -> preferredCandidateId()
+    sourceType == LyricSourceType.ONLINE -> selectedCandidateId
     else -> null
 }
 

@@ -91,6 +91,7 @@ internal abstract class LyricsSessionFixture {
         override val localLyrics: Flow<List<LocalLyricsEntry>> = flowOf(emptyList())
         override val localLyricsUpdates: SharedFlow<String> = updates
 
+        var failRead = false
         var getStoredCalls = 0
         val queries = mutableListOf<Pair<String, String>>()
         val searchCalls get() = queries.size
@@ -119,6 +120,7 @@ internal abstract class LyricsSessionFixture {
 
         override suspend fun getStored(trackUid: String): StoredLyrics? {
             getStoredCalls++
+            check(!failRead)
             return stored[trackUid]
         }
 
