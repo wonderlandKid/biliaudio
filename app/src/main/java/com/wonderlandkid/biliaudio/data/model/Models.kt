@@ -34,6 +34,17 @@ data class Album(
     val playCount: Int = 0,
 )
 
+/** 未分割的专辑没有 tracks 行，播放、统计和响度统一用负 ID 识别整张。 */
+internal fun Album.wholeAlbumTrack() = Track(
+    id = -id,
+    uid = "album:$id",
+    albumId = id,
+    index = 0,
+    title = title,
+    startMs = 0L,
+    endMs = durationMs.coerceAtLeast(1L),
+)
+
 /** 专辑中的一首歌：在专辑音频流中的 [startMs, endMs) 区间。 */
 @Immutable
 data class Track(

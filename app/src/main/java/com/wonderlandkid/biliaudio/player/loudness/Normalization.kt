@@ -138,8 +138,8 @@ internal class Normalization(
             val library = combine(albums.albums, albums.songs) { all, tracks ->
                 val byAlbum = tracks.groupBy { it.album.id }
                 all.flatMap { album ->
-                    byAlbum[album.id]?.map { Song(album, it.track) } ?: listOf(Song(album,
-                        Track(-album.id, "album:${album.id}", album.id, 0, album.title, 0, album.durationMs)))
+                    byAlbum[album.id]?.map { Song(album, it.track) }
+                        ?: listOf(Song(album, album.wholeAlbumTrack()))
                 }.filter { it.duration in 1..86_400_000L }
             }.distinctUntilChanged()
             val policies = options.distinctUntilChangedBy { listOf(it.enabled, it.auto, it.local, it.cache) }

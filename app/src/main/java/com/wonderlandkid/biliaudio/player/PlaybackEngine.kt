@@ -23,7 +23,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder
 import com.wonderlandkid.biliaudio.data.impl.LocalAudioIndex
 import com.wonderlandkid.biliaudio.data.model.Album
-import com.wonderlandkid.biliaudio.data.model.Track
+import com.wonderlandkid.biliaudio.data.model.wholeAlbumTrack
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
@@ -280,21 +280,10 @@ class PlaybackEngine private constructor(
     }
 
     private suspend fun albumQueue(album: Album): List<QueueEntry> {
-        val tracks = albumRepository.getTracks(album.id).ifEmpty { listOf(wholeAlbumTrack(album)) }
+        val tracks = albumRepository.getTracks(album.id).ifEmpty { listOf(album.wholeAlbumTrack()) }
         currentCoroutineContext().ensureActive()
         return PlaybackMapping.buildQueueEntries(album, tracks)
     }
-
-    /** 未分割专辑的虚拟整张曲目（不写库，只在播放队列中使用）。 */
-    private fun wholeAlbumTrack(album: Album): Track = Track(
-        id = -album.id,
-        uid = "album:${album.id}",
-        albumId = album.id,
-        index = 0,
-        title = album.title,
-        startMs = 0L,
-        endMs = album.durationMs.coerceAtLeast(1L),
-    )
 
     override fun playTrack(albumId: Long, trackId: Long) {
         launchOperation {

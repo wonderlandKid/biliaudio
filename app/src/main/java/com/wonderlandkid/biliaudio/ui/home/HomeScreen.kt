@@ -1,5 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.home
 
+import com.wonderlandkid.biliaudio.ui.stats.AlbumListeningUi
+import com.wonderlandkid.biliaudio.ui.stats.TrackPlayUi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -341,8 +343,8 @@ private fun StatsModeButtons(mode: HomeStatsMode, onModeChange: (HomeStatsMode) 
 @Composable
 private fun StatsPreviewSection(
     mode: HomeStatsMode,
-    albums: List<HomeStatsAlbum>,
-    tracks: List<HomeStatsTrack>,
+    albums: List<AlbumListeningUi>,
+    tracks: List<TrackPlayUi>,
     onModeChange: (HomeStatsMode) -> Unit,
     onOpenAlbum: (Long) -> Unit,
     onOpenAll: () -> Unit,

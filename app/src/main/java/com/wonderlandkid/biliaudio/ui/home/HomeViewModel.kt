@@ -1,12 +1,16 @@
 package com.wonderlandkid.biliaudio.ui.home
 
+import com.wonderlandkid.biliaudio.ui.stats.AlbumListeningUi
+import com.wonderlandkid.biliaudio.ui.stats.TrackPlayUi
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
 import com.wonderlandkid.biliaudio.data.model.Playlist
-import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
+import com.wonderlandkid.biliaudio.ui.stats.rankedTracks
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.AuthRepository
 import com.wonderlandkid.biliaudio.data.repository.AuthState
@@ -25,17 +29,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-@Immutable
-data class HomeStatsAlbum(
-    val album: Album,
-    val listenedMs: Long,
-)
-
-data class HomeStatsTrack(
-    val song: TrackWithAlbum,
-    val playCount: Int,
-)
-
 /**
  * 发现页 UI 状态。
  *
@@ -53,17 +46,16 @@ data class HomeUiState(
     val playlists: List<Playlist> = emptyList(),
     val playlistCount: Int = 0,
     /** 听歌统计预览：按专辑累计时长取前 4 */
-    val statsAlbums: List<HomeStatsAlbum> = emptyList(),
+    val statsAlbums: List<AlbumListeningUi> = emptyList(),
     /** 听歌统计预览：按歌曲播放次数取前 4 */
-    val statsTracks: List<HomeStatsTrack> = emptyList(),
+    val statsTracks: List<TrackPlayUi> = emptyList(),
     /** 发现页听歌统计预览的展示口径（持久化） */
     val statsMode: HomeStatsMode = HomeStatsMode.ALBUM_LISTEN_TIME,
     /** 最近播放预览（最多 4 张，详情页展示 10 张） */
     val recentAlbums: List<Album> = emptyList(),
     val isLoggedIn: Boolean = false,
     val errorMessage: String? = null,
-) {
-}
+)
 
 /** 发现页 ViewModel：组合专辑/歌曲/最近/歌单/统计/登录态。 */
 class HomeViewModel(
@@ -94,19 +86,17 @@ class HomeViewModel(
     ) { stats, albums ->
         val albumsById = albums.associateBy { it.id }
         stats.mapNotNull { stat ->
-            albumsById[stat.albumId]?.let { HomeStatsAlbum(it, stat.listenedMs) }
+            albumsById[stat.albumId]?.let { AlbumListeningUi(it, stat.listenedMs) }
         }.take(HOME_SECTION_LIMIT)
     }
 
     private val statsTracksFlow = combine(
         statsRepository.observeTrackPlayCounts(HOME_SECTION_LIMIT),
         albumRepository.songs,
-    ) { stats, songs ->
-        val songsByUid = songs.associateBy { it.track.uid }
-        stats.mapNotNull { stat ->
-            songsByUid[stat.trackUid]?.let { HomeStatsTrack(it, stat.playCount) }
-        }.take(HOME_SECTION_LIMIT)
-    }
+        albumRepository.albums,
+    ) { stats, songs, albums ->
+        rankedTracks(stats, songs, albums.associateBy { it.id })
+    }.flowOn(Dispatchers.Default)
 
     private val statsModeFlow = settingsRepository.settings
         .map { it.homeStatsMode }
