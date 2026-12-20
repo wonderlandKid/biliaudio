@@ -201,19 +201,7 @@ class AlbumDetailViewModel(
             } catch (error: Exception) {
                 message = "缓存失败：${error.message ?: "未知错误"}"
             } finally {
-                withContext(NonCancellable) {
-                    val summary = readCacheSummary(album, state.tracks)
-                    _uiState.update {
-                        it.copy(
-                            isCaching = false,
-                            isCancellingCache = false,
-                            cacheProgress = null,
-                            cacheRemainingSeconds = null,
-                            cachedAudio = summary ?: it.cachedAudio,
-                            message = message,
-                        )
-                    }
-                }
+                finishCacheMutation(album, state.tracks, message)
             }
         }
     }
@@ -238,20 +226,30 @@ class AlbumDetailViewModel(
             } catch (error: Exception) {
                 message = "删除缓存失败：${error.message ?: "未知错误"}"
             } finally {
-                withContext(NonCancellable) {
-                    val summary = readCacheSummary(album, state.tracks)
-                    _uiState.update {
-                        it.copy(isRemovingCache = false, cachedAudio = summary ?: it.cachedAudio, message = message)
-                    }
-                }
+                finishCacheMutation(album, state.tracks, message)
             }
         }
     }
 
-    private suspend fun readCacheSummary(album: Album, tracks: List<Track>): CachedAlbumAudio? =
-        withContext(Dispatchers.IO) {
-            runCatching { audioCacheRepository.getCachedSummary(album, tracks) }.getOrNull()
+    // 缓存与删除互斥，取消时仍要展示已完成的分 P。
+    private suspend fun finishCacheMutation(album: Album, tracks: List<Track>, message: String) {
+        withContext(NonCancellable) {
+            val summary = withContext(Dispatchers.IO) {
+                runCatching { audioCacheRepository.getCachedSummary(album, tracks) }.getOrNull()
+            }
+            _uiState.update {
+                it.copy(
+                    isCaching = false,
+                    isRemovingCache = false,
+                    isCancellingCache = false,
+                    cacheProgress = null,
+                    cacheRemainingSeconds = null,
+                    cachedAudio = summary ?: it.cachedAudio,
+                    message = message,
+                )
+            }
         }
+    }
 
     private fun estimateRemainingSeconds(progress: CacheDownloadProgress, elapsedMs: Long): Long? {
         val total = progress.totalBytes ?: return null
@@ -263,26 +261,23 @@ class AlbumDetailViewModel(
     fun saveAlbumInfo(title: String, artist: String, onSaved: () -> Unit) {
         if (title.isBlank() || _uiState.value.run { isSavingInfo || isRefreshing || isDeleting }) return
         _uiState.update { it.copy(isSavingInfo = true, saveInfoError = null) }
-        viewModelScope.launch {
-            try {
-                val savedTitle = title.trim()
-                val savedArtist = artist.trim()
-                check(albumRepository.updateAlbumInfo(albumId, savedTitle, savedArtist)) { "专辑不存在" }
-                val refresh = runCatching { playbackController.updateQueuedAlbumInfo(albumId, savedTitle, savedArtist) }
-                refresh.onFailure { Diag.log("Album", "queue metadata update failed album=$albumId", it) }
-                Diag.log("Album", "album info saved album=$albumId")
-                val message = if (refresh.isSuccess) "专辑信息已保存"
-                else "专辑信息已保存，重新播放专辑后更新播放页与通知"
-                _uiState.update { it.copy(message = message) }
-                onSaved()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
+        launchStateTask(
+            onError = { error ->
                 Diag.log("Album", "album info save failed album=$albumId", error)
                 _uiState.update { it.copy(saveInfoError = "保存失败：${error.message ?: "未知错误"}") }
-            } finally {
-                _uiState.update { it.copy(isSavingInfo = false) }
-            }
+            },
+            onFinished = { it.copy(isSavingInfo = false) },
+        ) {
+            val savedTitle = title.trim()
+            val savedArtist = artist.trim()
+            check(albumRepository.updateAlbumInfo(albumId, savedTitle, savedArtist)) { "专辑不存在" }
+            val refresh = runCatching { playbackController.updateQueuedAlbumInfo(albumId, savedTitle, savedArtist) }
+            refresh.onFailure { Diag.log("Album", "queue metadata update failed album=$albumId", it) }
+            Diag.log("Album", "album info saved album=$albumId")
+            val message = if (refresh.isSuccess) "专辑信息已保存"
+            else "专辑信息已保存，重新播放专辑后更新播放页与通知"
+            _uiState.update { it.copy(message = message) }
+            onSaved()
         }
     }
 
@@ -290,7 +285,6 @@ class AlbumDetailViewModel(
         _uiState.update { it.copy(saveInfoError = null) }
     }
 
-    /** 刷新视频来源信息，保留音乐库中的专辑名与艺术家。 */
     fun restoreLocalAccess(uri: Uri) {
         val state = _uiState.value
         if (state.album?.isLocal != true || state.isRestoringLocalAccess || state.isDeleting) return
@@ -315,27 +309,23 @@ class AlbumDetailViewModel(
         }
     }
 
+    /** 刷新视频来源信息，保留音乐库中的专辑名与艺术家。 */
     fun refreshVideoInfo() {
         val state = _uiState.value
         val album = state.album ?: return
         if (state.isRefreshing || state.isSavingInfo || state.isDeleting) return
-        viewModelScope.launch {
+        launchStateTask(
+            onError = { throwable ->
+                _uiState.update { it.copy(message = "刷新失败：${throwable.message ?: "未知错误"}") }
+            },
+            onFinished = { it.copy(isRefreshing = false) },
+        ) {
             _uiState.update { it.copy(isRefreshing = true) }
-            try {
-                val info = biliRepository.previewVideo(album.bvid)
-                val current = albumRepository.getAlbum(albumId) ?: error("专辑不存在")
-                val tracks = albumRepository.getTracks(albumId)
-                albumRepository.updateAlbum(refreshedAlbum(current, info, tracks))
-                _uiState.update { it.copy(message = "视频信息已刷新") }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (throwable: Exception) {
-                _uiState.update {
-                    it.copy(message = "刷新失败：${throwable.message ?: "未知错误"}")
-                }
-            } finally {
-                _uiState.update { it.copy(isRefreshing = false) }
-            }
+            val info = biliRepository.previewVideo(album.bvid)
+            val current = albumRepository.getAlbum(albumId) ?: error("专辑不存在")
+            val tracks = albumRepository.getTracks(albumId)
+            albumRepository.updateAlbum(refreshedAlbum(current, info, tracks))
+            _uiState.update { it.copy(message = "视频信息已刷新") }
         }
     }
 
@@ -343,24 +333,35 @@ class AlbumDetailViewModel(
     fun deleteAlbum() {
         if (_uiState.value.run { isDeleting || isCaching || isRemovingCache }) return
         _uiState.update { it.copy(isDeleting = true, deleteError = null) }
+        launchStateTask(
+            onError = { throwable ->
+                _uiState.update { it.copy(deleteError = "删除失败：${throwable.message ?: "未知错误"}") }
+            },
+            onFinished = { it.copy(isDeleting = false) },
+        ) {
+            _uiState.value.album?.takeUnless { it.isLocal }?.let { album ->
+                // remove(album) 会按元数据 albumId 删掉该专辑所有分 P 的缓存
+                audioCacheRepository.remove(album)
+            }
+            albumRepository.deleteAlbum(albumId)
+            _uiState.update { it.copy(isDeleting = false, deleted = true) }
+        }
+    }
+
+    private fun launchStateTask(
+        onError: (Exception) -> Unit,
+        onFinished: (AlbumDetailUiState) -> AlbumDetailUiState,
+        block: suspend () -> Unit,
+    ) {
         viewModelScope.launch {
             try {
-                _uiState.value.album?.takeUnless { it.isLocal }?.let { album ->
-                    // remove(album) 会按元数据 albumId 删掉该专辑所有分 P 的缓存
-                    audioCacheRepository.remove(album)
-                }
-                albumRepository.deleteAlbum(albumId)
-                _uiState.update { it.copy(isDeleting = false, deleted = true) }
+                block()
             } catch (cancellation: CancellationException) {
-                _uiState.update { it.copy(isDeleting = false) }
                 throw cancellation
-            } catch (throwable: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isDeleting = false,
-                        deleteError = "删除失败：${throwable.message ?: "未知错误"}",
-                    )
-                }
+            } catch (error: Exception) {
+                onError(error)
+            } finally {
+                _uiState.update(onFinished)
             }
         }
     }
@@ -408,23 +409,13 @@ class AlbumDetailViewModel(
         when (pick) {
             is CoverPick.LocalImage -> {
                 if (pick.bytes.isEmpty()) throw IllegalStateException("读取到的图片为空")
-                val path = albumCoverRepository.saveAlbumCover(albumId, pick.bytes)
-                    ?: throw IllegalStateException("封面保存失败（图片格式不支持或存储空间不足）")
-                if (!albumRepository.updateAlbumCover(albumId, path)) {
-                    albumCoverRepository.deleteAlbumCoverFile(path)
-                    throw IllegalStateException("封面写入数据库失败")
-                }
+                applyCoverBytes(albumId, pick.bytes)
             }
 
             is CoverPick.NetEase -> {
                 val bytes = albumCoverRepository.fetchCoverBytes(pick.candidate.fullUrl)
                     ?: throw IllegalStateException("封面下载失败，请检查网络后重试")
-                val path = albumCoverRepository.saveAlbumCover(albumId, bytes)
-                    ?: throw IllegalStateException("封面保存失败（图片格式不支持或存储空间不足）")
-                if (!albumRepository.updateAlbumCover(albumId, path)) {
-                    albumCoverRepository.deleteAlbumCoverFile(path)
-                    throw IllegalStateException("封面写入数据库失败")
-                }
+                applyCoverBytes(albumId, bytes)
             }
 
             CoverPick.RestoreBilibili -> {
@@ -434,6 +425,15 @@ class AlbumDetailViewModel(
                 // 写库成功后再删旧文件，避免旧封面丢失但数据库还没恢复
                 albumCoverRepository.deleteAlbumCoverFile(oldLocalPath)
             }
+        }
+    }
+
+    private suspend fun applyCoverBytes(albumId: Long, bytes: ByteArray) {
+        val path = albumCoverRepository.saveAlbumCover(albumId, bytes)
+            ?: throw IllegalStateException("封面保存失败（图片格式不支持或存储空间不足）")
+        if (!albumRepository.updateAlbumCover(albumId, path)) {
+            albumCoverRepository.deleteAlbumCoverFile(path)
+            throw IllegalStateException("封面写入数据库失败")
         }
     }
 
