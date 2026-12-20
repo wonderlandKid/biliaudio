@@ -114,36 +114,23 @@ class ImportViewModel(
         return true
     }
 
-    fun updateBvAlbumTitle(text: String) {
-        _uiState.update { it.copy(bv = it.bv.copy(albumTitle = text, titleEdited = true)) }
-    }
+    internal fun updateTitle(source: ImportReviewSource, text: String) =
+        updatePreviewDraft(source) { it.copy(albumTitle = text, titleEdited = true) }
 
-    fun updateBvArtist(text: String) {
-        _uiState.update { it.copy(bv = it.bv.copy(artist = text, artistEdited = true)) }
-    }
+    internal fun updateArtist(source: ImportReviewSource, text: String) =
+        updatePreviewDraft(source) { it.copy(artist = text, artistEdited = true) }
 
-    /** 切换整段/多 P 导入方式。 */
-    fun updateBvImportMode(mode: ImportMode) {
-        _uiState.update { it.copy(bv = it.bv.copy(importMode = mode)) }
-    }
+    internal fun updateImportMode(source: ImportReviewSource, mode: ImportMode) =
+        updatePreviewDraft(source) { it.copy(importMode = mode) }
 
-    /** 更新 BV 预览里的分曲文本，并实时解析成分割点。 */
-    fun updateBvSplitTimeFormat(format: SplitTextParser.TimeFormat) {
-        _uiState.update { it.copy(bv = it.bv.withSplitTimeFormat(format)) }
-    }
+    internal fun updateSplitTimeFormat(source: ImportReviewSource, format: SplitTextParser.TimeFormat) =
+        updatePreviewDraft(source) { it.withSplitTimeFormat(format) }
 
-    fun updateSearchPreviewSplitTimeFormat(format: SplitTextParser.TimeFormat) {
-        updateSearchPreview { it.withSplitTimeFormat(format) }
-    }
+    internal fun updateSplitText(source: ImportReviewSource, text: String) =
+        updatePreviewDraft(source) { it.withSplitText(text) }
 
-    fun updateBvSplitText(text: String) {
-        _uiState.update { it.copy(bv = it.bv.withSplitText(text)) }
-    }
-
-    /** 更新 BV 预览里选中的待应用封面（null = 恢复使用 B 站封面）。 */
-    fun updateBvPendingCover(pick: CoverPick?) {
-        _uiState.update { it.copy(bv = it.bv.copy(pendingCover = pick)) }
-    }
+    internal fun updatePendingCover(source: ImportReviewSource, pick: CoverPick?) =
+        updatePreviewDraft(source) { it.copy(pendingCover = pick) }
 
     /** 解析 BV 号 / 链接，成功后展示可编辑的预览卡片。 */
     fun parseBvInput() {
@@ -154,7 +141,7 @@ class ImportViewModel(
             _uiState.update { it.copy(bv = it.bv.copy(parseError = "请输入 BV 号或视频链接")) }
             return
         }
-        updatePreviewDraft(PreviewSlot.BV) {
+        updatePreviewDraft(ImportReviewSource.BV) {
             it.copy(
                 isParsing = true,
                 parseError = null,
@@ -163,14 +150,7 @@ class ImportViewModel(
                 info = null,
             )
         }
-        launchPreview(PreviewSlot.BV, draft, input)
-    }
-
-    /** 把当前预览导入为一张专辑（SINGLE_VIDEO 模式）。 */
-    fun importBv() {
-        val state = _uiState.value.bv
-        val info = state.info ?: return
-        importVideoDraft(PreviewSlot.BV, state, info)
+        launchPreview(ImportReviewSource.BV, draft, input)
     }
 
     /** 清空 BV Tab 的输入与预览（成功卡片上的「再导入一个」）。 */
@@ -402,38 +382,10 @@ class ImportViewModel(
     fun retrySearchPreview() {
         val draft = _uiState.value.searchPreview ?: return
         if (draft.isParsing || draft.isImporting) return
-        updatePreviewDraft(PreviewSlot.SEARCH) {
+        updatePreviewDraft(ImportReviewSource.SEARCH) {
             it.copy(isParsing = true, parseError = null, info = null, importedAlbumId = null)
         }
-        launchPreview(PreviewSlot.SEARCH, draft, draft.input)
-    }
-
-    fun updateSearchPreviewTitle(text: String) {
-        updateSearchPreview { it.copy(albumTitle = text, titleEdited = true) }
-    }
-
-    fun updateSearchPreviewArtist(text: String) {
-        updateSearchPreview { it.copy(artist = text, artistEdited = true) }
-    }
-
-    fun updateSearchPreviewImportMode(mode: ImportMode) {
-        updateSearchPreview { it.copy(importMode = mode) }
-    }
-
-    /** 更新搜索预览里的分曲文本，并实时解析成分割点。 */
-    fun updateSearchPreviewSplitText(text: String) {
-        updateSearchPreview { it.withSplitText(text) }
-    }
-
-    /** 更新搜索预览里选中的待应用封面（null = 恢复使用 B 站封面）。 */
-    fun updateSearchPreviewPendingCover(pick: CoverPick?) {
-        updateSearchPreview { it.copy(pendingCover = pick) }
-    }
-
-    fun importSearchPreview() {
-        val state = _uiState.value.searchPreview ?: return
-        val info = state.info ?: return
-        importVideoDraft(PreviewSlot.SEARCH, state, info)
+        launchPreview(ImportReviewSource.SEARCH, draft, draft.input)
     }
 
     fun dismissSearchPreview() {
@@ -445,66 +397,47 @@ class ImportViewModel(
     // BV / 搜索草稿的共用异步流程
     // ------------------------------------------------------------------
 
-    private enum class PreviewSlot(
-        val editedLogPrefix: String,
-        val staleLogLabel: String,
-    ) {
-        BV(editedLogPrefix = "preview", staleLogLabel = "bv preview"),
-        SEARCH(editedLogPrefix = "search preview", staleLogLabel = "search preview"),
+    private fun previewTracker(slot: ImportReviewSource): PreviewRequestTracker = when (slot) {
+        ImportReviewSource.BV -> bvPreviewRequests
+        ImportReviewSource.SEARCH -> searchPreviewRequests
     }
 
-    private fun previewTracker(slot: PreviewSlot): PreviewRequestTracker = when (slot) {
-        PreviewSlot.BV -> bvPreviewRequests
-        PreviewSlot.SEARCH -> searchPreviewRequests
+    private fun updatePreviewDraft(slot: ImportReviewSource, transform: (VideoImportState) -> VideoImportState) {
+        _uiState.update { it.updateDraft(slot, transform) }
     }
 
-    private fun readPreviewDraft(slot: PreviewSlot): VideoImportState? = when (slot) {
-        PreviewSlot.BV -> _uiState.value.bv
-        PreviewSlot.SEARCH -> _uiState.value.searchPreview
-    }
-
-    private fun updatePreviewDraft(
-        slot: PreviewSlot,
-        transform: (VideoImportState) -> VideoImportState,
-    ) {
-        when (slot) {
-            PreviewSlot.BV -> _uiState.update { it.copy(bv = transform(it.bv)) }
-            PreviewSlot.SEARCH -> updateSearchPreview(transform)
-        }
-    }
-
-    private fun launchPreview(slot: PreviewSlot, draft: VideoImportState, input: String) {
+    private fun launchPreview(slot: ImportReviewSource, draft: VideoImportState, input: String) {
         val tracker = previewTracker(slot)
         val request = tracker.begin(draft.draftId)
         val job = viewModelScope.launch {
             try {
                 val (info, chapters) = fetchVideoPreview(input)
-                val current = readPreviewDraft(slot)
+                val current = _uiState.value.draft(slot)
                 if (current != null && tracker.isCurrent(request, current)) {
                     if (current.titleEdited || current.artistEdited) {
                         Diag.log(
                             "Import",
-                            "${slot.editedLogPrefix} keeps edited fields draft=${request.draftId}",
+                            "$slot keeps edited fields draft=${request.draftId}",
                         )
                     }
                     updatePreviewDraft(slot) { it.withPreviewInfo(info, chapters) }
                 } else {
-                    Diag.log("Import", "ignore stale ${slot.staleLogLabel}")
+                    Diag.log("Import", "ignore stale $slot preview")
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                val current = readPreviewDraft(slot)
+                val current = _uiState.value.draft(slot)
                 if (current != null && tracker.isCurrent(request, current)) {
                     updatePreviewDraft(slot) { it.withPreviewError(friendlyError(t)) }
                 } else {
-                    Diag.log("Import", "ignore stale ${slot.staleLogLabel} error")
+                    Diag.log("Import", "ignore stale $slot preview error")
                 }
             }
         }
         when (slot) {
-            PreviewSlot.BV -> bvPreviewJob = job
-            PreviewSlot.SEARCH -> searchPreviewJob = job
+            ImportReviewSource.BV -> bvPreviewJob = job
+            ImportReviewSource.SEARCH -> searchPreviewJob = job
         }
     }
 
@@ -513,7 +446,9 @@ class ImportViewModel(
         return info to biliRepository.previewChapters(info)
     }
 
-    private fun importVideoDraft(slot: PreviewSlot, state: VideoImportState, info: BiliVideoInfo) {
+    internal fun importVideoDraft(slot: ImportReviewSource) {
+        val state = _uiState.value.draft(slot) ?: return
+        val info = state.info ?: return
         val pendingCover = state.pendingCover
         // 分曲文本非空但识别 0 个分割点：禁止导入并提示
         state.splitError?.let { message ->
@@ -564,17 +499,6 @@ class ImportViewModel(
             } catch (t: Throwable) {
                 updatePreviewDraft(slot) { it.copy(isImporting = false, importError = friendlyError(t)) }
             }
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // 内部工具
-    // ------------------------------------------------------------------
-
-    private fun updateSearchPreview(transform: (VideoImportState) -> VideoImportState) {
-        _uiState.update { state ->
-            val current = state.searchPreview ?: return@update state
-            state.copy(searchPreview = transform(current))
         }
     }
 }

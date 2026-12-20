@@ -145,3 +145,21 @@ data class ImportUiState(
     /** 搜索结果预览（非空时弹出底部预览面板） */
     val searchPreview: VideoImportState? = null,
 )
+
+internal enum class ImportReviewSource { BV, SEARCH }
+
+internal fun ImportUiState.draft(source: ImportReviewSource) = when (source) {
+    ImportReviewSource.BV -> bv
+    ImportReviewSource.SEARCH -> searchPreview
+}
+
+internal fun ImportUiState.updateDraft(
+    source: ImportReviewSource,
+    transform: (VideoImportState) -> VideoImportState,
+): ImportUiState {
+    val current = draft(source) ?: return this
+    return when (source) {
+        ImportReviewSource.BV -> copy(bv = transform(current))
+        ImportReviewSource.SEARCH -> copy(searchPreview = transform(current))
+    }
+}

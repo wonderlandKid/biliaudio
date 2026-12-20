@@ -97,7 +97,6 @@ internal fun importViewModel(
     )
 }
 
-internal enum class ImportReviewSource { BV, SEARCH }
 
 @Composable
 internal fun ImportScreen(

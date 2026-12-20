@@ -130,6 +130,8 @@ class SplitEditorViewModel(
             _uiState.update {
                 it.copy(isLoading = false, album = album, segments = drafts)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (throwable: Exception) {
             _uiState.update {
                 it.copy(
@@ -141,14 +143,10 @@ class SplitEditorViewModel(
     }
 
     private suspend fun observePlayback() {
-        playbackController.state.collect { playback ->
-            val isThisAlbum = playback.currentAlbumId == albumId && playback.queue.isNotEmpty()
-            _uiState.update {
-                it.copy(
-                    isAlbumInPlayer = isThisAlbum,
-                    albumPositionMs = if (isThisAlbum) playback.albumPositionMs else 0L,
-                )
-            }
+        playbackController.state.map { playback ->
+            playback.albumPositionMs.takeIf { playback.currentAlbumId == albumId && playback.queue.isNotEmpty() }
+        }.distinctUntilChanged().collect { position ->
+            _uiState.update { it.copy(isAlbumInPlayer = position != null, albumPositionMs = position ?: 0L) }
         }
     }
 

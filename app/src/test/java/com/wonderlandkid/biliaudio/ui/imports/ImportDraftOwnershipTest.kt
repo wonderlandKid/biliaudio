@@ -18,6 +18,17 @@ import org.junit.Test
  */
 class ImportDraftOwnershipTest {
 
+    @Test
+    fun editsStayWithTheirSourceAndCannotRecreateADismissedPreview() {
+        val initial = ImportUiState(searchPreview = VideoImportState())
+        val edited = initial.updateDraft(ImportReviewSource.SEARCH) { it.copy(artist = "搜索") }
+            .updateDraft(ImportReviewSource.BV) { it.copy(artist = "链接") }
+        assertEquals("搜索", edited.draft(ImportReviewSource.SEARCH)?.artist)
+        assertEquals("链接", edited.draft(ImportReviewSource.BV)?.artist)
+        val closed = edited.copy(searchPreview = null)
+        assertEquals(closed, closed.updateDraft(ImportReviewSource.SEARCH) { error("已关闭") })
+    }
+
     private fun info(
         title: String = "【官方 MV】Never Gonna Give You Up - Rick Astley",
         ownerName: String = "索尼音乐中国",

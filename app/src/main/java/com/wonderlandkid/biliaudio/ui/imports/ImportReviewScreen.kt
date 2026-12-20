@@ -35,7 +35,7 @@ internal fun ImportReviewScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val fromBv = source == ImportReviewSource.BV
-    val draft = if (fromBv) state.bv else state.searchPreview
+    val draft = state.draft(source)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -44,7 +44,7 @@ internal fun ImportReviewScreen(
 
     val requestBack: () -> Unit = {
         val current = viewModel.uiState.value
-        val importing = (if (fromBv) current.bv else current.searchPreview)?.isImporting == true
+        val importing = current.draft(source)?.isImporting == true
         if (importing) {
             scope.launch { snackbar.showSnackbar("专辑正在导入，请稍候") }
         } else {
@@ -82,12 +82,12 @@ internal fun ImportReviewScreen(
                 draft.info != null -> VideoPreviewCard(
                     state = draft,
                     draftKey = "${source.name}:${draft.draftId}",
-                    onAlbumTitleChange = if (fromBv) viewModel::updateBvAlbumTitle else viewModel::updateSearchPreviewTitle,
-                    onArtistChange = if (fromBv) viewModel::updateBvArtist else viewModel::updateSearchPreviewArtist,
-                    onSplitTextChange = if (fromBv) viewModel::updateBvSplitText else viewModel::updateSearchPreviewSplitText,
+                    onAlbumTitleChange = { viewModel.updateTitle(source, it) },
+                    onArtistChange = { viewModel.updateArtist(source, it) },
+                    onSplitTextChange = { viewModel.updateSplitText(source, it) },
                     splitTimeFormat = draft.splitTimeFormat,
-                    onSplitTimeFormatChange = if (fromBv) viewModel::updateBvSplitTimeFormat else viewModel::updateSearchPreviewSplitTimeFormat,
-                    onImportModeChange = if (fromBv) viewModel::updateBvImportMode else viewModel::updateSearchPreviewImportMode,
+                    onSplitTimeFormatChange = { viewModel.updateSplitTimeFormat(source, it) },
+                    onImportModeChange = { viewModel.updateImportMode(source, it) },
                     onOpenVideo = {
                         if (!openBiliVideo(context, draft.info)) {
                             scope.launch { snackbar.showSnackbar("无法打开视频，请安装 B 站客户端或浏览器") }
@@ -99,7 +99,7 @@ internal fun ImportReviewScreen(
                     },
                     onImport = {
                         focus.clearFocus()
-                        if (fromBv) viewModel.importBv() else viewModel.importSearchPreview()
+                        viewModel.importVideoDraft(source)
                     },
                 )
                 else -> EmptyReview(onBack)
@@ -116,7 +116,7 @@ internal fun ImportReviewScreen(
             allowRestoreBilibili = false,
             onDismiss = { showCoverPicker = false },
             onPick = { pick ->
-                if (fromBv) viewModel.updateBvPendingCover(pick) else viewModel.updateSearchPreviewPendingCover(pick)
+                viewModel.updatePendingCover(source, pick)
                 showCoverPicker = false
             },
         )
