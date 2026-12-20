@@ -11,6 +11,9 @@ import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import com.wonderlandkid.biliaudio.player.LatestTask
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,7 +34,7 @@ import kotlinx.coroutines.withContext
  * - 单飞加载：只有这里读仓库/在线匹配/写库，页面和桌面消费者共享 [uiState]；
  * - 按需激活：[acquire] 的消费者为 0 时停止跟踪播放与加载，本地歌词变更只记脏、不搜索；
  *   状态保留，最后一个消费者退出后仍可读取，重新激活时再补加载；
- * - 迟到校验：generation + 完整 [LyricsTrackKey]，空 UID 曲目不会被同专辑其他曲目误认。
+ * - 迟到校验：切歌时取消加载和搜索，发布前检查所属任务。用户写入另按曲目键保存。
  */
 class CurrentLyricsSession(
     private val scope: CoroutineScope,
@@ -56,9 +59,8 @@ class CurrentLyricsSession(
     private val lock = Any()
     private var consumers = 0
     private var trackingJob: Job? = null
-    private var loadJob: Job? = null
-    private var searchJob: Job? = null
-    private var generation = 0L
+    private val loading = LatestTask(scope)
+    private val searching = LatestTask(scope)
     private var currentKey: LyricsTrackKey? = null
     private var needsReload = false
     private var activeStoredUid: String? = null
@@ -122,13 +124,10 @@ class CurrentLyricsSession(
         trackingJob?.cancel()
         trackingJob = null
         val state = _uiState.value
-        if (state.isLoading || state.isSearching || loadJob?.isActive == true || searchJob?.isActive == true) {
+        if (state.isLoading || state.isSearching || loading.isActive || searching.isActive) {
             needsReload = true
         }
-        loadJob?.cancel()
-        loadJob = null
-        searchJob?.cancel()
-        searchJob = null
+        cancelRequests()
     }
 
     private fun startTrackingLocked() {
@@ -166,7 +165,7 @@ class CurrentLyricsSession(
             needsReload = true
             return
         }
-        val version = beginTrack(key)
+        beginTrack(key)
         _uiState.value = LyricsUiState(
             trackUid = key.uid,
             trackId = key.trackId,
@@ -175,14 +174,14 @@ class CurrentLyricsSession(
             isLoading = true,
             message = _uiState.value.message.takeIf { keepMessage },
         )
-        loadJob = scope.launch {
+        loading.launch {
             try {
-                resolveLyrics(key, version)
+                resolveLyrics(key)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Diag.log(TAG, "load lyrics failed: ${e.javaClass.simpleName}: ${e.message}", e)
-                updateIfCurrent(version, key) {
+                publish {
                     it.copy(
                         isLoading = false,
                         isSearching = false,
@@ -210,9 +209,9 @@ class CurrentLyricsSession(
         }
     }
 
-    private suspend fun resolveLyrics(key: LyricsTrackKey, version: Long) {
+    private suspend fun resolveLyrics(key: LyricsTrackKey) {
         val storedEntry = readStored(key)
-        if (!isCurrent(version, key)) return
+        currentCoroutineContext().ensureActive()
         activeStoredUid = storedEntry?.second
         val stored = storedEntry?.first
 
@@ -227,12 +226,12 @@ class CurrentLyricsSession(
             ownPreference = ownPreference,
             preference = sourcePreferences::preference,
         )
-        updateIfCurrent(version, key) {
+        publish {
             it.copy(localSourceName = local?.sourceName, prefersOnline = prefersOnline, delayMs = stored?.delayMs ?: 0L)
         }
 
         if (stored != null && stored.suppressed) {
-            updateIfCurrent(version, key) {
+            publish {
                 it.copy(
                     isLoading = false,
                     parsed = null,
@@ -251,9 +250,9 @@ class CurrentLyricsSession(
         val wrongLiveVersion = key.isOutdatedLiveStored(stored)
         if (!prefersOnline && !wrongLiveVersion && stored != null && stored.rawLyrics.isNotBlank()) {
             val parsed = parseForDisplay(stored.rawLyrics)
-            if (!isCurrent(version, key)) return
+            currentCoroutineContext().ensureActive()
             if (parsed.lines.isNotEmpty()) {
-                updateIfCurrent(version, key) {
+                publish {
                     it.copy(
                         isLoading = false,
                         parsed = parsed,
@@ -278,7 +277,7 @@ class CurrentLyricsSession(
             if (candidate != null) {
                 val parsed = parseForDisplay(candidate.rawLyrics)
                 if (parsed.lines.isNotEmpty()) {
-                    updateIfCurrent(version, key) {
+                    publish {
                         it.copy(
                             isLoading = false,
                             parsed = parsed,
@@ -298,20 +297,20 @@ class CurrentLyricsSession(
         }
 
         // 无快照（或快照解析失败）→ 自动在线匹配
-        updateIfCurrent(version, key) { it.copy(isSearching = true) }
-        searchAndApplyAuto(key, version)
+        publish { it.copy(isSearching = true) }
+        searchAndApplyAuto(key)
     }
 
     /**
      * 自动在线匹配：清洗标题（去掉分曲序号/「专辑_01_」前缀）→ 搜索 → 按时长/标题挑最佳候选 →
      * 保存并解析。艺术家可能是 UP 主，需要保留纯曲名兜底。
      */
-    private suspend fun searchAndApplyAuto(key: LyricsTrackKey, version: Long) {
+    private suspend fun searchAndApplyAuto(key: LyricsTrackKey) {
         val pool = searchCandidatePool(key)
-        if (!isCurrent(version, key)) return
+        currentCoroutineContext().ensureActive()
 
         if (pool.failed && pool.candidates.isEmpty()) {
-            updateIfCurrent(version, key) {
+            publish {
                 it.copy(
                     isLoading = false,
                     isSearching = false,
@@ -329,7 +328,7 @@ class CurrentLyricsSession(
         val matched = restored ?: pool.matched
         if (matched != null) {
             val parsed = parseForDisplay(matched.rawLyrics)
-            if (!isCurrent(version, key)) return
+            currentCoroutineContext().ensureActive()
             if (parsed.lines.isNotEmpty()) {
                 val saved = ioOrNull {
                     lyricsRepository.save(
@@ -340,13 +339,13 @@ class CurrentLyricsSession(
                         isManual = false,
                     )
                 }
-                if (!isCurrent(version, key)) return
+                currentCoroutineContext().ensureActive()
                 activeStoredUid = key.uid
                 if (saved?.sourceType == LyricSourceType.ONLINE && saved.rawLyrics == matched.rawLyrics) {
                     sourcePreferences.setCandidateId(key.uid, matched.id)
                 }
                 Diag.log(TAG, "auto matched uid=${key.uid} source=${matched.sourceLabel()}")
-                updateIfCurrent(version, key) {
+                publish {
                     it.copy(
                         isLoading = false,
                         isSearching = false,
@@ -369,7 +368,7 @@ class CurrentLyricsSession(
             }
         }
 
-        updateIfCurrent(version, key) {
+        publish {
             it.copy(
                 isLoading = false,
                 isSearching = false,
@@ -395,9 +394,7 @@ class CurrentLyricsSession(
 
     /** 手动重新搜索在线歌词（不清空当前已展示的歌词）。 */
     fun searchOnline(manual: Boolean = true) {
-        val key = matchedTrackKey()?.takeIf { it.uid.isNotBlank() } ?: return
-        val version = generation
-        searchJob?.cancel()
+        val key = activeKey() ?: return
         _uiState.update {
             it.copy(
                 isSearching = true,
@@ -405,11 +402,10 @@ class CurrentLyricsSession(
                 isLoading = manual && it.parsed == null && !it.suppressed,
             )
         }
-        searchJob = scope.launch {
+        searching.launch {
             try {
                 val pool = searchCandidatePool(key)
-                if (!isCurrent(version, key)) return@launch
-                updateIfCurrent(version, key) {
+                publish {
                     it.copy(
                         isLoading = false,
                         isSearching = false,
@@ -433,7 +429,7 @@ class CurrentLyricsSession(
                 throw e
             } catch (e: Exception) {
                 Diag.log(TAG, "manual search failed uid=${key.uid}: ${e.javaClass.simpleName}: ${e.message}", e)
-                updateIfCurrent(version, key) {
+                publish {
                     it.copy(
                         isLoading = false,
                         isSearching = false,
@@ -446,21 +442,20 @@ class CurrentLyricsSession(
 
     /** 用户在来源面板选中某个在线候选：保存为手动歌词（清掉关闭状态）并立即展示。 */
     fun selectCandidate(candidate: OnlineLyricCandidate) {
-        val key = currentKey ?: return
-        if (key.uid.isBlank()) return
+        val key = activeKey() ?: return
         val uid = key.uid
         val delayMs = _uiState.value.delayMs
-        val version = supersedePendingLoads()
-        loadJob = scope.launch {
+        searching.cancel()
+        loading.launch {
             try {
                 val parsed = parseForDisplay(candidate.rawLyrics)
                 if (parsed.lines.isEmpty()) {
-                    updateIfCurrent(version, key) {
+                    publish {
                         it.copy(isLoading = false, isSearching = false, message = "歌词为空或无法解析")
                     }
                     return@launch
                 }
-                if (!isCurrent(version, key)) return@launch
+                ensureActive()
 
                 // 当前读的是旧共享本地行时，先把本地原文复制到本曲 own key，
                 // 再记录在线偏好/候选；绝不 resume 旧共享行，避免解除其他曲目的关闭状态。
@@ -485,7 +480,7 @@ class CurrentLyricsSession(
                         isManual = true,
                     )
                 }
-                if (!isCurrent(version, key)) return@launch
+                ensureActive()
                 activeStoredUid = uid
                 val local = saved.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE }
                 if (local != null) {
@@ -494,7 +489,7 @@ class CurrentLyricsSession(
                 }
                 sourcePreferences.setCandidateId(uid, candidate.id)
                 Diag.log(TAG, "manual select uid=$uid source=${candidate.sourceLabel()}")
-                updateIfCurrent(version, key) {
+                publish {
                     it.copy(
                         isLoading = false,
                         isSearching = false,
@@ -516,7 +511,7 @@ class CurrentLyricsSession(
                 skipNextLocalUpdateUid = null
                 if (e is CancellationException) throw e
                 Diag.log(TAG, "select candidate failed", e)
-                updateIfCurrent(version, key) {
+                publish {
                     it.copy(isLoading = false, isSearching = false, message = "歌词保存失败，请重试")
                 }
             }
@@ -525,24 +520,15 @@ class CurrentLyricsSession(
 
     /** 调整歌词偏移（毫秒，正数 = 歌词提前显示），立即生效并持久化。 */
     fun adjustOffset(deltaMs: Long) {
-        val state = _uiState.value
-        activeKey(state) ?: return
-        val newDelay = (state.delayMs + deltaMs).coerceIn(MIN_OFFSET_MS, MAX_OFFSET_MS)
-        if (newDelay == state.delayMs) return
-        applyOffset(newDelay)
+        applyOffset((_uiState.value.delayMs + deltaMs).coerceIn(MIN_OFFSET_MS, MAX_OFFSET_MS))
     }
 
-    /** 重置偏移为 0。 */
-    fun resetOffset() {
-        val state = _uiState.value
-        activeKey(state) ?: return
-        if (state.delayMs == 0L) return
-        applyOffset(0L)
-    }
+    fun resetOffset() = applyOffset(0L)
 
     private fun applyOffset(delayMs: Long) {
-        val key = currentKey ?: return
-        if (key.uid.isBlank()) return
+        val state = _uiState.value
+        val key = activeKey(state) ?: return
+        if (state.delayMs == delayMs) return
         val storageUid = activeStoredUid ?: key.uid
         _uiState.update { it.copy(delayMs = delayMs) }
         scope.launch {
@@ -574,7 +560,7 @@ class CurrentLyricsSession(
     /** 发起导入时绑定当前曲；返回 null 表示没有可导入的曲目。 */
     fun beginLocalImport(): LyricsImportTarget? {
         val state = _uiState.value
-        val key = matchedTrackKey(state)?.takeIf { it.uid.isNotBlank() } ?: return null
+        val key = activeKey(state) ?: return null
         return LyricsImportTarget(key, state.delayMs)
     }
 
@@ -584,7 +570,7 @@ class CurrentLyricsSession(
      */
     fun importLocal(target: LyricsImportTarget, raw: String, name: String) {
         val key = target.key
-        if (currentKey != key || _uiState.value.trackId != key.trackId) {
+        if (activeKey() != key) {
             notify("曲目已切换，已取消导入")
             return
         }
@@ -609,7 +595,7 @@ class CurrentLyricsSession(
 
     fun suppress() {
         val key = activeKey() ?: return
-        supersedePendingLoads()
+        cancelRequests()
         _uiState.update {
             it.copy(
                 isLoading = false,
@@ -642,8 +628,7 @@ class CurrentLyricsSession(
 
     /** 恢复歌词时保留已导入的原文。 */
     fun restoreAuto() {
-        val key = currentKey ?: return
-        if (key.uid.isBlank()) return
+        val key = activeKey() ?: return
         val storageUid = activeStoredUid ?: key.uid
         scope.launch {
             try {
@@ -675,42 +660,24 @@ class CurrentLyricsSession(
     // 内部工具
     // ------------------------------------------------------------------
 
-    private fun isCurrent(version: Long, key: LyricsTrackKey): Boolean =
-        version == generation && currentKey == key
+    private fun activeKey(state: LyricsUiState = _uiState.value): LyricsTrackKey? =
+        currentKey?.takeIf { it.uid.isNotBlank() && it.trackId == state.trackId && it.uid == state.trackUid }
 
-    private fun matchedTrackKey(state: LyricsUiState = _uiState.value): LyricsTrackKey? {
-        val key = currentKey ?: return null
-        if (state.trackId != key.trackId) return null
-        return key
+    private fun cancelRequests() {
+        loading.cancel()
+        searching.cancel()
     }
 
-    private fun activeKey(state: LyricsUiState = _uiState.value): LyricsTrackKey? {
-        val key = matchedTrackKey(state) ?: return null
-        if (key.uid.isBlank() || state.trackUid != key.uid) return null
-        return key
-    }
-
-    private fun supersedePendingLoads(): Long {
-        val version = ++generation
-        loadJob?.cancel()
-        searchJob?.cancel()
-        return version
-    }
-
-    private fun beginTrack(key: LyricsTrackKey): Long {
-        val version = supersedePendingLoads()
+    private fun beginTrack(key: LyricsTrackKey) {
+        cancelRequests()
         currentKey = key
         needsReload = false
         activeStoredUid = null
-        return version
     }
 
-    private fun updateIfCurrent(
-        version: Long,
-        key: LyricsTrackKey,
-        transform: (LyricsUiState) -> LyricsUiState,
-    ) {
-        if (isCurrent(version, key)) _uiState.update(transform)
+    private suspend fun publish(transform: (LyricsUiState) -> LyricsUiState) {
+        currentCoroutineContext().ensureActive()
+        _uiState.update(transform)
     }
 
     private suspend fun <T> ioOrNull(block: suspend () -> T): T? =
