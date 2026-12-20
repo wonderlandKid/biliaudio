@@ -19,6 +19,7 @@ internal fun PlaybackQueue.initialState(
     repeatMode: RepeatMode,
     shuffle: Boolean,
     previewOwner: String? = null,
+    discontinuityCount: Long = 0L,
     isPlaying: Boolean = false,
     isLoading: Boolean = false,
     playWhenReady: Boolean = false,
@@ -26,6 +27,7 @@ internal fun PlaybackQueue.initialState(
     val entry = entries[index]
     return PlaybackState(
         previewOwner = previewOwner,
+        positionDiscontinuitySeq = discontinuityCount,
         currentTrack = entry.track,
         currentAlbumId = entry.albumId,
         queue = entries,

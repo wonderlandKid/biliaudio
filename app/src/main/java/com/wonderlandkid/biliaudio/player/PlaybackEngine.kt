@@ -33,7 +33,6 @@ import com.wonderlandkid.biliaudio.data.repository.PlaybackStatsRepository
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -190,8 +189,7 @@ class PlaybackEngine internal constructor(
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
     private var queue = PlaybackQueue.Empty
-    private var operationJob: Job? = null
-    private var progressJob: Job? = null
+    private val preparation = LatestTask(scope)
     /** 当前曲目是否已经因播放错误强制刷新过一次（每条曲目最多一次）。 */
     private var retriedForCurrentItem = false
     /** 当前曲目是否已经因 FLAC 输入缓冲不足切到普通音质（每条曲目最多一次）。 */
@@ -211,7 +209,7 @@ class PlaybackEngine internal constructor(
     private var itemReadyLogged = false
     private var itemBufferingLogged = false
     /** 播放器位置离散事件（seek/循环等）序号，随播放状态一起发布给歌词时钟。 */
-    private var positionDiscontinuitySeq = 0L
+    private var discontinuityCount = 0L
     /** 前台播放服务是否已拉起过（避免重复日志）。 */
     private var serviceStartLogged = false
 
@@ -296,15 +294,10 @@ class PlaybackEngine internal constructor(
             if (_state.value.showPause) pause() else resumeRestoredSession()
             return
         }
-        if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
+        if (player.playbackState == Player.STATE_ENDED ||
+            (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0)
+        ) {
             play()
-            return
-        }
-        if (player.playbackState == Player.STATE_ENDED) {
-            Diag.log(TAG, "cmd togglePlayPause → replay from start index=${player.currentMediaItemIndex}")
-            player.seekToDefaultPosition(0)
-            player.play()
-            ensureServiceStarted()
             return
         }
         val goingToPlay = !player.playWhenReady || fader.pauseRequested
@@ -375,15 +368,8 @@ class PlaybackEngine internal constructor(
         }
         val direction = if (forward) "next" else "previous"
         cancelPendingFlacRecovery(direction)
-        if (forward) {
-            Diag.log(
-                TAG,
-                "cmd next index=${player.currentMediaItemIndex} pos=${player.currentPosition}ms " +
-                    "shuffle=${player.shuffleModeEnabled} repeat=${player.repeatMode}",
-            )
-        } else {
-            Diag.log(TAG, "cmd previous index=${player.currentMediaItemIndex} pos=${player.currentPosition}ms")
-        }
+        Diag.log(TAG, "cmd $direction index=${player.currentMediaItemIndex} pos=${player.currentPosition}ms " +
+            "shuffle=${player.shuffleModeEnabled} repeat=${player.repeatMode}")
         val target = skipTarget(
             index = player.currentMediaItemIndex,
             count = player.mediaItemCount,
@@ -418,7 +404,7 @@ class PlaybackEngine internal constructor(
     }
 
     override fun previewDraft(draft: DraftPlayback) {
-        operationJob?.cancel()
+        preparation.cancel()
         if (beforePreview == null) {
             if (!pendingRestore) publishProgress()
             beforePreview = BeforePreview(_state.value, queue, pendingRestore)
@@ -519,13 +505,10 @@ class PlaybackEngine internal constructor(
         // 淡出期间 playWhenReady 仍为 true，切源前先兑现用户的暂停请求。
         if (fader.pauseRequested) pauseImmediately()
         val wasPlaying = player.playWhenReady
-        recovery.cancel()
+        resetSourceRecovery()
         audio.requested = source
         audio.retrySource = null
         audio.opened = null
-        retriedForCurrentItem = false
-        recoveredFromFlacBufferForCurrentItem = false
-        itemAudioOverride = null
         Diag.log(TAG, "audio source requested index=$index source=$source")
         player.stop()
         player.setMediaItems(items, index, position)
@@ -565,15 +548,14 @@ class PlaybackEngine internal constructor(
     }
     // ------------------------------------------------------------------ 队列准备
     private fun cancelQueuePreparation() {
-        operationJob?.cancel()
+        preparation.cancel()
         _state.update { it.copy(isLoading = false, playWhenReady = false) }
         Diag.log(TAG, "queue preparation cancelled pendingRestore=$pendingRestore")
     }
 
     /** 启动一次“准备队列”的任务（新的操作会取消上一次尚未完成的准备）。 */
     private fun launchOperation(autoPlay: Boolean = true, block: suspend () -> Unit) {
-        operationJob?.cancel()
-        operationJob = scope.launch {
+        preparation.launch {
             _state.update {
                 it.copy(isLoading = true, error = null, audioSource = null,
                     playWhenReady = if (pendingRestore) autoPlay else it.playWhenReady)
@@ -636,10 +618,7 @@ class PlaybackEngine internal constructor(
         queue = nextQueue
         queueSources = built.sources
         pendingRestore = false
-        recovery.cancel()
-        retriedForCurrentItem = false
-        recoveredFromFlacBufferForCurrentItem = false
-        itemAudioOverride = null
+        resetSourceRecovery()
         statsTracker.resetRecordedTrack(if (restoring) entries[safeIndex].track.id else null)
         itemStartedAtMs = System.currentTimeMillis()
         itemReadyLogged = false
@@ -663,6 +642,7 @@ class PlaybackEngine internal constructor(
             repeatMode = player.repeatMode.toAppRepeatMode(),
             shuffle = player.shuffleModeEnabled,
             previewOwner = preview?.owner,
+            discontinuityCount = discontinuityCount,
             isPlaying = player.isPlaying,
             isLoading = player.playbackState == Player.STATE_BUFFERING,
             playWhenReady = player.playWhenReady,
@@ -690,7 +670,7 @@ class PlaybackEngine internal constructor(
     /** 冷启动恢复上次会话状态（暂停态）；不解析音频流，用户播放/切歌/seek 时再由 resume 准备。 */
     private fun restoreLastSession() {
         val session = sessionStore.load() ?: return
-        operationJob = scope.launch {
+        preparation.launch {
             try {
                 val album = readAlbum(session.albumId)
                 if (album == null) {
@@ -751,8 +731,7 @@ class PlaybackEngine internal constructor(
 
     // ------------------------------------------------------------------ 状态同步
     private fun startProgressTicker() {
-        progressJob?.cancel()
-        progressJob = scope.launch {
+        scope.launch {
             while (isActive) {
                 if (player.isPlaying) {
                     publishProgress()
@@ -774,32 +753,27 @@ class PlaybackEngine internal constructor(
     private fun currentAudioSource() =
         player.currentMediaItem?.localConfiguration?.uri?.let { queueSources[it]?.opened }
 
-    private fun publishProgress() {
-        val entry = queue.entries.getOrNull(player.currentMediaItemIndex) ?: return
-        val position = player.currentPosition.coerceIn(0L, entry.durationMs.coerceAtLeast(0L))
-        _state.update { it.withEntryProgress(entry, position) }
-    }
-
-    private fun publishCurrentItem() {
+    private fun publishProgress(itemChanged: Boolean = false) {
         val index = player.currentMediaItemIndex
         val entry = queue.entries.getOrNull(index) ?: return
         val position = player.currentPosition.coerceIn(0L, entry.durationMs.coerceAtLeast(0L))
-        _state.update {
-            it.copy(
-                currentTrack = entry.track, currentAlbumId = entry.albumId,
-                currentIndex = index, queue = queue.entries,
-            ).withEntryProgress(entry, position)
+        _state.update { state ->
+            val current = if (!itemChanged) state else state.copy(
+                currentTrack = entry.track,
+                currentAlbumId = entry.albumId,
+                currentIndex = index,
+                queue = queue.entries,
+            )
+            current.copy(
+                positionMs = position,
+                trackDurationMs = entry.durationMs,
+                albumPositionMs = PlaybackMapping.trackPositionToAlbumPosition(entry.track, position),
+                albumDurationMs = entry.albumDurationMs,
+                audioSource = currentAudioSource(),
+                positionDiscontinuitySeq = discontinuityCount,
+            )
         }
     }
-
-    private fun PlaybackState.withEntryProgress(entry: QueueEntry, position: Long): PlaybackState = copy(
-        positionMs = position,
-        trackDurationMs = entry.durationMs,
-        albumPositionMs = PlaybackMapping.trackPositionToAlbumPosition(entry.track, position),
-        albumDurationMs = entry.albumDurationMs,
-        audioSource = currentAudioSource(),
-        positionDiscontinuitySeq = positionDiscontinuitySeq,
-    )
 
     private fun ensureServiceStarted() {
         if (!serviceStartLogged) {
@@ -811,6 +785,14 @@ class PlaybackEngine internal constructor(
         }
     }
     // ------------------------------------------------------------------ 错误与重试
+    // 仅新队列和显式换源清空覆盖。单曲重播仍需保留已选的 AAC 降级。
+    private fun resetSourceRecovery() {
+        recovery.cancel()
+        retriedForCurrentItem = false
+        recoveredFromFlacBufferForCurrentItem = false
+        itemAudioOverride = null
+    }
+
     internal fun cancelPendingFlacRecovery(reason: String) {
         if (!recovery.flacPending) return
         recovery.cancel()
@@ -937,7 +919,7 @@ class PlaybackEngine internal constructor(
             itemStartedAtMs = System.currentTimeMillis()
             itemReadyLogged = false
             itemBufferingLogged = false
-            publishCurrentItem()
+            publishProgress(itemChanged = true)
             persistSession()
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                 statsTracker.recordPlayed(queue.entries.getOrNull(player.currentMediaItemIndex))
@@ -1038,7 +1020,7 @@ class PlaybackEngine internal constructor(
             if (shouldCancelFlacRecoveryOnPositionDiscontinuity(reason)) {
                 cancelPendingFlacRecovery("position discontinuity")
             }
-            positionDiscontinuitySeq++
+            discontinuityCount++
             publishProgress()
         }
     }

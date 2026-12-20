@@ -52,7 +52,8 @@ class PlaybackRestorePolicyTest {
     fun restoredTrackAndAbsolutePositionUseTheSameQueueEntry() {
         val entries = listOf(entry(10, 0, 0), entry(11, 1, 60_000))
         val queue = PlaybackQueue(entries, emptyMap(), "album:1")
-        val state = queue.initialState(1, 750, RepeatMode.ALL, shuffle = true)
+        val state = queue.initialState(1, 750, RepeatMode.ALL, shuffle = true, discontinuityCount = 3)
+        assertEquals(3L, state.positionDiscontinuitySeq)
         assertEquals(entries[1].track, state.currentTrack)
         assertEquals(60_750L, state.albumPositionMs)
         assertEquals(750L, state.positionMs)
