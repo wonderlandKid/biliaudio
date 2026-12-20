@@ -324,7 +324,7 @@ class AlbumRepositoryImpl(
                     "import KEEP_TRACKS bvid=${info.bvid} albums id=$albumId " +
                         "tracks=$trackCount durationMs=$durationMs in ${System.currentTimeMillis() - importStartMs}ms",
                 )
-                ImportResult.Success(albumId = albumId, albumTitle = albumTitle, trackCount = trackCount)
+                ImportResult.Success(albumId, albumTitle, trackCount, updatedExisting = true)
             } else {
                 val tracks = segmentSpecs.mapIndexed { index, segment ->
                     val endMs = segmentSpecs.getOrNull(index + 1)?.startMs ?: durationMs
@@ -343,7 +343,7 @@ class AlbumRepositoryImpl(
                     "import DONE bvid=${info.bvid} albums id=$albumId " +
                         "tracks=${tracks.size} durationMs=$durationMs in ${System.currentTimeMillis() - importStartMs}ms",
                 )
-                ImportResult.Success(albumId = albumId, albumTitle = albumTitle, trackCount = tracks.size)
+                ImportResult.Success(albumId, albumTitle, tracks.size, updatedExisting = existing != null)
             }
         } catch (e: ImportConflict) {
             ImportResult.Failure(input, e.message ?: "无法保留原有分曲")
@@ -450,7 +450,7 @@ class AlbumRepositoryImpl(
                 "import MULTI_PAGE DONE bvid=${info.bvid} albums id=$albumId " +
                     "pages=${pages.size} durationMs=$totalDurationMs in ${System.currentTimeMillis() - importStartMs}ms",
             )
-            ImportResult.Success(albumId = albumId, albumTitle = albumTitle, trackCount = tracks.size)
+            ImportResult.Success(albumId, albumTitle, tracks.size, updatedExisting = existing != null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

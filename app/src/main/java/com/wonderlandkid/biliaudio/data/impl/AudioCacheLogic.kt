@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.data.impl
 
+import com.wonderlandkid.biliaudio.data.model.HI_RES_AUDIO_ID
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
 
@@ -67,14 +68,7 @@ internal object AudioCacheLogic {
         }
         return groups.map { (groupKey, groupEntries) ->
             val sorted = groupEntries.sortedBy { it.cachedAtMs }
-            CachedAlbumAudio(
-                albumId = groupKey.first,
-                bvid = groupKey.second.ifBlank { sorted.first().bvid },
-                cids = sorted.map { it.cid }.distinct(),
-                bytes = sorted.sumOf { it.bytes },
-                audioQualityLabel = qualityLabel(sorted),
-                updatedAtMs = sorted.maxOfOrNull { it.cachedAtMs } ?: 0L,
-            )
+            summary(groupKey.first, groupKey.second.ifBlank { sorted.first().bvid }, sorted)
         }.sortedByDescending { it.updatedAtMs }
     }
 
@@ -127,13 +121,16 @@ internal object AudioCacheLogic {
     ): CachedAlbumAudio {
         val cachedByCid = cached.associateBy { it.cid }
         val matched = targets.mapNotNull { target -> cachedByCid[target.cid] }
-        return CachedAlbumAudio(
-            albumId = albumId,
-            bvid = bvid,
-            cids = matched.map { it.cid },
-            bytes = matched.sumOf { it.bytes },
-            audioQualityLabel = qualityLabel(matched),
-            updatedAtMs = matched.maxOfOrNull { it.cachedAtMs } ?: 0L,
-        )
+        return summary(albumId, bvid, matched)
     }
+
+    private fun summary(albumId: Long, bvid: String, entries: List<CachedAudioMeta>) = CachedAlbumAudio(
+        albumId = albumId,
+        bvid = bvid,
+        cids = entries.map { it.cid }.distinct(),
+        bytes = entries.sumOf { it.bytes },
+        audioQualityLabel = qualityLabel(entries),
+        updatedAtMs = entries.maxOfOrNull { it.cachedAtMs } ?: 0L,
+        hasStandardAudio = entries.any { it.audioQualityId != HI_RES_AUDIO_ID },
+    )
 }

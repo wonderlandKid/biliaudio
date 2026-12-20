@@ -1,7 +1,8 @@
 package com.wonderlandkid.biliaudio.di
 
 import android.content.Context
-import com.wonderlandkid.biliaudio.data.impl.LocalAlbumImporter
+import com.wonderlandkid.biliaudio.data.impl.LocalAlbumImporterImpl
+import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter
 import com.wonderlandkid.biliaudio.data.db.AppDatabase
 import com.wonderlandkid.biliaudio.data.impl.AlbumCoverRepositoryImpl
 import com.wonderlandkid.biliaudio.data.impl.AlbumRepositoryImpl
@@ -124,7 +125,7 @@ class AppContainer(context: Context) {
     /** 在线封面搜索（网易云）+ 自定义封面文件存取。 */
     val albumCoverRepository: AlbumCoverRepository = AlbumCoverRepositoryImpl(appContext)
 
-    val localAlbumImporter = LocalAlbumImporter(appContext, albumRepository, albumCoverRepository, lyricsRepository)
+    val localAlbumImporter: LocalAlbumImporter = LocalAlbumImporterImpl(appContext, albumRepository, albumCoverRepository, lyricsRepository)
 
     val authRepository: AuthRepository = AuthRepositoryImpl(
         context = appContext,

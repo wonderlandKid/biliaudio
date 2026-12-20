@@ -4,8 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.wonderlandkid.biliaudio.data.impl.LibraryArchiveCodec
-import com.wonderlandkid.biliaudio.data.impl.LocalAlbumImporter
+import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter
 import com.wonderlandkid.biliaudio.data.impl.SplitTextParser
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
@@ -66,7 +65,7 @@ class ImportViewModel(
      * 供「支持的格式」卡片展示，懒加载避免无谓构造。
      */
     val sampleSegmentJson: String by lazy {
-        runCatching { LibraryArchiveCodec().sampleSegmentJson() }
+        runCatching { libraryArchiveRepository.sampleSegmentJson() }
             .getOrDefault("")
     }
 
@@ -542,7 +541,7 @@ class ImportViewModel(
                                 pendingCover = null,
                             )
                         }
-                        _messages.tryEmit(importSuccessMessage(result.albumTitle, result.trackCount))
+                        _messages.tryEmit(result.successMessage())
                         // 封面应用失败不阻塞导入（专辑已创建成功）
                         val coverError = applyPendingCover(
                             albumId = result.albumId,

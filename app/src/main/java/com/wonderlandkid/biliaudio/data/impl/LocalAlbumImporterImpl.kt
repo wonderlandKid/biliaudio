@@ -6,15 +6,24 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.AtomicFile
+import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.LOCAL_ALBUM_SOURCE
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
-import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
+import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter
+import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter.Failure
+import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter.FolderResult
+import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter.Result
 import com.wonderlandkid.biliaudio.data.repository.LocalLyricsImport
 import com.wonderlandkid.biliaudio.data.repository.LyricsRepository
 import com.wonderlandkid.biliaudio.util.Diag
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -23,11 +32,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.File
-import java.io.FileNotFoundException
-import java.io.IOException
-import java.util.Locale
-import java.util.UUID
 
 /** 设备专用的 SAF 引用，不进入音乐库归档。 */
 internal class LocalAudioIndex(context: Context) {
@@ -64,43 +68,18 @@ internal class LocalAudioIndex(context: Context) {
     }
 }
 
-class LocalAlbumImporter(
+class LocalAlbumImporterImpl(
     private val context: Context,
     private val albums: AlbumRepository,
     private val covers: AlbumCoverRepository,
     private val lyrics: LyricsRepository,
-) {
-    data class Result(
-        val albumId: Long,
-        val title: String,
-        val trackCount: Int,
-        val alreadyImported: Boolean = false,
-        val metadataIncomplete: Boolean = false,
-    )
-
-    /** 一张专辑导入失败时保留名称，便于批量导入后逐条说明。 */
-    data class Failure(val folderName: String, val message: String)
-
-    /**
-     * 选择专辑文件夹时 [albums] 只有一项；选择艺术家文件夹时每张专辑一项。
-     * [skippedFolders] 是艺术家文件夹下没有音频的子文件夹数量。
-     */
-    data class FolderResult(
-        val albums: List<Result>,
-        val isArtistFolder: Boolean = false,
-        val skippedFolders: Int = 0,
-        val failures: List<Failure> = emptyList(),
-    ) {
-        val importedCount: Int get() = albums.count { !it.alreadyImported }
-        val existingCount: Int get() = albums.count { it.alreadyImported }
-    }
-
+) : LocalAlbumImporter {
     private val resolver = context.contentResolver
     private val audioIndex = LocalAudioIndex(context)
     private val importLock = Mutex()
 
     /** 重新授权专辑或其艺术家文件夹；索引会改写到本次选择的树，避免旧树失效。 */
-    suspend fun restoreFolderAccess(albumId: Long, tree: Uri) {
+    override suspend fun restoreFolderAccess(albumId: Long, tree: Uri) {
         withContext(Dispatchers.IO) {
             importLock.withLock {
                 val album = albums.getAlbum(albumId)?.takeIf { it.source == LOCAL_ALBUM_SOURCE }
@@ -127,82 +106,64 @@ class LocalAlbumImporter(
     }
 
     /** 选择专辑文件夹导入一张专辑，选择艺术家文件夹导入其中的各张专辑。 */
-    suspend fun importFolder(tree: Uri): FolderResult = withContext(Dispatchers.IO) {
+    override suspend fun importFolder(tree: Uri): FolderResult = withContext(Dispatchers.IO) {
         importLock.withLock {
             val rootId = DocumentsContract.getTreeDocumentId(tree)
             val alreadyGranted = persistPermission(tree)
-            var savedAny = false
+            var keepPermission = alreadyGranted
             try {
                 val children = listChildren(tree, rootId)
-                val rootDocuments = children.filterNot { it.isDirectory }
-                if (rootDocuments.any { it.extension in audioExtensions }) {
-                    val album = importAlbum(tree, rootId, rootDocuments)
-                    savedAny = true
-                    return@withLock FolderResult(listOf(album))
-                }
-
-                val folders = children.filter { it.isDirectory }
-                require(folders.isNotEmpty()) { "所选文件夹没有音频，也不是艺术家文件夹" }
-                val results = ArrayList<Result>()
-                val failures = ArrayList<Failure>()
-                var skipped = 0
-                for (folder in folders) {
-                    val documents = try {
-                        listDocuments(tree, folder.documentId)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        failures += Failure(folder.name, error.message ?: "无法读取文件夹")
-                        continue
-                    }
-                    if (documents.none { it.extension in audioExtensions }) {
-                        skipped++
-                        continue
-                    }
-                    try {
-                        results += importAlbum(tree, folder.documentId, documents)
-                        savedAny = true
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        Diag.log("Import", "local artist album failed folder=${folder.name} type=${error.javaClass.simpleName}")
-                        failures += Failure(folder.name, error.message ?: "专辑导入失败")
-                    }
-                }
-                when {
-                    results.isNotEmpty() -> {
-                        Diag.log(
-                            "Import",
-                            "local folder imported=${results.size} skipped=$skipped failures=${failures.size}",
-                        )
-                        FolderResult(
-                            albums = results,
-                            isArtistFolder = true,
-                            skippedFolders = skipped,
-                            failures = failures,
-                        )
-                    }
-
-                    failures.isNotEmpty() -> throw IOException("未能导入任何专辑：${failures.first().message}")
-                    else -> throw IllegalArgumentException(
-                        "所选文件夹没有 FLAC、MP3、M4A、AAC 或 WAV 曲目，请选择专辑或艺术家文件夹",
-                    )
+                val documents = children.filterNot { it.isDirectory }
+                if (documents.any { it.extension in audioExtensions }) {
+                    val album = importAlbum(tree, rootId, documents) { keepPermission = true }
+                    FolderResult(listOf(album))
+                } else {
+                    importArtist(tree, children.filter { it.isDirectory }) { keepPermission = true }
                 }
             } finally {
-                if (!savedAny && !alreadyGranted) releasePermission(tree)
+                if (!keepPermission) releasePermission(tree)
             }
         }
+    }
+
+    private suspend fun importArtist(tree: Uri, folders: List<Document>, onSaved: () -> Unit): FolderResult {
+        require(folders.isNotEmpty()) { "所选文件夹没有音频，也不是艺术家文件夹" }
+        val results = mutableListOf<Result>()
+        val failures = mutableListOf<Failure>()
+        var skipped = 0
+        for (folder in folders) {
+            currentCoroutineContext().ensureActive()
+            try {
+                val documents = listDocuments(tree, folder.documentId)
+                if (documents.none { it.extension in audioExtensions }) {
+                    skipped++
+                    continue
+                }
+                results += importAlbum(tree, folder.documentId, documents, onSaved)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Diag.log("Import", "local artist album failed type=${error.javaClass.simpleName}")
+                failures += Failure(folder.name, error.message ?: "专辑导入失败")
+            }
+        }
+        if (results.isEmpty() && failures.isNotEmpty()) throw IOException("未能导入任何专辑：${failures.first().message}")
+        require(results.isNotEmpty()) { "所选文件夹没有 FLAC、MP3、M4A、AAC 或 WAV 曲目，请选择专辑或艺术家文件夹" }
+        Diag.log("Import", "local folder imported=${results.size} skipped=$skipped failures=${failures.size}")
+        return FolderResult(results, isArtistFolder = true, skippedFolders = skipped, failures = failures)
     }
 
     private suspend fun importAlbum(
         tree: Uri,
         folderId: String,
         documents: List<Document>,
+        onSaved: () -> Unit,
     ): Result {
         val albumKey = stableId("${tree.authority}:$folderId")
         val existing = albums.getAlbumBySourceKey(LOCAL_ALBUM_SOURCE, albumKey, 1)
         if (existing != null) {
             restoreAlbumIndex(tree, folderId, existing)
+            onSaved()
             return Result(existing.id, existing.title, albums.getTracks(existing.id).size, true)
         }
 
@@ -249,6 +210,8 @@ class LocalAlbumImporter(
             track.uid to song.document.uri.toString()
         })
         val id = albums.saveAlbumWithTracks(album, tracks)
+        // 可选的封面、歌词步骤被取消时，已经入库的音频仍需目录授权。
+        onSaved()
         val coverOk = cover != null || saveEmbeddedCover(id, songs)
         val lyricsOk = importSidecars(documents, songs, tracks)
         Diag.log(

@@ -1,6 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.imports
 
-import com.wonderlandkid.biliaudio.data.impl.LocalAlbumImporter
+import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter
 import com.wonderlandkid.biliaudio.data.impl.SplitTextParser
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportReport

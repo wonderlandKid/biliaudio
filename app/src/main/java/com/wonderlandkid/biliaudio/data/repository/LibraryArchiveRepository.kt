@@ -12,6 +12,8 @@ import com.wonderlandkid.biliaudio.data.model.ArchiveTreeEntry
  * - 单专辑 / 分割点仍支持单 JSON 分享。
  */
 interface LibraryArchiveRepository {
+    fun sampleSegmentJson(): String
+
     /** 导出单张专辑为 JSON 文本；专辑不存在返回 null。 */
     suspend fun exportAlbumJson(albumId: Long): String?
 

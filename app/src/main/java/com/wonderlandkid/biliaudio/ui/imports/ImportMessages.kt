@@ -3,6 +3,7 @@ package com.wonderlandkid.biliaudio.ui.imports
 import com.wonderlandkid.biliaudio.data.model.ArchiveFormatException
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportReport
 import com.wonderlandkid.biliaudio.data.model.BiliApiException
+import com.wonderlandkid.biliaudio.data.model.ImportResult
 import java.io.IOException
 
 /** 把底层异常转换为用户可读的中文提示。 */
@@ -38,12 +39,11 @@ internal fun archiveFileReadError(t: Throwable): String = when (t) {
 }
 
 /** 导入成功提示：0 首表示未分割专辑（整张按一首播放）。 */
-internal fun importSuccessMessage(albumTitle: String, trackCount: Int): String =
-    if (trackCount == 0) {
-        "导入成功：《$albumTitle》（未分割，整张专辑按一首播放）"
-    } else {
-        "导入成功：《$albumTitle》，共 $trackCount 首"
-    }
+internal fun ImportResult.Success.successMessage(): String {
+    val action = if (updatedExisting) "已更新已有专辑" else "导入成功"
+    val details = if (trackCount == 0) "（未分割，整张专辑按一首播放）" else "，共 $trackCount 首"
+    return "$action：《$albumTitle》$details"
+}
 
 /** 归档导入完成后的 Snackbar 摘要。 */
 internal fun archiveReportSummary(report: ArchiveImportReport): String = buildString {

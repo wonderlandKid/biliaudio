@@ -95,6 +95,7 @@ class AlbumRepositoryRoomTest {
             assertTrue(again is ImportResult.Success)
             val success = again as ImportResult.Success
             assertEquals(first.albumId, success.albumId)
+            assertTrue(!first.updatedExisting && success.updatedExisting)
             assertEquals(2, success.trackCount)
             assertSameTracks(before, repo.getTracks(first.albumId))
         }

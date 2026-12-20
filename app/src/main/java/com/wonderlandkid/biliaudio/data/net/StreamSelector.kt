@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.data.net
 
+import com.wonderlandkid.biliaudio.data.model.HI_RES_AUDIO_ID
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 
 /**
@@ -9,7 +10,7 @@ import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
  * 30251 仅在 Hi-Res 优先模式下使用。
  */
 object StreamSelector {
-    const val HI_RES_ID = 30251
+    const val HI_RES_ID = HI_RES_AUDIO_ID
 
     data class AudioChoice(
         val url: String,

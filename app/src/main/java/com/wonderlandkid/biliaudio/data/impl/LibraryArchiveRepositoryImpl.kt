@@ -61,6 +61,8 @@ class LibraryArchiveRepositoryImpl internal constructor(
     private val bundleCodec: ArchiveBundleCodec = ArchiveBundleCodec(codec),
     private val commitAlbums: suspend (List<ArchiveAlbumWrite>, List<Album>?) -> List<Long>,
 ) : LibraryArchiveRepository {
+    override fun sampleSegmentJson() = codec.sampleSegmentJson()
+
 
     private val importMutex = Mutex()
 

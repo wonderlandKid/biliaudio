@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.data.repository
 
+import com.wonderlandkid.biliaudio.data.model.HI_RES_AUDIO_ID
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 
@@ -22,7 +23,9 @@ data class CachedAudio(
     val audioQualityLabel: String,
     val bytes: Long,
     val cachedAtMs: Long,
-)
+) {
+    val isHiRes: Boolean get() = audioQualityId == HI_RES_AUDIO_ID
+}
 
 /** 缓存管理页 / 专辑详情用的汇总：一张专辑已缓存的音频分 P。 */
 data class CachedAlbumAudio(
@@ -33,6 +36,7 @@ data class CachedAlbumAudio(
     val bytes: Long = 0L,
     val audioQualityLabel: String? = null,
     val updatedAtMs: Long = 0L,
+    val hasStandardAudio: Boolean = false,
 ) {
     /** 已缓存分 P 数。 */
     val cachedPageCount: Int get() = cids.size

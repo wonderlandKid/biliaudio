@@ -5,12 +5,11 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.wonderlandkid.biliaudio.data.impl.LocalAlbumImporter
+import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.data.model.Track
-import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.AudioCacheRepository
@@ -189,7 +188,7 @@ class AlbumDetailViewModel(
                     val seconds = estimateRemainingSeconds(progress, now - startedAt)
                     _uiState.update { it.copy(cacheProgress = progress, cacheRemainingSeconds = seconds) }
                 }
-                val hiResPages = cached.count { it.audioQualityId == StreamSelector.HI_RES_ID }
+                val hiResPages = cached.count { it.isHiRes }
                 message = when {
                     upgradeToHiRes && hiResPages == 0 -> "此 BV 未返回 Hi-Res 音轨，可能是视频或账号权限不支持。原缓存已保留"
                     hiResPages > 0 -> "已缓存 ${cached.size}/${state.cacheTotalPages} 个分 P，其中 $hiResPages 个为 Hi-Res"

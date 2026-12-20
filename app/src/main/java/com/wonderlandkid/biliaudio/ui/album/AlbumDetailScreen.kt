@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.isLocal
-import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliActionMenuItem
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
@@ -289,8 +288,7 @@ private fun RowScope.AlbumDetailActions(
     actions: AlbumDetailMenuActions,
 ) {
     val isLocalAlbum = state.album?.isLocal == true
-    val showHiResUpgrade = state.cachedAudio.hasAny &&
-        state.cachedAudio.audioQualityLabel != StreamSelector.qualityLabel(StreamSelector.HI_RES_ID)
+    val showHiResUpgrade = state.cachedAudio.hasStandardAudio
     val menuEnabled = state.album != null && !state.isDeleting
     if (state.isRefreshing || state.isRestoringLocalAccess || state.isExporting || state.isRemovingCache) {
         CircularProgressIndicator(

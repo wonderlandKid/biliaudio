@@ -169,6 +169,7 @@ sealed interface ImportResult {
         val albumId: Long,
         val albumTitle: String,
         val trackCount: Int,
+        val updatedExisting: Boolean = false,
     ) : ImportResult
 
     data class Failure(
@@ -259,3 +260,5 @@ data class TrackPlayStat(
     val playCount: Int,
     val listenedMs: Long,
 )
+
+const val HI_RES_AUDIO_ID = 30251
