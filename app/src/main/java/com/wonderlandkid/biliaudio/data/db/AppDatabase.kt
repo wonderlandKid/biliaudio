@@ -73,15 +73,6 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /** v3 → v4：用户歌单 + 听歌统计。 */
-        /** v5：多 P 专辑曲目需要记录自己的分 P cid/page/源内起点。 */
-        val MIGRATION_4_5 = object : Migration(4, 5) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE tracks ADD COLUMN sourceCid INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE tracks ADD COLUMN sourcePage INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE tracks ADD COLUMN sourceOffsetMs INTEGER")
-            }
-        }
-
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -124,7 +115,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /** v5 → v6：歌词本机缓存（按曲目 uid 存原文 + 来源 + 偏移 + 手动/关闭标记，无外键）。 */
+        /** v4 → v5：多 P 专辑曲目记录各自的分 P cid/page/源内起点。 */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tracks ADD COLUMN sourceCid INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN sourcePage INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN sourceOffsetMs INTEGER")
+            }
+        }
+
+        /** v5 → v6：歌词本机缓存（按曲目存储键存原文 + 来源 + 偏移 + 手动/关闭标记，无外键）。 */
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(

@@ -18,16 +18,15 @@ internal fun LyricItem.lyricMainText(): String = when (this) {
  * 空白译文按缺失处理，调用方据此收起译文排版。
  */
 internal fun LyricItem.preferredTranslation(): String? {
-    val candidates = when (this) {
-        is LyricItem.NormalLyric ->
-            translationVariants.map { TranslationCandidate(it.content, it.lang) } +
-                listOfNotNull(translation?.let { TranslationCandidate(it, "unknown") })
-
-        is LyricItem.WordsLyric ->
-            translationVariants.map { TranslationCandidate(it.content, it.lang) } +
-                translation.map { TranslationCandidate(it.content, it.lang) }
+    val variants = when (this) {
+        is LyricItem.NormalLyric -> translationVariants
+        is LyricItem.WordsLyric -> translationVariants
+    }.map { TranslationCandidate(it.content, it.lang) }
+    val legacy = when (this) {
+        is LyricItem.NormalLyric -> listOfNotNull(translation?.let { TranslationCandidate(it, "unknown") })
+        is LyricItem.WordsLyric -> translation.map { TranslationCandidate(it.content, it.lang) }
     }
-    val usable = candidates.mapNotNull { candidate ->
+    val usable = (variants + legacy).mapNotNull { candidate ->
         candidate.content.trim()
             .takeIf { it.isNotEmpty() }
             ?.let { TranslationCandidate(it, candidate.lang) }

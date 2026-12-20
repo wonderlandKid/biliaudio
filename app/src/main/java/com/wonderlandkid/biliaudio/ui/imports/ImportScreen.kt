@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -61,6 +62,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.wonderlandkid.biliaudio.data.impl.LocalAlbumImporter
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
+import com.wonderlandkid.biliaudio.data.model.ArchiveImportReport
+import com.wonderlandkid.biliaudio.data.model.ArchiveParseError
+import com.wonderlandkid.biliaudio.data.model.ArchivePreview
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
@@ -292,136 +296,20 @@ private fun ArchiveImportTab(
 ) {
     val preview = state.preview
     val report = state.report
-    val lineCount = remember(state.text) {
-        state.text.lines().count { it.isNotBlank() }
-    }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = ImportListPadding,
         verticalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
-        // ---- 导入模式 ----
         item {
             ArchiveModeSelector(mode = state.mode, onSelect = onModeSelect)
         }
-
-        // ---- 输入区：选择文件 / 粘贴内容 ----
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(Spacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                ) {
-                    Text(
-                        text = "选择文件或粘贴内容",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    OutlinedTextField(
-                        value = state.text,
-                        onValueChange = onTextChange,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 180.dp),
-                        placeholder = {
-                            Text("在此粘贴归档 JSON 或旧格式文本")
-                        },
-                        minLines = 8,
-                        maxLines = 14,
-                        shape = MaterialTheme.shapes.medium,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                    )
-                    // 文件读取 + 清空 + 行数
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(
-                            onClick = onPickFile,
-                            enabled = !state.isReadingFile,
-                            shape = MaterialTheme.shapes.extraLarge,
-                        ) {
-                            if (state.isReadingFile) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                                Spacer(Modifier.width(Spacing.sm))
-                                Text("读取中…")
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.FileOpen,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(Spacing.sm))
-                                Text("选择文件")
-                            }
-                        }
-                        TextButton(
-                            onClick = onClear,
-                            enabled = state.text.isNotBlank() || preview != null || report != null,
-                        ) {
-                            Text("清空")
-                        }
-                        Spacer(Modifier.weight(1f))
-                        if (lineCount > 0) {
-                            Text(
-                                text = "$lineCount 行",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (state.fileName != null) {
-                        Text(
-                            text = "已读取：${state.fileName}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Button(
-                        onClick = onPreview,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        enabled = state.canPreview,
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        if (state.isPreviewing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(Modifier.width(Spacing.sm))
-                            Text("解析中…")
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(Spacing.sm))
-                            Text("解析预览")
-                        }
-                    }
-                }
-            }
+            ArchiveInputCard(state, onTextChange, onPickFile, onClear, onPreview)
         }
-
-        // ---- 格式说明（默认折叠） ----
         item {
             ArchiveFormatGuide(sampleSegmentJson = sampleSegmentJson)
         }
-
-        // ---- 解析中 / 解析预览失败 ----
         if (state.isPreviewing) {
             item { ImportLoadingCard("正在解析归档文件…") }
         }
@@ -435,60 +323,9 @@ private fun ArchiveImportTab(
                 )
             }
         }
-
-        // ---- 预览：格式/统计 + 逐条计划动作 + 解析错误 + 开始导入 ----
         if (preview != null) {
-            item { ArchivePreviewCard(preview) }
-            if (preview.items.isNotEmpty()) {
-                item { ArchiveSubHeader("计划动作（${preview.items.size} 项）") }
-                itemsIndexed(
-                    items = preview.items,
-                    key = { index, item -> "preview_${item.albumKey}_$index" },
-                ) { _, item ->
-                    ArchivePreviewItemRow(item)
-                }
-            }
-            if (preview.parseErrors.isNotEmpty()) {
-                item {
-                    ArchiveSubHeader(
-                        text = "解析失败的条目（${preview.parseErrors.size}）",
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                itemsIndexed(
-                    items = preview.parseErrors,
-                    key = { index, _ -> "preview_error_$index" },
-                ) { _, error ->
-                    ArchiveParseErrorRow(error)
-                }
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Button(
-                        onClick = onImport,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        enabled = state.canImport,
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        if (state.isImporting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(Modifier.width(Spacing.sm))
-                            Text("正在导入…")
-                        } else {
-                            Text("开始导入")
-                        }
-                    }
-                }
-            }
+            archivePreviewItems(preview, state.canImport, state.isImporting, onImport)
         }
-
-        // ---- 导入失败 ----
         val importError = state.importError
         if (importError != null) {
             item {
@@ -499,34 +336,184 @@ private fun ArchiveImportTab(
                 )
             }
         }
-
-        // ---- 导入结果报告 ----
         if (report != null) {
-            item { ArchiveImportReportCard(report) }
-            if (report.items.isNotEmpty()) {
-                item { ArchiveSubHeader("逐条结果（${report.items.size} 项）") }
-                itemsIndexed(
-                    items = report.items,
-                    key = { index, item -> "report_${item.albumKey}_$index" },
-                ) { _, item ->
-                    ArchiveItemResultRow(item)
+            archiveReportItems(report)
+        }
+    }
+}
+
+@Composable
+private fun ArchiveInputCard(
+    state: ArchiveImportState,
+    onTextChange: (String) -> Unit,
+    onPickFile: () -> Unit,
+    onClear: () -> Unit,
+    onPreview: () -> Unit,
+) {
+    val lineCount = remember(state.text) {
+        state.text.lines().count { it.isNotBlank() }
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            Text("选择文件或粘贴内容", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = state.text,
+                onValueChange = onTextChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 180.dp),
+                placeholder = { Text("在此粘贴归档 JSON 或旧格式文本") },
+                minLines = 8,
+                maxLines = 14,
+                shape = MaterialTheme.shapes.medium,
+                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = onPickFile,
+                    enabled = !state.isReadingFile,
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    if (state.isReadingFile) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text("读取中…")
+                    } else {
+                        Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text("选择文件")
+                    }
                 }
-            }
-            if (report.parseErrors.isNotEmpty()) {
-                item {
-                    ArchiveSubHeader(
-                        text = "解析失败的条目（${report.parseErrors.size}）",
-                        color = MaterialTheme.colorScheme.error,
+                TextButton(
+                    onClick = onClear,
+                    enabled = state.text.isNotBlank() || state.preview != null || state.report != null,
+                ) {
+                    Text("清空")
+                }
+                Spacer(Modifier.weight(1f))
+                if (lineCount > 0) {
+                    Text(
+                        text = "$lineCount 行",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                itemsIndexed(
-                    items = report.parseErrors,
-                    key = { index, _ -> "report_error_$index" },
-                ) { _, error ->
-                    ArchiveParseErrorRow(error)
+            }
+            if (state.fileName != null) {
+                Text(
+                    text = "已读取：${state.fileName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Button(
+                onClick = onPreview,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                enabled = state.canPreview,
+                shape = MaterialTheme.shapes.large,
+            ) {
+                if (state.isPreviewing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text("解析中…")
+                } else {
+                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text("解析预览")
                 }
             }
         }
+    }
+}
+
+private fun LazyListScope.archivePreviewItems(
+    preview: ArchivePreview,
+    canImport: Boolean,
+    isImporting: Boolean,
+    onImport: () -> Unit,
+) {
+    item { ArchivePreviewCard(preview) }
+    if (preview.items.isNotEmpty()) {
+        item { ArchiveSubHeader("计划动作（${preview.items.size} 项）") }
+        itemsIndexed(
+            items = preview.items,
+            key = { index, item -> "preview_${item.albumKey}_$index" },
+        ) { _, item ->
+            ArchivePreviewItemRow(item)
+        }
+    }
+    archiveParseErrors(preview.parseErrors, "preview_error")
+    item {
+        Button(
+            onClick = onImport,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+            enabled = canImport,
+            shape = MaterialTheme.shapes.large,
+        ) {
+            if (isImporting) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+                Spacer(Modifier.width(Spacing.sm))
+                Text("正在导入…")
+            } else {
+                Text("开始导入")
+            }
+        }
+    }
+}
+
+private fun LazyListScope.archiveReportItems(report: ArchiveImportReport) {
+    item { ArchiveImportReportCard(report) }
+    if (report.items.isNotEmpty()) {
+        item { ArchiveSubHeader("逐条结果（${report.items.size} 项）") }
+        itemsIndexed(
+            items = report.items,
+            key = { index, item -> "report_${item.albumKey}_$index" },
+        ) { _, item ->
+            ArchiveItemResultRow(item)
+        }
+    }
+    archiveParseErrors(report.parseErrors, "report_error")
+}
+
+private fun LazyListScope.archiveParseErrors(
+    errors: List<ArchiveParseError>,
+    keyPrefix: String,
+) {
+    if (errors.isEmpty()) return
+    item {
+        ArchiveSubHeader(
+            text = "解析失败的条目（${errors.size}）",
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    itemsIndexed(
+        items = errors,
+        key = { index, _ -> "${keyPrefix}_$index" },
+    ) { _, error ->
+        ArchiveParseErrorRow(error)
     }
 }
 

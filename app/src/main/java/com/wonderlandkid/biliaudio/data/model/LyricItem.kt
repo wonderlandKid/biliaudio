@@ -176,16 +176,17 @@ fun LyricItem.WordsLyric.getSentenceContent(): String =
 
 fun LyricItem.voiceAgents(): List<LyricItem.Agent> =
     when (this) {
-        is LyricItem.NormalLyric ->
-            agents.ifEmpty { agentIds(agent).map { LyricItem.Agent(it) } }
-        is LyricItem.WordsLyric ->
-            agents.ifEmpty { agentIds(agent).map { LyricItem.Agent(it) } }
+        is LyricItem.NormalLyric -> resolveVoiceAgents(agents, agent)
+        is LyricItem.WordsLyric -> resolveVoiceAgents(agents, agent)
     }
 
 fun LyricItem.WordsLyric.AccompanimentLyric.voiceAgents(): List<LyricItem.Agent> =
-    agents.ifEmpty { agentIds(agent).map { LyricItem.Agent(it) } }
+    resolveVoiceAgents(agents, agent)
+
+private fun resolveVoiceAgents(agents: List<LyricItem.Agent>, ids: String): List<LyricItem.Agent> =
+    agents.ifEmpty { agentIds(ids).map { LyricItem.Agent(it) } }
+
+private val AGENT_SEPARATOR = Regex("[\\s,]+")
 
 private fun agentIds(value: String): List<String> =
-    value.split(Regex("[\\s,]+"))
-        .filter { it.isNotBlank() }
-        .distinct()
+    value.split(AGENT_SEPARATOR).filter { it.isNotBlank() }.distinct()

@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.data.lyrics
 
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
+import kotlin.math.abs
 
 /** 在线歌词候选自动匹配：标题归一化 + 标题得分 + 时长得分，低于阈值返回 null；评分细节见 docs/LYRICS.md。 */
 object LyricsMatcher {
@@ -100,7 +101,7 @@ object LyricsMatcher {
                 best = candidate
             }
         }
-        return best?.takeIf { bestScore >= THRESHOLD }
+        return best
     }
 
     /** 同曲、同专辑且时长接近时，可以省去按专辑补搜的请求。 */
@@ -140,8 +141,8 @@ object LyricsMatcher {
 
         // 包含关系仅对 ≥2 字标题生效：单字曲名（如「爱」）包含在长标题里太容易误判，
         // 交给相似度打分兜底（通常不足以越过阈值）
-        val shorterText = if (title.length <= candidate.length) title else candidate
-        val longerText = if (title.length <= candidate.length) candidate else title
+        val (shorterText, longerText) =
+            if (title.length <= candidate.length) title to candidate else candidate to title
         if (shorterText.length >= 2 && longerText.contains(shorterText)) {
             val shorter = shorterText.length.toDouble()
             val longer = longerText.length.toDouble()
@@ -154,7 +155,7 @@ object LyricsMatcher {
     /** 时长维度得分：越接近越高，差太远扣分；任一时长未知时不计分。 */
     private fun durationDifferenceMs(candidateDurationSec: Int, durationMs: Long): Long? =
         if (candidateDurationSec <= 0 || durationMs <= 0L) null
-        else kotlin.math.abs(candidateDurationSec * 1000L - durationMs)
+        else abs(candidateDurationSec * 1000L - durationMs)
 
     private fun durationScore(diffMs: Long?): Double {
         if (diffMs == null) return 0.0

@@ -8,12 +8,7 @@ object YrcParser {
     /** 单行 YRC 行头：`[行开始时间,行持续时间]` 后紧跟逐字标记 `(...)`。 */
     private val LINE_HEADER = Regex("""^\[(\d+),(\d+)](\()""")
 
-    /**
-     * 解析 YRC 文本并直接映射为逐字歌词对象。
-     *
-     * @param yrcContent YRC 格式字符串
-     * @return 逐字歌词行列表；空文本/无合法行时返回空列表（不抛异常）
-     */
+    /** 解析 YRC 文本为逐字歌词行；空文本/无合法行返回空列表，不抛异常。 */
     fun parseToLyricItems(yrcContent: String): List<LyricItem> {
         if (yrcContent.isBlank()) return emptyList()
 

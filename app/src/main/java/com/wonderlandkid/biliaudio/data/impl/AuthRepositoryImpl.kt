@@ -6,6 +6,7 @@ import com.wonderlandkid.biliaudio.data.model.UserProfile
 import com.wonderlandkid.biliaudio.data.net.BiliApi
 import com.wonderlandkid.biliaudio.data.net.BiliTextUtils
 import com.wonderlandkid.biliaudio.data.net.CookieStore
+import com.wonderlandkid.biliaudio.data.net.NavData
 import com.wonderlandkid.biliaudio.data.repository.AuthRepository
 import com.wonderlandkid.biliaudio.data.repository.AuthState
 import com.wonderlandkid.biliaudio.data.repository.QrLoginState
@@ -76,13 +77,7 @@ class AuthRepositoryImpl(
         try {
             val nav = api.nav()
             if (nav.isLogin) {
-                applyLoggedIn(
-                    UserProfile(
-                        mid = nav.mid,
-                        name = nav.uname.ifBlank { "B 站用户" },
-                        avatarUrl = BiliTextUtils.normalizeImageUrl(nav.face),
-                    ),
-                )
+                applyLoggedIn(nav.toUserProfile())
             } else {
                 Diag.log("Auth", "refresh nav → loggedOut hadSession=${cookieStore.hasSession()}")
                 applyLoggedOut(hadSession = cookieStore.hasSession())
@@ -225,13 +220,7 @@ class AuthRepositoryImpl(
         try {
             val nav = api.nav()
             if (nav.isLogin) {
-                applyLoggedIn(
-                    UserProfile(
-                        mid = nav.mid,
-                        name = nav.uname.ifBlank { "B 站用户" },
-                        avatarUrl = BiliTextUtils.normalizeImageUrl(nav.face),
-                    ),
-                )
+                applyLoggedIn(nav.toUserProfile())
             } else {
                 _authState.value = AuthState.Unknown
             }
@@ -252,6 +241,12 @@ class AuthRepositoryImpl(
         persistProfile(profile)
         _authState.value = AuthState.LoggedIn(profile)
     }
+
+    private fun NavData.toUserProfile(): UserProfile = UserProfile(
+        mid = mid,
+        name = uname.ifBlank { "B 站用户" },
+        avatarUrl = BiliTextUtils.normalizeImageUrl(face),
+    )
 
     private fun applyLoggedOut(hadSession: Boolean) {
         if (hadSession) cookieStore.clearSession()

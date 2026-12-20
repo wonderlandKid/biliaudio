@@ -9,6 +9,9 @@ import androidx.compose.animation.core.spring
  * 曲线选型依据见 docs/MOTION.md。
  */
 object BiliMotion {
+    fun recentAlbumSnap(thresholdPx: Float) =
+        spring<Float>(stiffness = 2200f, visibilityThreshold = thresholdPx)
+
     // 对齐 Pager 手势松手时的吸附参数，按钮翻页也使用相同的像素阈值。
     val PlayerPageSnap = spring<Float>(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 1f)
 

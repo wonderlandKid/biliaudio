@@ -2,6 +2,8 @@ package com.wonderlandkid.biliaudio.ui.settings
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -56,25 +60,19 @@ import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.Dimens
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.Diag
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 诊断日志页（设置 → 诊断与维护 → 诊断日志）。
- *
- * - 顶部展示设备/版本信息与当前日志行数；
- * - 日志列表实时刷新（1.5s），并自动跟随最新一条（用户手动上滚后暂停跟随，滚回底部恢复）；
- * - 支持刷新 / 复制全部 / 清空（二次确认）/ 导出日志文件；
- * - 日志来自 [Diag] 内存环形缓冲（最多 3000 行），同时输出 Logcat tag `BiliDiag`。
- *
- * @param onBack 返回上一页
+ * 日志来自 [Diag] 内存环形缓冲，页面每 1.5s 刷新并跟随末尾；支持复制、清空和导出。
  */
 @Composable
 fun DiagnosticsScreen(
@@ -87,7 +85,7 @@ fun DiagnosticsScreen(
     val listState = rememberLazyListState()
 
     var lines by remember { mutableStateOf(emptyList<String>()) }
-    // 是否自动跟随最新日志（用户手动上滚后暂停，滚回底部恢复）
+    // 用户手动上滚后暂停跟随，滚回底部恢复。
     var autoFollow by remember { mutableStateOf(true) }
     var isExporting by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -99,7 +97,6 @@ fun DiagnosticsScreen(
         lines = if (snapshot.isBlank()) emptyList() else snapshot.split('\n')
     }
 
-    // 首次进入 + 定时刷新
     LaunchedEffect(Unit) {
         refresh()
         while (isActive) {
@@ -108,7 +105,6 @@ fun DiagnosticsScreen(
         }
     }
 
-    // 用户滚动结束后判断是否在底部：在底部则恢复自动跟随
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
             if (!scrolling) {
@@ -116,42 +112,19 @@ fun DiagnosticsScreen(
             }
         }
     }
-    // 日志变化时自动滚到最新一条
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty() && autoFollow) {
             listState.scrollToItem(lines.lastIndex)
         }
     }
 
-    // 导出日志文件：SAF 选择保存位置
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri != null) {
             isExporting = true
             scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val content = buildString {
-                            appendLine("BiliAudio 诊断日志")
-                            appendLine(Diag.deviceInfo(context))
-                            appendLine(
-                                "导出时间: " + SimpleDateFormat(
-                                    "yyyy-MM-dd HH:mm:ss",
-                                    Locale.getDefault(),
-                                ).format(Date()),
-                            )
-                            appendLine("-----------------------------")
-                            append(Diag.snapshot())
-                        }
-                        val output = context.contentResolver.openOutputStream(uri)
-                            ?: throw IOException("无法打开目标文件")
-                        output.use { stream ->
-                            stream.write(content.toByteArray(Charsets.UTF_8))
-                            stream.flush()
-                        }
-                    }.isSuccess
-                }
+                val ok = exportDiagLog(context, uri)
                 isExporting = false
                 snackbarHostState.showSnackbar(
                     if (ok) "日志已导出（${lines.size} 行）" else "导出失败，请重试",
@@ -160,16 +133,16 @@ fun DiagnosticsScreen(
         }
     }
 
-    fun copyAll() {
+    val copyAll: () -> Unit = {
         val text = Diag.snapshot()
         if (text.isBlank()) {
             scope.launch { snackbarHostState.showSnackbar("暂无日志可复制") }
-            return
-        }
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard?.setPrimaryClip(ClipData.newPlainText("BiliAudio 诊断日志", text))
-        scope.launch {
-            snackbarHostState.showSnackbar("已复制全部日志（${lines.size} 行）")
+        } else {
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard?.setPrimaryClip(ClipData.newPlainText("BiliAudio 诊断日志", text))
+            scope.launch {
+                snackbarHostState.showSnackbar("已复制全部日志（${lines.size} 行）")
+            }
         }
     }
 
@@ -182,196 +155,40 @@ fun DiagnosticsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .padding(horizontal = Spacing.lg),
         ) {
-            Column(
+            DiagInfoCard(deviceInfo = deviceInfo, lineCount = lines.size)
+            Spacer(Modifier.height(Spacing.md))
+            DiagActionButtons(
+                isExporting = isExporting,
+                onRefresh = {
+                    refresh()
+                    scope.launch { snackbarHostState.showSnackbar("已刷新") }
+                },
+                onCopyAll = copyAll,
+                onExport = { exportLauncher.launch(defaultDiagFileName()) },
+                onClear = { showClearConfirm = true },
+            )
+            Spacer(Modifier.height(Spacing.sm))
+            Text(
+                text = "复现问题后，点「复制全部」或「导出」把日志发给开发者帮定位。" +
+                    "日志只包含播放、缓冲、网络、导入等技术链路信息，不含账号 Cookie 等敏感数据。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(Spacing.sm))
+            DiagLogPanel(
+                lines = lines,
+                listState = listState,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = Spacing.lg),
-            ) {
-                // ---- 设备与版本信息 ----
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(Dimens.cardCorner),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(Spacing.lg),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "设备与版本",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            DiagPill("日志 ${lines.size} 行")
-                        }
-                        Text(
-                            text = deviceInfo,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "Logcat tag：BiliDiag（adb logcat -s BiliDiag）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(Spacing.md))
-
-                // ---- 操作按钮 ----
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    OutlinedButton(
-                        onClick = {
-                            refresh()
-                            scope.launch { snackbarHostState.showSnackbar("已刷新") }
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = Spacing.sm),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text("刷新")
-                    }
-                    OutlinedButton(
-                        onClick = { copyAll() },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = Spacing.sm),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text("复制全部")
-                    }
-                }
-                Spacer(Modifier.height(Spacing.sm))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    OutlinedButton(
-                        onClick = { exportLauncher.launch(defaultDiagFileName()) },
-                        modifier = Modifier.weight(1f),
-                        enabled = !isExporting,
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = Spacing.sm),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FileDownload,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text(if (isExporting) "导出中…" else "导出")
-                    }
-                    OutlinedButton(
-                        onClick = { showClearConfirm = true },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = Spacing.sm),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text("清空")
-                    }
-                }
-                Spacer(Modifier.height(Spacing.sm))
-
-                // ---- 说明文案 ----
-                Text(
-                    text = "复现问题后，点「复制全部」或「导出」把日志发给开发者帮定位。" +
-                        "日志只包含播放、缓冲、网络、导入等技术链路信息，不含账号 Cookie 等敏感数据。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(Spacing.sm))
-
-                // ---- 日志列表 ----
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    if (lines.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            EmptyState(
-                                title = "暂无日志",
-                                description = "操作 App（播放 / 导入 / 网络请求）后，日志会实时出现在这里。",
-                                icon = {
-                                    Text(
-                                        text = "BiliDiag",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                },
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(Spacing.md),
-                        ) {
-                            itemsIndexed(
-                                items = lines,
-                                key = { index, _ -> index },
-                            ) { _, line ->
-                                val isErrorLine = line.contains("failed", ignoreCase = true) ||
-                                    line.contains("exception", ignoreCase = true) ||
-                                    line.contains("error", ignoreCase = true)
-                                Text(
-                                    text = line,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 10.sp,
-                                        lineHeight = 14.sp,
-                                    ),
-                                    color = if (isErrorLine) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.padding(vertical = 1.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(Spacing.lg))
-            }
+                    .fillMaxWidth()
+                    .weight(1f),
+            )
+            Spacer(Modifier.height(Spacing.lg))
         }
     }
 
-    // 清空二次确认
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
@@ -396,26 +213,186 @@ fun DiagnosticsScreen(
     }
 }
 
-// ---------------------------------------------------------------------------
-// 内部组件 / 工具
-// ---------------------------------------------------------------------------
-
-
 @Composable
-private fun DiagPill(text: String) {
+private fun DiagInfoCard(deviceInfo: String, lineCount: Int) {
     Surface(
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Dimens.cardCorner),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
+        Column(
+            modifier = Modifier.padding(Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "设备与版本",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                ) {
+                    Text(
+                        text = "日志 $lineCount 行",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Text(
+                text = deviceInfo,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "Logcat tag：BiliDiag（adb logcat -s BiliDiag）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
+
+@Composable
+private fun DiagActionButtons(
+    isExporting: Boolean,
+    onRefresh: () -> Unit,
+    onCopyAll: () -> Unit,
+    onExport: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        DiagActionButton("刷新", Icons.Rounded.Refresh, onRefresh, Modifier.weight(1f))
+        DiagActionButton("复制全部", Icons.Rounded.ContentCopy, onCopyAll, Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(Spacing.sm))
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        DiagActionButton(
+            label = if (isExporting) "导出中…" else "导出",
+            icon = Icons.Rounded.FileDownload,
+            onClick = onExport,
+            modifier = Modifier.weight(1f),
+            enabled = !isExporting,
+        )
+        DiagActionButton("清空", Icons.Rounded.DeleteOutline, onClear, Modifier.weight(1f), dangerous = true)
+    }
+}
+
+@Composable
+private fun DiagActionButton(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    dangerous: Boolean = false,
+) {
+    val colors = if (dangerous) {
+        ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+    } else {
+        ButtonDefaults.outlinedButtonColors()
+    }
+    val border = if (dangerous) {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+    } else {
+        ButtonDefaults.outlinedButtonBorder(enabled)
+    }
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        contentPadding = PaddingValues(horizontal = Spacing.sm),
+        colors = colors,
+        border = border,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(Spacing.xs))
+        Text(label)
+    }
+}
+
+@Composable
+private fun DiagLogPanel(
+    lines: List<String>,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        if (lines.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(
+                    title = "暂无日志",
+                    description = "操作 App（播放 / 导入 / 网络请求）后，日志会实时出现在这里。",
+                    icon = {
+                        Text(
+                            text = "BiliDiag",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    },
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(Spacing.md),
+            ) {
+                itemsIndexed(items = lines, key = { index, _ -> index }) { _, line ->
+                    val isErrorLine = line.contains("failed", ignoreCase = true) ||
+                        line.contains("exception", ignoreCase = true) ||
+                        line.contains("error", ignoreCase = true)
+                    val color = if (isErrorLine) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                        ),
+                        color = color,
+                        modifier = Modifier.padding(vertical = 1.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private suspend fun exportDiagLog(context: Context, uri: Uri): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val content = buildString {
+                appendLine("BiliAudio 诊断日志")
+                appendLine(Diag.deviceInfo(context))
+                appendLine("导出时间: " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date()))
+                appendLine("-----------------------------")
+                append(Diag.snapshot())
+            }
+            val output = context.contentResolver.openOutputStream(uri)
+                ?: throw IOException("无法打开目标文件")
+            output.use { stream ->
+                stream.write(content.toByteArray(Charsets.UTF_8))
+                stream.flush()
+            }
+        }.isSuccess
+    }
 
 /** 默认导出文件名：bili-diag-yyyyMMdd-HHmm.log */
 private fun defaultDiagFileName(): String =

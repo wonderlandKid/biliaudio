@@ -12,7 +12,7 @@ object LyricsText {
     /** 最多连续剥离的序号前缀层数（防御异常输入造成死循环）。 */
     private const val MAX_STRIP_ROUNDS = 8
 
-    /** 全角/半角数字、常见分隔符。 */
+    /** 全角/半角数字字符集。 */
     private const val DIGITS = "0-9０-９"
 
     /** 括号型序号前缀：`(3)` / `（3）` / `[3]` / `【3】` / `<3>`。 */
@@ -35,6 +35,8 @@ object LyricsText {
         // Track 1 / TRACK.2
         Regex("""^(?:Track|TRACK|track)\.?\s*[0-9０-９]{1,3}\s*[.、．,，:：)）\-–—]?\s*"""),
     )
+
+    private val NON_NUMERIC_PREFIXES = BRACKET_PREFIXES + TEXT_PREFIXES
 
     /** 纯数字前缀：`1.` / `01、` / `3）` / `02:` / `01_`。 */
     private val NUMBER_PREFIXES = listOf(
@@ -105,11 +107,7 @@ object LyricsText {
         val candidate = value.trim()
         if (candidate.isEmpty()) return value
 
-        for (pattern in BRACKET_PREFIXES) {
-            val match = pattern.find(candidate) ?: continue
-            return finishStrip(candidate, match, allowDecimalGuard = false)
-        }
-        for (pattern in TEXT_PREFIXES) {
+        for (pattern in NON_NUMERIC_PREFIXES) {
             val match = pattern.find(candidate) ?: continue
             return finishStrip(candidate, match, allowDecimalGuard = false)
         }

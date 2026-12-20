@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
  * 播放统计与「最近播放」记录的唯一所有者。
  *
  * 收听时长按真实 tick 间隔累计、满 5 秒批量落库；异步写入复用引擎注入的 [scope]。
- * 预览期短路、同曲去重与清理边界均保持原实现语义。
+ * 预览期短路、同曲去重与清理边界集中在这里，播放引擎只负责触发。
  */
 internal class PlaybackStatsTracker(
     private val scope: CoroutineScope,

@@ -120,7 +120,7 @@ class AudioCacheRepositoryImpl(
     }
 
     override suspend fun listCached(): List<CachedAlbumAudio> = withContext(Dispatchers.IO) {
-        // v0.27.0 起不再缓存歌词视频：顺手清理旧版本遗留的视频缓存文件。
+        // 顺手清理旧版本遗留的歌词视频缓存文件。
         cacheMutex.withLock {
             deleteLegacyVideoFiles()
             // 进程被终止时可能来不及走下载的 finally。锁内只会清理无人使用的临时文件。
@@ -130,18 +130,17 @@ class AudioCacheRepositoryImpl(
         }
     }
 
-    override suspend fun remove(album: Album) = withContext(Dispatchers.IO) {
-        cacheMutex.withLock {
-            val keys = AudioCacheLogic.keysToRemove(album.id, album.bvid, album.cid, scanEntries())
-            deleteFiles(keys.flatMap(::filesForKey))
-            cacheRevision.value += 1
-        }
+    override suspend fun remove(album: Album) = removeKeys {
+        AudioCacheLogic.keysToRemove(album.id, album.bvid, album.cid, it)
     }
 
-    override suspend fun removeCached(item: CachedAlbumAudio) = withContext(Dispatchers.IO) {
+    override suspend fun removeCached(item: CachedAlbumAudio) = removeKeys {
+        AudioCacheLogic.keysToRemoveForGroup(item, it)
+    }
+
+    private suspend fun removeKeys(keysOf: (List<CachedAudioMeta>) -> Set<String>) = withContext(Dispatchers.IO) {
         cacheMutex.withLock {
-            val keys = AudioCacheLogic.keysToRemoveForGroup(item, scanEntries())
-            deleteFiles(keys.flatMap(::filesForKey))
+            deleteFiles(keysOf(scanEntries()).flatMap(::filesForKey))
             cacheRevision.value += 1
         }
     }

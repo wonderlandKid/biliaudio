@@ -18,7 +18,7 @@ internal fun PlaylistPanel(
     queue: List<QueueEntry>,
     currentIndex: Int,
     isPlaying: Boolean,
-    onSelectIndex: (Int) -> Unit,
+    onSelectQueueIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (queue.isEmpty()) {
@@ -46,7 +46,7 @@ internal fun PlaylistPanel(
                     }
                 },
                 durationMs = entry.durationMs,
-                onClick = { onSelectIndex(index) },
+                onClick = { onSelectQueueIndex(index) },
                 index = index,
                 isCurrent = index == currentIndex,
                 isPlaying = isPlaying,

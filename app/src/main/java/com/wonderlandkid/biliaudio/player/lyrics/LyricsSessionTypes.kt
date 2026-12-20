@@ -10,7 +10,7 @@ import com.wonderlandkid.biliaudio.data.model.ParsedLyrics
 import com.wonderlandkid.biliaudio.player.PlaybackState
 
 /**
- * 当前曲歌词的共享状态（播放页与后续桌面歌词共用同一份）。
+ * 当前曲歌词的共享状态（播放页与桌面歌词共用同一份）。
  *
  * 只有 [CurrentLyricsSession] 会加载、自动匹配和写库；消费者只读 [uiState]，避免两处各自搜索。
  * 数据流与匹配规则见 docs/LYRICS.md；生命周期与验收见 docs/DESKTOP_LYRICS_PLAN.md CP2。

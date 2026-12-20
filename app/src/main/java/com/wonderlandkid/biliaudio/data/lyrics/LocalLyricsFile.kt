@@ -10,6 +10,8 @@ import kotlinx.coroutines.withContext
 
 internal data class LocalLyricsFile(val name: String, val raw: String)
 
+private const val MAX_FILE_BYTES = 1024 * 1024
+
 internal suspend fun readLocalLyricsFile(resolver: ContentResolver, uri: Uri, knownName: String? = null): LocalLyricsFile =
     withContext(Dispatchers.IO) {
         val name = knownName ?: resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -20,7 +22,7 @@ internal suspend fun readLocalLyricsFile(resolver: ContentResolver, uri: Uri, kn
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break
-                if (output.size() + count > 1024 * 1024) throw IOException("歌词文件过大（最大 1 MB）")
+                if (output.size() + count > MAX_FILE_BYTES) throw IOException("歌词文件过大（最大 1 MB）")
                 output.write(buffer, 0, count)
             }
             output.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF")

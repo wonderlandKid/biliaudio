@@ -1,0 +1,21 @@
+# 仅检查生产 Kotlin 的复杂度指标；长函数无法按 @Composable 区分，统一按 >150 行检查。
+# Detekt 1.23.8 在指标 >= threshold 时报告，因此阈值为目标上限 + 1。
+complexity:
+  active: true
+  LongMethod:
+    active: true
+    threshold: 151
+  LongParameterList:
+    active: true
+    functionThreshold: 11
+    constructorThreshold: 11
+    ignoreDataClasses: false
+  NestedBlockDepth:
+    active: true
+    threshold: 5
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 16
+  LargeClass:
+    active: true
+    threshold: 601

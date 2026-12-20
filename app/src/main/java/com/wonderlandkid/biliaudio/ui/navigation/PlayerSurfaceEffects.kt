@@ -52,8 +52,7 @@ internal fun Modifier.playerSurfaceEffects(
         }
     }
 
-    // 维测：全局观察「是否有手指按住」（只读不消费事件），用于识别 progress 卡在中间值、
-    // 既没有手指也没有归位动画的异常状态（v0.57.0 修过的手势节点被销毁问题会留下这种现场）。
+    // 维测：全局观察是否有手指按住（只读不消费），用于识别 progress 卡在中间值且无手指/无归位动画的异常状态。
     var pointerDown by remember { mutableStateOf(false) }
     val pointerWatcher = this.pointerInput(Unit) {
         awaitPointerEventScope {

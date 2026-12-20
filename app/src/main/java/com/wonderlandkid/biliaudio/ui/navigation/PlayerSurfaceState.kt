@@ -25,21 +25,15 @@ import kotlinx.coroutines.launch
 
 /**
  * 播放器表面（迷你条 ↔ 全屏）的连续展开状态与拖拽/收敛规则。
- *
- * 状态生命周期与 AppNavHost 绑定：进度/拖拽位移只在宿主重组间保持，页面与待展开目标
- * 仍由 AppNavHost 以 rememberSaveable 持有并传入。
+ * 状态生命周期与 AppNavHost 绑定，当前页仍由宿主以 rememberSaveable 持有并传入。
  */
 @Composable
 internal fun rememberPlayerSurfaceState(
     scope: CoroutineScope,
     screenHeightPx: Int,
-    onOpenTargetChanged: (Boolean) -> Unit,
 ): PlayerSurfaceState {
     val height by rememberUpdatedState(screenHeightPx)
-    val updateTarget by rememberUpdatedState(onOpenTargetChanged)
-    return remember(scope) {
-        PlayerSurfaceState(scope, { height }, { open -> updateTarget(open) })
-    }
+    return remember(scope) { PlayerSurfaceState(scope, { height }) }
 }
 
 @Composable
@@ -59,7 +53,6 @@ internal fun Modifier.playerDrag(
 internal class PlayerSurfaceState(
     private val scope: CoroutineScope,
     private val screenHeightPx: () -> Int,
-    private val onOpenTargetChanged: (Boolean) -> Unit,
 ) {
     // 0f = 迷你条，1f = 全屏播放页；拖拽期间实时变化
     var progress by mutableFloatStateOf(0f)
@@ -80,7 +73,6 @@ internal class PlayerSurfaceState(
             )
         }
         settleJob?.cancel()
-        onOpenTargetChanged(open)
         val startedAtMs = SystemClock.elapsedRealtime()
         Diag.log(
             DiagTag.SHELL,

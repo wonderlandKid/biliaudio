@@ -40,42 +40,26 @@ object LyricsParser {
      */
     fun parse(raw: String): ParsedLyrics {
         val text = raw.removePrefix("\uFEFF")
-        if (text.isBlank()) {
-            return ParsedLyrics(lines = emptyList(), isSynced = false, parseError = ERROR_EMPTY)
-        }
+        if (text.isBlank()) return ParsedLyrics(emptyList(), isSynced = false, parseError = ERROR_EMPTY)
 
         return when (detectFormat(text)) {
             Format.AMLL_TTML -> {
-                // 用 parseDetailed 保留错误信息；对外只暴露中文提示，不把英文异常抛给 UI
+                // parseDetailed 保留诊断错误；UI 只看到中文提示。
                 val result = AmllParser.parseDetailed(text)
-                if (result.items.isEmpty()) {
-                    ParsedLyrics(emptyList(), isSynced = false, parseError = ERROR_AMLL)
-                } else {
-                    ParsedLyrics(result.items, isSynced = true)
-                }
+                syncedResult(result.items, ERROR_AMLL)
             }
-
-            Format.YRC -> {
-                val lines = YrcParser.parseToLyricItems(text)
-                if (lines.isEmpty()) {
-                    ParsedLyrics(emptyList(), isSynced = false, parseError = ERROR_YRC)
-                } else {
-                    ParsedLyrics(lines, isSynced = true)
-                }
-            }
-
-            Format.LRC -> {
-                val lines = LrcParser.parse(text)
-                if (lines.isEmpty()) {
-                    ParsedLyrics(emptyList(), isSynced = false, parseError = ERROR_LRC)
-                } else {
-                    ParsedLyrics(lines, isSynced = true)
-                }
-            }
-
+            Format.YRC -> syncedResult(YrcParser.parseToLyricItems(text), ERROR_YRC)
+            Format.LRC -> syncedResult(LrcParser.parse(text), ERROR_LRC)
             Format.PLAIN_TEXT -> parsePlainText(text)
         }
     }
+
+    private fun syncedResult(lines: List<LyricItem>, error: String): ParsedLyrics =
+        if (lines.isEmpty()) {
+            ParsedLyrics(emptyList(), isSynced = false, parseError = error)
+        } else {
+            ParsedLyrics(lines, isSynced = true)
+        }
 
     /**
      * 本地导入校验：扩展名与内容必须匹配，且能解析出歌词行。

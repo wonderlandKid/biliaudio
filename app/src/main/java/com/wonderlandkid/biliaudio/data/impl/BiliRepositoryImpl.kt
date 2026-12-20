@@ -11,11 +11,7 @@ import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 
-/**
- * B 站视频信息 / 搜索仓库。
- *
- * 装配：`BiliRepositoryImpl(biliApi)`。
- */
+/** B 站视频信息 / 搜索仓库。 */
 class BiliRepositoryImpl(private val biliApi: BiliApi) : BiliRepository {
 
     /** 解析 BV 号 / av 号 / 完整链接 / b23.tv 短链并拉取视频信息。 */

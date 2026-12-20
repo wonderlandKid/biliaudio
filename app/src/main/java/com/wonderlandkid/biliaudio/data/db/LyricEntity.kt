@@ -9,13 +9,14 @@ import com.wonderlandkid.biliaudio.data.model.StoredLyrics
 /**
  * 歌词本机缓存（Room v6 新增表 `lyrics`）。
  *
- * 每个曲目（[TrackEntity.uid]）最多一条：存原始歌词文本 + 来源 + 偏移 + 手动/关闭标记。
+ * 每个存储键最多一条（曲目 [TrackEntity.uid] 或空 UID 历史曲目的 track:/album: 兼容键）：
+ * 存原始歌词文本 + 来源 + 偏移 + 手动/关闭标记。
  * 歌词属于设备本地缓存，不进入音乐库归档/用户数据备份，也没有外键
  * （曲目被删/重导入时残留行无副作用，重新导入后 uid 变化会自然失效）。
  */
 @Entity(tableName = "lyrics")
 data class LyricEntity(
-    /** 曲目稳定 uid（[TrackEntity.uid]）。 */
+    /** 歌词存储键（曲目 [TrackEntity.uid] 或空 UID 历史曲目的兼容键）。 */
     @PrimaryKey val trackUid: String,
     /** 原始歌词文本（未解析，LRC/YRC/AMLL-TTML/纯文本均可）。 */
     val rawLyrics: String,

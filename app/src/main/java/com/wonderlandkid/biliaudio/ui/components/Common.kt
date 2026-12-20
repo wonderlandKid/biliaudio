@@ -76,12 +76,7 @@ fun SectionHeader(
 /** 顶部搜索条统一高度。 */
 private val SEARCH_BAR_HEIGHT = 52.dp
 
-/**
- * 可编辑搜索条（音乐库 / 搜索页共用）。
- *
- * v0.6.1 起与发现页 [SearchBarEntry] 完全同一视觉：圆角胶囊、surfaceVariant 半透明底、
- * 左侧搜索图标、无边框、内容垂直居中。
- */
+/** 可编辑搜索条（音乐库 / 搜索页共用）：圆角胶囊、surfaceVariant 半透明底、左侧搜索图标。 */
 @Composable
 fun SearchField(
     query: String,
@@ -145,34 +140,6 @@ fun SearchField(
                 )
             }
         }
-    }
-}
-
-/**
- * 只作为入口的搜索条（发现页用）：视觉与 [SearchField] 完全一致，点击后跳转搜索。
- */
-@Composable
-fun SearchBarEntry(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String = "搜索歌曲、专辑、艺术家",
-) {
-    SearchBarContainer(modifier = modifier, onClick = onClick) {
-        Icon(
-            imageVector = Icons.Rounded.Search,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(Modifier.width(Spacing.md))
-        Text(
-            text = placeholder,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
     }
 }
 

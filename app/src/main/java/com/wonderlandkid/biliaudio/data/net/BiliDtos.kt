@@ -93,7 +93,7 @@ data class PlayUrlResponse(
 @Serializable
 data class PlayUrlData(
     val dash: Dash? = null,
-    /** 部分老视频只返回 durl（FLV 分段），MVP 不支持。 */
+    /** 部分老视频只返回 durl（FLV 分段），当前不使用。 */
     val durl: List<DashUrlEntry> = emptyList(),
 )
 
@@ -130,7 +130,7 @@ data class DashMedia(
         get() = baseUrlCamel?.takeIf { it.isNotBlank() }
             ?: baseUrlSnake?.takeIf { it.isNotBlank() }
 
-    /** 备份地址（主地址 403/过期时理论上可降级；当前契约只透传一个地址）。 */
+    /** 备份地址列表（缓存下载按线路测速选最快；播放仍使用主地址）。 */
     val backupUrls: List<String>
         get() = backupUrlCamel?.filter { it.isNotBlank() }
             ?: backupUrlSnake?.filter { it.isNotBlank() }

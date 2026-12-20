@@ -38,7 +38,7 @@ data class Album(
 @Immutable
 data class Track(
     val id: Long = 0L,
-    /** 跨设备稳定 ID（UUID；归档/未来播放历史/收藏用，不依赖自增 id） */
+    /** 跨设备稳定 ID（UUID；归档、歌单与统计按它关联，不依赖自增 id） */
     val uid: String = "",
     val albumId: Long,
     val index: Int,
@@ -200,7 +200,7 @@ data class AppSettings(
     val audioQuality: AudioQualityPreference = AudioQualityPreference.AUTO,
     /** null = 跟随系统 */
     val darkTheme: Boolean? = null,
-    /** 维测日志开关（v0.58.0 起默认开启；关闭后 Diag 不再记录/打印） */
+    /** 维测日志开关（默认开启；关闭后 Diag 不再记录/打印） */
     val diagnosticLogsEnabled: Boolean = true,
     /** 发现页「听歌统计」预览的默认口径（持久化，可在发现页切换） */
     val homeStatsMode: HomeStatsMode = HomeStatsMode.ALBUM_LISTEN_TIME,

@@ -452,9 +452,7 @@ class BiliApi(
     // -----------------------------------------------------------------------
 
     private fun parseSearchTypeResponse(body: String): List<BiliVideoSearchItem> {
-        val root = parseJsonObject(body)
-        val code = root.intOrNull("code") ?: -1
-        if (code != 0) throw BiliApiException(errorMessage(code, root.stringOrNull("message")), code)
+        val root = parseSearchRoot(body)
         val result = root.objectOrNull("data")?.arrayOrNull("result") ?: return emptyList()
         return result.mapNotNull { element -> element.jsonObjectOrNull()?.toSearchItem() }
     }
@@ -466,9 +464,7 @@ class BiliApi(
      * 调用方应作为接口异常处理而不是「没有结果」。
      */
     private fun parseSearchAllResponse(body: String): List<BiliVideoSearchItem>? {
-        val root = parseJsonObject(body)
-        val code = root.intOrNull("code") ?: -1
-        if (code != 0) throw BiliApiException(errorMessage(code, root.stringOrNull("message")), code)
+        val root = parseSearchRoot(body)
         val groups = root.objectOrNull("data")?.arrayOrNull("result") ?: return null
         val groupTypes = groups.mapNotNull { it.jsonObjectOrNull()?.stringOrNull("result_type") }
         // data.result 是分组数组，取 result_type == video 的那组
@@ -482,6 +478,13 @@ class BiliApi(
         }
         val items = videoGroup.arrayOrNull("data") ?: return emptyList()
         return items.mapNotNull { element -> element.jsonObjectOrNull()?.toSearchItem() }
+    }
+
+    private fun parseSearchRoot(body: String): JsonObject {
+        val root = parseJsonObject(body)
+        val code = root.intOrNull("code") ?: -1
+        if (code != 0) throw BiliApiException(errorMessage(code, root.stringOrNull("message")), code)
+        return root
     }
 
     private fun parseJsonObject(body: String): JsonObject =

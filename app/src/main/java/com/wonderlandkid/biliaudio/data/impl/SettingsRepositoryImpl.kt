@@ -11,11 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/**
- * 设置仓库：SharedPreferences 持久化，StateFlow 暴露给 UI/播放层订阅。
- *
- * 装配：`SettingsRepositoryImpl(context)`。
- */
+/** 设置仓库：SharedPreferences 持久化，StateFlow 暴露给 UI/播放层订阅。 */
 class SettingsRepositoryImpl(context: Context) : SettingsRepository {
 
     private val prefs: SharedPreferences =
@@ -88,7 +84,7 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
             ?: AudioQualityPreference.AUTO
         // 未设置过 → null（跟随系统）
         val dark = if (prefs.contains(KEY_DARK_THEME)) prefs.getBoolean(KEY_DARK_THEME, false) else null
-        // v0.58.0：默认开启（用户反馈日志太少、问题反馈时导出为空）；老用户显式关闭过则保持关闭。
+        // 默认开启；老用户显式关闭过则保持关闭。
         val diagnosticLogs = prefs.getBoolean(KEY_DIAGNOSTIC_LOGS, true)
         val homeStatsMode = prefs.getString(KEY_HOME_STATS_MODE, null)
             ?.let { name -> runCatching { HomeStatsMode.valueOf(name) }.getOrNull() }

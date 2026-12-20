@@ -15,12 +15,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 
 /**
  * 歌词仓库实现：在线搜索委托 [LyricsApiClient]，本机快照存 Room 表 `lyrics`。
- *
- * 保存语义（与 [LyricsRepository.save] 契约一致）：
- * - 自动匹配保存（`isManual = false`）不会覆盖用户手动选择的歌词，也不会把「已关闭」的歌词重新打开；
- * - 用户手动选择（`isManual = true`）覆盖已有快照并清掉 `suppressed`；
- * - 偏移只更新已有快照（[updateDelay]），关闭歌词（[suppress]）在无快照时补一条空快照行，
- *   这样「关闭状态」也能持久化，重进 App 仍显示「已关闭歌词」。
+ * 保存保护、偏移与关闭/恢复语义见 [LyricsRepository]。
  */
 class LyricsRepositoryImpl(
     private val database: AppDatabase,

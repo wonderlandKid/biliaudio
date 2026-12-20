@@ -34,8 +34,6 @@ private const val SOURCE_BILIBILI = "bilibili"
 /**
  * 专辑 / 曲目库：Room 持久化 + 单条/批量导入。
  *
- * 装配：`AlbumRepositoryImpl(database = AppDatabase.getInstance(context), biliRepository = biliRepository)`。
- *
  * 导入行为（与 docs/IMPORT_FORMATS.md 一致）：
  * - 同一 bvid 已存在时**覆盖更新**：保留原 id / createdAt / lastPlayedAt / playCount，替换元信息与分曲；
  * - 单条失败不影响其他条目（批量导入逐条收集 [ImportResult]）；

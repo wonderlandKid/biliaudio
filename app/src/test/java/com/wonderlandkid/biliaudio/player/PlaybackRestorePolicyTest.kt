@@ -1,0 +1,85 @@
+package com.wonderlandkid.biliaudio.player
+
+import com.wonderlandkid.biliaudio.data.model.Track
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** 锁住冷启动恢复的曲目匹配优先级与结尾 500ms 回零边界。 */
+class PlaybackRestorePolicyTest {
+
+    @Test
+    fun resolveIndexPrefersTrackIdThenStartThenIndex() {
+        val entries = listOf(
+            entry(id = 10L, index = 0, startMs = 0L),
+            entry(id = 11L, index = 1, startMs = 60_000L),
+            entry(id = 12L, index = 2, startMs = 120_000L),
+        )
+
+        assertEquals(
+            1,
+            PlaybackRestore.resolveIndex(entries, session(trackId = 11L, startMs = 0L, index = 0)),
+        )
+        assertEquals(
+            2,
+            PlaybackRestore.resolveIndex(entries, session(trackId = 99L, startMs = 120_000L, index = 0)),
+        )
+        assertEquals(
+            1,
+            PlaybackRestore.resolveIndex(entries, session(trackId = 99L, startMs = 999L, index = 1)),
+        )
+        assertEquals(
+            0,
+            PlaybackRestore.resolveIndex(entries, session(trackId = 99L, startMs = 999L, index = 9)),
+        )
+    }
+
+    @Test
+    fun resolvePositionResetsNearEndAndClampsWithinDuration() {
+        val entry = entry(id = 10L, index = 0, startMs = 0L, endMs = 10_000L)
+
+        assertEquals(9_499L, PlaybackRestore.resolvePositionMs(entry, session(positionMs = 9_499L)))
+        assertEquals(0L, PlaybackRestore.resolvePositionMs(entry, session(positionMs = 9_500L)))
+        assertEquals(0L, PlaybackRestore.resolvePositionMs(entry, session(positionMs = 12_000L)))
+        assertEquals(0L, PlaybackRestore.resolvePositionMs(entry, session(positionMs = -5L)))
+        val empty = entry(id = 10L, index = 0, startMs = 1_000L, endMs = 1_000L)
+        assertEquals(0L, PlaybackRestore.resolvePositionMs(empty, session(positionMs = 1_000L)))
+    }
+
+    private fun entry(
+        id: Long,
+        index: Int,
+        startMs: Long,
+        endMs: Long = startMs + 60_000L,
+    ): QueueEntry {
+        val track = Track(
+            id = id,
+            uid = "u$id",
+            albumId = 1L,
+            index = index,
+            title = "曲$id",
+            startMs = startMs,
+            endMs = endMs,
+        )
+        return QueueEntry(
+            track = track,
+            albumId = 1L,
+            albumTitle = "专辑",
+            artist = "歌手",
+            coverUrl = "",
+            albumDurationMs = 180_000L,
+        )
+    }
+
+    private fun session(
+        trackId: Long = 0L,
+        startMs: Long = 0L,
+        index: Int = 0,
+        positionMs: Long = 0L,
+    ) = PlaybackSession(
+        albumId = 1L,
+        trackId = trackId,
+        trackStartMs = startMs,
+        trackIndex = index,
+        positionMs = positionMs,
+    )
+}

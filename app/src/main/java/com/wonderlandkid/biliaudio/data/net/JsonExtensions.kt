@@ -27,4 +27,3 @@ internal fun JsonObject.stringOrNull(key: String): String? {
 }
 
 internal fun JsonObject.intOrNull(key: String): Int? = stringOrNull(key)?.trim()?.toIntOrNull()
-

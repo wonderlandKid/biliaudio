@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 /**
  * 播放音量淡入淡出与暂停意图的唯一所有者。
  *
- * 共用引擎注入的 [scope]，不创建独立作用域；步进间隔、缓动曲线和完成回调顺序与原实现一致。
+ * 共用引擎注入的 [scope]，不创建独立作用域；步进间隔与缓动曲线固定。
  */
 internal class PlaybackVolumeFader(
     private val scope: CoroutineScope,

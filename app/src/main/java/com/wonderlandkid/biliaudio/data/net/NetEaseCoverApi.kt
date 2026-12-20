@@ -16,7 +16,7 @@ import okhttp3.Request
  * 网易云音乐封面搜索（网易云官方 `music.163.com/api` 公开接口，无需登录/签名）。
  *
  * 用途：导入专辑/编辑专辑时，按「专辑名 + 艺术家」搜索在线专辑封面。
- * 接口（实测 v0.5.0 可用）：
+ * 接口：
  * - 搜索专辑：`GET https://music.163.com/api/search/get?s=<kw>&type=10&limit=N`
  *   → `result.albums[]`（含 id/name/picUrl/artists）
  * - 下载图片：直接 GET `picUrl`（需带 `Referer: https://music.163.com`）
@@ -64,11 +64,7 @@ class NetEaseCoverApi(
         private const val MAX_IMAGE_BYTES = 8L * 1024 * 1024
 
         private val HEADERS: Headers = Headers.Builder()
-            .add(
-                "User-Agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            )
+            .add("User-Agent", BiliConstants.USER_AGENT)
             .add("Referer", "https://music.163.com")
             .add("Accept", "application/json, image/*")
             .build()

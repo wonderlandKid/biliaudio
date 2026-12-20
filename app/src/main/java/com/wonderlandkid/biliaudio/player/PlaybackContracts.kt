@@ -8,9 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 enum class RepeatMode { OFF, ALL, ONE }
 
 /**
- * 用户可见的播放模式（v0.33.0：合并原「随机」+「循环」两个按钮为一个按钮循环切换）。
- *
- * 顺序：随机播放 → 顺序播放（播完停止）→ 列表循环 → 单曲循环 → 随机播放…
+ * 用户可见的播放模式：随机播放 → 顺序播放（播完停止）→ 列表循环 → 单曲循环。
  */
 enum class PlaybackMode {
     /** 随机播放（队列洗牌，播完停止）。 */

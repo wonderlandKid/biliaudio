@@ -9,11 +9,11 @@ import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 
 /**
- * Room 实体（表 albums / tracks）与领域模型互转。
+ * Room 实体（专辑/曲目/歌单/统计）与领域模型互转；歌词实体见 [LyricEntity]。
  * 字段语义与 [Album] / [Track] 一致，见 data/model/Models.kt。
  */
 
-/** 专辑表：一张专辑 = 一个 B 站视频（MVP 单 P）。 */
+/** 专辑表：一张专辑对应一个 B 站视频或其中的一个分 P。 */
 @Entity(
     tableName = "albums",
     indices = [

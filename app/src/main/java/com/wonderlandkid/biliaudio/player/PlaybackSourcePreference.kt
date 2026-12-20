@@ -40,7 +40,7 @@ internal fun isFlacInputBufferTooSmall(error: Throwable): Boolean =
  * FLAC 输入缓冲不足是否应触发当前媒体项的一次普通音质恢复。
  *
  * 只处理在线/缓存的 FLAC 音轨；本地导入专辑、AAC、网络错误以及已经恢复过的媒体项返回 false，
- * 保持原有播放路径。
+ * 保持现有播放路径。
  */
 internal fun shouldRecoverFromFlacCodecError(
     error: Throwable,

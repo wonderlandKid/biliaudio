@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * 「上次播放会话」的本地持久化（v0.59.0）。
+ * 「上次播放会话」的本地持久化。
  *
  * 只存恢复播放所需的最小状态：专辑/曲目（id + 起始时间 + 序号）、曲内进度、播放模式。
  * - 不存 Cookie / 账号等敏感信息；

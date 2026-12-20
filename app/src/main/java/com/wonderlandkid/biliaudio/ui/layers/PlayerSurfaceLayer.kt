@@ -39,10 +39,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import com.wonderlandkid.biliaudio.ui.player.PlayerPage
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.diagProgress
+import com.wonderlandkid.biliaudio.ui.navigation.PlayerSurfaceState
+import com.wonderlandkid.biliaudio.ui.navigation.playerDrag
 import com.wonderlandkid.biliaudio.ui.player.NowPlayingScreen
+import com.wonderlandkid.biliaudio.ui.player.PlayerPage
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Dimens
@@ -60,23 +62,23 @@ internal val PlayerTopDragZoneHeight = 112.dp
 /** 卡片边界同时约束材质、播放器布局与触控区域。见 docs/DECISIONS.md D92。 */
 @Composable
 internal fun PlayerSurfaceLayer(
+    surface: PlayerSurfaceState,
     visible: Boolean,
     hasTrack: Boolean,
     isPlaying: Boolean,
-    playerProgress: Float,
     playerPage: PlayerPage,
     onPageChanged: (PlayerPage) -> Unit,
-    onDragTravelChanged: (Float) -> Unit,
     miniBottomPadding: Dp,
     statusBarInset: Dp,
     bottomInset: Dp,
-    compactDragModifier: Modifier,
-    dragModifier: Modifier,
-    onClick: () -> Unit,
     hazeState: HazeState,
-    onClose: () -> Unit,
 ) {
+    val playerProgress = surface.progress
+    val dragModifier = Modifier.playerDrag(surface = surface, page = playerPage)
+    val compactDragModifier = if (playerProgress < 1f || surface.dragging) dragModifier else Modifier
     if (!visible) return
+    val onClick = { surface.animateTo(true, source = "click") }
+    val onClose = { surface.animateTo(false, source = "back") }
 
     val compact = playerProgress == 0f
     val expanded = playerProgress == 1f
@@ -109,7 +111,7 @@ internal fun PlayerSurfaceLayer(
         val miniTop = (maxHeight - miniBottomPadding - Spacing.xs - miniHeight).coerceAtLeast(0.dp)
         val dragTravel = if (miniTop > 0.dp) miniTop else maxHeight
         LaunchedEffect(dragTravel, density) {
-            onDragTravelChanged(with(density) { dragTravel.toPx() })
+            surface.dragTravelPx = with(density) { dragTravel.toPx() }
         }
         val miniInset = Spacing.md.coerceAtMost(maxWidth / 2)
         val compactContentSize = DpSize(maxWidth - miniInset * 2, miniHeight)

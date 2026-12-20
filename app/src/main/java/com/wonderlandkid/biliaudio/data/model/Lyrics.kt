@@ -3,11 +3,11 @@ package com.wonderlandkid.biliaudio.data.model
 import androidx.compose.runtime.Immutable
 
 /**
- * 歌词模型（移植自 SPICaMusic_Android 的多来源歌词方案）。
+ * 歌词模型：多来源候选、本机快照与解析结果。
  *
  * 数据流：
  * 1. 在线歌词按「歌名（+歌手）」调用歌词 API，返回多来源候选 [OnlineLyricCandidate]；
- * 2. 用户选择/自动匹配的原文按曲目稳定 uid 存成 [StoredLyrics]（Room，离线可用）；
+ * 2. 用户选择/自动匹配的原文按曲目存储键存成 [StoredLyrics]（Room，离线可用）；
  * 3. 展示前由 `data/lyrics/LyricsParser` 解析成 [ParsedLyrics]（[LyricItem] 行）。
  *
  * 注意：歌词是设备本地缓存，不进入音乐库归档/用户数据备份。
@@ -33,7 +33,7 @@ data class OnlineLyricCandidate(
 )
 
 /**
- * 已保存到本机的歌词快照（按曲目稳定 uid 存储）。
+ * 已保存到本机的歌词快照（按曲目存储键存储）。
  *
  * @param delayMs 歌词时间偏移；正数 = 歌词提前显示
  * @param isManual 用户手动选择（手动选择不会被自动匹配覆盖）

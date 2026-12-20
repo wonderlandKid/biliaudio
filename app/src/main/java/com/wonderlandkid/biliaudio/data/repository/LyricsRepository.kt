@@ -7,10 +7,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 
 /**
- * 歌词数据（在线搜索 + 本机缓存），移植自 SPICaMusic_Android 的歌词方案。
+ * 歌词数据（在线搜索 + 本机缓存）。
  *
  * - 在线歌词：按歌名/歌手调用歌词 API（参考项目同款接口），返回多来源候选；
- * - 本机缓存：按曲目稳定 uid（[com.wonderlandkid.biliaudio.data.model.Track.uid]）存 Room，
+ * - 本机缓存：按曲目存储键（[com.wonderlandkid.biliaudio.data.model.Track.uid] 或空 UID 兼容键）存 Room，
  *   离线可用；歌词属于设备缓存，不进入音乐库归档/用户数据备份；
  * - 原始文本解析（LRC/YRC/AMLL-TTML/纯文本）由 `data/lyrics/LyricsParser` 负责，本接口只存取原文。
  */

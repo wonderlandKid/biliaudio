@@ -1,6 +1,8 @@
 package com.wonderlandkid.biliaudio.ui.components
 
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.animation.rememberSplineBasedDecay
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.snapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,19 +12,16 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import com.wonderlandkid.biliaudio.data.model.Album
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
+import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
-/**
- * 发现页「最近播放」hero 横滑组件（v0.67.0）。
- *
- * 卡宽按屏宽 72% 换算 + **左右对称留白**（所以首张就居中、两侧露出邻居边缘），
- * 再用 snap fling 做按卡吸附。没用 `HorizontalCenteredHeroCarousel`：
- * 它在 1–2 张数据下会被摊成等宽列、边缘卡片还会被裁（v0.66.0 实测）。
- */
+/** 最近播放横栏，每张专辑吸附到页面左侧留白处。 */
 @Composable
 fun AlbumHeroCarousel(
     albums: List<Album>,
@@ -33,10 +32,20 @@ fun AlbumHeroCarousel(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val itemWidth = maxWidth * 0.72f
-        // v0.68.0：静止位置改为「左边界与页面统一留白对齐」（原来居中，用户反馈偏右、和下面区块不齐）。
         // 尾部留白让最后一张也能停在同一条左基准线上。
         val endPadding = (maxWidth - itemWidth - BiliLayout.pageHorizontal).coerceAtLeast(0.dp)
         val listState = rememberLazyListState()
+
+        // 列表仍在吸附时首次按下只会中断滚动。保留原生惯性，尽早结束肉眼难辨的尾段。
+        val decay = rememberSplineBasedDecay<Float>()
+        val density = LocalDensity.current
+        val fling = remember(listState, decay, density) {
+            snapFlingBehavior(
+                snapLayoutInfoProvider = SnapLayoutInfoProvider(listState),
+                decayAnimationSpec = decay,
+                snapAnimationSpec = BiliMotion.recentAlbumSnap(with(density) { 2.dp.toPx() }),
+            )
+        }
 
         LazyRow(
             state = listState,
@@ -46,7 +55,7 @@ fun AlbumHeroCarousel(
                 end = endPadding,
             ),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            flingBehavior = rememberSnapFlingBehavior(listState),
+            flingBehavior = fling,
         ) {
             items(albums, key = { it.id }) { album ->
                 AlbumCard(
