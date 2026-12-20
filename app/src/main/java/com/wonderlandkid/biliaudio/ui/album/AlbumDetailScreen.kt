@@ -19,7 +19,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.SnackbarHostState
+import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,7 +77,7 @@ fun AlbumDetailScreen(
     },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = rememberMessageHost(state.message, viewModel::consumeMessage)
     var menuExpanded by remember { mutableStateOf(false) }
     var showRemoveCacheDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -108,11 +108,6 @@ fun AlbumDetailScreen(
         if (state.deleted) onBack()
     }
     // 一次性提示 → Snackbar
-    LaunchedEffect(state.message) {
-        val message = state.message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.consumeMessage()
-    }
 
     BiliDetailScaffold(
         onBack = onBack,

@@ -35,7 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarHostState
+import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SheetValue
@@ -81,7 +81,7 @@ fun PlaylistDetailScreen(
         )
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = rememberMessageHost(state.message, viewModel::consumeMessage)
     var menuExpanded by remember { mutableStateOf(false) }
     var showLoudness by remember { mutableStateOf(false) }
     if (showLoudness) com.wonderlandkid.biliaudio.ui.settings.LoudnessOverride("playlist:$playlistId") { showLoudness = false }
@@ -92,11 +92,6 @@ fun PlaylistDetailScreen(
 
     LaunchedEffect(state.deleted) {
         if (state.deleted) onBack()
-    }
-    LaunchedEffect(state.message) {
-        val message = state.message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.consumeMessage()
     }
 
     BiliDetailScaffold(

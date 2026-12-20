@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SnackbarHostState
+import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,7 +52,7 @@ fun SplitEditorScreen(
     },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = rememberMessageHost(state.message, viewModel::consumeMessage)
     val scope = rememberCoroutineScope()
     var editingKey by remember { mutableStateOf<Long?>(null) }
     val requestBack: () -> Unit = {
@@ -66,11 +66,6 @@ fun SplitEditorScreen(
 
     LaunchedEffect(state.saved) {
         if (state.saved) onSaved()
-    }
-    LaunchedEffect(state.message) {
-        val message = state.message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.consumeMessage()
     }
 
     BiliDetailScaffold(

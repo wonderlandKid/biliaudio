@@ -11,7 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
+import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,7 +74,7 @@ internal fun NowPlayingLyricsPane(
         (state.isSearching && parsed == null && !state.suppressed)
     val showSyncedLyrics = !showLoading && !state.suppressed &&
         parsed != null && parsed.isSynced && parsed.lines.isNotEmpty()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = rememberMessageHost(state.message, session::consumeMessage)
     var showSourceSheet by rememberSaveable { mutableStateOf(false) }
     var showOffsetSheet by rememberSaveable { mutableStateOf(false) }
     var returnToCurrentState by remember { mutableStateOf(LyricReturnButtonState.Hidden) }
@@ -99,12 +99,6 @@ internal fun NowPlayingLyricsPane(
         )
     }
     val boundSeekToLine = remember(session, state.trackId) { boundLineSeek(session, state.trackId) }
-
-    LaunchedEffect(state.message) {
-        val message = state.message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        session.consumeMessage()
-    }
 
     val startLocalImport = rememberLyricsLocalImporter(session, context, scope)
 

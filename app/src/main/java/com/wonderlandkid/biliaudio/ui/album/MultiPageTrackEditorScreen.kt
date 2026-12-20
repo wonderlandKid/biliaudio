@@ -13,13 +13,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarHostState
+import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.wonderlandkid.biliaudio.data.model.isLocal
@@ -53,16 +52,11 @@ fun MultiPageTrackEditorScreen(
     },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = rememberMessageHost(state.message, viewModel::consumeMessage)
     val isLocalAlbum = state.album?.isLocal == true
 
     LaunchedEffect(state.saved) {
         if (state.saved) onBack()
-    }
-    LaunchedEffect(state.message) {
-        val message = state.message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.consumeMessage()
     }
 
     BiliDetailScaffold(

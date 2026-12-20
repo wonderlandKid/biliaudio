@@ -231,16 +231,6 @@ private fun SongsTab(
         songs.withIndex().associate { (index, song) -> song.track.id to index }
     }
     val sections = remember(songs) { LetterIndex.sections(songs) { song -> song.track.title } }
-    val scope = rememberCoroutineScope()
-    val showIndexBar = !isSearchActive
-    val prefixItems = 1 // 顶部「全部歌曲 / 播放全部歌曲」行（列表无字母分隔标题，每组只占条目数）
-    // 索引栏点击 → 滚动到分组；remember 稳定引用，避免父级重组时反复创建
-    val onSelectLetter = remember(sections, listState) {
-        { label: String ->
-            scope.launch { listState.animateScrollToItem(sections.scrollTargetFor(label, prefixItems)) }
-            Unit
-        }
-    }
 
     Row(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -291,16 +281,10 @@ private fun SongsTab(
                 }
             }
         }
-        if (showIndexBar) {
-            AlphabetIndexBar(
-                labels = LetterIndex.ALL_LABELS,
-                onSelect = onSelectLetter,
-                // 在索引栏内部读取首位可见下标 → 只在索引栏内部重组
-                activeLabelProvider = { sections.labelAt(listState.firstVisibleItemIndex, prefixItems) },
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(top = Spacing.sm, bottom = Spacing.lg),
-            )
+        if (!isSearchActive) {
+            LibraryIndex(sections, { listState.firstVisibleItemIndex }, prefixItems = 1) {
+                listState.animateScrollToItem(it)
+            }
         }
     }
 }
@@ -338,14 +322,6 @@ private fun AlbumsTab(
     }
 
     val sections = remember(albums) { LetterIndex.sections(albums) { album -> album.title } }
-    val scope = rememberCoroutineScope()
-    val showIndexBar = !isSearchActive
-    val onSelectLetter = remember(sections, gridState) {
-        { label: String ->
-            scope.launch { gridState.animateScrollToItem(sections.scrollTargetFor(label)) }
-            Unit
-        }
-    }
 
     Row(modifier = Modifier.fillMaxSize()) {
         LazyVerticalGrid(
@@ -376,15 +352,10 @@ private fun AlbumsTab(
                 }
             }
         }
-        if (showIndexBar) {
-            AlphabetIndexBar(
-                labels = LetterIndex.ALL_LABELS,
-                onSelect = onSelectLetter,
-                activeLabelProvider = { sections.labelAt(gridState.firstVisibleItemIndex) },
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(top = Spacing.sm, bottom = Spacing.lg),
-            )
+        if (!isSearchActive) {
+            LibraryIndex(sections, { gridState.firstVisibleItemIndex }) {
+                gridState.animateScrollToItem(it)
+            }
         }
     }
 }
@@ -422,14 +393,6 @@ private fun ArtistsTab(
     }
 
     val sections = remember(artists) { LetterIndex.sections(artists) { artist -> artist.name } }
-    val scope = rememberCoroutineScope()
-    val showIndexBar = !isSearchActive
-    val onSelectLetter = remember(sections, listState) {
-        { label: String ->
-            scope.launch { listState.animateScrollToItem(sections.scrollTargetFor(label)) }
-            Unit
-        }
-    }
 
     Row(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -449,15 +412,10 @@ private fun ArtistsTab(
                 }
             }
         }
-        if (showIndexBar) {
-            AlphabetIndexBar(
-                labels = LetterIndex.ALL_LABELS,
-                onSelect = onSelectLetter,
-                activeLabelProvider = { sections.labelAt(listState.firstVisibleItemIndex) },
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(top = Spacing.sm, bottom = Spacing.lg),
-            )
+        if (!isSearchActive) {
+            LibraryIndex(sections, { listState.firstVisibleItemIndex }) {
+                listState.animateScrollToItem(it)
+            }
         }
     }
 }
@@ -465,6 +423,23 @@ private fun ArtistsTab(
 // ---------------------------------------------------------------------------
 // 共用小件
 // ---------------------------------------------------------------------------
+
+/** 歌曲页多一行播放全部，点击目标与高亮必须使用同一个偏移。 */
+@Composable
+private fun <T> LibraryIndex(
+    sections: List<LetterSection<T>>,
+    firstVisible: () -> Int,
+    prefixItems: Int = 0,
+    scrollTo: suspend (Int) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    AlphabetIndexBar(
+        labels = LetterIndex.ALL_LABELS,
+        onSelect = { label -> scope.launch { scrollTo(sections.scrollTargetFor(label, prefixItems)) } },
+        activeLabelProvider = { sections.labelAt(firstVisible(), prefixItems) },
+        modifier = Modifier.fillMaxHeight().padding(top = Spacing.sm, bottom = Spacing.lg),
+    )
+}
 
 /** 艺术家行：封面取该艺术家第一张专辑，副标题「N 张专辑 · M 首歌曲」。 */
 @Composable

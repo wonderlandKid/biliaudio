@@ -32,8 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportReport
@@ -181,27 +183,16 @@ fun ArchivePreviewCard(
             modifier = Modifier.padding(Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(Spacing.sm))
-                Text(
-                    text = "解析预览",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                InfoPill(
-                    text = when (preview.recognizedAs) {
-                        "biliaudio-library" -> "归档格式 v1"
-                        "legacy-batch" -> "兼容旧格式"
-                        else -> preview.recognizedAs
-                    },
-                )
-            }
+            ArchiveCardHeader(
+                icon = Icons.Rounded.Info,
+                iconSize = 20.dp,
+                title = "解析预览",
+                badge = when (preview.recognizedAs) {
+                    "biliaudio-library" -> "归档格式 v1"
+                    "legacy-batch" -> "兼容旧格式"
+                    else -> preview.recognizedAs
+                },
+            )
             Text(
                 text = "以下为计划动作，尚未写入数据库；确认无误后点「开始导入」。",
                 style = MaterialTheme.typography.bodySmall,
@@ -275,21 +266,12 @@ fun ArchiveImportReportCard(
             modifier = Modifier.padding(Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(Modifier.width(Spacing.sm))
-                Text(
-                    text = "导入完成",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                InfoPill(archiveModeLabel(report.mode))
-            }
+            ArchiveCardHeader(
+                icon = Icons.Rounded.CheckCircle,
+                iconSize = 22.dp,
+                title = "导入完成",
+                badge = archiveModeLabel(report.mode),
+            )
             // 统计
             Row(modifier = Modifier.fillMaxWidth()) {
                 ArchiveStatColumn("新建", report.createdCount, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
@@ -310,6 +292,30 @@ fun ArchiveImportReportCard(
             }
 
         }
+    }
+}
+
+@Composable
+private fun ArchiveCardHeader(
+    icon: ImageVector,
+    iconSize: Dp,
+    title: String,
+    badge: String,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(iconSize),
+        )
+        Spacer(Modifier.width(Spacing.sm))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+        InfoPill(badge)
     }
 }
 

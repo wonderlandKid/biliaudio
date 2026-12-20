@@ -18,11 +18,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
+import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -73,7 +72,7 @@ fun CacheManagementScreen(
         )
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = rememberMessageHost(state.message, viewModel::consumeMessage)
     var expandedArtists by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val artists = remember(state.items) {
         val groups = state.items.groupBy { it.album?.artist.orEmpty().normalizedArtistName() }
@@ -84,12 +83,6 @@ fun CacheManagementScreen(
     var pendingDelete by remember { mutableStateOf<CachedItemUi?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
-
-    LaunchedEffect(state.message) {
-        val message = state.message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.consumeMessage()
-    }
 
     BiliDetailScaffold(
         onBack = onBack,

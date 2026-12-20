@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
@@ -250,12 +251,15 @@ private fun AlbumTextField(
         label = { Text(label) },
         singleLine = true,
         shape = MaterialTheme.shapes.large,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
-        ),
+        colors = previewFieldColors(),
     )
 }
+
+@Composable
+private fun previewFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
+    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -335,10 +339,7 @@ private fun SplitTextSection(
             maxLines = 12,
             shape = MaterialTheme.shapes.large,
             textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
-            ),
+            colors = previewFieldColors(),
         )
         ImportTimeFormatSelector(
             selected = splitTimeFormat,

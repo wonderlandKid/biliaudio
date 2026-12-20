@@ -65,7 +65,7 @@ import com.wonderlandkid.biliaudio.data.model.CoverCandidate
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.imports.CoverPickerViewModel
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
-import java.io.ByteArrayOutputStream
+import com.wonderlandkid.biliaudio.util.readBounded
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -466,19 +466,7 @@ private fun readUriBytes(context: Context, uri: Uri, maxBytes: Int): ByteArray {
     val input = context.contentResolver.openInputStream(uri)
         ?: throw IOException("无法打开所选图片")
     input.use { stream ->
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(64 * 1024)
-        var total = 0
-        while (true) {
-            val read = stream.read(buffer)
-            if (read < 0) break
-            total += read
-            if (total > maxBytes) {
-                throw IOException("图片过大（超过 ${maxBytes / 1024 / 1024} MB）")
-            }
-            output.write(buffer, 0, read)
-        }
-        return output.toByteArray()
+        return stream.readBounded(maxBytes, "图片过大（超过 ${maxBytes / 1024 / 1024} MB）")
     }
 }
 

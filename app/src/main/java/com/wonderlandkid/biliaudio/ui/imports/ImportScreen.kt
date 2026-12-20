@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,10 +50,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -106,11 +109,8 @@ internal fun ImportScreen(
     viewModel: ImportViewModel = importViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = rememberImportSnackbar(viewModel)
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(viewModel) {
-        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
-    }
     val localFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) viewModel.importLocalFolder(uri)
     }
@@ -167,10 +167,7 @@ internal fun ArchiveImportScreen(
     viewModel: ImportViewModel = importViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(viewModel) {
-        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
-    }
+    val snackbarHostState = rememberImportSnackbar(viewModel)
     BiliDetailScaffold(onBack = onBack, title = "归档导入", snackbarHostState = snackbarHostState) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding).imePadding()) {
             ArchiveImportContent(state.archive, viewModel)
@@ -217,59 +214,42 @@ private fun BvImportTab(
     ) {
         // ---- 输入区 ----
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(Spacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                ) {
-                    OutlinedTextField(
-                        value = state.input,
-                        onValueChange = onInputChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("BV 号 / 视频链接") },
-                        placeholder = { Text("BV1GJ411x7h7 或视频链接") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.large,
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Link, contentDescription = null)
-                        },
-                        trailingIcon = if (state.input.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { onInputChange("") }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "清空")
-                                }
+            ImportInputCard(spacing = Spacing.md) {
+                OutlinedTextField(
+                    value = state.input,
+                    onValueChange = onInputChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("BV 号 / 视频链接") },
+                    placeholder = { Text("BV1GJ411x7h7 或视频链接") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.large,
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Link, contentDescription = null)
+                    },
+                    trailingIcon = if (state.input.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { onInputChange("") }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "清空")
                             }
-                        } else {
-                            null
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { onParse() }),
-                    )
-                    Text(
-                        text = "支持 BV 号（如 BV1GJ411x7h7）或完整视频链接" +
-                            "（bilibili.com/video/BV...）；短链 b23.tv 暂不支持。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(
-                        onClick = onParse,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        enabled = state.input.isNotBlank(),
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(Spacing.sm))
-                        Text(if (state.info != null) "继续复核" else "解析预览")
-                    }
-                }
+                        }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onParse() }),
+                )
+                Text(
+                    text = "支持 BV 号（如 BV1GJ411x7h7）或完整视频链接" +
+                        "（bilibili.com/video/BV...）；短链 b23.tv 暂不支持。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ImportPrimaryButton(
+                    label = if (state.info != null) "继续复核" else "解析预览",
+                    onClick = onParse,
+                    enabled = state.input.isNotBlank(),
+                    leadingIcon = Icons.Rounded.Search,
+                )
             }
         }
 
@@ -352,93 +332,67 @@ private fun ArchiveInputCard(
     val lineCount = remember(state.text) {
         state.text.lines().count { it.isNotBlank() }
     }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            Text("选择文件或粘贴内容", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = state.text,
-                onValueChange = onTextChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 180.dp),
-                placeholder = { Text("在此粘贴归档 JSON 或旧格式文本") },
-                minLines = 8,
-                maxLines = 14,
-                shape = MaterialTheme.shapes.medium,
-                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(
-                    onClick = onPickFile,
-                    enabled = !state.isReadingFile,
-                    shape = MaterialTheme.shapes.extraLarge,
-                ) {
-                    if (state.isReadingFile) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(Spacing.sm))
-                        Text("读取中…")
-                    } else {
-                        Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(Spacing.sm))
-                        Text("选择文件")
-                    }
-                }
-                TextButton(
-                    onClick = onClear,
-                    enabled = state.text.isNotBlank() || state.preview != null || state.report != null,
-                ) {
-                    Text("清空")
-                }
-                Spacer(Modifier.weight(1f))
-                if (lineCount > 0) {
-                    Text(
-                        text = "$lineCount 行",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+    ImportInputCard(spacing = Spacing.sm) {
+        Text("选择文件或粘贴内容", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = state.text,
+            onValueChange = onTextChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 180.dp),
+            placeholder = { Text("在此粘贴归档 JSON 或旧格式文本") },
+            minLines = 8,
+            maxLines = 14,
+            shape = MaterialTheme.shapes.medium,
+            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                onClick = onPickFile,
+                enabled = !state.isReadingFile,
+                shape = MaterialTheme.shapes.extraLarge,
+            ) {
+                if (state.isReadingFile) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text("读取中…")
+                } else {
+                    Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text("选择文件")
                 }
             }
-            if (state.fileName != null) {
+            TextButton(
+                onClick = onClear,
+                enabled = state.text.isNotBlank() || state.preview != null || state.report != null,
+            ) {
+                Text("清空")
+            }
+            Spacer(Modifier.weight(1f))
+            if (lineCount > 0) {
                 Text(
-                    text = "已读取：${state.fileName}",
+                    text = "$lineCount 行",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Button(
-                onClick = onPreview,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                enabled = state.canPreview,
-                shape = MaterialTheme.shapes.large,
-            ) {
-                if (state.isPreviewing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text("解析中…")
-                } else {
-                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text("解析预览")
-                }
-            }
         }
+        if (state.fileName != null) {
+            Text(
+                text = "已读取：${state.fileName}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ImportPrimaryButton(
+            label = "解析预览",
+            onClick = onPreview,
+            enabled = state.canPreview,
+            loadingLabel = if (state.isPreviewing) "解析中…" else null,
+            leadingIcon = Icons.Rounded.Search,
+        )
     }
 }
 
@@ -460,26 +414,12 @@ private fun LazyListScope.archivePreviewItems(
     }
     archiveParseErrors(preview.parseErrors, "preview_error")
     item {
-        Button(
+        ImportPrimaryButton(
+            label = "开始导入",
             onClick = onImport,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
             enabled = canImport,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            if (isImporting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.width(Spacing.sm))
-                Text("正在导入…")
-            } else {
-                Text("开始导入")
-            }
-        }
+            loadingLabel = if (isImporting) "正在导入…" else null,
+        )
     }
 }
 
@@ -693,5 +633,67 @@ private fun localImportSummary(result: LocalAlbumImporter.FolderResult): String 
             if (result.existingCount > 0) append("，${result.existingCount} 张已存在")
         }
         if (result.skippedFolders > 0) append("，跳过 ${result.skippedFolders} 个无音频文件夹")
+    }
+}
+
+@Composable
+private fun rememberImportSnackbar(viewModel: ImportViewModel): SnackbarHostState {
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    }
+    return snackbarHostState
+}
+
+@Composable
+private fun ImportInputCard(
+    spacing: Dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun ImportPrimaryButton(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    loadingLabel: String? = null,
+    leadingIcon: ImageVector? = null,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().height(50.dp),
+        enabled = enabled,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        if (loadingLabel != null) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+            Spacer(Modifier.width(Spacing.sm))
+            Text(loadingLabel)
+        } else {
+            if (leadingIcon != null) {
+                Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(Spacing.sm))
+            }
+            Text(label)
+        }
     }
 }

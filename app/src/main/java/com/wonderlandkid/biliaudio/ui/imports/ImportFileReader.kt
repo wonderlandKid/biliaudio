@@ -5,7 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import com.wonderlandkid.biliaudio.util.readBounded
 import java.io.IOException
 
 /** 归档文件大小上限：比 Codec 的 5 MB 校验略宽，让 Codec 给出更准确的提示。 */
@@ -27,19 +27,7 @@ internal suspend fun readArchiveTextFile(
         }
     }.getOrNull() ?: "导入文本"
     val bytes = resolver.openInputStream(uri)?.use { input ->
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(64 * 1024)
-        var total = 0
-        while (true) {
-            val read = input.read(buffer)
-            if (read < 0) break
-            total += read
-            if (total > maxBytes) {
-                throw IOException("文件过大（超过 ${maxBytes / 1024 / 1024} MB）")
-            }
-            output.write(buffer, 0, read)
-        }
-        output.toByteArray()
+        input.readBounded(maxBytes, "文件过大（超过 ${maxBytes / 1024 / 1024} MB）")
     } ?: throw IOException("无法打开所选文件")
     val text = String(bytes, Charsets.UTF_8)
     if (text.isBlank()) throw IOException("文件内容为空")

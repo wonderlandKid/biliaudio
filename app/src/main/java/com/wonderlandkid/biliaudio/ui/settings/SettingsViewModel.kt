@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import com.wonderlandkid.biliaudio.util.readBounded
 import java.io.IOException
 
 /**
@@ -288,19 +288,7 @@ internal class SettingsViewModel(
         val input = appContext.contentResolver.openInputStream(uri)
             ?: throw IOException("无法读取文件")
         input.use { stream ->
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(64 * 1024)
-            var total = 0
-            while (true) {
-                val read = stream.read(buffer)
-                if (read < 0) break
-                total += read
-                if (total > maxBytes) {
-                    throw IOException("单个文件超过 ${maxBytes / 1024 / 1024} MB 限制")
-                }
-                output.write(buffer, 0, read)
-            }
-            return output.toByteArray()
+            return stream.readBounded(maxBytes, "单个文件超过 ${maxBytes / 1024 / 1024} MB 限制")
         }
     }
 

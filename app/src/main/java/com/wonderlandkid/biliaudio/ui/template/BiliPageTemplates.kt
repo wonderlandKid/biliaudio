@@ -18,6 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -120,4 +122,15 @@ internal fun BiliSnackbarHost(
         hostState = hostState,
         modifier = modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = bottomInset),
     )
+}
+
+@Composable
+internal fun rememberMessageHost(message: String?, consume: () -> Unit): SnackbarHostState {
+    val host = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        if (message == null) return@LaunchedEffect
+        host.showSnackbar(message)
+        consume()
+    }
+    return host
 }
