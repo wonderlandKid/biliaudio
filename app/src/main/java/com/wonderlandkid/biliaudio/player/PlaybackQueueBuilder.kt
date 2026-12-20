@@ -1,7 +1,6 @@
 package com.wonderlandkid.biliaudio.player
 
 import android.net.Uri
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.isLocal
@@ -31,12 +30,11 @@ internal class QueueBuild(
 /** 把队列条目映射为 Media3 媒体项、按来源共享的 URI 与响度票据，不修改播放器状态。 */
 internal class PlaybackQueueBuilder(private val normalization: Normalization?) {
     fun build(
-        entries: List<QueueEntry>,
-        albums: Map<Long, Album>,
+        queue: PlaybackQueue,
         generation: Long,
-        contextKey: String,
         preview: DraftPlayback?,
     ): QueueBuild {
+        val (entries, albums, contextKey) = queue
         val sources = mutableMapOf<Uri, AudioSource>()
         val urls = entries.associate { entry ->
             val album = albums.getValue(entry.albumId)
@@ -60,21 +58,6 @@ internal class PlaybackQueueBuilder(private val normalization: Normalization?) {
         }
         return QueueBuild(specs, sources, tickets, items)
     }
-}
-
-/** 顺序模式下相邻曲目下标；无相邻项返回 [C.INDEX_UNSET]，由调用方回到本曲开头。 */
-internal fun adjacentQueueIndex(
-    currentIndex: Int,
-    itemCount: Int,
-    repeatAll: Boolean,
-    forward: Boolean,
-): Int = when {
-    forward && currentIndex < itemCount - 1 -> currentIndex + 1
-    forward && repeatAll -> 0
-    forward -> C.INDEX_UNSET
-    currentIndex > 0 -> currentIndex - 1
-    repeatAll -> itemCount - 1
-    else -> C.INDEX_UNSET
 }
 
 /** 队列起始日志只带稳定 id；超长队列截断，避免诊断环形缓冲被单行占满。 */
