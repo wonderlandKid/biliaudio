@@ -1,5 +1,7 @@
 # 在线歌词（v0.28.0，SPICaMusic 方案）
 
+当前维护入口见 [项目交接](PROJECT_STATUS.md)。每次在线查询使用独立的 LyricsSearch，内部持有候选、格式和质量评分。CurrentLyricsSession 负责切歌取消、结果归属和写入。排查没有歌词时先区分本地读取失败、确实无记录、在线请求失败和无匹配。读取失败不能当作空记录触发自动联网。
+
 > 背景：v0.27.0 按用户要求**移除「看歌词视频」功能**（不再播放 B 站原视频），
 > 歌词页改用**真实歌词**；方案参考 [SPICaMusic_Android](https://github.com/yangSpica27/SPICaMusic_Android)
 > 的多来源歌词实现（在线搜索 → 本地快照 → LRC/YRC/AMLL-TTML 解析 → 逐行/逐字高亮 + 时间偏移）。

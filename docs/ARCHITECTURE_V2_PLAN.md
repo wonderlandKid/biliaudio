@@ -180,3 +180,7 @@ AppContainer 唯一持有进程级播放引擎。PlaybackService 从同一容器
 播放页直接使用 PlaybackController，删除 NowPlayingViewModel 转发、未调用的模式命令、歌词会话的播放控制和发现页两条无消费者的计数订阅。导航从容器订阅去重后的 playbackHighlight，保留冷启动初值，避免在组合中同步读取 StateFlow.value。
 
 相对 37bb262，生产 Kotlin 41,872 → 41,686（净减 186 行，约 0.44%），JVM 测试净增 183 行，仪器测试净增 29 行。PlaybackEngine 1,246 → 1,057，CurrentLyricsSession 832 → 749，ImportViewModel 581 → 504。规则提取后仍要保留执行和错误处理，总量未达到原估算。scripts/readability.sh 对照原基线通过。
+
+### CP09 · 维护交接
+
+[项目交接](PROJECT_STATUS.md)列出切歌、匹配和导入的入口及测试。[测试导航](TESTING.md)根据 XML 重新核对各组用例。相同策略的边界用表格，取消、重入和失败保留独立断言。引擎所有权见 [D101](DECISIONS.md)，歌词请求归属见[歌词说明](LYRICS.md)。

@@ -5,6 +5,16 @@
 
 ## 1. 当前状态
 
+**本地架构分支，未发布**。版本号沿用 v0.113.3。[检查点记录](ARCHITECTURE_V2_PLAN.md)含迁移边界及验证范围。接手时从[源码根目录](../app/src/main/java/com/wonderlandkid/biliaudio/)进入。
+
+| 任务 | 最短阅读路径 | 回归入口 |
+| --- | --- | --- |
+| 改上一首、下一首 | player/PlaybackQueue.kt 的 skipTarget 决定目标，PlaybackEngine.skipItem 执行。通知栏上一首另查 PlaybackService.seekToPreviousMediaItem | PlaybackQueueNavigationTest，注意 4 秒整和超过 4 秒 |
+| 改在线歌词匹配 | player/lyrics/LyricsSessionPolicy 定查询，LyricsSearch 召回，data/lyrics/LyricsMatcher 评分，CurrentLyricsSession 校验所属曲目再发布 | LyricsSessionPolicyTest、LyricsSessionLifecycleTest |
+| 增加导入来源 | ui/imports/ImportState.kt 的 ImportReviewSource 和 ImportViewModel 管理草稿，VideoImportDraftLogic 生成视频分曲，data/impl/AlbumRepositoryImpl 写库。本地授权单独看 LocalAlbumImporterImpl | ImportDraftOwnershipTest、AlbumRepositoryRoomTest |
+
+排障先读 [Diag 日志说明](DEBUGGING.md)，沿上表区分规则错误与执行错误。旧版记录保留在下方。
+
 v0.113.3 按业务拆分设置、专辑、导入和歌词页面，隔离播放统计、音量渐变与导航手势状态。见[可读性重构与验收](READABILITY_PLAN.md)。
 
 v0.113.2 清理未使用代码，统一媒体请求头、根页面注册、导入卡片和部分设置处理。见[精简验收](review/S09.md)，历史问题仍以 [CP14](review/CP14.md) 为准。
