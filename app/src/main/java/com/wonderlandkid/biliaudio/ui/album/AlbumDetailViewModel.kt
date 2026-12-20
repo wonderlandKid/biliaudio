@@ -19,6 +19,7 @@ import com.wonderlandkid.biliaudio.data.repository.CacheDownloadProgress
 import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
 import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
+import com.wonderlandkid.biliaudio.player.highlights
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
@@ -29,8 +30,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -143,32 +142,18 @@ class AlbumDetailViewModel(
     private fun observePlayback() {
         viewModelScope.launch {
             // 只取详情页需要的三个字段并去重，避免播放进度每 250ms 触发详情页重组。
-            playbackController.state
-                .map { playback ->
-                    PlaybackHighlight(
-                        trackId = playback.currentTrack?.id,
-                        isPlaying = playback.isPlaying,
-                        isThisAlbumPlaying = playback.currentAlbumId == albumId && playback.isPlaying,
-                    )
-                }
-                .distinctUntilChanged()
+            playbackController.state.highlights()
                 .collect { highlight ->
                     _uiState.update {
                         it.copy(
                             currentTrackId = highlight.trackId,
                             isPlaying = highlight.isPlaying,
-                            isThisAlbumPlaying = highlight.isThisAlbumPlaying,
+                            isThisAlbumPlaying = highlight.albumId == albumId && highlight.isPlaying,
                         )
                     }
                 }
         }
     }
-
-    private data class PlaybackHighlight(
-        val trackId: Long?,
-        val isPlaying: Boolean,
-        val isThisAlbumPlaying: Boolean,
-    )
 
     /** 播放全部（队列 = 该专辑全部分曲）。 */
     fun playAll() {

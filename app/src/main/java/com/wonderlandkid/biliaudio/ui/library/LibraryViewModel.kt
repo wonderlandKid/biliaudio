@@ -7,6 +7,7 @@ import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
+import com.wonderlandkid.biliaudio.player.highlights
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -15,7 +16,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -44,18 +44,6 @@ data class ArtistEntry(
 ) {
     val subtitle: String get() = "$albumCount 张专辑 · $songCount 首歌曲"
 }
-
-/**
- * 播放高亮（列表只需要这两个字段）。
- *
- * 播放位置每 250ms tick 一次，若直接把 `PlaybackController.state` 塞进 combine，
- * 会让整页状态流每 tick 重建（含艺术家聚合、大量对象分配）→ 滚动卡顿。
- * 这里 map + distinctUntilChanged，只在「切歌 / 播放暂停状态变化」时更新 UI。
- */
-internal data class PlaybackHighlight(
-    val trackId: Long?,
-    val isPlaying: Boolean,
-)
 
 /** 音乐库 UI 状态。 */
 @Immutable
@@ -156,9 +144,7 @@ class LibraryViewModel(
     }
 
     /** 播放状态 → 列表高亮（每 250ms 的位置 tick 被 distinctUntilChanged 过滤掉）。 */
-    private val playbackHighlight: Flow<PlaybackHighlight> = playbackController.state
-        .map { playback -> PlaybackHighlight(trackId = playback.currentTrack?.id, isPlaying = playback.isPlaying) }
-        .distinctUntilChanged()
+    private val playbackHighlight = playbackController.state.highlights()
 
     val uiState: StateFlow<LibraryUiState> = combine(
         queryFlow,

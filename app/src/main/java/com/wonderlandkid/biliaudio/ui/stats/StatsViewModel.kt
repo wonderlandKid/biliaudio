@@ -8,11 +8,10 @@ import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.PlaybackStatsRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
+import com.wonderlandkid.biliaudio.player.highlights
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 data class AlbumListeningUi(
@@ -36,17 +35,13 @@ data class StatsUiState(
     val isPlaying: Boolean = false,
 )
 
-private data class Highlight(val trackId: Long?, val isPlaying: Boolean)
-
 class StatsViewModel(
     albumRepository: AlbumRepository,
     statsRepository: PlaybackStatsRepository,
     private val playbackController: PlaybackController,
 ) : ViewModel() {
 
-    private val playbackHighlight = playbackController.state
-        .map { Highlight(trackId = it.currentTrack?.id, isPlaying = it.isPlaying) }
-        .distinctUntilChanged()
+    private val playbackHighlight = playbackController.state.highlights()
 
     val uiState: StateFlow<StatsUiState> = combine(
         albumRepository.albums,

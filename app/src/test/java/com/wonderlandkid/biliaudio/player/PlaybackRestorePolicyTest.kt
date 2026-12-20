@@ -1,6 +1,9 @@
 package com.wonderlandkid.biliaudio.player
 
 import com.wonderlandkid.biliaudio.data.model.Track
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -43,6 +46,33 @@ class PlaybackRestorePolicyTest {
         assertEquals(0L, PlaybackRestore.resolvePositionMs(entry, session(positionMs = -5L)))
         val empty = entry(id = 10L, index = 0, startMs = 1_000L, endMs = 1_000L)
         assertEquals(0L, PlaybackRestore.resolvePositionMs(empty, session(positionMs = 1_000L)))
+    }
+
+    @Test
+    fun restoredTrackAndAbsolutePositionUseTheSameQueueEntry() {
+        val entries = listOf(entry(10, 0, 0), entry(11, 1, 60_000))
+        val queue = PlaybackQueue(entries, emptyMap(), "album:1")
+        val state = queue.initialState(1, 750, RepeatMode.ALL, shuffle = true)
+        assertEquals(entries[1].track, state.currentTrack)
+        assertEquals(60_750L, state.albumPositionMs)
+        assertEquals(750L, state.positionMs)
+        assertEquals(PlaybackMode.SHUFFLE, state.playbackMode)
+        assertEquals(false, state.playWhenReady)
+    }
+
+    @Test
+    fun listObserversIgnoreProgressButReceivePauseAndTrackChanges() = runBlocking {
+        val first = PlaybackState(currentTrack = entry(10, 0, 0).track, currentAlbumId = 1, isPlaying = true)
+        val paused = first.copy(isPlaying = false)
+        val second = paused.copy(currentTrack = entry(11, 1, 60_000).track)
+        val states = flowOf(first, first.copy(positionMs = 250), paused, second, PlaybackState())
+        assertEquals(
+            listOf(
+                PlaybackHighlight(10, 1, true), PlaybackHighlight(10, 1, false),
+                PlaybackHighlight(11, 1, false), PlaybackHighlight(null, null, false),
+            ),
+            states.highlights().toList(),
+        )
     }
 
     private fun entry(

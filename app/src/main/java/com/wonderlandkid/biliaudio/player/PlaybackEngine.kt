@@ -712,7 +712,16 @@ class PlaybackEngine private constructor(
         }
 
         val entry = entries[safeIndex]
-        _state.value = newQueueState(entries, entry, safeIndex, safePosition, preview)
+        _state.value = nextQueue.initialState(
+            index = safeIndex,
+            positionMs = safePosition,
+            repeatMode = player.repeatMode.toAppRepeatMode(),
+            shuffle = player.shuffleModeEnabled,
+            previewOwner = preview?.owner,
+            isPlaying = player.isPlaying,
+            isLoading = player.playbackState == Player.STATE_BUFFERING,
+            playWhenReady = player.playWhenReady,
+        )
         Diag.log(
             TAG,
             "startQueue album=${entry.albumId} tracks=${entries.size} startIndex=$safeIndex " +
@@ -723,29 +732,6 @@ class PlaybackEngine private constructor(
         if (autoPlay) ensureServiceStarted()
         persistSession()
     }
-
-    private fun newQueueState(
-        entries: List<QueueEntry>,
-        entry: QueueEntry,
-        index: Int,
-        positionMs: Long,
-        preview: DraftPlayback?,
-    ): PlaybackState = PlaybackState(
-        previewOwner = preview?.owner,
-        currentTrack = entry.track,
-        currentAlbumId = entry.albumId,
-        queue = entries,
-        currentIndex = index,
-        isPlaying = player.isPlaying,
-        isLoading = player.playbackState == Player.STATE_BUFFERING,
-        playWhenReady = player.playWhenReady,
-        positionMs = positionMs,
-        trackDurationMs = entry.durationMs,
-        albumPositionMs = entry.track.startMs + positionMs,
-        albumDurationMs = entry.albumDurationMs,
-        repeatMode = player.repeatMode.toAppRepeatMode(),
-        shuffle = player.shuffleModeEnabled,
-    )
 
     /** 队列替换/模式切换后重建随机遍历顺序：预洗牌队列保持内置顺序，普通队列重建默认随机序。 */
     private fun applyQueueShuffleOrder(itemCount: Int) {
@@ -783,20 +769,7 @@ class PlaybackEngine private constructor(
                     repeatMode = session.repeatMode,
                     shuffle = session.shuffle,
                 )
-                _state.value = PlaybackState(
-                    currentTrack = entry.track,
-                    currentAlbumId = album.id,
-                    queue = entries,
-                    currentIndex = index,
-                    isPlaying = false,
-                    isLoading = false,
-                    positionMs = position,
-                    trackDurationMs = entry.durationMs,
-                    albumPositionMs = entry.track.startMs + position,
-                    albumDurationMs = entry.albumDurationMs,
-                    repeatMode = session.repeatMode,
-                    shuffle = session.shuffle,
-                )
+                _state.value = queue.initialState(index, position, session.repeatMode, session.shuffle)
                 Diag.log(TAG, "session RESTORE album=${album.id} track=${entry.track.id} " +
                     "index=$index pos=${position}ms queue=${entries.size} " +
                     "mode=${session.repeatMode} shuffle=${session.shuffle}")

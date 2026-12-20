@@ -7,6 +7,7 @@ import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.PlaylistRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
+import com.wonderlandkid.biliaudio.player.highlights
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,8 +16,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -41,8 +40,6 @@ data class PlaylistDetailUiState(
     val isDeleting: Boolean = false,
     val deleteError: String? = null,
 )
-
-private data class PlaylistHighlight(val trackId: Long?, val isPlaying: Boolean)
 
 private data class PlaylistContent(
     val playlist: PlaylistWithTracks? = null,
@@ -69,9 +66,7 @@ class PlaylistDetailViewModel(
             .catch { emit(PlaylistContent(error = "暂时无法读取歌单，请重试。")) }
     }
 
-    private val playbackHighlight = playbackController.state
-        .map { PlaylistHighlight(trackId = it.currentTrack?.id, isPlaying = it.isPlaying) }
-        .distinctUntilChanged()
+    private val playbackHighlight = playbackController.state.highlights()
 
     val uiState: StateFlow<PlaylistDetailUiState> = combine(
         content,
