@@ -221,3 +221,9 @@ JAVA_HOME=/opt/android-studio/jbr ./gradlew clean :app:assembleDebug :app:testDe
 ### 播放键和顶部加载提示（v0.102.1）
 
 正常预读期间 Media3 仍能播放，onIsLoadingChanged 不再写入播放等待状态。全屏未播放且处于队列准备或实际缓冲时，连续等待 350 毫秒才记录 loading hint visible 并显示顶部细条。结合 Play 的 BUFFERING、READY、playWhenReady、cmd seek 和错误日志判断是否真实中断。暂停拖动可进入缓冲，按钮应保持播放图标。播放状态下拖动，按钮应保持暂停图标。收听统计与歌词时钟仍按实际播放状态运行。
+
+### 手动响度分析与锁屏
+
+检查 BiliDiag 的 `loudness manual service started`、`UI background`、`loudness scan stopped` 和 `manual service stopped`。锁屏时用 `adb shell dumpsys power` 确认 Asleep 和 BiliAudio:ManualScan 部分唤醒锁，结束后应有 REL 记录。
+
+若亮屏时也立即失败，且 tailUs 等于完整曲长，检查源文件首包时间戳。API 36 模拟器上 FFmpeg 生成的 AAC/M4A 首包为 −23.22 ms，出现 missing=9000/9000，使用 -c copy -use_editlist 0 重新封装后成功。疑似 WaveDecoder 把负时间戳判为流末尾，尚未修复。

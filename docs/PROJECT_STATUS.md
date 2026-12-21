@@ -1,9 +1,13 @@
-# 项目现状与交接（v0.113.4）
+# 项目现状与交接（v0.113.5）
 
-> 最后更新：2026-12-20 · 开发版本 v0.113.4。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-21 · 开发版本 v0.113.5。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+手动响度分析支持锁屏运行。服务生命周期见 [响度管理](LOUDNESS.md)，日志筛选 `loudness manual service`。
+
+验证 v0.113.5 通过 480 项单测及 Release 构建。API 36 模拟器手动补扫 900 秒 AAC 缓存，熄屏后完成 1/1，另测取消。两次均释放唤醒锁。
 
 [最后一轮精简](FINAL_SIMPLIFICATION.md)已将冷恢复和新队列准备统一交给 PlaybackEngine.preparation。排查歌词时区分 loading（加载或手选）和 searching（刷新候选），两者由 CurrentLyricsSession 在换曲时取消。页面消息看 ui/template/BiliPageTemplates.kt 的 rememberMessageHost，文件大小校验看 util/BoundedInput.kt。
 

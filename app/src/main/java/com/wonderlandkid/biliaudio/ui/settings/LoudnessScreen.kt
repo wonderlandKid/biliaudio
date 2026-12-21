@@ -15,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -239,7 +238,7 @@ internal fun ScanControls(manager: Normalization, o: Options) {
         if (scan.failed > 0) Text("${scan.failed} 首失败或不完整，可在资料库查看")
         val playback = rememberAppContainer().playbackController
         BiliGroupItem("立即分析",
-            subtitle = if (selected) "暂停音乐，保持亮屏补扫本地和缓存，允许使用电池"
+            subtitle = if (selected) "暂停音乐，补扫本地和缓存，可锁屏，允许使用电池"
                 else "请在分析任务中选择本地或缓存音频",
             enabled = selected, onClick = {
                 if (playback.state.value.showPause) playback.pause()
@@ -267,12 +266,6 @@ private fun ManualScanDialog(manager: Normalization) {
             else -> "分析完成"
         }) },
         text = {
-            val view = LocalView.current
-            DisposableEffect(view, finished) {
-                val previous = view.keepScreenOn
-                if (!finished) view.keepScreenOn = true
-                onDispose { view.keepScreenOn = previous }
-            }
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 if (state == ManualScan.Preparing) {
                     Text("正在检查本地文件和离线缓存…")
@@ -286,7 +279,7 @@ private fun ManualScanDialog(manager: Normalization) {
                     scan.waiting?.let { Text(it) }
                     if (scan.failed > 0) Text("${scan.failed} 首失败或不完整，可在资料库筛选查看")
                 }
-                if (!finished) Text("请停留在此页面，取消后保留已完成的结果。")
+                if (!finished) Text("可以锁屏，取消后保留已完成的结果。")
             }
         },
         confirmButton = {

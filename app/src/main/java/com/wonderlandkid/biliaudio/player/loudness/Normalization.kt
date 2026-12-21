@@ -1,6 +1,8 @@
 package com.wonderlandkid.biliaudio.player.loudness
 
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
 import com.wonderlandkid.biliaudio.data.impl.audioCacheChanges
 import com.wonderlandkid.biliaudio.data.model.*
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
@@ -101,6 +103,22 @@ internal class Normalization(
 
     fun scanOnce() {
         if (!manualScan.compareAndSet(ManualScan.Idle, ManualScan.Preparing)) return
+        try {
+            ContextCompat.startForegroundService(context, Intent(context, ManualScanService::class.java))
+        } catch (e: RuntimeException) {
+            scanUnavailable(e)
+            return
+        }
+    }
+
+    fun scanUnavailable(error: RuntimeException) {
+        Diag.log("Play", "loudness service unavailable type=${error.javaClass.simpleName}")
+        closeManualScan()
+        android.widget.Toast.makeText(context, "无法启动响度分析，请稍后重试", android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    fun beginPreparedScan() {
+        if (manualScan.value != ManualScan.Preparing) return
         request.update { ScanRequest(it.revision + 1, manual = true) }
         Diag.log("Play", "loudness manual scan requested")
     }
