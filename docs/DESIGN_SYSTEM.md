@@ -114,7 +114,7 @@
 | --- | --- |
 | `BiliContentTabs` | 平级视图使用 M3 PrimaryTabRow。适用于音乐库、导入专辑、听歌统计详情 |
 | `horizontalSwipeSwitch` | 统计预览卡/详情榜单左右滑动切换；只消费水平拖拽阈值后的移动，保留子项点击与纵向滚动 |
-| `BiliChoiceButtons` | 局部单选使用 M3 Expressive 连体按钮，空间不足时提供溢出菜单。适用于统计预览、响度筛选、目标响度和分割点时间格式 |
+| `BiliChoiceButtons` | 局部单选使用 M3 Expressive 连体按钮，按文字宽度左右各留 12 dp（`Spacing.md`），空间不足时提供溢出菜单。适用于统计预览、响度筛选、目标响度和分割点时间格式 |
 | `BiliDestructiveConfirmation` | 显示危险操作的影响、执行中状态和可重试错误 |
 | `BiliSnackbarHost` | 统一反馈条横向边距，由页面壳提供底部安全区 |
 

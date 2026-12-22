@@ -39,7 +39,7 @@ internal fun BiliChoiceButtons(
                             else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                         },
                         interactionSource = interaction,
-                        contentPadding = PaddingValues(horizontal = Spacing.sm),
+                        contentPadding = PaddingValues(horizontal = Spacing.md),
                         modifier = Modifier
                             .animateWidth(interactionSource = interaction, compressionLimit = Spacing.sm)
                             .semantics { role = Role.RadioButton },

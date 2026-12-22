@@ -1,11 +1,11 @@
-# 项目现状与交接（v0.113.8）
+# 项目现状与交接（v0.113.9）
 
-> 最后更新：2026-12-22 · 开发版本 v0.113.8。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-22 · 开发版本 v0.113.9。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
 
-音乐库、导入专辑、听歌统计详情共用等宽下划线标签 BiliContentTabs。发现页统计预览、响度筛选、目标响度和时间格式使用 BiliChoiceButtons。
+音乐库、导入专辑、听歌统计详情共用等宽下划线标签 BiliContentTabs。发现页统计预览、响度筛选、目标响度和时间格式使用 BiliChoiceButtons，文字左右各留 12 dp。
 
 本地 AAC 按实际音频终点处理毫秒取整误差，旧失败项可点「立即分析」重试。
 
