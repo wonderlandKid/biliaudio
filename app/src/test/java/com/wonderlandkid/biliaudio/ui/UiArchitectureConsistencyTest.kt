@@ -209,6 +209,24 @@ class UiArchitectureConsistencyTest {
     }
 
     @Test
+    fun `peer views use underline tabs and local choices use connected buttons`() {
+        assertTrue(source("components/BiliContentTabs.kt").contains("PrimaryTabRow("))
+        assertTrue(source("components/BiliChoiceButtons.kt").contains("ButtonGroupDefaults.connectedMiddleButtonShapes"))
+        for (path in listOf("library/LibraryScreen.kt", "imports/ImportScreen.kt", "stats/StatsScreen.kt")) {
+            val page = source(path)
+            assertTrue("$path 平级视图使用下划线标签", page.contains("BiliContentTabs("))
+            assertFalse("$path 顶部不使用连体按钮", page.contains("BiliChoiceButtons("))
+        }
+        for (path in listOf("home/HomeScreen.kt", "settings/LoudnessLibrary.kt",
+            "settings/LoudnessScreen.kt", "components/ImportUi.kt")) {
+            assertTrue("$path 局部单选使用连体按钮", source(path).contains("BiliChoiceButtons("))
+        }
+        val library = source("settings/LoudnessLibrary.kt")
+        assertTrue("响度筛选切换时重播结果列表入场", library.contains("remember(filter) { EntranceTracker() }") &&
+            library.contains("rememberListEntranceModifier("))
+    }
+
+    @Test
     fun `stats preview and detail support horizontal swipe switching`() {
         val home = source("home/HomeScreen.kt")
         assertTrue("发现页听歌统计预览卡必须支持左右滑动", home.contains("horizontalSwipeSwitch("))
@@ -217,15 +235,6 @@ class UiArchitectureConsistencyTest {
         val stats = source("stats/StatsScreen.kt")
         assertTrue("统计详情内容区必须支持左右滑动", stats.contains("horizontalSwipeSwitch("))
         assertTrue("统计详情保留标签点击切换", stats.contains("BiliContentTabs("))
-        val music = source("library/LibraryScreen.kt")
-        assertTrue("音乐库三分类保留等宽下划线标签", music.contains("PrimaryTabRow(") && !music.contains("BiliContentTabs("))
-        val library = source("settings/LoudnessLibrary.kt")
-        assertTrue("内容切换统一用连体按钮", source("components/BiliContentTabs.kt").contains("ButtonGroupDefaults.connectedMiddleButtonShapes"))
-        for (page in listOf(home, stats, library, source("imports/ImportScreen.kt"))) {
-            assertTrue("页面应使用共用切换组件", page.contains("BiliContentTabs("))
-        }
-        assertTrue("响度筛选切换时重播结果列表入场", library.contains("remember(filter) { EntranceTracker() }") &&
-            library.contains("rememberListEntranceModifier("))
         val swipe = source("components/HorizontalSwipeSwitch.kt")
         assertTrue("只识别水平拖拽，避免抢占纵向滚动", swipe.contains("awaitHorizontalTouchSlopOrCancellation("))
         assertFalse("不能吞掉点击", swipe.contains("detectTapGestures"))

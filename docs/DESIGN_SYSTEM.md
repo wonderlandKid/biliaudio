@@ -58,7 +58,7 @@
 | 页面 | 类型 | 入口 | 页面壳 |
 | --- | --- | --- | --- |
 | 发现 | T1 | 底部 Tab | `BiliPageHeader` + `BiliSection` ×4 |
-| 音乐库 | T1 | 底部 Tab | `BiliPageHeader` + `SearchField` + `PrimaryTabRow`（等宽下划线，含数量） |
+| 音乐库 | T1 | 底部 Tab | `BiliPageHeader` + `SearchField` + `BiliContentTabs`（等宽下划线，含数量） |
 | 设置 | T1 | 底部 Tab | `BiliPageHeader` + `BiliGroup` 卡片 |
 | 专辑详情 / 分曲编辑 / 分 P 曲名编辑 / 艺术家 / 导入 / 登录 / 诊断 / 缓存管理 | T2 | 各自上游 | `BiliDetailScaffold` |
 | 我的歌单 / 歌单详情 / 听歌统计 / 最近播放 | T2 | 发现页四个区块 | `BiliDetailScaffold` |
@@ -104,14 +104,17 @@
 | `PlayerSurfaceLayer` 的紧凑态 | 静止时的 Haze 毛玻璃 |
 | `LyricLineRow` / 歌词面板等 | T3 歌词页专用，不参与页面模板 |
 
-### 2.5 选择与反馈（v0.82.0）
+### 2.5 选择与反馈
+
+先判断切换的范围。不同浏览视图、独立流程或完整榜单之间的导航使用等宽下划线标签。同一张卡片内切换指标、过滤当前列表或设置单个参数使用连体按钮。选项数量相同也可能适用不同组件。
+
+例如，发现页统计预览只改变卡片内的统计口径，用连体按钮。进入统计详情后，用户在两个完整排行榜间导航，用下划线标签。两处都保留点击和左右滑动。切换时只重播内容入场，选择控件保持原位。
 
 | 组件 | 用途 |
 | --- | --- |
-| `BiliContentTabs` | 页内单选共用 M3 Expressive 连体按钮，宽度不足时提供溢出菜单。列表切换只重播内容入场，控件保持静止 |
+| `BiliContentTabs` | 平级视图使用 M3 PrimaryTabRow。适用于音乐库、导入专辑、听歌统计详情 |
 | `horizontalSwipeSwitch` | 统计预览卡/详情榜单左右滑动切换；只消费水平拖拽阈值后的移动，保留子项点击与纵向滚动 |
-| `SingleChoiceSegmentedButtonRow` | 切换表单中的单选模式 |
-| `ButtonGroup` + `ToggleButton` | 互斥单选连接按钮组（发现页统计口径、响度管理目标三档），空间不足进入溢出菜单 |
+| `BiliChoiceButtons` | 局部单选使用 M3 Expressive 连体按钮，空间不足时提供溢出菜单。适用于统计预览、响度筛选、目标响度和分割点时间格式 |
 | `BiliDestructiveConfirmation` | 显示危险操作的影响、执行中状态和可重试错误 |
 | `BiliSnackbarHost` | 统一反馈条横向边距，由页面壳提供底部安全区 |
 

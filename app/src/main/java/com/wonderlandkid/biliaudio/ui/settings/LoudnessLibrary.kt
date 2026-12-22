@@ -167,7 +167,7 @@ internal fun LoudnessLibrary(manager: Normalization, o: Options, modifier: Modif
         item("scan") { ScanControls(manager, o) }
         item("search") { SearchField(query, { query = it }, modifier = Modifier.fillMaxWidth()) }
         item("filters") {
-            BiliContentTabs(filters, filters.indexOf(filter), { filter = filters[it] })
+            BiliChoiceButtons(filters, filters.indexOf(filter), { filter = filters[it] })
         }
         if (grouped.isEmpty()) item("empty") {
             Text(if (rows.isEmpty()) "暂无可分析歌曲" else "没有符合条件的歌曲",

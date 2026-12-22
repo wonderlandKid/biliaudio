@@ -77,7 +77,7 @@ private fun MainControls(manager: Normalization, options: Options) {
 @Composable
 private fun TargetLoudnessButtons(target: Int, onSelect: (Int) -> Unit) {
     val choices = listOf(-18 to "柔和", -16 to "标准", -14 to "响亮")
-    BiliContentTabs(
+    BiliChoiceButtons(
         labels = choices.map { (db, label) -> "$label $db" },
         selectedIndex = choices.indexOfFirst { it.first == target },
         onSelect = { onSelect(choices[it].first) },

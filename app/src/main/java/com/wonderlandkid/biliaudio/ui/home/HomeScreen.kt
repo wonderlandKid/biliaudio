@@ -52,7 +52,7 @@ import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.components.horizontalSwipeSwitch
-import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
+import com.wonderlandkid.biliaudio.ui.components.BiliChoiceButtons
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.EntranceTracker
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
@@ -289,7 +289,7 @@ private fun PlaylistsPreviewSection(
 
 @Composable
 private fun StatsModeButtons(mode: HomeStatsMode, onModeChange: (HomeStatsMode) -> Unit) {
-    BiliContentTabs(
+    BiliChoiceButtons(
         labels = HomeStatsMode.entries.map { it.label },
         selectedIndex = mode.ordinal,
         onSelect = { onModeChange(HomeStatsMode.entries[it]) },

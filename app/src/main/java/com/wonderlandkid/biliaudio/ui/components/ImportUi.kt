@@ -31,7 +31,7 @@ fun ImportTimeFormatSelector(
         )
         val formats = listOf(SplitTextParser.TimeFormat.AUTO, SplitTextParser.TimeFormat.MINUTES_SECONDS,
             SplitTextParser.TimeFormat.HOURS_MINUTES_SECONDS)
-        BiliContentTabs(
+        BiliChoiceButtons(
             labels = listOf("自动", "分:秒", "时:分:秒"),
             selectedIndex = formats.indexOf(selected),
             onSelect = { onSelect(formats[it]) },

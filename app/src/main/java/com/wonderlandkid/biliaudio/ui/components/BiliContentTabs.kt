@@ -1,62 +1,36 @@
 package com.wonderlandkid.biliaudio.ui.components
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BiliContentTabs(
     labels: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    menuSuffix: String = "",
 ) {
-    ButtonGroup(
-        modifier = modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(menuState = it) },
+    PrimaryTabRow(
+        selectedTabIndex = selectedIndex,
+        modifier = modifier.fillMaxWidth(),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.primary,
+        divider = {},
     ) {
         labels.forEachIndexed { index, label ->
-            customItem(
-                buttonGroupContent = {
-                    val interaction = remember { MutableInteractionSource() }
-                    ToggleButton(
-                        checked = selectedIndex == index,
-                        onCheckedChange = { if (it) onSelect(index) },
-                        shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        },
-                        interactionSource = interaction,
-                        contentPadding = PaddingValues(horizontal = Spacing.sm),
-                        modifier = Modifier
-                            .animateWidth(interactionSource = interaction, compressionLimit = Spacing.sm)
-                            .semantics { role = Role.RadioButton },
-                    ) {
-                        Text(label, maxLines = 1, softWrap = false)
-                    }
-                },
-                menuContent = { menu ->
-                    DropdownMenuItem(
-                        text = { Text(label + menuSuffix) },
-                        enabled = selectedIndex != index,
-                        onClick = {
-                            menu.dismiss()
-                            onSelect(index)
-                        },
-                    )
-                },
+            Tab(
+                selected = index == selectedIndex,
+                onClick = { onSelect(index) },
+                text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
     }
