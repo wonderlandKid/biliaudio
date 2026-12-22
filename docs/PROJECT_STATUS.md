@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.113.6）
+# 项目现状与交接（v0.113.7）
 
-> 最后更新：2026-12-22 · 开发版本 v0.113.6。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-22 · 开发版本 v0.113.7。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+音乐库使用等宽下划线标签，三类数量和列表切换动画保持不变。
 
 本地 AAC 按实际音频终点处理毫秒取整误差，旧失败项可点「立即分析」重试。响度筛选等页内切换共用 BiliContentTabs。
 

@@ -27,6 +27,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,7 +47,6 @@ import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
-import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
 import com.wonderlandkid.biliaudio.ui.components.AlbumCard
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
@@ -102,6 +105,30 @@ fun LibraryScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryTabs(state: LibraryUiState, onSelect: (LibraryTab) -> Unit) {
+    PrimaryTabRow(
+        selectedTabIndex = state.tab.ordinal,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.primary,
+        divider = {},
+    ) {
+        LibraryTab.entries.forEach { tab ->
+            val label = when (tab) {
+                LibraryTab.SONGS -> "歌曲 ${state.songs.size}"
+                LibraryTab.ALBUMS -> "专辑 ${state.albums.size}"
+                LibraryTab.ARTISTS -> "艺术家 ${state.artists.size}"
+            }
+            Tab(
+                selected = tab == state.tab,
+                onClick = { onSelect(tab) },
+                text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
+        }
+    }
+}
+
 @Composable
 private fun LibraryContent(
     state: LibraryUiState,
@@ -133,11 +160,7 @@ private fun LibraryContent(
             )
             Spacer(Modifier.height(Spacing.sm))
         }
-        BiliContentTabs(
-            labels = listOf("歌曲 ${state.songs.size}", "专辑 ${state.albums.size}", "艺术家 ${state.artists.size}"),
-            selectedIndex = state.tab.ordinal,
-            onSelect = { onSelectTab(LibraryTab.entries[it]) },
-        )
+        LibraryTabs(state, onSelectTab)
         Box(
             modifier = Modifier
                 .weight(1f)

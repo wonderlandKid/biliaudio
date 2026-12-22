@@ -217,9 +217,11 @@ class UiArchitectureConsistencyTest {
         val stats = source("stats/StatsScreen.kt")
         assertTrue("统计详情内容区必须支持左右滑动", stats.contains("horizontalSwipeSwitch("))
         assertTrue("统计详情保留标签点击切换", stats.contains("BiliContentTabs("))
+        val music = source("library/LibraryScreen.kt")
+        assertTrue("音乐库三分类保留等宽下划线标签", music.contains("PrimaryTabRow(") && !music.contains("BiliContentTabs("))
         val library = source("settings/LoudnessLibrary.kt")
         assertTrue("内容切换统一用连体按钮", source("components/BiliContentTabs.kt").contains("ButtonGroupDefaults.connectedMiddleButtonShapes"))
-        for (page in listOf(home, stats, library, source("library/LibraryScreen.kt"), source("imports/ImportScreen.kt"))) {
+        for (page in listOf(home, stats, library, source("imports/ImportScreen.kt"))) {
             assertTrue("页面应使用共用切换组件", page.contains("BiliContentTabs("))
         }
         assertTrue("响度筛选切换时重播结果列表入场", library.contains("remember(filter) { EntranceTracker() }") &&
