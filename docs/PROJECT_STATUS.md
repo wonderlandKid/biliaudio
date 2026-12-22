@@ -1,11 +1,15 @@
-# 项目现状与交接（v0.113.5）
+# 项目现状与交接（v0.113.6）
 
-> 最后更新：2026-12-21 · 开发版本 v0.113.5。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-22 · 开发版本 v0.113.6。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
 
+本地 AAC 按实际音频终点处理毫秒取整误差，旧失败项可点「立即分析」重试。响度筛选等页内切换共用 BiliContentTabs。
+
 手动响度分析支持锁屏运行。服务生命周期见 [响度管理](LOUDNESS.md)，日志筛选 `loudness manual service`。
+
+验证 v0.113.6 通过 480 项单测和 Release 构建。真机覆盖升级后，5 首原先卡在 99% 的本地 AAC 全部自动补扫成功。手动复查无剩余任务，失败筛选为空。
 
 验证 v0.113.5 通过 480 项单测及 Release 构建。API 36 模拟器手动补扫 900 秒 AAC 缓存，熄屏后完成 1/1，另测取消。两次均释放唤醒锁。
 

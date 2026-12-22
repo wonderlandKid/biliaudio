@@ -138,6 +138,14 @@ class LoudnessTest {
         assertTrue(store.save(key, valid, store.generation))
         val reference = Slices(178500).apply { power.fill(0.5f) }
         assertEquals(measure(listOf(reference)), measure(listOf(store.read(key)!!)))
+        // 本地 AAC：元数据 177749 ms，实际解码至 177748751 µs，起始有一次时间戳跳变。
+        fun rounded() = Slices(177749).apply { power.fill(0.5f, 1, power.lastIndex) }
+        val local = rounded()
+        assertEquals(1, local.finishAtEof(249, 1, discontinuities = 1))
+        assertTrue(local.complete)
+        assertEquals(0, rounded().apply { power[15] = Float.NaN }.finishAtEof(249, 1, discontinuities = 1))
+        assertEquals(0, rounded().finishAtEof(249, 1_001, discontinuities = 1))
+        assertEquals(0, sample().finishAtEof(1_488_000, 0, discontinuities = 1))
         assertEquals(0, sample().finishAtEof(1_488_000, 500_000))
         assertEquals(0, sample().apply { power[42] = Float.NaN }.finishAtEof(1_488_000, 0))
         assertEquals(0, sample().apply { power.fill(Float.NaN, 1600) }.finishAtEof(20_000_000, 0))

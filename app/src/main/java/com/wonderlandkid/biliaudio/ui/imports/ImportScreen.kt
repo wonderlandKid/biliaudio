@@ -76,6 +76,7 @@ import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.SearchField
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
+import com.wonderlandkid.biliaudio.ui.theme.entrance
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 @Composable
@@ -126,7 +127,7 @@ internal fun ImportScreen(
                 },
             )
             Spacer(Modifier.height(Spacing.sm))
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).entrance(replayKey = state.selectedTab)) {
                 when (state.selectedTab) {
                     ImportTab.BV -> BvImportTab(
                         state = state.bv,

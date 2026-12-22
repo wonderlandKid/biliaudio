@@ -108,7 +108,7 @@
 
 | 组件 | 用途 |
 | --- | --- |
-| `BiliContentTabs` | 在同一页面切换内容区域 |
+| `BiliContentTabs` | 页内单选共用 M3 Expressive 连体按钮，宽度不足时提供溢出菜单。列表切换只重播内容入场，控件保持静止 |
 | `horizontalSwipeSwitch` | 统计预览卡/详情榜单左右滑动切换；只消费水平拖拽阈值后的移动，保留子项点击与纵向滚动 |
 | `SingleChoiceSegmentedButtonRow` | 切换表单中的单选模式 |
 | `ButtonGroup` + `ToggleButton` | 互斥单选连接按钮组（发现页统计口径、响度管理目标三档），空间不足进入溢出菜单 |

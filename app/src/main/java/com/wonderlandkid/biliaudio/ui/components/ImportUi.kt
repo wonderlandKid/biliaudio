@@ -2,8 +2,6 @@ package com.wonderlandkid.biliaudio.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,23 +29,13 @@ fun ImportTimeFormatSelector(
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            FilterChip(
-                selected = selected == SplitTextParser.TimeFormat.AUTO,
-                onClick = { onSelect(SplitTextParser.TimeFormat.AUTO) },
-                label = { Text("自动") },
-            )
-            FilterChip(
-                selected = selected == SplitTextParser.TimeFormat.MINUTES_SECONDS,
-                onClick = { onSelect(SplitTextParser.TimeFormat.MINUTES_SECONDS) },
-                label = { Text("分:秒") },
-            )
-            FilterChip(
-                selected = selected == SplitTextParser.TimeFormat.HOURS_MINUTES_SECONDS,
-                onClick = { onSelect(SplitTextParser.TimeFormat.HOURS_MINUTES_SECONDS) },
-                label = { Text("时:分:秒") },
-            )
-        }
+        val formats = listOf(SplitTextParser.TimeFormat.AUTO, SplitTextParser.TimeFormat.MINUTES_SECONDS,
+            SplitTextParser.TimeFormat.HOURS_MINUTES_SECONDS)
+        BiliContentTabs(
+            labels = listOf("自动", "分:秒", "时:分:秒"),
+            selectedIndex = formats.indexOf(selected),
+            onSelect = { onSelect(formats[it]) },
+        )
         Text(
             text = when (selected) {
                 SplitTextParser.TimeFormat.AUTO ->

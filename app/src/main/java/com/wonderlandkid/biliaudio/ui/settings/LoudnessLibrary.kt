@@ -2,9 +2,10 @@ package com.wonderlandkid.biliaudio.ui.settings
 
 import com.wonderlandkid.biliaudio.data.model.isLocal
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.horizontalScroll
+import com.wonderlandkid.biliaudio.ui.theme.EntranceTracker
+import com.wonderlandkid.biliaudio.ui.theme.rememberListEntranceModifier
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -136,7 +137,9 @@ private fun GainDetails(o: Options, reference: Measurement?, track: Measurement?
 internal fun LoudnessLibrary(manager: Normalization, o: Options, modifier: Modifier) {
     val rows by manager.rows.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf("全部") }
+    val filters = listOf("全部", "已完成", "未完成", "失败")
+    var filter by rememberSaveable { mutableStateOf(filters.first()) }
+    val tracker = remember(filter) { EntranceTracker() }
     var artist by rememberSaveable { mutableStateOf<String?>(null) }
     var album by rememberSaveable { mutableStateOf<Long?>(null) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -164,22 +167,25 @@ internal fun LoudnessLibrary(manager: Normalization, o: Options, modifier: Modif
         item("scan") { ScanControls(manager, o) }
         item("search") { SearchField(query, { query = it }, modifier = Modifier.fillMaxWidth()) }
         item("filters") {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                listOf("全部", "已完成", "未完成", "失败").forEach { label ->
-                    FilterChip(filter == label, { filter = label }, { Text(label) })
-                }
-            }
+            BiliContentTabs(filters, filters.indexOf(filter), { filter = filters[it] })
         }
-        if (grouped.isEmpty()) item("empty") { Text(if (rows.isEmpty()) "暂无可分析歌曲" else "没有符合条件的歌曲") }
+        if (grouped.isEmpty()) item("empty") {
+            Text(if (rows.isEmpty()) "暂无可分析歌曲" else "没有符合条件的歌曲",
+                modifier = rememberListEntranceModifier(0, tracker))
+        }
+        var order = 0
         grouped.forEach { (name, tracks) ->
+            val artistOrder = order++
             val expanded = artist == name || query.isNotBlank()
             item("artist:$name", contentType = "artist") {
                 BiliGroupItem(name.ifBlank { "未知艺术家" }, subtitle = "${tracks.size} 首",
+                    modifier = rememberListEntranceModifier(artistOrder, tracker, 8),
                     trailing = { if (query.isBlank()) Text(if (expanded) "收起" else "展开") },
                     onClick = if (query.isBlank()) ({ artist = if (expanded) null else name; album = null }) else null)
             }
-            if (expanded) tracks.groupBy { it.song.album.id }.forEach { (id, songs) ->
+            if (expanded) tracks.groupBy { it.song.album.id }.forEach albums@{ (id, songs) ->
                 val visible = album == id || query.isNotBlank()
+                val albumOrder = order++
                 item("album:$id", contentType = "album") {
                     val keys = if (visible && filter == "全部" && query.isBlank() && songs.all { it.complete })
                         songs.mapNotNull { it.key } else emptyList()
@@ -188,12 +194,16 @@ internal fun LoudnessLibrary(manager: Normalization, o: Options, modifier: Modif
                     }
                     val extra = reference?.let { " · 专辑 ${it.lufs.lufs()}" }.orEmpty()
                     BiliGroupItem(songs.first().song.album.title, subtitle = "完成 ${songs.count { it.complete }}/${songs.size}$extra",
+                        modifier = rememberListEntranceModifier(albumOrder, tracker, 8),
                         trailing = { if (query.isBlank()) Text(if (visible) "收起" else "展开") },
                         onClick = if (query.isBlank()) ({ album = if (visible) null else id }) else null)
                 }
-                if (visible) items(songs.sortedBy { it.song.track.index }, key = { it.song.id }, contentType = { "song" }) { row ->
+                if (!visible) return@albums
+                val songOrder = order
+                order += songs.size
+                itemsIndexed(songs.sortedBy { it.song.track.index }, key = { _, row -> row.song.id }, contentType = { _, _ -> "song" }) { index, row ->
                     BiliNavigationRow(row.song.track.title, { selected = row.song.id },
-                        subtitle = row.summary(), modifier = Modifier.padding(start = Spacing.lg))
+                        subtitle = row.summary(), modifier = rememberListEntranceModifier(songOrder + index, tracker, 8).padding(start = Spacing.lg))
                 }
             }
         }

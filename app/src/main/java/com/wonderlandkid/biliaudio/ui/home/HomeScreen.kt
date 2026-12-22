@@ -2,7 +2,6 @@ package com.wonderlandkid.biliaudio.ui.home
 
 import com.wonderlandkid.biliaudio.ui.stats.AlbumListeningUi
 import com.wonderlandkid.biliaudio.ui.stats.TrackPlayUi
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,31 +17,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
@@ -62,6 +52,7 @@ import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.components.horizontalSwipeSwitch
+import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.EntranceTracker
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
@@ -296,48 +287,15 @@ private fun PlaylistsPreviewSection(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StatsModeButtons(mode: HomeStatsMode, onModeChange: (HomeStatsMode) -> Unit) {
-    ButtonGroup(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = BiliLayout.groupItemHorizontal)
-            .padding(top = 20.dp, bottom = Spacing.sm)
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(menuState = it) },
-    ) {
-        HomeStatsMode.entries.forEachIndexed { index, option ->
-            customItem(
-                buttonGroupContent = {
-                    val interaction = remember { MutableInteractionSource() }
-                    ToggleButton(
-                        checked = option == mode,
-                        onCheckedChange = { if (it) onModeChange(option) },
-                        shapes = if (index == 0) ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            else ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                        interactionSource = interaction,
-                        modifier = Modifier
-                            .animateWidth(interactionSource = interaction, compressionLimit = Spacing.sm)
-                            .semantics { role = Role.RadioButton },
-                    ) {
-                        Text(option.label, maxLines = 1, softWrap = false)
-                    }
-                },
-                menuContent = { menu ->
-                    DropdownMenuItem(
-                        text = { Text(option.label) },
-                        enabled = option != mode,
-                        onClick = {
-                            menu.dismiss()
-                            onModeChange(option)
-                        },
-                    )
-                },
-            )
-        }
-    }
+    BiliContentTabs(
+        labels = HomeStatsMode.entries.map { it.label },
+        selectedIndex = mode.ordinal,
+        onSelect = { onModeChange(HomeStatsMode.entries[it]) },
+        modifier = Modifier.padding(horizontal = BiliLayout.groupItemHorizontal)
+            .padding(top = 20.dp, bottom = Spacing.sm),
+    )
 }
 
 @Composable

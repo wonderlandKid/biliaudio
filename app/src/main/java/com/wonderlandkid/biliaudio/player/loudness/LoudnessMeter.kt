@@ -41,7 +41,9 @@ internal fun Slices.padOfflineEdges(): Int {
 }
 
 // 负零标记文件终点以外的格子。保留缓存长度，计算门限时排除这些格子及跨界窗口。
-internal fun Slices.finishAtEof(tailUs: Long, streamDriftUs: Long): Int {
+internal fun Slices.finishAtEof(tailUs: Long, streamDriftUs: Long, discontinuities: Int = 0): Int {
+    // 毫秒取整产生的尾差允许 AAC 起始时间戳跳变，仍须验证实际终点与中间覆盖。
+    if (discontinuities != 0 && (tailUs > 1_000 || abs(streamDriftUs) > 1_000)) return 0
     if (tailUs !in 1L..10_000_000L || tailUs > durationMs * 50 || abs(streamDriftUs) > 200_000) return 0
     val first = power.indexOfFirst { it.isFinite() }
     val end = power.indexOfLast { it.isFinite() } + 1

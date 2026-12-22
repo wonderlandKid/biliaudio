@@ -81,8 +81,8 @@ internal class OfflineAnalysis(
             val eof = reader.eofUs
             val tail = part.end - reader.positionUs
             val padded = if (eof != null && tail > 0 && part.end == parts.maxOf { it.end }) {
-                val excluded = if (part.meter.discontinuities == 0)
-                    slices.finishAtEof(tail, eof - origin * 1000 - reader.positionUs) else 0
+                val excluded = slices.finishAtEof(tail, eof - origin * 1000 - reader.positionUs,
+                    discontinuities = part.meter.discontinuities)
                 Diag.log("Play", "loudness eof song=${part.song.id} tailUs=$tail excludedBins=$excluded")
                 0
             } else slices.padOfflineEdges()
