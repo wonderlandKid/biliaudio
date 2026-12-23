@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,7 +44,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.produceState
+import androidx.compose.material3.CircularProgressIndicator
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,10 +73,9 @@ internal fun AlbumDetailContent(
     tracks: List<Track>,
     currentTrackId: Long?,
     isPlaying: Boolean,
-    isThisAlbumPlaying: Boolean,
-    resumeKey: String?,
-    onResumePlayback: () -> Unit,
-    onPlayFromStart: () -> Unit,
+    playAction: AlbumPlayAction,
+    preparing: Boolean,
+    onPlayAlbum: () -> Unit,
     onPlayTrack: (Long) -> Unit,
     onOpenSplitEditor: () -> Unit,
     onOpenTrackNameEditor: () -> Unit,
@@ -107,11 +107,10 @@ internal fun AlbumDetailContent(
         }
         item(key = "actions") {
             AlbumPlayActions(
-                resumeKey = resumeKey,
-                isThisAlbumPlaying = isThisAlbumPlaying,
+                action = playAction,
+                preparing = preparing,
                 enabled = tracks.isNotEmpty() || !album.isLocal,
-                onResumePlayback = onResumePlayback,
-                onPlayFromStart = onPlayFromStart,
+                onClick = onPlayAlbum,
             )
         }
         item(key = "tracksHeader") {
@@ -348,55 +347,42 @@ private fun MetadataChip(text: String) {
     }
 }
 
-@Composable
-private fun AlbumPlayActions(
-    resumeKey: String?,
-    isThisAlbumPlaying: Boolean,
-    enabled: Boolean,
-    onResumePlayback: () -> Unit,
-    onPlayFromStart: () -> Unit,
-) {
-    val resume = !isThisAlbumPlaying && resumeKey != null
-    ExpressivePlayButton(
-        label = when {
-            isThisAlbumPlaying -> "重新播放"
-            resume -> "继续播放"
-            else -> "播放全部"
-        },
-        icon = if (isThisAlbumPlaying) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
-        enabled = enabled,
-        onClick = if (resume) onResumePlayback else onPlayFromStart,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-    )
-}
-
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ExpressivePlayButton(
-    label: String,
-    icon: ImageVector,
+private fun AlbumPlayActions(
+    action: AlbumPlayAction,
+    preparing: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val height = ButtonDefaults.MediumContainerHeight
-    val content: @Composable RowScope.() -> Unit = {
-        Icon(icon, null, Modifier.size(ButtonDefaults.iconSizeFor(height)))
-        Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
-        Text(
-            text = label,
-            style = ButtonDefaults.textStyleFor(height),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    val label = when (action) {
+        AlbumPlayAction.PlayAll -> "播放全部"
+        AlbumPlayAction.Resume -> "继续播放"
+        AlbumPlayAction.Replay -> "重新播放"
     }
-    val buttonModifier = modifier.heightIn(min = height)
+    val icon = if (action == AlbumPlayAction.Replay) Icons.Rounded.Replay else Icons.Rounded.PlayArrow
+    // 短缓冲不改变按钮颜色和布局，长等待只替换同尺寸图标。
+    val showProgress = preparing && produceState(false) {
+        delay(350L)
+        value = true
+    }.value
     Button(
         onClick = onClick,
-        enabled = enabled,
-        modifier = buttonModifier,
+        enabled = enabled && !preparing,
+        colors = if (preparing && enabled) ButtonDefaults.buttonColors(
+            disabledContainerColor = MaterialTheme.colorScheme.primary,
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary,
+        ) else ButtonDefaults.buttonColors(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm)
+            .heightIn(min = height),
         shapes = ButtonDefaults.shapesFor(height),
         contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = true),
-        content = content,
-    )
+    ) {
+        val size = Modifier.size(ButtonDefaults.iconSizeFor(height))
+        if (showProgress) CircularProgressIndicator(size, color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+        else Icon(icon, null, size)
+        Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+        Text(label, style = ButtonDefaults.textStyleFor(height), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }

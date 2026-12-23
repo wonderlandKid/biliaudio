@@ -18,8 +18,7 @@ import com.wonderlandkid.biliaudio.data.repository.CacheDownloadProgress
 import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
 import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
-import com.wonderlandkid.biliaudio.player.QueueSummary
-import com.wonderlandkid.biliaudio.player.highlights
+import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
@@ -47,10 +46,8 @@ data class AlbumDetailUiState(
     /** 当前播放曲目（用于高亮） */
     val currentTrackId: Long? = null,
     val isPlaying: Boolean = false,
-    /** 当前播放队列是本专辑且正在播放（歌单含本专辑曲目不算） */
-    val isThisAlbumPlaying: Boolean = false,
-    /** 本专辑未完成会话的键；为空表示不显示继续播放入口 */
-    val resumeKey: String? = null,
+    val playAction: AlbumPlayAction = AlbumPlayAction.PlayAll,
+    val preparing: Boolean = false,
     val isRefreshing: Boolean = false,
     val isRestoringLocalAccess: Boolean = false,
     val isSavingInfo: Boolean = false,
@@ -78,11 +75,11 @@ data class AlbumDetailUiState(
     val message: String? = null,
 )
 
-private data class AlbumPlaybackSnapshot(
+internal data class AlbumPlaybackSnapshot(
     val currentTrackId: Long?,
     val isPlaying: Boolean,
-    val isThisAlbumPlaying: Boolean,
-    val resumeKey: String?,
+    val action: AlbumPlayAction,
+    val preparing: Boolean,
 )
 
 /**
@@ -153,42 +150,36 @@ class AlbumDetailViewModel(
 
     private fun observePlayback() {
         viewModelScope.launch {
-            // 只取详情页需要的字段并去重，避免播放进度每 250ms 触发详情页重组。
+            val key = "album:$albumId"
+            val playback = playbackController.state
+            val sessions = playbackController.sessions
+            // 会话与播放器分别通知。书签先到时也读取已提交的播放意图，避免短暂显示续播。
             combine(
-                playbackController.state.highlights(),
-                playbackController.sessions
-                    .map { sessions -> sessions.albumSessionProjection(albumId) }
-                    .distinctUntilChanged(),
-            ) { highlight, sessionProjection ->
-                AlbumPlaybackSnapshot(
-                    currentTrackId = highlight.trackId,
-                    isPlaying = highlight.isPlaying,
-                    // 歌单可能包含本专辑曲目，只有真正激活本专辑会话才算本专辑在播。
-                    isThisAlbumPlaying = highlight.isPlaying && sessionProjection.activeAlbum,
-                    resumeKey = sessionProjection.resumable,
-                )
+                playback.map { it.albumSnapshot(key, false) }.distinctUntilChanged(),
+                sessions.map { list -> list.any { it.key == key && !it.completed } }.distinctUntilChanged(),
+            ) { _, resumable ->
+                playback.value.albumSnapshot(key, resumable)
             }.collect { snapshot ->
                 _uiState.update {
                     it.copy(
                         currentTrackId = snapshot.currentTrackId,
                         isPlaying = snapshot.isPlaying,
-                        isThisAlbumPlaying = snapshot.isThisAlbumPlaying,
-                        resumeKey = snapshot.resumeKey,
+                        playAction = snapshot.action,
+                        preparing = snapshot.preparing,
                     )
                 }
             }
         }
     }
 
-    /** 从头播放整张专辑（队列 = 该专辑全部分曲）。 */
-    fun playAll() {
-        playbackController.playAlbum(albumId)
-    }
-
-    /** 继续本专辑未完成的会话（按专辑会话身份强制播放，不误用包含本专辑曲目的歌单会话）。 */
-    fun resumePlayback() {
-        val session = _uiState.value.resumeKey ?: return
-        playbackController.resumeSession(session)
+    fun playAlbum() {
+        val key = "album:$albumId"
+        val action = playbackController.state.value.albumSnapshot(key,
+            resumable = playbackController.sessions.value.any { it.key == key && !it.completed })
+        if (action.preparing) return
+        Diag.log("Album", "play album=$albumId action=${action.action}")
+        if (action.action == AlbumPlayAction.Resume) playbackController.resumeSession(key)
+        else playbackController.playAlbum(albumId)
     }
 
     /** 播放专辑内某一首：明确点歌从 0ms 开始，不复用会话进度。 */
@@ -561,23 +552,18 @@ class AlbumDetailViewModel(
     }
 }
 
-internal data class AlbumSessionProjection(
-    val resumable: String?,
-    val activeAlbum: Boolean,
-)
+enum class AlbumPlayAction { PlayAll, Resume, Replay }
 
-/**
- * 只按专辑会话 key 匹配，不能用 entry.albumId 或标题：
- * 跨专辑歌单会话可能含本专辑曲目，但队列身份仍属于歌单。
- */
-internal fun List<QueueSummary>.albumSessionProjection(albumId: Long): AlbumSessionProjection {
-    val key = "album:$albumId"
-    val ownSession = firstOrNull { it.key == key }
-    val resumable = ownSession?.takeUnless { it.completed }?.key
-    return AlbumSessionProjection(
-        resumable = resumable,
-        activeAlbum = ownSession?.active == true,
-    )
+internal fun PlaybackState.albumSnapshot(key: String, resumable: Boolean): AlbumPlaybackSnapshot {
+    val requested = preparingKey == key
+    val active = queueKey == key && showPause
+    val action = when {
+        requested || active -> AlbumPlayAction.Replay
+        resumable -> AlbumPlayAction.Resume
+        else -> AlbumPlayAction.PlayAll
+    }
+    return AlbumPlaybackSnapshot(currentTrack?.id, isPlaying, action,
+        preparing = requested || (active && isLoading && !isPlaying))
 }
 
 /** 刷新视频信息：保留当前分 P 与 cid，缺失或换源直接拒绝；多 P 专辑保留累计时长。 */

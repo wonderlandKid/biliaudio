@@ -27,6 +27,7 @@ internal fun PlaybackQueue.initialState(
     val entry = entries[index]
     return PlaybackState(
         previewOwner = previewOwner,
+        queueKey = contextKey.takeIf { previewOwner == null },
         positionDiscontinuitySeq = discontinuityCount,
         currentTrack = entry.track,
         currentAlbumId = entry.albumId,

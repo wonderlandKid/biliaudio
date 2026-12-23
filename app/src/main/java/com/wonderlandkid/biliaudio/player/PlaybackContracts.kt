@@ -74,6 +74,9 @@ data class PlaybackState(
     val positionDiscontinuitySeq: Long = 0L,
     /** 缓冲时保留用户的播放意图，实际播放与统计仍看 isPlaying。 */
     val playWhenReady: Boolean = false,
+    /** 队列身份与播放意图同时发布，避免用歌单内当前曲目的专辑推断来源。 */
+    val queueKey: String? = null,
+    val preparingKey: String? = null,
 ) {
     val showPause: Boolean get() = isPlaying || (isLoading && playWhenReady && error == null)
 

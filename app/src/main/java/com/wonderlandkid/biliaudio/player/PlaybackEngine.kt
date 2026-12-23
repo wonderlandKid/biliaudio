@@ -251,7 +251,7 @@ class PlaybackEngine internal constructor(
     }
     // ------------------------------------------------------------------ 对外控制
     override fun playAlbum(albumId: Long, startTrackIndex: Int) {
-        launchOperation {
+        launchOperation(targetKey = "album:$albumId") {
             Diag.log(TAG, "playAlbum album=$albumId startIndex=$startTrackIndex")
             // 重新播放时从 DB 取最新专辑（换封面后控制中心 artwork 要跟着变）
             val album = requireAlbum(albumId)
@@ -267,7 +267,7 @@ class PlaybackEngine internal constructor(
     }
 
     override fun playTrack(albumId: Long, trackId: Long) {
-        launchOperation {
+        launchOperation(targetKey = "album:$albumId") {
             Diag.log(TAG, "playTrack album=$albumId track=$trackId")
             val album = requireAlbum(albumId)
             val entries = albumQueue(album)
@@ -430,7 +430,7 @@ class PlaybackEngine internal constructor(
     }
 
     override fun previewDraft(draft: DraftPlayback) {
-        preparation.cancel()
+        cancelPreparation()
         if (beforePreview == null) {
             if (!pendingRestore) publishProgress()
             persistSession()
@@ -577,18 +577,23 @@ class PlaybackEngine internal constructor(
         Diag.log(TAG, "queue album metadata updated album=$albumId pendingRestore=$pendingRestore")
     }
     // ------------------------------------------------------------------ 队列准备
-    private fun cancelQueuePreparation() {
+    private fun cancelPreparation() {
         preparation.cancel()
+        _state.update { it.copy(preparingKey = null) }
+    }
+
+    private fun cancelQueuePreparation() {
+        cancelPreparation()
         _state.update { it.copy(isLoading = false, playWhenReady = false) }
         Diag.log(TAG, "queue preparation cancelled pendingRestore=$pendingRestore")
     }
 
     /** 启动一次“准备队列”的任务（新的操作会取消上一次尚未完成的准备）。 */
-    private fun launchOperation(autoPlay: Boolean = true, block: suspend () -> Unit) {
+    private fun launchOperation(autoPlay: Boolean = true, targetKey: String? = null, block: suspend () -> Unit) {
         preparation.launch {
             history.ready.await()
             _state.update {
-                it.copy(isLoading = true, error = null, audioSource = null,
+                it.copy(isLoading = true, error = null, audioSource = null, preparingKey = targetKey.takeIf { autoPlay },
                     playWhenReady = if (pendingRestore) autoPlay else it.playWhenReady)
             }
             try {
@@ -603,6 +608,7 @@ class PlaybackEngine internal constructor(
                 _state.update {
                     it.copy(
                         isLoading = false,
+                        preparingKey = null,
                         isPlaying = player.isPlaying,
                         playWhenReady = player.playWhenReady,
                         error = PlayerErrorMessages.forException(error),
@@ -767,7 +773,7 @@ class PlaybackEngine internal constructor(
         val bookmark = history[key] ?: return
         if (history.active == key && beforePreview == null && queue.entries.isNotEmpty()) {
             if (switching != null) {
-                preparation.cancel()
+                cancelPreparation()
                 switching = null
                 _state.update { it.copy(isLoading = player.playbackState == Player.STATE_BUFFERING) }
             }
@@ -775,7 +781,7 @@ class PlaybackEngine internal constructor(
             return
         }
         val intent = forcePlay || wantsPlayback()
-        launchOperation(intent) {
+        launchOperation(intent, key) {
             val request = PendingSwitch(intent)
             switching = request
             try {
@@ -800,7 +806,7 @@ class PlaybackEngine internal constructor(
 
     override fun removeSession(key: String) {
         if (history[key] == null) return
-        if (switching != null) preparation.cancel()
+        if (switching != null) cancelPreparation()
         val wasActive = history.active == key
         history.remove(key)
         if (!wasActive || beforePreview != null) {
@@ -838,7 +844,7 @@ class PlaybackEngine internal constructor(
         val albumId = checkNotNull(state.currentAlbumId)
         Diag.log(TAG, "session RESUME album=$albumId index=${state.currentIndex} " +
             "pos=${state.positionMs}ms autoPlay=$autoPlay")
-        launchOperation(autoPlay) {
+        launchOperation(autoPlay, queue.contextKey) {
             val bookmark = checkNotNull(history.latest)
             val refreshed = history.resolve(bookmark.key, bookmark.order) ?: error("队列已没有可播放的歌曲")
             val target = refreshed.locate(bookmark.cursor)
