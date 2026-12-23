@@ -37,7 +37,11 @@ import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackEngine
 import com.wonderlandkid.biliaudio.player.PlaybackMode
 import com.wonderlandkid.biliaudio.player.PlaybackSession
-import com.wonderlandkid.biliaudio.player.PlaybackSessionStore
+import com.wonderlandkid.biliaudio.player.QueueDatabase
+import com.wonderlandkid.biliaudio.player.QueueCursor
+import com.wonderlandkid.biliaudio.player.QueueRow
+import com.wonderlandkid.biliaudio.data.impl.PlaylistRepositoryImpl
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -172,10 +176,12 @@ class LibraryAndPlaybackTest {
             metadata.outputStream().use { output ->
                 Properties().apply { setProperty("albumId", first.id.toString()) }.store(output, null)
             }
-            val store = PlaybackSessionStore(context)
-            val previous = store.load()
+            val sessions = Room.inMemoryDatabaseBuilder(context, QueueDatabase::class.java).build()
             val restored = repository.getTracks(first.id).single()
-            store.save(PlaybackSession(first.id, restored.id, 0, 0, 500, shuffle = true))
+            val saved = QueueCursor(PlaybackSession(first.id, restored.id, 0, 0, 500, shuffle = true))
+            val key = "album:${first.id}"
+            sessions.queues().put(QueueRow(key, 1, 1, Json.encodeToString(QueueCursor.serializer(), saved), "[]"))
+            val playlists = PlaylistRepositoryImpl(db, repository)
             // 冷恢复正常读取。只挂起首次播放的读取，确保第二次点击发生在准备阶段。
             val resumeGate = CompletableDeferred<Unit>()
             val controlledRepository = object : AlbumRepository by repository {
@@ -188,8 +194,9 @@ class LibraryAndPlaybackTest {
             }
             val engine = withContext(Dispatchers.Main) {
                 PlaybackEngine(
-                    context, scope, controlledRepository, resolver,
+                    context, scope, controlledRepository, playlists, resolver,
                     AudioCacheRepositoryImpl(cacheContext(directory), resolver), PlaybackStatsRepositoryImpl(db),
+                    sessionDatabase = sessions,
                     normalization = (context.applicationContext as BiliAudioApp).container.normalization,
                     startService = { /* 测试引擎只使用临时库，不启动生产服务。 */ },
                 )
@@ -200,7 +207,9 @@ class LibraryAndPlaybackTest {
                     withTimeout(5_000) { engine.state.first { it.currentTrack?.uid == restored.uid } }
                     assertEquals(PlaybackMode.SHUFFLE, engine.state.value.playbackMode)
                     engine.cyclePlaybackMode()
-                    assertEquals(false, store.load()?.shuffle)
+                    withTimeout(5_000) {
+                        while (Json.decodeFromString(QueueCursor.serializer(), sessions.queues().load().single().cursor).session.shuffle) delay(20)
+                    }
                     assertEquals(0, engine.exoPlayer.mediaItemCount)
                     controlledRepository.holdResume = true
                     engine.togglePlayPause()
@@ -243,13 +252,33 @@ class LibraryAndPlaybackTest {
                     withTimeout(15_000) {
                         while (engine.state.value.audioSource != PlaybackAudioSource.LOCAL) delay(50)
                     }
+                    engine.switchSession(key)
+                    withTimeout(5000) { engine.state.first { it.currentTrack?.uid == restored.uid } }
+                    assertEquals(750L, engine.state.value.positionMs)
+                    assertTrue(!engine.exoPlayer.playWhenReady)
+                    assertEquals(2, engine.sessions.value.size)
+                    val listId = playlists.createPlaylist("跨专辑")
+                    val laterId = repository.saveAlbumWithTracks(later.copy(id = 0), listOf(track("later")))
+                    val songs = repository.songs.first().sortedBy { it.album.id }
+                    playlists.addSongs(listId, songs)
+                    engine.playPlaylist(listId, songs, 0)
+                    withTimeout(5000) { engine.sessions.first { rows -> rows.any { it.active && it.key == "playlist:$listId" } } }
+                    engine.jumpToQueueIndex(1)
+                    val selected = engine.sessions.value.single { it.active }
+                    assertEquals("跨专辑", selected.title)
+                    assertEquals(laterId, selected.entry.albumId)
+                    assertEquals(3, engine.sessions.value.size)
+                    engine.switchSession(key)
+                    withTimeout(5000) { engine.state.first { it.currentTrack?.uid == restored.uid } }
+                    assertTrue(engine.exoPlayer.playWhenReady)
+                    assertEquals(3, engine.sessions.value.size)
                 }
             } finally {
                 withContext(Dispatchers.Main) {
                     engine.pause()
                     scope.cancel()
                     engine.exoPlayer.release()
-                    if (previous == null) store.clear() else store.save(previous)
+                    sessions.close()
                 }
                 directory.deleteRecursively()
             }

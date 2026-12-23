@@ -268,7 +268,7 @@ class UiArchitectureConsistencyTest {
         val row = source("components/TrackRow.kt")
         assertFalse("有封面当前曲目不应再叠主题色圆形遮罩", row.contains("colorScheme.primary, CircleShape"))
         assertFalse("保留实心柱，不叠加描边", row.contains(".border("))
-        val indicator = row.substringAfter("private fun PlayingIndicator(").substringBefore("/**")
+        val indicator = row.substringAfter("fun PlayingIndicator(").substringBefore("/**")
         assertTrue("播放指示统一使用主题色", indicator.contains("val color = MaterialTheme.colorScheme.primary"))
         assertTrue("三柱在封面中央对齐", row.contains("Box(contentAlignment = Alignment.Center)") &&
             indicator.contains("Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)") &&
@@ -282,7 +282,11 @@ class UiArchitectureConsistencyTest {
         assertTrue("队列按钮滑到左页", screen.contains("goToPage(PlayerPage.Queue)"))
         assertTrue("按钮和手势使用相同的吸附动画", screen.contains("animationSpec = BiliMotion.PlayerPageSnap") &&
             screen.contains("snapAnimationSpec = BiliMotion.PlayerPageSnap"))
-        assertTrue("选歌只切换曲目", screen.contains("onSelectQueueIndex = controller::jumpToQueueIndex"))
+        val page = source("player/QueuePage.kt")
+        assertTrue("选歌只切换曲目", page.contains("controller::jumpToQueueIndex"))
+        assertTrue("封面按会话身份切换", page.contains("controller.switchSession(item.key)") &&
+            page.contains("item.entry.coverModel()"))
+        assertFalse("切换队列和歌曲均停留在左页", page.contains("goToPage("))
         assertFalse("播放器分页不拦截返回", screen.contains("BackHandler("))
         assertTrue("三页共用外层收起逻辑", source("layers/PlayerSurfaceLayer.kt")
             .contains("BackHandler(enabled = !compact) { onClose() }"))

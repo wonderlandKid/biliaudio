@@ -8,6 +8,7 @@ internal data class PlaybackQueue(
     val albums: Map<Long, Album>,
     val contextKey: String,
     val preShuffled: Boolean = false,
+    val title: String = entries.firstOrNull()?.albumTitle.orEmpty(),
 ) {
     constructor(album: Album, entries: List<QueueEntry>) :
         this(entries, mapOf(album.id to album), "album:${album.id}")
@@ -23,7 +24,11 @@ internal data class PlaybackQueue(
             )
         }
         if (updated == entries) return this
-        return copy(entries = updated, albums = albums + (id to album.copy(title = title, artist = artist)))
+        return copy(
+            title = if (contextKey == "album:$id") title else this.title,
+            entries = updated,
+            albums = albums + (id to album.copy(title = title, artist = artist)),
+        )
     }
 
     companion object {

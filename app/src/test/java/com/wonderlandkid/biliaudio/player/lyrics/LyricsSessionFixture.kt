@@ -203,6 +203,10 @@ internal abstract class LyricsSessionFixture {
     }
 
     protected class FakePlaybackController(initial: PlaybackState = PlaybackState()) : PlaybackController {
+        override val sessions = kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.wonderlandkid.biliaudio.player.QueueSummary>())
+        override fun switchSession(key: String) = Unit
+        override fun resumeSession(key: String) = Unit
+        override fun removeSession(key: String) = Unit
         override val state = MutableStateFlow(initial)
 
         var seekToTrackMs: Long? = null

@@ -133,7 +133,7 @@ fun TrackRow(
  * - 暂停：保留静态柱，避免暂停后当前曲目突然消失成序号（列表里“看不出在播哪首”）。
  */
 @Composable
-private fun PlayingIndicator(isPlaying: Boolean) {
+internal fun PlayingIndicator(isPlaying: Boolean) {
     val color = MaterialTheme.colorScheme.primary
     if (!isPlaying) {
         EqualizerBars(

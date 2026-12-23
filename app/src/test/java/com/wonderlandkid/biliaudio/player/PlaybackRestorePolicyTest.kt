@@ -90,6 +90,41 @@ class PlaybackRestorePolicyTest {
         assertEquals(null, state.copy(previewOwner = "draft").sessionAt(101))
     }
 
+    @Test
+    fun sessionReuseKeepsVisualOrderAndEvictsLeastRecentlyActivated() {
+        val history = QueueHistory()
+        fun bookmark(n: Long) = Bookmark("album:$n", "test", entry(10, 0, 0),
+            QueueCursor(session(10, positionMs = n)), n, n, emptyList())
+        for (n in 1L..10L) history.put(bookmark(n))
+        history.put(bookmark(1).copy(recent = 11))
+        assertEquals("album:2", history.put(bookmark(12)))
+        assertEquals("album:1", history.items.first().key)
+        assertEquals(10, history.items.size)
+        history.remove("album:12")
+        assertEquals("album:1", history.latest?.key)
+    }
+
+    @Test
+    fun playlistResumesByUidAcrossAlbumsAndDoesNotInheritRemovedSongsPosition() {
+        val a = entry(10, 0, 0)
+        val b = entry(20, 0, 0).copy(albumId = 2)
+        val queue = PlaybackQueue(listOf(a, b), emptyMap(), "playlist:4")
+        val cursor = QueueCursor(session(20, positionMs = 24000).copy(albumId = 2), "u20")
+        assertEquals(QueueTarget(1, 24000), queue.locate(cursor))
+        assertEquals(QueueTarget(0, 0), queue.locate(cursor.copy(completed = true)))
+        assertEquals(QueueTarget(0, 0), queue.copy(entries = listOf(a)).locate(cursor))
+    }
+
+    @Test
+    fun changedAlbumSplitKeepsAbsoluteTimeAndCursorRoundTrips() {
+        val queue = PlaybackQueue(listOf(entry(12, 0, 0), entry(13, 1, 60000)), emptyMap(), "album:1")
+        val saved = QueueCursor(session(10, 50000, 1, 25000).copy(shuffle = true), "u10", seed = 42)
+        val json = kotlinx.serialization.json.Json
+        val decoded = json.decodeFromString(QueueCursor.serializer(), json.encodeToString(QueueCursor.serializer(), saved))
+        assertEquals(saved, decoded)
+        assertEquals(QueueTarget(1, 15000), queue.locate(decoded))
+    }
+
     private fun entry(
         id: Long,
         index: Int,

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
@@ -485,6 +485,8 @@ private fun NowPlayingPages(
     val sideReveal = smoothStep(0.54f, 0.95f, progress)
     val sideTop = with(LocalDensity.current) { scene.targetContentTop.toDp() } * progress
     val showSideContent = progress >= 0.45f
+    // 放在分页外，歌词页回收左页时仍保留各队列的位置。
+    val positions = remember { mutableMapOf<String, LazyListState>() }
     HorizontalPager(
         state = pagerState,
         flingBehavior = PagerDefaults.flingBehavior(
@@ -526,19 +528,9 @@ private fun NowPlayingPages(
                     .graphicsLayer { alpha = sideReveal }
                     .then(if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() })
                 if (pageType == PlayerPage.Queue) {
-                    // 队列内容在收起末段移除，列表位置保留在分页作用域。
-                    val listState = rememberLazyListState(
-                        initialFirstVisibleItemIndex = (state.currentIndex - 1).coerceAtLeast(0),
-                    )
-                    if (!showSideContent) return@Box
-                    PlaylistPanel(
-                        listState = listState,
-                        queue = state.queue,
-                        currentIndex = state.currentIndex,
-                        isPlaying = state.isPlaying,
-                        onSelectQueueIndex = controller::jumpToQueueIndex,
-                        modifier = sideModifier,
-                    )
+                    if (showSideContent) {
+                        QueuePage(controller, state, positions, sideModifier)
+                    }
                 } else if (showSideContent) {
                     NowPlayingLyricsPane(modifier = sideModifier)
                 }

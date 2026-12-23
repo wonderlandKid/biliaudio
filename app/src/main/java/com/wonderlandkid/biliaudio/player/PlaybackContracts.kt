@@ -91,6 +91,11 @@ data class PlaybackState(
  * 播放控制入口（UI 只依赖此接口）。由 PlaybackEngine 实现，后台服务共享同一播放器。
  */
 interface PlaybackController {
+    val sessions: StateFlow<List<QueueSummary>>
+    fun switchSession(key: String)
+    fun resumeSession(key: String)
+    fun removeSession(key: String)
+
     val state: StateFlow<PlaybackState>
 
     /** 播放整张专辑（队列 = 该专辑全部分曲）。 */
