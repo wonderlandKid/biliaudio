@@ -183,7 +183,7 @@ class LibraryAndPlaybackTest {
             sessions.queues().put(QueueRow(key, 1, 1, Json.encodeToString(QueueCursor.serializer(), saved), "[]"))
             val playlists = PlaylistRepositoryImpl(db, repository)
             // 冷恢复正常读取。只挂起首次播放的读取，确保第二次点击发生在准备阶段。
-            val resumeGate = CompletableDeferred<Unit>()
+            var resumeGate = CompletableDeferred<Unit>()
             val controlledRepository = object : AlbumRepository by repository {
                 var holdResume = false
 
@@ -263,15 +263,47 @@ class LibraryAndPlaybackTest {
                     playlists.addSongs(listId, songs)
                     engine.playPlaylist(listId, songs, 0)
                     withTimeout(5000) { engine.sessions.first { rows -> rows.any { it.active && it.key == "playlist:$listId" } } }
-                    engine.jumpToQueueIndex(1)
+                    val playlistKey = "playlist:$listId"
+                    withTimeout(5000) { engine.state.first { it.queueKey == playlistKey && it.isPlaying } }
+                    engine.pauseImmediately()
+                    engine.seekToTrackPosition(1350)
+                    suspend fun savedPlaylist() = sessions.queues().load().firstOrNull { it.source == playlistKey }
+                        ?.let { Json.decodeFromString(QueueCursor.serializer(), it.cursor) }
+                    withTimeout(5000) { while (savedPlaylist()?.session?.positionMs != 1350L) delay(20) }
+
+                    // 暂停时先点专辑封面，再点仍显示的歌单曲目。迟到的专辑读取不能抢走播放权。
+                    resumeGate = CompletableDeferred()
+                    engine.switchSession(key)
+                    assertTrue(engine.state.value.isLoading)
+                    engine.jumpToQueueIndex(0)
+                    resumeGate.complete(Unit)
+                    withTimeout(5000) { engine.state.first { it.isPlaying } }
+                    assertEquals(playlistKey, engine.state.value.queueKey)
+
+                    // 重建同一歌单，直接播放无法加载的第二首。可见封面跟随选择，持久化保留第一首。
+                    engine.playPlaylist(listId, songs, 1)
+                    withTimeout(15_000) { engine.state.first { it.error != null } }
                     val selected = engine.sessions.value.single { it.active }
                     assertEquals("跨专辑", selected.title)
                     assertEquals(laterId, selected.entry.albumId)
-                    assertEquals(3, engine.sessions.value.size)
-                    engine.switchSession(key)
-                    withTimeout(5000) { engine.state.first { it.currentTrack?.uid == restored.uid } }
+                    assertEquals(songs.first().track.uid, savedPlaylist()?.uid)
+                    engine.resumeSession(key)
+                    withTimeout(5000) { engine.state.first { it.queueKey == key && it.isPlaying } }
                     assertTrue(engine.exoPlayer.playWhenReady)
                     assertEquals(3, engine.sessions.value.size)
+
+                    // 已播完的专辑在暂停时浏览不重置完成标记，真正播放后才重新计进度。
+                    engine.seekToTrackPosition(9800)
+                    withTimeout(5000) { engine.sessions.first { rows -> rows.any { it.key == key && it.completed } } }
+                    engine.switchSession(playlistKey)
+                    withTimeout(5000) { engine.state.first { it.queueKey == playlistKey && !it.isLoading } }
+                    assertEquals(songs.first().track.uid, engine.state.value.currentTrack?.uid)
+                    engine.switchSession(key)
+                    withTimeout(5000) { engine.state.first { it.queueKey == key && !it.isLoading } }
+                    assertTrue(engine.sessions.value.single { it.active }.completed)
+                    engine.play()
+                    withTimeout(5000) { engine.sessions.first { rows -> rows.any { it.active && !it.completed } } }
+                    Unit
                 }
             } finally {
                 withContext(Dispatchers.Main) {

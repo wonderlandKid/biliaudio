@@ -66,7 +66,12 @@ internal fun QueuePage(
         }
         key(current.key) {
             val list = positions.getOrPut(current.key) { LazyListState((state.currentIndex - 1).coerceAtLeast(0)) }
-            PlaylistPanel(list, state.queue, state.currentIndex, state.isPlaying, controller::jumpToQueueIndex)
+            PlaylistPanel(list, state.queue, state.currentIndex, state.isPlaying, onSelectQueueIndex = { index ->
+                val live = controller.state.value
+                if (live.queueKey == current.key && state.queueKey == current.key &&
+                    live.queue.getOrNull(index)?.track?.uid == state.queue.getOrNull(index)?.track?.uid
+                ) controller.jumpToQueueIndex(index)
+            })
         }
     }
     sessions.firstOrNull { it.key == removing }?.let { item ->

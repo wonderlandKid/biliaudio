@@ -32,8 +32,10 @@ internal data class Bookmark(
 )
 
 /** 插入顺序用于展示，最近激活序号决定淘汰和冷启动选择。 */
-internal class QueueHistory {
-    private val records = linkedMapOf<String, Bookmark>()
+internal class QueueHistory(private val records: LinkedHashMap<String, Bookmark> = linkedMapOf()) {
+    fun preview(pending: Bookmark?): List<Bookmark> =
+        if (pending == null) items else QueueHistory(LinkedHashMap(records)).apply { put(pending) }.items
+
     val items get() = records.values.toList()
     val latest get() = records.values.maxByOrNull { it.recent }
     operator fun get(key: String) = records[key]
@@ -58,12 +60,14 @@ internal fun PlaybackQueue.locate(cursor: QueueCursor): QueueTarget {
         else it.albumId == saved.albumId && it.track.id == saved.trackId
     }
     val albumQueue = contextKey.startsWith("album:")
-    if (albumQueue && (index < 0 || entries[index].track.startMs != saved.trackStartMs)) {
+    // 只有同一条音轨的分割点共享绝对时间。独立文件和分 P 的累计起点会随排序变化。
+    val continuous = albumQueue && entries.none { it.isLocalAlbum || it.track.hasOwnSource }
+    if (continuous) {
         val absolute = saved.trackStartMs + saved.positionMs
         val match = entries.indexOfFirst { absolute >= it.track.startMs && absolute < it.track.endMs }
         if (match >= 0) return QueueTarget(match, absolute - entries[match].track.startMs)
     }
-    if (index < 0 && !albumQueue) return QueueTarget(0, 0)
+    if (index < 0 && !continuous) return QueueTarget(0, 0)
     val target = if (index >= 0) index else PlaybackRestore.resolveIndex(entries, saved)
     return QueueTarget(target, PlaybackRestore.resolvePositionMs(entries[target], saved))
 }

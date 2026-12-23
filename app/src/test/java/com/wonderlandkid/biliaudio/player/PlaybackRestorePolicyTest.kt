@@ -7,7 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 锁住冷启动恢复的曲目匹配优先级与结尾 500ms 回零边界。 */
+/** 锁住冷启动恢复的曲目匹配优先级与尾音恢复边界。 */
 class PlaybackRestorePolicyTest {
 
     @Test
@@ -37,12 +37,12 @@ class PlaybackRestorePolicyTest {
     }
 
     @Test
-    fun resolvePositionResetsNearEndAndClampsWithinDuration() {
+    fun resolvePositionKeepsTailAndClampsWithinDuration() {
         val entry = entry(id = 10L, index = 0, startMs = 0L, endMs = 10_000L)
 
         assertEquals(9_499L, PlaybackRestore.resolvePositionMs(entry, session(positionMs = 9_499L)))
-        assertEquals(0L, PlaybackRestore.resolvePositionMs(entry, session(positionMs = 9_500L)))
-        assertEquals(0L, PlaybackRestore.resolvePositionMs(entry, session(positionMs = 12_000L)))
+        assertEquals(9_500L, PlaybackRestore.resolvePositionMs(entry, session(positionMs = 9_500L)))
+        assertEquals(9_999L, PlaybackRestore.resolvePositionMs(entry, session(positionMs = 12_000L)))
         assertEquals(0L, PlaybackRestore.resolvePositionMs(entry, session(positionMs = -5L)))
         val empty = entry(id = 10L, index = 0, startMs = 1_000L, endMs = 1_000L)
         assertEquals(0L, PlaybackRestore.resolvePositionMs(empty, session(positionMs = 1_000L)))
@@ -97,6 +97,12 @@ class PlaybackRestorePolicyTest {
             QueueCursor(session(10, positionMs = n)), n, n, emptyList())
         for (n in 1L..10L) history.put(bookmark(n))
         history.put(bookmark(1).copy(recent = 11))
+        val preview = history.preview(bookmark(12))
+        assertEquals(10, preview.size)
+        assertEquals("album:12", preview.last().key)
+        assertEquals("album:1", history.latest?.key)
+        assertEquals("album:2", history["album:2"]?.key)
+        assertEquals(null, history["album:12"])
         assertEquals("album:2", history.put(bookmark(12)))
         assertEquals("album:1", history.items.first().key)
         assertEquals(10, history.items.size)
@@ -123,6 +129,25 @@ class PlaybackRestorePolicyTest {
         val decoded = json.decodeFromString(QueueCursor.serializer(), json.encodeToString(QueueCursor.serializer(), saved))
         assertEquals(saved, decoded)
         assertEquals(QueueTarget(1, 15000), queue.locate(decoded))
+    }
+
+    @Test
+    fun earlierNextBoundaryMovesTailToNextSegmentEvenWithSameUid() {
+        val queue = PlaybackQueue(listOf(entry(10, 0, 0, 210000), entry(11, 1, 210000)), emptyMap(), "album:1")
+        val cursor = QueueCursor(session(10, positionMs = 230000), "u10")
+        assertEquals(QueueTarget(1, 20000), queue.locate(cursor))
+        assertEquals(QueueTarget(1, 0), queue.locate(cursor.copy(session = session(10, positionMs = 210000))))
+    }
+
+    @Test
+    fun independentSourcesIgnoreChangesToEarlierSongLengths() {
+        val b = entry(11, 1, 90000)
+        val cursor = QueueCursor(session(11, 60000, 1, 15000), "u11")
+        for (song in listOf(b.copy(isLocalAlbum = true), b.copy(track = b.track.copy(sourceCid = 12)))) {
+            val queue = PlaybackQueue(listOf(entry(10, 0, 0, 90000), song), emptyMap(), "album:1")
+            assertEquals(QueueTarget(1, 15000), queue.locate(cursor))
+            assertEquals(QueueTarget(0, 0), queue.locate(cursor.copy(uid = "deleted")))
+        }
     }
 
     private fun entry(

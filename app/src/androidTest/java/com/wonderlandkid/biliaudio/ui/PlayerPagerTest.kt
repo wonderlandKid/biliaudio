@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +26,7 @@ import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.player.QueueEntry
+import com.wonderlandkid.biliaudio.player.QueueSummary
 import com.wonderlandkid.biliaudio.ui.player.NowPlayingScreen
 import com.wonderlandkid.biliaudio.ui.player.PlayerPage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,9 +47,10 @@ class PlayerPagerTest {
             )
             QueueEntry(track, 1, "Album", "Artist", "", albumDurationMs = 60000)
         }
-        fun playback(i: Int) = PlaybackState(queue = queue, currentIndex = i, currentTrack = queue[i].track)
+        fun playback(i: Int) = PlaybackState(queueKey = "album:1", queue = queue, currentIndex = i, currentTrack = queue[i].track)
         val playbackState = MutableStateFlow(playback(0))
-        val pager = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
+        val horizontal = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+        val pager = compose.onNode(horizontal and !hasAnyAncestor(horizontal))
         val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
         val progress = mutableFloatStateOf(1f)
         var page = PlayerPage.Cover
@@ -56,6 +59,9 @@ class PlayerPagerTest {
             val model = remember {
                 object : PlaybackController by controller {
                     override val state = playbackState
+                    override val sessions = MutableStateFlow(
+                        listOf(QueueSummary("album:1", "Album", queue.first(), 0, active = true, completed = false))
+                    )
                     override fun jumpToQueueIndex(index: Int) { playbackState.value = playback(index) }
                 }
             }
@@ -69,6 +75,8 @@ class PlayerPagerTest {
                         expandedContentSize = DpSize(maxWidth, maxHeight),
                         statusBarInset = 0.dp, bottomInset = 0.dp, coverRequestPx = 128,
                         modifier = Modifier.fillMaxSize(), controller = model,
+                        headingDrag = Modifier, onOpenArtist = { error("意外跳到艺术家") },
+                        onOpenAlbum = { error("意外跳到专辑") },
                     )
                 }
             }

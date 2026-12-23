@@ -26,6 +26,7 @@ internal class QueueSessions(
     private val summaries = MutableStateFlow<List<QueueSummary>>(emptyList())
     val sessions = summaries.asStateFlow()
     private var serial = 0L
+    private var staged: Bookmark? = null
     var active: String? = null
         private set
     operator fun get(key: String) = history[key]
@@ -100,43 +101,53 @@ internal class QueueSessions(
             key, artist, title)
     }
 
-    fun activate(queue: PlaybackQueue, state: PlaybackState, seed: Long) {
+    /** 保留已确认的书签和淘汰顺序，准备失败或连切时只丢弃临时展示。 */
+    fun stage(queue: PlaybackQueue, state: PlaybackState, seed: Long, completed: Boolean) {
         val key = queue.contextKey
         val entry = queue.entries[state.currentIndex]
-        val cursor = QueueCursor(checkNotNull(state.sessionAt(System.currentTimeMillis())), entry.track.uid, seed)
+        val cursor = QueueCursor(checkNotNull(state.sessionAt(System.currentTimeMillis())), entry.track.uid, seed, completed)
         val order = if (queue.preShuffled || key == "library") queue.entries.map { it.track.uid } else emptyList()
         val recent = ++serial
         val slot = history[key]?.slot ?: recent
-        val evicted = history.put(Bookmark(key, queue.title, entry, cursor, slot, recent, order))
+        staged = Bookmark(key, queue.title, entry, cursor, slot, recent, order)
         active = key
-        writes.trySend {
-            replace(QueueRow(key, slot, recent, Json.encodeToString(cursor), Json.encodeToString(order)), evicted)
-        }
-        Diag.log("Play", "session activate type=${key.substringBefore(':')} count=${history.items.size} evict=${evicted != null}")
         publish()
     }
 
+    fun isCompleted(key: String) = (staged?.takeIf { it.key == key } ?: history[key])?.cursor?.completed == true
+
     fun save(state: PlaybackState, completed: Boolean, seed: Long) {
         val key = active ?: return
-        val previous = history[key] ?: return
+        if (state.queueKey != key) return
+        val previous = staged ?: history[key] ?: return
         val session = state.sessionAt(System.currentTimeMillis()) ?: return
         val entry = state.queue.getOrNull(state.currentIndex) ?: return
         val cursor = QueueCursor(session, entry.track.uid, seed, completed)
         val name = if (key.startsWith("album:")) entry.albumTitle else previous.title
-        history.put(previous.copy(entry = entry, title = name, cursor = cursor))
-        writes.trySend { savePosition(key, Json.encodeToString(cursor)) }
+        val evicted = history.put(previous.copy(entry = entry, title = name, cursor = cursor))
+        if (staged != null) {
+            staged = null
+            writes.trySend {
+                replace(QueueRow(key, previous.slot, previous.recent, Json.encodeToString(cursor),
+                    Json.encodeToString(previous.order)), evicted)
+            }
+            Diag.log("Play", "session confirmed type=${key.substringBefore(':')} count=${history.items.size} evict=${evicted != null}")
+        } else {
+            writes.trySend { savePosition(key, Json.encodeToString(cursor)) }
+        }
         publish()
     }
 
     fun remove(key: String) {
-        if (history.remove(key) == null) return
+        if (staged?.key == key) staged = null
+        history.remove(key)
         if (active == key) active = null
         writes.trySend { delete(key) }
         publish()
     }
 
     private fun publish() {
-        summaries.value = history.items.map {
+        summaries.value = history.preview(staged).map {
             QueueSummary(it.key, it.title, it.entry, it.cursor.session.positionMs, active == it.key, it.cursor.completed)
         }
     }

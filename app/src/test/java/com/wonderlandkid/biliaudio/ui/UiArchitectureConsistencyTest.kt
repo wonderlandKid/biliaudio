@@ -285,7 +285,7 @@ class UiArchitectureConsistencyTest {
         val page = source("player/QueuePage.kt")
         assertFalse("队列封面不显示曲内进度", page.contains("LinearProgressIndicator("))
         assertTrue("专辑队列隐藏重复标题", page.contains("if (!current.isAlbum)"))
-        assertTrue("选歌只切换曲目", page.contains("controller::jumpToQueueIndex"))
+        assertTrue("选歌只切换曲目", page.contains("controller.jumpToQueueIndex(index)") && page.contains("live.queueKey == current.key"))
         assertTrue("封面按会话身份切换", page.contains("controller.switchSession(item.key)") &&
             page.contains("item.entry.coverModel()"))
         assertFalse("切换队列和歌曲均停留在左页", page.contains("goToPage("))
