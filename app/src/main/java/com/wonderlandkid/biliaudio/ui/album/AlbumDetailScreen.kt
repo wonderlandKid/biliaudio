@@ -171,7 +171,7 @@ fun AlbumDetailScreen(
                     currentTrackId = state.currentTrackId,
                     isPlaying = state.isPlaying,
                     isThisAlbumPlaying = state.isThisAlbumPlaying,
-                    resumableSession = state.resumableSession,
+                    resumeKey = state.resumeKey,
                     onResumePlayback = viewModel::resumePlayback,
                     onPlayFromStart = viewModel::playAll,
                     onPlayTrack = viewModel::playTrack,

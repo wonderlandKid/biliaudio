@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +73,7 @@ internal fun AlbumDetailContent(
     currentTrackId: Long?,
     isPlaying: Boolean,
     isThisAlbumPlaying: Boolean,
-    resumableSession: AlbumResumeInfo?,
+    resumeKey: String?,
     onResumePlayback: () -> Unit,
     onPlayFromStart: () -> Unit,
     onPlayTrack: (Long) -> Unit,
@@ -108,7 +107,7 @@ internal fun AlbumDetailContent(
         }
         item(key = "actions") {
             AlbumPlayActions(
-                resumableSession = resumableSession,
+                resumeKey = resumeKey,
                 isThisAlbumPlaying = isThisAlbumPlaying,
                 enabled = tracks.isNotEmpty() || !album.isLocal,
                 onResumePlayback = onResumePlayback,
@@ -351,67 +350,24 @@ private fun MetadataChip(text: String) {
 
 @Composable
 private fun AlbumPlayActions(
-    resumableSession: AlbumResumeInfo?,
+    resumeKey: String?,
     isThisAlbumPlaying: Boolean,
     enabled: Boolean,
     onResumePlayback: () -> Unit,
     onPlayFromStart: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        if (resumableSession != null) {
-            Text(
-                text = albumResumeCaption(resumableSession),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xs),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                ExpressivePlayButton(
-                    label = "继续播放",
-                    icon = Icons.Rounded.PlayArrow,
-                    enabled = enabled,
-                    onClick = onResumePlayback,
-                    modifier = Modifier.weight(1f),
-                )
-                ExpressivePlayButton(
-                    label = "从头播放",
-                    icon = Icons.Rounded.Replay,
-                    enabled = enabled,
-                    onClick = onPlayFromStart,
-                    tonal = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        } else {
-            ExpressivePlayButton(
-                label = if (isThisAlbumPlaying) "重新播放" else "播放全部",
-                icon = Icons.Rounded.PlayArrow,
-                enabled = enabled,
-                onClick = onPlayFromStart,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-internal fun albumResumeCaption(session: AlbumResumeInfo): String {
-    val position = session.positionMs?.takeIf { it > 0L }
-    return when {
-        session.active -> "当前队列 · 《${session.trackTitle}》"
-        position != null -> "上次听到《${session.trackTitle}》 · ${TimeUtils.formatDuration(position)}"
-        else -> "上次听到《${session.trackTitle}》"
-    }
+    val resume = !isThisAlbumPlaying && resumeKey != null
+    ExpressivePlayButton(
+        label = when {
+            isThisAlbumPlaying -> "重新播放"
+            resume -> "继续播放"
+            else -> "播放全部"
+        },
+        icon = if (isThisAlbumPlaying) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
+        enabled = enabled,
+        onClick = if (resume) onResumePlayback else onPlayFromStart,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+    )
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
@@ -422,7 +378,6 @@ private fun ExpressivePlayButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tonal: Boolean = false,
 ) {
     val height = ButtonDefaults.MediumContainerHeight
     val content: @Composable RowScope.() -> Unit = {
@@ -436,23 +391,12 @@ private fun ExpressivePlayButton(
         )
     }
     val buttonModifier = modifier.heightIn(min = height)
-    if (tonal) {
-        FilledTonalButton(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = buttonModifier,
-            shapes = ButtonDefaults.shapesFor(height),
-            contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = true),
-            content = content,
-        )
-    } else {
-        Button(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = buttonModifier,
-            shapes = ButtonDefaults.shapesFor(height),
-            contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = true),
-            content = content,
-        )
-    }
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = buttonModifier,
+        shapes = ButtonDefaults.shapesFor(height),
+        contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = true),
+        content = content,
+    )
 }

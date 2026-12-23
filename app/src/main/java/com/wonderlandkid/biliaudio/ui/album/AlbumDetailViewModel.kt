@@ -49,8 +49,8 @@ data class AlbumDetailUiState(
     val isPlaying: Boolean = false,
     /** 当前播放队列是本专辑且正在播放（歌单含本专辑曲目不算） */
     val isThisAlbumPlaying: Boolean = false,
-    /** 本专辑未完成会话的展示摘要；为空表示不显示继续播放入口 */
-    val resumableSession: AlbumResumeInfo? = null,
+    /** 本专辑未完成会话的键；为空表示不显示继续播放入口 */
+    val resumeKey: String? = null,
     val isRefreshing: Boolean = false,
     val isRestoringLocalAccess: Boolean = false,
     val isSavingInfo: Boolean = false,
@@ -78,19 +78,11 @@ data class AlbumDetailUiState(
     val message: String? = null,
 )
 
-/** 专辑未完成会话的展示摘要，进度仅在非活动会话时展示以避免随播放 tick 重组。 */
-data class AlbumResumeInfo(
-    val key: String,
-    val trackTitle: String,
-    val positionMs: Long?,
-    val active: Boolean,
-)
-
 private data class AlbumPlaybackSnapshot(
     val currentTrackId: Long?,
     val isPlaying: Boolean,
     val isThisAlbumPlaying: Boolean,
-    val resumableSession: AlbumResumeInfo?,
+    val resumeKey: String?,
 )
 
 /**
@@ -173,7 +165,7 @@ class AlbumDetailViewModel(
                     isPlaying = highlight.isPlaying,
                     // 歌单可能包含本专辑曲目，只有真正激活本专辑会话才算本专辑在播。
                     isThisAlbumPlaying = highlight.isPlaying && sessionProjection.activeAlbum,
-                    resumableSession = sessionProjection.resumable,
+                    resumeKey = sessionProjection.resumable,
                 )
             }.collect { snapshot ->
                 _uiState.update {
@@ -181,7 +173,7 @@ class AlbumDetailViewModel(
                         currentTrackId = snapshot.currentTrackId,
                         isPlaying = snapshot.isPlaying,
                         isThisAlbumPlaying = snapshot.isThisAlbumPlaying,
-                        resumableSession = snapshot.resumableSession,
+                        resumeKey = snapshot.resumeKey,
                     )
                 }
             }
@@ -195,8 +187,8 @@ class AlbumDetailViewModel(
 
     /** 继续本专辑未完成的会话（按专辑会话身份强制播放，不误用包含本专辑曲目的歌单会话）。 */
     fun resumePlayback() {
-        val session = _uiState.value.resumableSession ?: return
-        playbackController.resumeSession(session.key)
+        val session = _uiState.value.resumeKey ?: return
+        playbackController.resumeSession(session)
     }
 
     /** 播放专辑内某一首：明确点歌从 0ms 开始，不复用会话进度。 */
@@ -570,26 +562,18 @@ class AlbumDetailViewModel(
 }
 
 internal data class AlbumSessionProjection(
-    val resumable: AlbumResumeInfo?,
+    val resumable: String?,
     val activeAlbum: Boolean,
 )
 
 /**
- * 只按专辑会话 key 与 isAlbum 匹配，不能用 entry.albumId 或标题：
+ * 只按专辑会话 key 匹配，不能用 entry.albumId 或标题：
  * 跨专辑歌单会话可能含本专辑曲目，但队列身份仍属于歌单。
  */
 internal fun List<QueueSummary>.albumSessionProjection(albumId: Long): AlbumSessionProjection {
     val key = "album:$albumId"
     val ownSession = firstOrNull { it.key == key }
-    val resumable = ownSession?.takeUnless { it.completed }?.let { session ->
-        AlbumResumeInfo(
-            key = session.key,
-            trackTitle = session.entry.track.title,
-            // 活动会话的位置随播放变化，界面不展示其时间，避免进度 tick 驱动详情页重组。
-            positionMs = if (session.active) null else session.positionMs.coerceAtLeast(0L),
-            active = session.active,
-        )
-    }
+    val resumable = ownSession?.takeUnless { it.completed }?.key
     return AlbumSessionProjection(
         resumable = resumable,
         activeAlbum = ownSession?.active == true,

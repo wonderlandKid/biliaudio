@@ -53,7 +53,7 @@ internal fun QueuePage(
                 SessionCover(item, { controller.switchSession(item.key) }, { removing = item.key })
             }
         }
-        Row(
+        if (!current.isAlbum) Row(
             modifier = Modifier.padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -89,33 +89,23 @@ internal fun QueuePage(
 private fun SessionCover(item: QueueSummary, onSelect: () -> Unit, onRemove: () -> Unit) {
     val shape = MaterialTheme.shapes.medium
     val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier.width(64.dp).clip(shape)
+    Box(
+        Modifier.size(64.dp).clip(shape)
             .combinedClickable(onClick = onSelect, onLongClick = onRemove, onLongClickLabel = "移除队列")
             .semantics {
                 contentDescription = "${item.title}，${item.entry.track.title}"
                 selected = item.active
                 role = Role.Button
-            },
+            }
+            .then(if (item.active) Modifier.border(2.dp, colors.primary, shape) else Modifier)
+            .padding(Spacing.xs),
     ) {
-        Box(
-            Modifier.size(64.dp)
-                .then(if (item.active) Modifier.border(2.dp, colors.primary, shape) else Modifier)
-                .padding(Spacing.xs),
-        ) {
-            CoverImage(item.entry.coverModel(), Modifier.fillMaxSize(), cornerRadius = BiliLayout.listCoverCorner)
-            if (!item.isAlbum) {
-                Surface(Modifier.align(Alignment.BottomEnd), shape = MaterialTheme.shapes.small,
-                    color = colors.surfaceContainerHigh) {
-                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.size(20.dp).padding(2.dp))
-                }
+        CoverImage(item.entry.coverModel(), Modifier.fillMaxSize(), cornerRadius = BiliLayout.listCoverCorner)
+        if (!item.isAlbum) {
+            Surface(Modifier.align(Alignment.BottomEnd), shape = MaterialTheme.shapes.small,
+                color = colors.surfaceContainerHigh) {
+                Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.size(20.dp).padding(2.dp))
             }
         }
-        val duration = item.entry.durationMs.coerceAtLeast(1)
-        LinearProgressIndicator(
-            progress = { if (item.completed) 1f else (item.positionMs.toFloat() / duration).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.sm).height(2.dp),
-            drawStopIndicator = {},
-        )
     }
 }

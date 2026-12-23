@@ -178,6 +178,21 @@ fun AppNavHost() {
         }
     }
 
+    fun openPlayerDetail(route: String) {
+        val origin = navController.currentBackStackEntry
+        if (surface.isSettling || surface.dragging) return
+        surface.animateTo(false, source = "playerDetail") {
+            if (navController.currentBackStackEntry !== origin) return@animateTo
+            val args = origin?.arguments
+            val current = when (origin?.destination?.route) {
+                Routes.ALBUM -> args?.getLong(Routes.ARG_ALBUM_ID)?.let(Routes::album)
+                Routes.ARTIST -> args?.getString(Routes.ARG_ARTIST_NAME)?.let(Routes::artist)
+                else -> null
+            }
+            if (route != current) navController.navigate(route)
+        }
+    }
+
     /** 导入成功后直接进入专辑详情：用一次 navigate + popUpTo 收掉导入页，避免先 pop 再 push 的双转场。 */
     fun openImportedAlbum(albumId: Long) {
         Diag.log(DiagTag.SHELL, "open imported album=$albumId from=${navController.currentDestination?.route}")
@@ -260,6 +275,8 @@ fun AppNavHost() {
                 isPlaying = playbackState.isPlaying,
                 playerPage = playerPage,
                 onPageChanged = { playerPage = it },
+                onOpenArtist = { openPlayerDetail(Routes.artist(it)) },
+                onOpenAlbum = { openPlayerDetail(Routes.album(it)) },
                 miniBottomPadding = miniBottomPadding,
                 statusBarInset = statusBarInset,
                 bottomInset = systemBottomInset,
@@ -359,7 +376,7 @@ private fun NavGraphBuilder.albumRoutes(navController: NavController) {
         val artistName = entry.arguments?.getString(Routes.ARG_ARTIST_NAME).orEmpty()
         Page {
             ArtistDetailScreen(
-                artistName = android.net.Uri.decode(artistName),
+                artistName = artistName,
                 onBack = { navController.popBackStack() },
                 onOpenAlbum = { albumId -> navController.navigate(Routes.album(albumId)) },
             )

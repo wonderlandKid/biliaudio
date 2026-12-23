@@ -65,7 +65,7 @@ internal class PlayerSurfaceState(
     val isSettling: Boolean
         get() = settleJob?.isActive == true
 
-    fun animateTo(open: Boolean, velocity: Float = 0f, source: String = "click") {
+    fun animateTo(open: Boolean, velocity: Float = 0f, source: String = "click", onSettled: () -> Unit = {}) {
         if (settleJob?.isActive == true) {
             Diag.log(
                 DiagTag.SHELL,
@@ -99,6 +99,7 @@ internal class PlayerSurfaceState(
                     "forced=${diagProgress(progress)} " +
                     "ms=${SystemClock.elapsedRealtime() - startedAtMs}",
             )
+            onSettled()
         }
     }
 

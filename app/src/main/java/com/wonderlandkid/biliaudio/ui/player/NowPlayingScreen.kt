@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
@@ -97,6 +98,9 @@ private data class PlayerViewport(
     val statusBarInset: Dp,
     val bottomInset: Dp,
     val coverRequestPx: Int,
+    val headingDrag: Modifier,
+    val onOpenArtist: (String) -> Unit,
+    val onOpenAlbum: (Long) -> Unit,
 )
 
 private data class PlayerSceneLayout(
@@ -111,6 +115,9 @@ internal fun NowPlayingScreen(
     progress: Float,
     initialPage: PlayerPage,
     onPageChanged: (PlayerPage) -> Unit,
+    headingDrag: Modifier,
+    onOpenArtist: (String) -> Unit,
+    onOpenAlbum: (Long) -> Unit,
     compactContentSize: DpSize,
     expandedContentSize: DpSize,
     statusBarInset: Dp,
@@ -166,6 +173,9 @@ internal fun NowPlayingScreen(
                     statusBarInset = statusBarInset,
                     bottomInset = bottomInset,
                     coverRequestPx = coverRequestPx,
+                    headingDrag = headingDrag,
+                    onOpenArtist = onOpenArtist,
+                    onOpenAlbum = onOpenAlbum,
                 ),
                 controller = controller,
             )
@@ -282,6 +292,7 @@ private fun NowPlayingScene(
         val heading = measureHeading(
             viewport, targetSize, if (compact) width else viewport.compactContentSize.width.roundToPx(),
             useExpandedHeading, estimatedSeekAreaPx, title, artist, album,
+            albumId = entry?.albumId?.takeIf { expanded && state.previewOwner == null },
         )
         val targetContentTop = heading.contentTop
         val targetViewportHeight = targetSize.height - targetContentTop
@@ -328,7 +339,7 @@ private fun NowPlayingScene(
             }.single().measure(Constraints(maxWidth = width, maxHeight = height))
         } else null
         layout(width, height) {
-            if (headingOpacity > 0f) {
+            if (!useExpandedHeading && headingOpacity > 0f) {
                 heading.placeable.placeRelativeWithLayer(heading.x, heading.y) { alpha = headingOpacity }
             }
             // 封面经过标题时由绘制顺序处理遮挡。
@@ -339,6 +350,10 @@ private fun NowPlayingScene(
             }
             if (controlsX + controls.width > 0 && controlsX < width) {
                 controls.placeRelative(controlsX, controlsY)
+            }
+            // 标题接收点击和下拉。拖动越过标题切换点后仍保留同一手势节点。
+            if (!compact) heading.full.placeRelativeWithLayer(0, heading.fullY) {
+                alpha = if (useExpandedHeading) headingOpacity else 0f
             }
             more?.placeRelativeWithLayer(width - more.width, heading.y) { alpha = headingOpacity }
         }
@@ -393,6 +408,8 @@ private fun SceneControls(
 }
 
 private data class MeasuredHeading(
+    val full: Placeable,
+    val fullY: Int,
     val placeable: Placeable,
     val x: Int,
     val y: Int,
@@ -409,6 +426,7 @@ private fun SubcomposeMeasureScope.measureHeading(
     title: String,
     artist: String,
     album: String,
+    albumId: Long?,
 ): MeasuredHeading {
     val fullPadding = Spacing.lg.roundToPx()
     val fullHeadingY = (viewport.statusBarInset + Spacing.sm).roundToPx()
@@ -437,6 +455,7 @@ private fun SubcomposeMeasureScope.measureHeading(
         tightBottomGapPx = Spacing.sm.roundToPx(),
     )
     val headingSlotHeight = if (headingPlan.titleLines == 2) twoLineSlot.height else oneLineSlot.height
+    val artistLimit = (headingConstraints.maxWidth * 0.5f).toDp()
     val fullHeading = subcompose(PlayerSlot.ExpandedHeading) {
         NowPlayingHeading(
             title = title,
@@ -444,8 +463,12 @@ private fun SubcomposeMeasureScope.measureHeading(
             album = album,
             expanded = true,
             maxTitleLines = headingPlan.titleLines,
+            modifier = viewport.headingDrag.fillMaxSize().padding(horizontal = Spacing.lg),
+            artistLimit = artistLimit,
+            onArtist = albumId?.let { { viewport.onOpenArtist(artist) } },
+            onAlbum = albumId?.let { { viewport.onOpenAlbum(it) } },
         )
-    }.single().measure(headingConstraints)
+    }.single().measure(Constraints.fixed(headingConstraints.maxWidth + 2 * fullPadding, headingSlotHeight))
     val compactStart = (Spacing.sm + BiliLayout.listCoverSize + Spacing.md).roundToPx()
     val compactEnd = Spacing.sm.roundToPx() + 3 * CompactControlSize.roundToPx() + Spacing.md.roundToPx()
     val heading = if (useExpandedHeading) fullHeading else {
@@ -464,7 +487,7 @@ private fun SubcomposeMeasureScope.measureHeading(
     }
     val targetContentTop = (fullHeadingY + headingSlotHeight + headingPlan.headingGapPx)
         .coerceAtMost(targetSize.height)
-    return MeasuredHeading(heading, headingX, headingY, targetContentTop, headingPlan.bottomGapPx)
+    return MeasuredHeading(fullHeading, fullHeadingY, heading, headingX, headingY, targetContentTop, headingPlan.bottomGapPx)
 }
 
 @Composable
@@ -546,16 +569,14 @@ private fun NowPlayingHeading(
     album: String,
     expanded: Boolean,
     maxTitleLines: Int = 2,
+    modifier: Modifier = Modifier,
+    artistLimit: Dp = Dp.Infinity,
+    onArtist: (() -> Unit)? = null,
+    onAlbum: (() -> Unit)? = null,
 ) {
     val typography = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
-    val subtitle = if (expanded) {
-        listOf(artist, album).filter { it.isNotBlank() }.joinToString(" · ")
-    } else {
-        artist
-    }
-
-    Column {
+    Column(modifier) {
         Text(
             text = title,
             style = if (expanded) typography.headlineLarge.copy(lineBreak = LineBreak.Heading)
@@ -572,14 +593,30 @@ private fun NowPlayingHeading(
             overflow = TextOverflow.Ellipsis,
         )
         if (expanded) Spacer(Modifier.height(Spacing.xxs))
-        Text(
-            text = subtitle,
-            style = if (expanded) typography.bodyMedium else typography.bodySmall,
-            color = if (expanded) colors.onSurfaceVariant else colors.onSurface.copy(alpha = 0.66f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (expanded) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val both = artist.isNotBlank() && album.isNotBlank()
+                if (artist.isNotBlank()) HeadingLink(artist, onArtist, if (both) artistLimit else Dp.Infinity)
+                if (both) Text(" · ", style = typography.bodyMedium, color = colors.onSurfaceVariant)
+                if (album.isNotBlank()) HeadingLink(album, onAlbum)
+            }
+        } else {
+            Text(artist, style = typography.bodySmall, color = colors.onSurface.copy(alpha = 0.66f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
+}
+
+@Composable
+private fun HeadingLink(text: String, action: (() -> Unit)?, limit: Dp = Dp.Infinity) {
+    Text(
+        text = text,
+        modifier = Modifier.widthIn(max = limit).then(if (action == null) Modifier else Modifier.clickable(onClick = action)),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable

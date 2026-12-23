@@ -57,8 +57,6 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 
-internal val PlayerTopDragZoneHeight = 112.dp
-
 /** 卡片边界同时约束材质、播放器布局与触控区域。见 docs/DECISIONS.md D92。 */
 @Composable
 internal fun PlayerSurfaceLayer(
@@ -68,6 +66,8 @@ internal fun PlayerSurfaceLayer(
     isPlaying: Boolean,
     playerPage: PlayerPage,
     onPageChanged: (PlayerPage) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onOpenAlbum: (Long) -> Unit,
     miniBottomPadding: Dp,
     statusBarInset: Dp,
     bottomInset: Dp,
@@ -180,6 +180,9 @@ internal fun PlayerSurfaceLayer(
                     progress = playerProgress,
                     initialPage = playerPage,
                     onPageChanged = onPageChanged,
+                    headingDrag = dragModifier,
+                    onOpenArtist = onOpenArtist,
+                    onOpenAlbum = onOpenAlbum,
                     compactContentSize = compactContentSize,
                     expandedContentSize = expandedContentSize,
                     statusBarInset = statusBarInset,
@@ -202,17 +205,6 @@ internal fun PlayerSurfaceLayer(
             }
         }
 
-        // 独立节点贯穿整次下拉，收起时也保留触点。
-        val hotZoneInset = statusBarInset * playerProgress
-        Box(
-            Modifier
-                .absoluteOffset(inset, if (compact) maxHeight else top + hotZoneInset)
-                .size(
-                    (availableWidth - inset * 2 - 48.dp).coerceAtLeast(0.dp),
-                    minOf(PlayerTopDragZoneHeight, (height - hotZoneInset).coerceAtLeast(0.dp)),
-                )
-                .then(dragModifier),
-        )
     }
 }
 
