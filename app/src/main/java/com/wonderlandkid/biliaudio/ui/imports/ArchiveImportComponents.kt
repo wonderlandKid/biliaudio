@@ -90,6 +90,7 @@ private fun ArchiveCard(
 fun ArchiveModeSelector(
     mode: ArchiveImportMode,
     onSelect: (ArchiveImportMode) -> Unit,
+    enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     ArchiveCard(modifier = modifier) {
@@ -97,6 +98,7 @@ fun ArchiveModeSelector(
         val modes = listOf(ArchiveImportMode.MERGE, ArchiveImportMode.SEGMENTS_ONLY)
         BiliChoiceButtons(
             labels = modes.map(::archiveModeLabel),
+            enabled = enabled,
             selectedIndex = modes.indexOf(mode),
             onSelect = { onSelect(modes[it]) },
         )

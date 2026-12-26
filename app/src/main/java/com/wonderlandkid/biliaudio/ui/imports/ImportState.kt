@@ -105,24 +105,19 @@ data class ArchiveImportState(
     val text: String = "",
     /** 从文件读取时的文件名（仅展示用） */
     val fileName: String? = null,
-    val isReadingFile: Boolean = false,
-    val isPreviewing: Boolean = false,
+    val task: ArchiveTask? = null,
     /** 解析预览结果（不写库） */
     val preview: ArchivePreview? = null,
     val previewError: String? = null,
-    val isImporting: Boolean = false,
-    /** 导入结果报告 */
     val report: ArchiveImportReport? = null,
     val importError: String? = null,
 ) {
-    /** 有内容且无进行中的任务才能解析预览 */
-    val canPreview: Boolean
-        get() = text.isNotBlank() && !isReadingFile && !isPreviewing && !isImporting
-
-    /** 必须先解析预览、确认计划动作后才能执行导入 */
-    val canImport: Boolean
-        get() = preview != null && !isPreviewing && !isImporting && previewError == null
+    val busy get() = task != null
+    val canPreview get() = !busy && text.isNotBlank()
+    val canImport get() = canPreview && preview != null && previewError == null
 }
+
+enum class ArchiveTask { READ, PREVIEW, IMPORT }
 
 data class LocalImportState(
     val busy: Boolean = false,

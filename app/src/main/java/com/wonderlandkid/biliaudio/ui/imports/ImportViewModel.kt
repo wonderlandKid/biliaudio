@@ -164,175 +164,82 @@ class ImportViewModel(
     // 归档
     // ------------------------------------------------------------------
 
-    /** 切换导入模式；模式影响预览的计划动作，因此清空旧预览与报告。 */
+    private val archive get() = _uiState.value.archive
+
+    private fun setArchive(value: ArchiveImportState) {
+        _uiState.update { it.copy(archive = value) }
+    }
+
     fun setArchiveMode(mode: ArchiveImportMode) {
-        if (mode == ArchiveImportMode.REPLACE) return
-        _uiState.update { state ->
-            if (state.archive.mode == mode) {
-                state
-            } else {
-                state.copy(
-                    archive = state.archive.copy(
-                        mode = mode,
-                        preview = null,
-                        previewError = null,
-                        report = null,
-                        importError = null,
-                    ),
-                )
-            }
+        if (mode != ArchiveImportMode.REPLACE && mode != archive.mode && !archive.busy) {
+            setArchive(ArchiveImportState(mode, archive.text, archive.fileName))
         }
     }
 
-    /** 文本变化：清空旧预览/报告/文件名（内容已与预览不对应）。 */
     fun updateArchiveText(text: String) {
-        _uiState.update { state ->
-            state.copy(
-                archive = state.archive.copy(
-                    text = text,
-                    fileName = null,
-                    preview = null,
-                    previewError = null,
-                    report = null,
-                    importError = null,
-                ),
-            )
-        }
+        if (!archive.busy) setArchive(ArchiveImportState(archive.mode, text))
     }
 
-    /** 读取用户通过 OpenDocument 选择的归档文件（json/txt）。 */
+    fun clearArchive() = updateArchiveText("")
+
     fun loadArchiveFile(uri: Uri) {
-        _uiState.update {
-            it.copy(
-                archive = it.archive.copy(isReadingFile = true, previewError = null, importError = null),
-            )
-        }
-        viewModelScope.launch {
-            try {
-                val (fileName, text) = readArchiveTextFile(appContext, uri, MAX_ARCHIVE_FILE_BYTES)
-                _uiState.update {
-                    it.copy(
-                        archive = it.archive.copy(
-                            isReadingFile = false,
-                            fileName = fileName,
-                            text = text,
-                            preview = null,
-                            previewError = null,
-                            report = null,
-                        ),
-                    )
-                }
-                _messages.tryEmit("已读取文件：$fileName")
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                val reason = archiveFileReadError(t)
-                _uiState.update { it.copy(archive = it.archive.copy(isReadingFile = false)) }
-                _messages.tryEmit("读取文件失败：$reason")
-            }
+        if (archive.busy) return
+        val state = archive.copy(previewError = null, importError = null)
+        runArchiveTask(state, ArchiveTask.READ) {
+            val (fileName, text) = readArchiveTextFile(appContext, uri, MAX_ARCHIVE_FILE_BYTES)
+            _messages.tryEmit("已读取文件：$fileName")
+            ArchiveImportState(state.mode, text, fileName)
         }
     }
 
-    /** 清空归档输入与结果（保留当前导入模式）。 */
-    fun clearArchive() {
-        _uiState.update {
-            it.copy(archive = ArchiveImportState(mode = it.archive.mode))
-        }
-    }
-
-    /** 解析归档文本并预览计划动作（不写库）。 */
     fun previewArchive() {
-        val state = _uiState.value.archive
-        val text = state.text
-        if (text.isBlank()) {
-            _uiState.update {
-                it.copy(archive = it.archive.copy(previewError = "请先选择文件或粘贴内容"))
+        if (!archive.canPreview) return
+        val state = ArchiveImportState(archive.mode, archive.text, archive.fileName)
+        runArchiveTask(state, ArchiveTask.PREVIEW) {
+            val preview = withContext(Dispatchers.IO) {
+                libraryArchiveRepository.preview(state.text, state.mode)
             }
-            return
-        }
-        if (state.isPreviewing) return
-        _uiState.update {
-            it.copy(
-                archive = it.archive.copy(
-                    isPreviewing = true,
-                    preview = null,
-                    previewError = null,
-                    report = null,
-                    importError = null,
-                ),
-            )
-        }
-        viewModelScope.launch {
-            try {
-                val preview = withContext(Dispatchers.IO) {
-                    libraryArchiveRepository.preview(text, state.mode)
-                }
-                _uiState.update {
-                    it.copy(archive = it.archive.copy(isPreviewing = false, preview = preview))
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                _uiState.update {
-                    it.copy(
-                        archive = it.archive.copy(
-                            isPreviewing = false,
-                            previewError = archiveErrorMessage(t),
-                        ),
-                    )
-                }
-            }
+            state.copy(preview = preview)
         }
     }
 
-    /** 按当前模式执行分享文件导入。 */
     fun importArchive() {
-        val state = _uiState.value.archive
-        if (state.text.isBlank()) {
-            _uiState.update {
-                it.copy(archive = it.archive.copy(importError = "请先选择文件或粘贴内容"))
+        if (!archive.canImport) return
+        val state = archive.copy(importError = null, report = null)
+        runArchiveTask(state, ArchiveTask.IMPORT) {
+            val report = withContext(Dispatchers.IO) {
+                libraryArchiveRepository.importArchive(state.text, state.mode)
             }
-            return
+            _messages.tryEmit(archiveReportSummary(report))
+            state.copy(preview = null, report = report)
         }
-        if (state.preview == null) {
-            _uiState.update {
-                it.copy(archive = it.archive.copy(importError = "请先解析预览，确认导入计划后再开始导入"))
-            }
-            return
-        }
-        if (state.isImporting) return
-        _uiState.update {
-            it.copy(archive = it.archive.copy(isImporting = true, importError = null, report = null))
-        }
+    }
+
+    // 整个任务沿用同一份输入，失败时保留可重试的预览。
+    private fun runArchiveTask(
+        state: ArchiveImportState,
+        task: ArchiveTask,
+        operation: suspend () -> ArchiveImportState,
+    ) {
+        setArchive(state.copy(task = task))
         viewModelScope.launch {
-            try {
-                val report = withContext(Dispatchers.IO) {
-                    libraryArchiveRepository.importArchive(state.text, state.mode)
-                }
-                // 预览的计划动作已执行完毕，清空避免与报告混淆
-                _uiState.update {
-                    it.copy(
-                        archive = it.archive.copy(
-                            isImporting = false,
-                            report = report,
-                            preview = null,
-                            previewError = null,
-                        ),
-                    )
-                }
-                _messages.tryEmit(archiveReportSummary(report))
+            val result = try {
+                operation()
             } catch (ce: CancellationException) {
+                setArchive(state)
                 throw ce
             } catch (t: Throwable) {
-                _uiState.update {
-                    it.copy(
-                        archive = it.archive.copy(
-                            isImporting = false,
-                            importError = archiveErrorMessage(t),
-                        ),
-                    )
+                Diag.log("Import", "archive $task failed type=${t.javaClass.simpleName}")
+                when (task) {
+                    ArchiveTask.READ -> {
+                        _messages.tryEmit("读取文件失败：${archiveFileReadError(t)}")
+                        state
+                    }
+                    ArchiveTask.PREVIEW -> state.copy(previewError = archiveErrorMessage(t))
+                    ArchiveTask.IMPORT -> state.copy(importError = archiveErrorMessage(t))
                 }
             }
+            setArchive(result)
         }
     }
 

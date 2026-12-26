@@ -20,6 +20,7 @@ internal fun BiliChoiceButtons(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     menuSuffix: String = "",
+    enabled: Boolean = true,
 ) {
     ButtonGroup(
         modifier = modifier.fillMaxWidth().selectableGroup(),
@@ -32,6 +33,7 @@ internal fun BiliChoiceButtons(
                     val interaction = remember { MutableInteractionSource() }
                     ToggleButton(
                         checked = selectedIndex == index,
+                        enabled = enabled,
                         onCheckedChange = { if (it) onSelect(index) },
                         shapes = when (index) {
                             0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
@@ -50,7 +52,7 @@ internal fun BiliChoiceButtons(
                 menuContent = { menu ->
                     DropdownMenuItem(
                         text = { Text(label + menuSuffix) },
-                        enabled = selectedIndex != index,
+                        enabled = enabled && selectedIndex != index,
                         onClick = {
                             menu.dismiss()
                             onSelect(index)

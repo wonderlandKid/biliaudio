@@ -1,5 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.imports
 
+import com.wonderlandkid.biliaudio.data.model.ArchiveKind
+import com.wonderlandkid.biliaudio.data.model.ArchivePreview
 import com.wonderlandkid.biliaudio.data.model.BiliPage
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.ImportMode
@@ -17,6 +19,21 @@ import org.junit.Test
  * - 异步预览响应只在草稿身份与请求序号都未过期时回填，切换/刷新后旧响应被丢弃。
  */
 class ImportDraftOwnershipTest {
+
+    @Test
+    fun archiveTasksExcludeEachOtherAndRequirePreviewBeforeWriting() {
+        val draft = ArchiveImportState(text = "{}")
+        assertTrue(draft.canPreview)
+        assertFalse(draft.canImport)
+        val ready = draft.copy(preview = ArchivePreview(ArchiveKind.ALBUM, 1, 2, emptyList()))
+        assertTrue(ready.canImport)
+        assertFalse(ready.copy(previewError = "失败").canImport)
+        for (task in ArchiveTask.entries) {
+            val active = ready.copy(task = task)
+            assertFalse(active.canPreview)
+            assertFalse(active.canImport)
+        }
+    }
 
     @Test
     fun editsStayWithTheirSourceAndCannotRecreateADismissedPreview() {

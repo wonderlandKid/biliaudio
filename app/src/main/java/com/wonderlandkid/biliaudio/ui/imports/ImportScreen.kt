@@ -282,7 +282,7 @@ private fun ArchiveImportTab(
         verticalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
         item {
-            ArchiveModeSelector(mode = state.mode, onSelect = onModeSelect)
+            ArchiveModeSelector(mode = state.mode, enabled = !state.busy, onSelect = onModeSelect)
         }
         item {
             ArchiveInputCard(state, onTextChange, onPickFile, onClear, onPreview)
@@ -290,7 +290,7 @@ private fun ArchiveImportTab(
         item {
             ArchiveFormatGuide(sampleSegmentJson = sampleSegmentJson)
         }
-        if (state.isPreviewing) {
+        if (state.task == ArchiveTask.PREVIEW) {
             item { ImportLoadingCard("正在解析归档文件…") }
         }
         val previewError = state.previewError
@@ -304,7 +304,7 @@ private fun ArchiveImportTab(
             }
         }
         if (preview != null) {
-            archivePreviewItems(preview, state.canImport, state.isImporting, onImport)
+            archivePreviewItems(preview, state.canImport, state.task == ArchiveTask.IMPORT, onImport)
         }
         val importError = state.importError
         if (importError != null) {
@@ -337,6 +337,7 @@ private fun ArchiveInputCard(
         Text("选择文件或粘贴内容", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             value = state.text,
+            readOnly = state.busy,
             onValueChange = onTextChange,
             modifier = Modifier
                 .fillMaxWidth()
@@ -350,10 +351,10 @@ private fun ArchiveInputCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 onClick = onPickFile,
-                enabled = !state.isReadingFile,
+                enabled = !state.busy,
                 shape = MaterialTheme.shapes.extraLarge,
             ) {
-                if (state.isReadingFile) {
+                if (state.task == ArchiveTask.READ) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(Spacing.sm))
                     Text("读取中…")
@@ -365,7 +366,7 @@ private fun ArchiveInputCard(
             }
             TextButton(
                 onClick = onClear,
-                enabled = state.text.isNotBlank() || state.preview != null || state.report != null,
+                enabled = !state.busy && state.text.isNotBlank(),
             ) {
                 Text("清空")
             }
@@ -391,7 +392,7 @@ private fun ArchiveInputCard(
             label = "解析预览",
             onClick = onPreview,
             enabled = state.canPreview,
-            loadingLabel = if (state.isPreviewing) "解析中…" else null,
+            loadingLabel = if (state.task == ArchiveTask.PREVIEW) "解析中…" else null,
             leadingIcon = Icons.Rounded.Search,
         )
     }
