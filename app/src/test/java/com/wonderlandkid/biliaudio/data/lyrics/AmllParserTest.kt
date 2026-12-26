@@ -10,7 +10,7 @@ import org.junit.Test
 
 class AmllParserTest {
     @Test
-    fun parsesWordTimingTranslationPhoneticAndAccompaniment() {
+    fun parsesWordTimingAndTranslationWithoutMixingInBackground() {
         val content = """
             <?xml version="1.0" encoding="UTF-8"?>
             <tt xmlns="http://www.w3.org/ns/ttml"
@@ -44,19 +44,9 @@ class AmllParserTest {
 
         assertEquals(1, parsed.size)
         val line = parsed.single() as LyricItem.WordsLyric
-        assertEquals("v1", line.agent)
-        assertEquals(listOf("v1"), line.agents.map { it.id })
-        assertEquals("person", line.agents.single().type)
         assertEquals(listOf("Hello ", "world"), line.words.map { it.content })
-        assertEquals(listOf("Halo", "waludo"), line.words.map { it.phonetic })
         assertEquals(listOf("你好世界", "Metadata translation"), line.translation.map { it.content })
-        assertEquals("Halo waludo", line.phonetic)
-        assertEquals(1, line.accompaniment.size)
-        assertEquals("Ooh", line.accompaniment.single().words.single().content)
-        assertEquals(
-            listOf("哦", "Background translation"),
-            line.accompaniment.single().translation.map { it.content },
-        )
+        assertEquals("Hello world", line.content)
     }
 
     @Test
@@ -83,9 +73,7 @@ class AmllParserTest {
 
         val line = AmllParser.parse(content).single() as LyricItem.WordsLyric
 
-        assertEquals(listOf("v1", "v2"), line.agents.map { it.id })
-        assertEquals(listOf("v2"), line.accompaniment[0].agents.map { it.id })
-        assertEquals("oh", line.accompaniment[1].words.single().content)
+        assertEquals("Main", line.content)
         assertEquals(3_400L, line.endTime)
     }
 
@@ -105,7 +93,7 @@ class AmllParserTest {
     }
 
     @Test
-    fun inheritsParentTimingForDurationOnlyLineAndBackgroundAgent() {
+    fun inheritsParentTimingForDurationOnlyLine() {
         val content = """
             <tt xmlns="http://www.w3.org/ns/ttml"
                 xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
@@ -123,9 +111,6 @@ class AmllParserTest {
         assertEquals(11_000L, line.endTime)
         assertTrue(line.words.isEmpty())
         assertEquals("Plain", line.content)
-        assertEquals("echo", line.accompaniment.single().words.single().content)
-        assertEquals(10_250L, line.accompaniment.single().words.single().endTime)
-        assertEquals(listOf("v1"), line.accompaniment.single().agents.map { it.id })
     }
 
     @Test
@@ -163,10 +148,9 @@ class AmllParserTest {
 
         val line = AmllParser.parse(content).single() as LyricItem.WordsLyric
 
-        assertEquals(1, line.accompaniment.size)
-        assertEquals("ah", line.accompaniment.single().words.single().content)
-        assertEquals(2_000L, line.accompaniment.single().startTime)
-        assertEquals(3_000L, line.accompaniment.single().endTime)
+        assertEquals("ah", line.content)
+        assertEquals(2_000L, line.startTime)
+        assertEquals(3_000L, line.endTime)
     }
 
     @Test
@@ -190,7 +174,7 @@ class AmllParserTest {
     }
 
     @Test
-    fun parsesAmllTimeExtensionsSidecarsRubyMetadataAndAttributes() {
+    fun parsesAmllTimeExtensionsSidecarsAndRubyTiming() {
         val content = """
             <tt xmlns="http://www.w3.org/ns/ttml"
                 xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
@@ -224,26 +208,27 @@ class AmllParserTest {
 
         val result = AmllParser.parseDetailed(content)
         assertFalse(result.error ?: "", result.error != null)
-        assertEquals("ja", result.metadata.language)
-        assertEquals("Word", result.metadata.timingMode)
-        assertEquals(listOf("Extended song"), result.metadata.title)
-        assertEquals(listOf("TEST123"), result.metadata.isrc)
-        assertEquals(listOf("amll-dev"), result.metadata.authorIds)
-        assertEquals(listOf("amll"), result.metadata.authorNames)
-        assertEquals("Singer A", result.metadata.agents.single().name)
 
         val line = result.items.single() as LyricItem.WordsLyric
-        assertEquals("Verse", line.songPart)
-        assertEquals(1, line.blockIndex)
         assertEquals(2_000L, line.endTime)
         assertEquals(listOf("歌", "詞"), line.words.map { it.content })
-        assertTrue(line.words.first().obscene)
-        assertEquals(2, line.words.first().emptyBeat)
-        assertEquals("し", line.words[1].ruby.single().text)
         assertEquals(1_800L, line.words[1].endTime)
         assertEquals("翻译", line.translation.single().content)
         assertEquals("zh-Hans", line.translation.single().lang)
         assertEquals(listOf(1_000L, 1_500L), line.translation.single().words.map { it.startTime })
         assertNotNull(line.translationVariants.singleOrNull())
+    }
+
+    @Test
+    fun nestedTimedSpanDoesNotDuplicateTextOrAppendRomanization() {
+        val xml = """
+            <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+                <body><p begin="1" end="3"><span begin="1" end="2"><span>字</span><span ttm:role="x-roman">zi</span></span></p></body>
+            </tt>
+        """.trimIndent()
+        val line = AmllParser.parse(xml).single() as LyricItem.WordsLyric
+        assertEquals("字", line.content)
+        assertEquals("字", line.words.single().content)
+        assertEquals(2_000L, line.words.single().endTime)
     }
 }

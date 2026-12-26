@@ -51,7 +51,7 @@
 
 | 格式 | 识别特征 | 解析器 | 逐字 |
 | --- | --- | --- | --- |
-| AMLL / TTML | `<?xml` / `<tt` / TTML 命名空间 | `AmllParser`（从 SPICaMusic 移植，含 metadata/ruby/对唱/背景音） | 是 |
+| AMLL / TTML | `<?xml` / `<tt` / TTML 命名空间 | `AmllParser`（保留多语译文、Ruby 正文及时间、和声时间范围。无主唱时显示和声文字。不建立演唱者、罗马音、注音及平台元数据模型） | 是 |
 | YRC | 行首 `[行开始,行时长](字开始,字时长,空格数)` | `YrcParser` | 是 |
 | LRC | `[mm:ss]` / `[mm:ss.xx]` 时间标签 | `LrcParser`（含增强型 `<mm:ss.xx>` 逐字、同时间戳翻译合并、逐字错位降级） | 视源而定 |
 | 纯文本 | 无时间标签 | 内置纯文本兜底（每行一句，`isSynced = false`） | 否 |

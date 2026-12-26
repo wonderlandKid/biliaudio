@@ -8,18 +8,6 @@ sealed class LyricItem(
     open val time: Long = 0,
     open val key: String = "",
 ) : Comparable<LyricItem> {
-    /** A voice declaration from AMLL's ttm:agent metadata. */
-    @Immutable
-    data class Agent(
-        val id: String,
-        val type: String? = null,
-        val name: String? = null,
-        val order: Int = 0,
-    ) {
-        val label: String
-            get() = name?.takeIf { it.isNotBlank() } ?: id
-    }
-
     override fun compareTo(other: LyricItem): Int = time.compareTo(other.time)
 
     override fun toString(): String = "LyricItem(time=$time, key='$key')"
@@ -30,30 +18,17 @@ sealed class LyricItem(
         val translation: String? = null,
         override val time: Long,
         override val key: String,
-        val phonetic: String? = null,
-        val agent: String = "",
-        val agents: List<Agent> = emptyList(),
         val translationVariants: List<WordsLyric.Translation> = emptyList(),
-        val transliterations: List<WordsLyric.Translation> = emptyList(),
-        val songPart: String? = null,
-        val blockIndex: Int? = null,
     ) : LyricItem()
 
     @Immutable
     data class WordsLyric(
-        val agent: String = "",
         val words: List<WordWithTiming>,
         val translation: List<Translation>,
         val startTime: Long,
         val endTime: Long,
         override val key: String,
-        val phonetic: String? = null,
-        val accompaniment: List<AccompanimentLyric> = emptyList(),
-        val agents: List<Agent> = emptyList(),
-        val transliterations: List<Translation> = emptyList(),
         val translationVariants: List<Translation> = emptyList(),
-        val songPart: String? = null,
-        val blockIndex: Int? = null,
         /** Full main-line text, including un-timed text nodes. */
         val content: String? = null,
     ) : LyricItem(time = startTime) {
@@ -63,28 +38,6 @@ sealed class LyricItem(
             val content: String,
             val lang: String = "unknown",
             val words: List<WordWithTiming> = emptyList(),
-            val type: String? = null,
-            val isBackground: Boolean = false,
-            val segments: List<String> = emptyList(),
-        )
-
-        /**
-         * A background-vocal track attached to the main line. AMLL stores these
-         * tracks as nested `x-bg` spans with their own word timeline.
-         */
-        @Immutable
-        data class AccompanimentLyric(
-            val agent: String = "",
-            val words: List<WordWithTiming>,
-            val translation: List<Translation> = emptyList(),
-            val startTime: Long,
-            val endTime: Long,
-            val phonetic: String? = null,
-            val agents: List<Agent> = emptyList(),
-            val transliterations: List<Translation> = emptyList(),
-            val translationVariants: List<Translation> = emptyList(),
-            val key: String? = null,
-            val content: String? = null,
         )
 
         @Immutable
@@ -92,21 +45,9 @@ sealed class LyricItem(
             val content: String,
             val startTime: Long,
             val endTime: Long,
-            val phonetic: String? = null,
-            val endsWithSpace: Boolean = false,
-            val obscene: Boolean = false,
-            val emptyBeat: Int? = null,
-            val ruby: List<RubyAnnotation> = emptyList(),
         ) : Comparable<WordWithTiming> {
             override fun compareTo(other: WordWithTiming): Int = startTime.compareTo(other.startTime)
         }
-
-        @Immutable
-        data class RubyAnnotation(
-            val text: String,
-            val startTime: Long,
-            val endTime: Long,
-        )
     }
 }
 
@@ -173,20 +114,3 @@ fun List<LyricItem>.findPlayingItem(time: Long): LyricItem? = this.getOrNull(fin
 
 fun LyricItem.WordsLyric.getSentenceContent(): String =
     content?.takeIf { it.isNotBlank() } ?: words.joinToString(separator = "") { it.content }
-
-fun LyricItem.voiceAgents(): List<LyricItem.Agent> =
-    when (this) {
-        is LyricItem.NormalLyric -> resolveVoiceAgents(agents, agent)
-        is LyricItem.WordsLyric -> resolveVoiceAgents(agents, agent)
-    }
-
-fun LyricItem.WordsLyric.AccompanimentLyric.voiceAgents(): List<LyricItem.Agent> =
-    resolveVoiceAgents(agents, agent)
-
-private fun resolveVoiceAgents(agents: List<LyricItem.Agent>, ids: String): List<LyricItem.Agent> =
-    agents.ifEmpty { agentIds(ids).map { LyricItem.Agent(it) } }
-
-private val AGENT_SEPARATOR = Regex("[\\s,]+")
-
-private fun agentIds(value: String): List<String> =
-    value.split(AGENT_SEPARATOR).filter { it.isNotBlank() }.distinct()

@@ -29,7 +29,7 @@ class AmllParserCharacterizationTest {
     }
 
     @Test
-    fun metadata_separatesPlatformIdsAndRawPropertiesAndInfersLineTiming() {
+    fun metadata_doesNotLeakIntoLyrics() {
         val content = """
             <tt xmlns="http://www.w3.org/ns/ttml"
                 xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
@@ -57,17 +57,9 @@ class AmllParserCharacterizationTest {
         val result = AmllParser.parseDetailed(content)
 
         assertNull(result.error)
-        assertEquals("Line", result.metadata.timingMode)
-        assertEquals(listOf("Song", "Meta Song"), result.metadata.title)
-        assertEquals(listOf("TEST123"), result.metadata.isrc)
-        assertEquals(
-            mapOf("ncmMusicId" to listOf("1"), "qqMusicId" to listOf("2")),
-            result.metadata.platformIds,
-        )
-        assertEquals(mapOf("custom" to listOf("a")), result.metadata.rawProperties)
-        assertEquals(listOf("v1", "v2"), result.metadata.agents.map { it.id })
-        assertEquals(listOf("person", "person"), result.metadata.agents.map { it.type })
-        assertEquals(listOf("A", "B"), result.metadata.agents.map { it.name })
+        val line = result.items.single() as LyricItem.WordsLyric
+        assertEquals("Hello", line.content)
+        assertEquals(1_500L, line.words.single().endTime)
     }
 
     @Test
@@ -101,7 +93,7 @@ class AmllParserCharacterizationTest {
     }
 
     @Test
-    fun sidecars_collectMainAndBackgroundTranslationsAndTransliterations() {
+    fun sidecars_keepMainTranslationSeparateFromBackgroundAndRomanization() {
         val content = """
             <tt xmlns="http://www.w3.org/ns/ttml"
                 xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
@@ -128,23 +120,12 @@ class AmllParserCharacterizationTest {
         val line = AmllParser.parse(content).single() as LyricItem.WordsLyric
 
         assertEquals(listOf("Hi", "主译"), line.translation.map { it.content })
-        assertTrue(line.translation.all { !it.isBackground })
-        assertEquals(listOf("He", "Halo"), line.transliterations.map { it.content })
-        assertEquals(listOf("Ha", "lo"), line.words.map { it.phonetic })
-        assertEquals("He", line.phonetic)
-        assertEquals(listOf("v1"), line.agents.map { it.id })
-
-        val accompaniment = line.accompaniment.single()
-        assertEquals("ah", accompaniment.words.single().content)
-        assertEquals(listOf("背译"), accompaniment.translation.map { it.content })
-        assertTrue(accompaniment.translation.all { it.isBackground })
-        assertEquals(listOf("bo"), accompaniment.transliterations.map { it.content })
-        assertEquals("bo", accompaniment.phonetic)
-        assertEquals(listOf("v1"), accompaniment.agents.map { it.id })
+        assertEquals("主译", line.preferredTranslation())
+        assertEquals("Hello", line.content)
     }
 
     @Test
-    fun plainTimedLine_keepsTranslationAgentAndSongPart() {
+    fun plainTimedLine_keepsTranslationAndKey() {
         val content = """
             <tt xmlns="http://www.w3.org/ns/ttml"
                 xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
@@ -162,10 +143,6 @@ class AmllParserCharacterizationTest {
         assertEquals("Hello", line.content)
         assertEquals("译文", line.translation)
         assertEquals(1_000L, line.time)
-        assertEquals("v1", line.agent)
-        assertEquals(listOf("v1"), line.agents.map { it.id })
-        assertEquals("Chorus", line.songPart)
-        assertEquals(1, line.blockIndex)
         assertEquals("0:L1", line.key)
         assertEquals("译文", line.translationVariants.single().content)
     }
