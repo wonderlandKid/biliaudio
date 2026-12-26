@@ -1765,3 +1765,9 @@ D92 的顶部下拉热区改为展开标题本身，文字可以接收点按，�
 ## D104 队列准备与媒体执行（v0.114.4 本地实验）
 
 QueueRequest 决定起播位置和是否沿用播放统计，QueueLoader 负责读取数据。QueueCoordinator 只允许最新请求在挂起读取后提交，并在提交后执行冷恢复的定位或切歌。PlaybackEngine 仍拥有 Media3、试听、音源恢复和实时进度。保持单引擎，避免给高频进度引入第二份状态。见 [实验结果](PLAYBACK_EXPERIMENT.md)。
+
+## D105 复用持久化模型与队列索引（v0.114.10 本地实验）
+
+Album、Track 和 StoredLyrics 的存储字段与业务字段一一对应，由同一组不可变类型承担 Room 映射。数据库 v6 表结构不变。曲目重写时先匹配旧 UID，再使用导入 UID，仍为空才生成新值。歌词来源继续按枚举名存储，未知值读为 NONE。归档 JSON 与网络 DTO 保持独立。
+
+PlaybackState 由 queue 和 currentIndex 得到当前条目。进度发布时一次更新队列、索引和曲内位置，安装队列和等待冷恢复期间跳过中间进度。queueKey 单独表示来源，歌单切歌不会变成专辑队列。

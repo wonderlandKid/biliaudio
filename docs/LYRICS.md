@@ -129,7 +129,7 @@
 | 解析 | `data/lyrics/LrcParser.kt`、`YrcParser.kt`、`AmllParser.kt`、`LyricsParser.kt` | LRC/YRC/TTML 解析 + 格式识别/本地导入校验 |
 | 匹配 | `data/lyrics/LyricsMatcher.kt`、`LyricsText.kt` | 候选打分（标题+时长）、曲名清洗 |
 | 网络 | `data/net/LyricsApiClient.kt` | 在线歌词接口（OkHttp + kotlinx.serialization） |
-| 存储 | `data/db/LyricEntity.kt`、`LyricsDao.kt`、`AppDatabase.kt`（v6） | Room `lyrics` 表与迁移 |
+| 存储 | `data/model/Lyrics.kt` 中的 StoredLyrics、`data/db/LyricsDao.kt`、`AppDatabase.kt`（v6） | Room `lyrics` 表与迁移 |
 | 仓库 | `data/repository/LyricsRepository.kt`、`data/impl/LyricsRepositoryImpl.kt` | 在线搜索 + 本机快照读写语义 |
 | 会话 | `player/lyrics/CurrentLyricsSession.kt` | 当前曲歌词共享状态、单飞加载、来源/偏移/关闭动作 |
 | 定位 | `data/lyrics/LyricsTimeline.kt`、`data/lyrics/LyricsClock.kt` | 有效时间、当前行、暂停与 tick 间插值 |

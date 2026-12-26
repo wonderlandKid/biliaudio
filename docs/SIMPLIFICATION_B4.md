@@ -13,3 +13,29 @@
 
 每个检查点分开提交，可细分子提交。按逆序 git revert，整体回退从 v0.114.9 另建分支。手机降回旧代码时提高 versionCode 重新打包以保留数据。
 统计 git ls-files app/src/main/java 下所有 .kt 的物理行，含注释、空行。用相同 Detekt 配置复查复杂度，记录未处理项。
+
+## 实施与对比
+
+| 检查点 | 提交 | 生产 Kotlin 净变化 | 结果 |
+|---|---|---:|---|
+| CP0 | d859d99 | 0 | 固定基线与回退方式 |
+| CP1 | 777278e | −158 | 复用三种 Room 模型，歌曲按专辑分组沿用 DAO 曲序 |
+| CP2a | 81ba9d0 | −73 | 移除无调用的封面替身、重复构造和单独 JSON 写入路径 |
+| CP2b | e733791 | −76 | 文档统一写入，设置和专辑详情复用各自的异步收尾 |
+| CP3 | c8e7bff | −31 | 合并登录布局，复用诊断卡片和提示。登录状态切换时重建滚动状态 |
+| CP4a | 8284425 | −22 | 六个弹层共用 BiliBottomSheet，封面结果单独展示 |
+| CP4b | 979ae3c | −91 | 输入框按草稿保存选区，统一导入卡片、提交按钮和消息收集 |
+| CP4c | edeca32 | −9 | 当前条目从队列推导，PlaybackState 构造参数 19 → 14 |
+| CP4d | 8a033b7 | −7 | 专辑与歌单路由共用长整型参数读取 |
+| CP4e | 6535d61 | +16 | 分开备份覆盖校验、可选项恢复与候选歌词筛选 |
+
+按相同路径统计，36 个生产文件新增 640 行、删除 1,091 行，39,959 → 39,508，净减 451 行（1.13%）。未达到 38,000～38,800 的估算。登录与诊断页面仍需独立状态与操作，分割编辑保留试听和焦点逻辑。避免为减少物理行而压缩布局或拆掉存储校验。
+
+同一配置下 scripts/readability.sh 前后均返回 2。圈复杂度 6,186 → 6,151，认知复杂度 5,532 → 5,475，逻辑行 25,432 → 25,103。4 条告警中 PlaybackState、PlaybackEngine、AlbumDetailUiState 仍超构造参数阈值。CoverPickerSheet 已消除复杂度告警。Album 仍为原有 15 个字段，增加 Room 注解后不再匹配历史 baseline，出现参数告警。未变更检查阈值或 baseline。
+
+## CP5 集成验收
+
+- Codex 执行 `./gradlew --offline --max-workers=3 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`。485 项 JVM 测试全部通过，无跳过。R8 Release 版本 0.114.10（222），签名与 0.114.9 相同。
+- 对比基线与最终生成的 AppDatabase_Impl，差异仅为三处错误提示中的类名，表结构和 identity_hash 相同。API 36 临时模拟器先运行旧版，再保留数据覆盖安装 Release，冷启动进入发现页。
+- 临时模拟器改装 Debug，使用 AndroidJUnitRunner 执行全部 44 项仪器测试，全部通过。包含重导保留歌单、统计与本地歌词、分割调整后曲序、事务回滚、缓存队列切换与书签恢复、播放器分页和歌词。
+- 未在个人手机或真实账号上验证，未对大型个人库进行升级压测。未推送 GitHub。

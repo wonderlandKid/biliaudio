@@ -78,6 +78,7 @@ class AlbumRepositoryRoomTest {
             val moved = repo.getTracks(first.albumId)
             assertSameTracks(before, moved)
             assertEquals(65_000L, moved[1].startMs)
+            assertEquals(moved, repo.songs.first().map { it.track })
             assertEquals(cover, repo.getAlbum(first.albumId)!!.coverLocalPath)
             val resolved = PlaylistRepositoryImpl(db, repo).playlistWithTracks(playlistId).first()!!.tracks.single()
             assertEquals(before[1].uid, resolved.track.uid)
@@ -205,7 +206,9 @@ class AlbumRepositoryRoomTest {
     private suspend fun assertLinked(db: AppDatabase, playlistId: Long, uid: String) {
         assertEquals(uid, db.playlistDao().getEntries(playlistId).single().trackUid)
         assertEquals(3, db.trackStatsDao().getByUid(uid)?.playCount)
-        assertEquals("x.lrc", db.lyricsDao().getByTrackUid(uid)?.sourceName)
+        val lyrics = db.lyricsDao().getByTrackUid(uid)
+        assertEquals("x.lrc", lyrics?.sourceName)
+        assertEquals(LyricSourceType.LOCAL_FILE, lyrics?.sourceType)
     }
 
     private fun assertSameTracks(expected: List<Track>, actual: List<Track>) {
