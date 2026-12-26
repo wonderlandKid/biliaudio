@@ -20,6 +20,7 @@ import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
+import com.wonderlandkid.biliaudio.ui.components.applyCoverSelection
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -406,51 +407,10 @@ class AlbumDetailViewModel(
      */
     fun applyCover(albumId: Long, pick: CoverPick) {
         if (_uiState.value.isApplyingCover) return
-        // 恢复 B 站封面时用于删除旧的本地封面文件
-        val oldLocalPath = _uiState.value.album?.coverLocalPath
         viewModelScope.launch {
             _uiState.update { it.copy(isApplyingCover = true) }
-            val errorMessage = try {
-                withContext(Dispatchers.IO) { applyCoverInternal(albumId, oldLocalPath, pick) }
-                null
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (throwable: Throwable) {
-                throwable.message?.takeIf { it.isNotBlank() } ?: "未知错误"
-            }
-            _uiState.update {
-                it.copy(
-                    isApplyingCover = false,
-                    message = errorMessage?.let { reason -> "封面更新失败：$reason" } ?: "封面已更新",
-                )
-            }
-        }
-    }
-
-    /** 真正执行封面保存/写库；失败抛异常，message 为可直接展示的中文提示。 */
-    private suspend fun applyCoverInternal(albumId: Long, oldLocalPath: String?, pick: CoverPick) {
-        when (pick) {
-            is CoverPick.LocalImage -> {
-                if (pick.bytes.isEmpty()) throw IllegalStateException("读取到的图片为空")
-                applyCoverBytes(albumId, pick.bytes)
-            }
-
-            CoverPick.RestoreBilibili -> {
-                if (!albumRepository.updateAlbumCover(albumId, null)) {
-                    throw IllegalStateException("恢复 B 站封面失败")
-                }
-                // 写库成功后再删旧文件，避免旧封面丢失但数据库还没恢复
-                albumCoverRepository.deleteAlbumCoverFile(oldLocalPath)
-            }
-        }
-    }
-
-    private suspend fun applyCoverBytes(albumId: Long, bytes: ByteArray) {
-        val path = albumCoverRepository.saveAlbumCover(albumId, bytes)
-            ?: throw IllegalStateException("封面保存失败（图片格式不支持或存储空间不足）")
-        if (!albumRepository.updateAlbumCover(albumId, path)) {
-            albumCoverRepository.deleteAlbumCoverFile(path)
-            throw IllegalStateException("封面写入数据库失败")
+            val error = applyCoverSelection(albumId, pick, albumCoverRepository, albumRepository)
+            _uiState.update { it.copy(isApplyingCover = false, message = error ?: "封面已更新") }
         }
     }
 

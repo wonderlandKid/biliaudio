@@ -11,6 +11,7 @@ import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.LOCAL_ALBUM_SOURCE
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
+import com.wonderlandkid.biliaudio.data.repository.replaceCover
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter
 import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter.Failure
@@ -333,9 +334,7 @@ class LocalAlbumImporterImpl(
             } finally {
                 retriever.release()
             } ?: continue
-            val path = covers.saveAlbumCover(albumId, bytes) ?: continue
-            albums.updateAlbumCover(albumId, path)
-            break
+            if (covers.replaceCover(albums, albumId, bytes)) break
         }
     }
 

@@ -17,6 +17,7 @@ import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
+import com.wonderlandkid.biliaudio.ui.components.applyCoverSelection
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -475,7 +476,7 @@ class ImportViewModel(
                         }
                         _messages.tryEmit(result.successMessage())
                         // 封面应用失败不阻塞导入（专辑已创建成功）
-                        val coverError = applyPendingCover(
+                        val coverError = applyCoverSelection(
                             albumId = result.albumId,
                             pick = pendingCover,
                             albumCoverRepository = albumCoverRepository,

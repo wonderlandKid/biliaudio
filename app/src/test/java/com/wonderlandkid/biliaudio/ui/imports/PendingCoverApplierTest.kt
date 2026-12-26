@@ -7,8 +7,10 @@ import com.wonderlandkid.biliaudio.data.model.ImportResult
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
+import com.wonderlandkid.biliaudio.data.repository.replaceCover
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
+import com.wonderlandkid.biliaudio.ui.components.applyCoverSelection
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -25,7 +27,7 @@ class PendingCoverApplierTest {
         val albums = FakeAlbumRepository()
         val bytes = byteArrayOf(1, 2, 3)
 
-        applyLocalCover(7L, bytes, covers, albums)
+        assertTrue(covers.replaceCover(albums, 7L, bytes))
 
         assertEquals(1, covers.saved.size)
         assertEquals(7L, covers.saved.single().first)
@@ -38,11 +40,7 @@ class PendingCoverApplierTest {
         val covers = FakeAlbumCoverRepository(savePath = null)
         val albums = FakeAlbumRepository()
 
-        val error = runCatching {
-            applyLocalCover(7L, byteArrayOf(1), covers, albums)
-        }.exceptionOrNull()
-
-        assertEquals("封面图片保存失败", error?.message)
+        assertTrue(!covers.replaceCover(albums, 7L, byteArrayOf(1)))
         assertTrue(albums.coverUpdates.isEmpty())
     }
 
@@ -51,7 +49,7 @@ class PendingCoverApplierTest {
         val covers = FakeAlbumCoverRepository()
         val albums = FakeAlbumRepository()
 
-        val error = applyPendingCover(
+        val error = applyCoverSelection(
             albumId = 7L,
             pick = null,
             albumCoverRepository = covers,
@@ -68,7 +66,7 @@ class PendingCoverApplierTest {
         val covers = FakeAlbumCoverRepository()
         val albums = FakeAlbumRepository()
 
-        val error = applyPendingCover(
+        val error = applyCoverSelection(
             albumId = 7L,
             pick = CoverPick.RestoreBilibili,
             albumCoverRepository = covers,
@@ -85,7 +83,7 @@ class PendingCoverApplierTest {
         val covers = FakeAlbumCoverRepository()
         val albums = FakeAlbumRepository(updateError = IllegalStateException("写库失败"))
 
-        val error = applyPendingCover(
+        val error = applyCoverSelection(
             albumId = 7L,
             pick = CoverPick.RestoreBilibili,
             albumCoverRepository = covers,
@@ -93,6 +91,15 @@ class PendingCoverApplierTest {
         )
 
         assertEquals("封面设置失败：写库失败", error)
+    }
+
+    @Test
+    fun failedUpdateRemovesOnlyNewFile() = runTest {
+        val covers = FakeAlbumCoverRepository()
+        val albums = FakeAlbumRepository(updateError = IllegalStateException("写库失败"))
+        val result = runCatching { covers.replaceCover(albums, 7L, byteArrayOf(1)) }
+        assertEquals("写库失败", result.exceptionOrNull()?.message)
+        assertEquals(listOf("/covers/album-7.jpg"), covers.deleted)
     }
 
     private class FakeAlbumCoverRepository(
@@ -107,7 +114,10 @@ class PendingCoverApplierTest {
             return savePath
         }
 
-        override fun deleteAlbumCoverFile(path: String?) = Unit
+        val deleted = mutableListOf<String>()
+        override fun deleteAlbumCoverFile(path: String?) {
+            if (path != null) deleted += path
+        }
     }
 
     private class FakeAlbumRepository(

@@ -24,6 +24,7 @@ import com.wonderlandkid.biliaudio.data.model.LibraryArchive
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.net.BiliUrlParser
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
+import com.wonderlandkid.biliaudio.data.repository.replaceCover
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
@@ -472,11 +473,8 @@ class LibraryArchiveRepositoryImpl internal constructor(
         if (bytes == null || bytes.isEmpty() || bytes.size > MAX_COVER_BYTES ||
             !LibraryArchiveCodec.sha256Hex(bytes).equals(cover.hash, ignoreCase = true)
         ) throw ArchiveFormatException("封面数据校验失败")
-        val path = albumCoverRepository.saveAlbumCover(albumId, bytes)
-            ?: throw IOException("无法写入本地封面")
-        if (!albumRepository.updateAlbumCover(albumId, path)) {
-            albumCoverRepository.deleteAlbumCoverFile(path)
-            throw IOException("专辑已移除")
+        if (!albumCoverRepository.replaceCover(albumRepository, albumId, bytes)) {
+            throw IOException("无法写入本地封面")
         }
     }
 

@@ -20,8 +20,8 @@ import okhttp3.Request
 /**
  * 专辑封面仓库实现：
  * - 远程封面：按 URL 下载图片（用于导出 B 站原始封面）；
- * - 封面文件：解码图片 → 缩放（长边 ≤1080）→ 压缩 JPEG(88) 存到 `files/covers/album-<id>-<ts>.jpg`；
- * - 保存新封面时删除该专辑旧封面文件。
+ * - 封面文件：解码图片 → 缩放（长边 ≤1080）→ 压缩 JPEG(88) 存到 `files/covers/album-<id>-<随机后缀>.jpg`；
+ * - 新文件独立写入，旧封面由专辑仓库在数据库提交后清理。
  */
 class AlbumCoverRepositoryImpl(context: Context) : AlbumCoverRepository {
 
@@ -69,23 +69,22 @@ class AlbumCoverRepositoryImpl(context: Context) : AlbumCoverRepository {
             val scaled = scaleDown(bitmap, MAX_EDGE_PX).also {
                 if (it !== bitmap) bitmap.recycle()
             }
-            val file = File(coversDir, "album-$albumId-${System.currentTimeMillis()}.jpg")
-            runCatching {
+            val file = try {
                 coversDir.mkdirs()
-                FileOutputStream(file).use { out ->
-                    scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                val target = File.createTempFile("album-$albumId-", ".jpg", coversDir)
+                try {
+                    FileOutputStream(target).use { check(scaled.compress(Bitmap.CompressFormat.JPEG, 88, it)) }
+                    target
+                } catch (e: Exception) {
+                    target.delete()
+                    throw e
                 }
-            }.onFailure {
-                Diag.log(TAG, "save cover write failed album=$albumId", it)
-                scaled.recycle()
+            } catch (e: Exception) {
+                Diag.log(TAG, "save cover write failed album=$albumId", e)
                 return@withContext null
+            } finally {
+                scaled.recycle()
             }
-            scaled.recycle()
-
-            // 删除该专辑旧的本地封面（保留刚写入的文件）
-            coversDir.listFiles { candidate -> candidate.name.startsWith("album-$albumId-") }
-                ?.filter { it.absolutePath != file.absolutePath }
-                ?.forEach { runCatching { it.delete() } }
 
             Diag.log(TAG, "save cover album=$albumId bytes=${file.length()} path=${file.name}")
             file.absolutePath

@@ -208,13 +208,12 @@ class AlbumRepositoryImpl(
     }
 
     override suspend fun updateAlbumCover(albumId: Long, coverLocalPath: String?): Boolean {
-        val entity = albumDao.getById(albumId) ?: return false
-        albumDao.update(
-            entity.copy(
-                coverLocalPath = coverLocalPath,
-                updatedAt = System.currentTimeMillis(),
-            ),
-        )
+        val previous = database.withTransaction {
+            val current = albumDao.getById(albumId) ?: return@withTransaction null
+            albumDao.update(current.copy(coverLocalPath = coverLocalPath, updatedAt = System.currentTimeMillis()))
+            current
+        } ?: return false
+        if (previous.coverLocalPath != coverLocalPath) deleteLocalCover(previous.coverLocalPath)
         Diag.log("Cover", "update album=$albumId cover=${coverLocalPath ?: "<bilibili>"}")
         return true
     }

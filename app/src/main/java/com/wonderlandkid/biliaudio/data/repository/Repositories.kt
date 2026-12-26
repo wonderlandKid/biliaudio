@@ -14,6 +14,9 @@ import com.wonderlandkid.biliaudio.data.model.ResolvedStreams
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.model.UserProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -66,6 +69,25 @@ interface AlbumCoverRepository {
 
     /** 删除本地封面文件（不修改数据库字段）。 */
     fun deleteAlbumCoverFile(path: String?)
+}
+
+/** 文件写好后再提交路径。只在确定写库失败时清理新文件。 */
+internal suspend fun AlbumCoverRepository.replaceCover(
+    albums: AlbumRepository,
+    albumId: Long,
+    bytes: ByteArray?,
+): Boolean = withContext(Dispatchers.IO) {
+    val path = if (bytes == null) null else saveAlbumCover(albumId, bytes) ?: return@withContext false
+    // 防止 Room 已提交、返回时收到取消，误删刚生效的文件。
+    withContext(NonCancellable) {
+        try {
+            check(albums.updateAlbumCover(albumId, path)) { "专辑已移除" }
+        } catch (e: Exception) {
+            if (path != null) deleteAlbumCoverFile(path)
+            throw e
+        }
+    }
+    true
 }
 
 /** B 站视频信息 / 搜索。 */
