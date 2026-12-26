@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.114.10）
+# 项目现状与交接（v0.114.11）
 
-> 最后更新：2026-12-27 · 开发版本 v0.114.10。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-27 · 开发版本 v0.114.11。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.114.11 合入第四轮精简，修复 ZIP 在校验前打开并截断目标文件的问题。
 
 v0.114.10 本地实验合并 Room 模型、导入流程和播放状态，见 [第四轮精简与验收](SIMPLIFICATION_B4.md)。
 

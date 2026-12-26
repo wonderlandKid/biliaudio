@@ -45,8 +45,20 @@ class LibraryArchiveRepositoryTest {
 
     private fun roundTrip(entries: List<ArchiveTreeEntry>, cache: File): List<ArchiveTreeEntry> {
         val output = ByteArrayOutputStream()
-        ArchiveZip.write(output, entries)
+        ArchiveZip.write(entries) { output }
         return ArchiveZip.read(output.toByteArray().inputStream(), cache)
+    }
+
+    @Test
+    fun invalidZipDoesNotOpenOrTruncateTheDestination() {
+        val library = listOf("manifest.json", "library.json").map { ArchiveTreeEntry(it, byteArrayOf(1)) }
+        val oversizedAlbum = ArchiveTreeEntry(ArchiveZip.ALBUM, ByteArray(8 * 1024 * 1024 + 1))
+        for (entries in listOf(listOf(oversizedAlbum), library + ArchiveTreeEntry("bad.txt", byteArrayOf(1)))) {
+            val failure = runCatching {
+                ArchiveZip.write(entries) { error("校验失败前不应打开目标文件") }
+            }.exceptionOrNull()
+            assertTrue(failure is ArchiveFormatException)
+        }
     }
 
     @Test

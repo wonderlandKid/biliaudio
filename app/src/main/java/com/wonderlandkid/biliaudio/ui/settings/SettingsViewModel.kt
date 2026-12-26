@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.ui.settings
 
 import android.content.Context
 import android.net.Uri
+import com.wonderlandkid.biliaudio.util.openDocumentOutput
 import com.wonderlandkid.biliaudio.util.writeDocument
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -86,7 +87,7 @@ internal class SettingsViewModel(
     fun exportZip(uri: Uri) = launchOperation("export ZIP", "导出音乐库", _isExportingZip) {
         withContext(Dispatchers.IO) {
             val entries = libraryArchiveRepository.exportTreeEntries()
-            appContext.writeDocument(uri) { ArchiveZip.write(it, entries) }
+            ArchiveZip.write(entries) { appContext.openDocumentOutput(uri) }
         }
         _messages.tryEmit("已导出音乐库 ZIP，可直接发送给朋友")
     }

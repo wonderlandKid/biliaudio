@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.ui.album
 
 import android.content.Context
 import android.net.Uri
+import com.wonderlandkid.biliaudio.util.openDocumentOutput
 import com.wonderlandkid.biliaudio.util.writeDocument
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
@@ -431,7 +432,7 @@ class AlbumDetailViewModel(
         ) {
             withContext(Dispatchers.IO) {
                 val json = libraryArchiveRepository.exportAlbumJson(albumId) ?: error("专辑不存在")
-                appContext.writeDocument(uri) { ArchiveZip.write(it, ArchiveZip.album(json)) }
+                ArchiveZip.write(ArchiveZip.album(json)) { appContext.openDocumentOutput(uri) }
             }
             showMessage("已导出专辑 ZIP")
         }

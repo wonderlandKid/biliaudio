@@ -36,12 +36,15 @@ internal object ArchiveZip {
         checkFormat(if (ALBUM in paths) paths.size == 1 else "manifest.json" in paths && "library.json" in paths)
     }
 
-    fun write(output: OutputStream, entries: List<ArchiveTreeEntry>) {
+    // SAF 以 wt 打开文件时会截断，全部校验通过后再获取输出流。
+    fun write(entries: List<ArchiveTreeEntry>, openOutput: () -> OutputStream) {
         validate(entries.map { it.relativePath })
         checkFormat(entries.sumOf { it.bytes.size.toLong() } <= MAX_TOTAL, "归档内容超过 64 MB")
-        ZipOutputStream(output.buffered()).use { zip ->
+        for (entry in entries) {
+            checkFormat(entry.bytes.size in 1..limit(entry.relativePath), "归档文件大小异常")
+        }
+        ZipOutputStream(openOutput().buffered()).use { zip ->
             for (entry in entries) {
-                checkFormat(entry.bytes.size in 1..limit(entry.relativePath), "归档文件大小异常")
                 zip.putNextEntry(ZipEntry(entry.relativePath))
                 zip.write(entry.bytes)
                 zip.closeEntry()
