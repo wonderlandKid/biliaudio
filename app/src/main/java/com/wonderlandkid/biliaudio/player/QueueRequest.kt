@@ -26,3 +26,10 @@ internal sealed class QueueRequest(val key: String) {
 }
 
 internal data class QueuePlan(val queue: PlaybackQueue, val target: QueueTarget, val restoring: Boolean = false)
+
+/** 等待数据库时，旧媒体的回调只能改变实际播放状态，不能改写下一队列的播放意图。 */
+internal class PendingSwitch(val key: String?, var play: Boolean) {
+    fun project(state: PlaybackState) = state.copy(
+        isLoading = true, preparingKey = key.takeIf { play }, playWhenReady = play, error = null,
+    )
+}

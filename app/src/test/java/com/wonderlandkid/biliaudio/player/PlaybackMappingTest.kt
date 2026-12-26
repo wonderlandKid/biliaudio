@@ -271,8 +271,8 @@ class PlaybackMappingTest {
                 track(id = 3L, index = 2, startMs = 120_000L, endMs = 180_000L),
             ),
         )
-        assertEquals(PlaybackMapping.PreviewStart(1, 0L), PlaybackMapping.previewStart(entries, album.id, 60_000L))
-        assertEquals(PlaybackMapping.PreviewStart(1, 1234L), PlaybackMapping.previewStart(entries, album.id, 61_234L))
+        assertEquals(QueueTarget(1, 0L), PlaybackMapping.previewStart(entries, album.id, 60_000L))
+        assertEquals(QueueTarget(1, 1234L), PlaybackMapping.previewStart(entries, album.id, 61_234L))
         assertEquals(null, PlaybackMapping.previewStart(entries.drop(1), album.id, 500L))
         assertEquals(0, PlaybackMapping.findQueueIndexAtAlbumPosition(entries, album.id, 0L))
         assertEquals(0, PlaybackMapping.findQueueIndexAtAlbumPosition(entries, album.id, 59_999L))

@@ -169,12 +169,10 @@ internal object PlaybackMapping {
             albumPositionMs < entry.track.endMs
     }
 
-    data class PreviewStart(val index: Int, val positionMs: Long)
-
-    fun previewStart(entries: List<QueueEntry>, albumId: Long, targetMs: Long): PreviewStart? {
+    internal fun previewStart(entries: List<QueueEntry>, albumId: Long, targetMs: Long): QueueTarget? {
         val index = findQueueIndexAtAlbumPosition(entries, albumId, targetMs)
         val entry = entries.getOrNull(index) ?: return null
-        return PreviewStart(index, targetMs - entry.track.startMs)
+        return QueueTarget(index, targetMs - entry.track.startMs)
     }
 
     /** 把专辑绝对进度收敛到 [0, albumDurationMs - 1]，避免落在最后一首的 endMs 边界之外。 */

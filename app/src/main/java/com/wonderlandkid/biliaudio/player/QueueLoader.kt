@@ -16,7 +16,7 @@ internal class QueueLoader(private val albums: AlbumRepository, private val play
         is QueueRequest.Songs -> withContext(Dispatchers.IO) {
             require(request.songs.isNotEmpty()) { "没有可播放的歌曲" }
             val id = request.key.substringAfter("playlist:", "").toLongOrNull()
-            val name = id?.let { playlists.playlists.first().first { list -> list.id == it }.name }
+            val name = id?.let { playlistId -> playlists.playlists.first().first { it.id == playlistId }.name }
             mixed(request.key, request.songs, name)
         }
     }

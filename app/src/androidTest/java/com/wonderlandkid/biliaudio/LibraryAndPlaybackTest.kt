@@ -33,6 +33,7 @@ import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
+import com.wonderlandkid.biliaudio.player.DraftPlayback
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackEngine
 import com.wonderlandkid.biliaudio.player.PlaybackMode
@@ -224,6 +225,15 @@ class LibraryAndPlaybackTest {
                     assertEquals(PlaybackMode.SEQUENTIAL, engine.state.value.playbackMode)
                     assertTrue(!engine.exoPlayer.playWhenReady)
                     assertNull(db.trackStatsDao().getByUid(restored.uid))
+
+                    // 草稿定位不能改写正式书签。退出后回到原曲和暂停位置。
+                    engine.previewDraft(DraftPlayback("test", first, listOf(restored), 0, 2400, true, false))
+                    withTimeout(5000) { engine.state.first { it.previewOwner == "test" && !it.isLoading } }
+                    assertEquals(2400L, engine.state.value.positionMs)
+                    engine.finishPreview("test", saved = false)
+                    withTimeout(5000) { engine.state.first { it.previewOwner == null && !it.isLoading } }
+                    assertEquals(750L, engine.state.value.positionMs)
+                    assertTrue(!engine.exoPlayer.playWhenReady)
 
                     engine.playSongs(listOf(
                         TrackWithAlbum(track("first").copy(id = 111, albumId = first.id), first),

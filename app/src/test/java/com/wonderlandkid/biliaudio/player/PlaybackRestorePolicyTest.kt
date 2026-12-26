@@ -176,6 +176,19 @@ class PlaybackRestorePolicyTest {
         }
     }
 
+    @Test
+    fun loadingUsesNewIntentEvenWhenOldMediaSendsAPlaybackCallback() {
+        val old = PlaybackState(queueKey = "album:2", playWhenReady = false)
+        val pending = PendingSwitch("playlist:1", true)
+        assertEquals("playlist:1", pending.project(old).preparingKey)
+        assertEquals(true, pending.project(old).showPause)
+        pending.play = false
+        val paused = pending.project(old.copy(playWhenReady = true))
+        assertEquals(null, paused.preparingKey)
+        assertEquals(false, paused.showPause)
+        assertEquals("album:2", paused.queueKey)
+    }
+
     private fun entry(
         id: Long,
         index: Int,
