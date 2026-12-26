@@ -267,12 +267,7 @@ private class LyricSweepChain(
         val last = units.lastIndex
         while (index < last && timeMs >= units[index].endMs) index++
         val unit = units[index]
-        val duration = unit.endMs - unit.startMs
-        val progress = if (duration > 0L) {
-            ((timeMs - unit.startMs).toDouble() / duration).toFloat()
-        } else {
-            1f
-        }
+        val progress = lyricWordProgress(unit.startMs, unit.endMs, timeMs)
         return lyricSweepFront(unit.startFront, unit.endFront, progress)
     }
 }
