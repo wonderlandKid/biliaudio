@@ -14,8 +14,6 @@ import kotlinx.serialization.json.contentOrNull
 
 internal fun JsonElement?.jsonObjectOrNull(): JsonObject? = this as? JsonObject
 
-internal fun JsonElement?.jsonArrayOrNull(): JsonArray? = this as? JsonArray
-
 internal fun JsonObject.objectOrNull(key: String): JsonObject? = get(key) as? JsonObject
 
 internal fun JsonObject.arrayOrNull(key: String): JsonArray? = get(key) as? JsonArray

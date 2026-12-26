@@ -10,49 +10,35 @@ object YrcParser {
 
     /** 解析 YRC 文本为逐字歌词行；空文本/无合法行返回空列表，不抛异常。 */
     fun parseToLyricItems(yrcContent: String): List<LyricItem> {
-        if (yrcContent.isBlank()) return emptyList()
-
-        val lines = runCatching {
-            yrcContent.lineSequence()
-                .mapNotNull { parseLine(it) }
-                .toList()
-        }.getOrElse { emptyList() }
-
-        return lines.mapIndexed { index, line ->
-            val words = line.words
-            LyricItem.WordsLyric(
-                words = words.map { word ->
-                    LyricItem.WordsLyric.WordWithTiming(
-                        content = word.text,
-                        startTime = word.startTime,
-                        endTime = maxOf(word.startTime, word.endTime),
-                    )
-                },
-                translation = emptyList(),
-                startTime = line.startTime,
-                // 行时间覆盖整行，取行结束时间与最后一个字结束时间的较大值
-                endTime = maxOf(line.endTime, words.lastOrNull()?.endTime ?: line.endTime),
-                key = "${index}_${line.startTime}",
-                content = line.text.takeIf { it.isNotBlank() },
-            )
+        val lines = mutableListOf<LyricItem>()
+        for (line in yrcContent.lineSequence()) {
+            parseLine(line.trim(), lines.size)?.let(lines::add)
         }
+        return lines
     }
 
-    /** 解析单行 YRC；不是合法 YRC 行时返回 null。 */
-    private fun parseLine(line: String): YrcLine? {
-        val trimmed = line.trim()
+    private fun parseLine(trimmed: String, index: Int): LyricItem.WordsLyric? {
         val header = LINE_HEADER.find(trimmed) ?: return null
         val lineStartTime = header.groupValues[1].toLongOrNull() ?: return null
         val lineDuration = header.groupValues[2].toLongOrNull() ?: return null
 
-        val words = mutableListOf<YrcWord>()
+        val words = parseWords(trimmed, header.groups[3]!!.range.first, lineStartTime)
+        if (words.isEmpty()) return null
+        return LyricItem.WordsLyric(
+            words = words,
+            translation = emptyList(),
+            startTime = lineStartTime,
+            endTime = maxOf(lineStartTime + lineDuration, words.last().endTime),
+            key = "${index}_$lineStartTime",
+            content = words.joinToString("") { it.content }.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun parseWords(trimmed: String, first: Int, lineStartTime: Long): List<LyricItem.WordsLyric.WordWithTiming> {
+        val words = mutableListOf<LyricItem.WordsLyric.WordWithTiming>()
         // 从第一个 '(' 开始扫描逐字标记
-        var currentIndex = header.groups[3]!!.range.first
+        var currentIndex = first
         while (currentIndex < trimmed.length) {
-            if (trimmed[currentIndex] != '(') {
-                currentIndex++
-                continue
-            }
             val timeEnd = trimmed.indexOf(')', currentIndex)
             if (timeEnd == -1) break
 
@@ -63,41 +49,14 @@ object YrcParser {
 
             // 字文本：从 ')' 之后到下一个 '(' 之前
             val textStart = timeEnd + 1
-            var textEnd = textStart
-            while (textEnd < trimmed.length && trimmed[textEnd] != '(') {
-                textEnd++
-            }
+            val textEnd = trimmed.indexOf('(', textStart).let { if (it < 0) trimmed.length else it }
             val text = trimmed.substring(textStart, textEnd)
             if (text.isNotEmpty()) {
-                words += YrcWord(
-                    text = text,
-                    startTime = lineStartTime + startOffset,
-                    duration = duration,
-                )
+                val start = lineStartTime + startOffset
+                words += LyricItem.WordsLyric.WordWithTiming(text, start, maxOf(start, start + duration))
             }
             currentIndex = textEnd
         }
-
-        if (words.isEmpty()) return null
-        return YrcLine(startTime = lineStartTime, duration = lineDuration, words = words)
-    }
-
-    /** 内部结构：YRC 行（不对外暴露，对外统一为 [LyricItem]）。 */
-    private data class YrcLine(
-        val startTime: Long,
-        val duration: Long,
-        val words: List<YrcWord>,
-    ) {
-        val endTime: Long get() = startTime + duration
-        val text: String get() = words.joinToString(separator = "") { it.text }
-    }
-
-    /** 内部结构：YRC 逐字。 */
-    private data class YrcWord(
-        val text: String,
-        val startTime: Long,
-        val duration: Long,
-    ) {
-        val endTime: Long get() = startTime + duration
+        return words
     }
 }

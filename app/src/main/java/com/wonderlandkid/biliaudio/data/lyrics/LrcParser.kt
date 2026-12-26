@@ -1,7 +1,6 @@
 package com.wonderlandkid.biliaudio.data.lyrics
 
 import com.wonderlandkid.biliaudio.data.model.LyricItem
-import com.wonderlandkid.biliaudio.data.model.getSentenceContent
 import kotlin.math.abs
 
 // 参考 LMusic https://github.com/cy745/lmusic
@@ -26,10 +25,7 @@ object LrcParser {
             .mapNotNull { (time, list) ->
                 val first = list.getOrNull(0) ?: return@mapNotNull null
                 val second = list.getOrNull(1) ?: return@mapNotNull first
-                val translationText = when (second) {
-                    is LyricItem.WordsLyric -> second.getSentenceContent()
-                    is LyricItem.NormalLyric -> second.content
-                }
+                val translationText = second.lyricMainText()
                 when (first) {
                     is LyricItem.WordsLyric -> first.copy(
                         translation = listOf(LyricItem.WordsLyric.Translation(translationText, "unknown")),

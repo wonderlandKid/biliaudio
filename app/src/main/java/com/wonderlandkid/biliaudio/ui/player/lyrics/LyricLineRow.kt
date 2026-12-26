@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.lyrics.preferredTranslation
 import com.wonderlandkid.biliaudio.data.model.LyricItem
-import com.wonderlandkid.biliaudio.data.model.getSentenceContent
+import com.wonderlandkid.biliaudio.data.lyrics.lyricMainText
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import kotlin.math.roundToLong
@@ -92,10 +92,7 @@ internal fun LyricLineRow(
             .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         horizontalAlignment = Alignment.Start,
     ) {
-        val text = when (line) {
-            is LyricItem.NormalLyric -> line.content
-            is LyricItem.WordsLyric -> line.getSentenceContent()
-        }.ifBlank { EMPTY_LINE_PLACEHOLDER }
+        val text = line.lyricMainText().ifBlank { EMPTY_LINE_PLACEHOLDER }
         LyricTextBlock(
             text = text,
             style = mainStyle,

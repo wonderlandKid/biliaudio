@@ -271,7 +271,6 @@ private fun parseLine(
             translation = translations.firstOrNull()?.content,
             time = start,
             key = lineKey,
-            translationVariants = translations,
         )
     }
 
@@ -284,7 +283,6 @@ private fun parseLine(
         startTime = start,
         endTime = end,
         key = lineKey,
-        translationVariants = translations,
         content = text.takeIf { it.isNotBlank() },
     )
 }
@@ -323,7 +321,7 @@ private fun walkChildren(
     for (index in 0 until children.length) {
         val child = children.item(index)
         if (child is Element) walkElement(child, builder, inheritedStart, inheritedEnd)
-        else if (child.nodeType == Node.TEXT_NODE) builder.appendText(child.nodeValue)
+        else if (child.nodeType == Node.TEXT_NODE || child.nodeType == Node.CDATA_SECTION_NODE) builder.appendText(child.nodeValue)
     }
 }
 
@@ -342,42 +340,26 @@ private fun walkElement(
         "x-translation" ->
             inlineTranslation(element, inheritedStart, inheritedEnd)?.let { builder.translations += it }
         "x-roman" -> Unit
-        else -> {
-            if (element.attr("tts:ruby", "ruby") == "container") {
-                parseRuby(element, builder, inheritedStart, inheritedEnd)
-                return
-            }
+        else -> parseSpan(element, builder, inheritedStart, inheritedEnd)
+    }
+}
 
-            val range = element.timeRange(inheritedStart, inheritedEnd)
-            val childElements = element.directElements()
-            if (childElements.isEmpty()) {
-                if (range.start != null && range.end != null) {
-                    builder.addTimedWord(element.textContent, range.start, range.end)
-                } else {
-                    builder.appendText(element.textContent)
-                }
-            } else {
-                val beforeWords = builder.words.size
-                val beforeText = builder.fullText.length
-                walkChildren(
-                    element,
-                    builder,
-                    range.start ?: inheritedStart,
-                    range.end ?: inheritedEnd,
-                )
-                if (
-                    builder.words.size == beforeWords &&
-                    range.start != null &&
-                    range.end != null &&
-                    builder.fullText.length > beforeText
-                ) {
-                    // 只给本层新加入的正文计时，不能把译文、和声或罗马音再次拼入正文。
-                    val text = builder.fullText.substring(beforeText)
-                    builder.fullText.setLength(beforeText)
-                    builder.addTimedWord(text, range.start, range.end)
-                }
-            }
-        }
+private fun parseSpan(element: Element, builder: ContentBuilder, start: Long?, end: Long?) {
+    if (element.attr("tts:ruby", "ruby") == "container") {
+        parseRuby(element, builder, start, end)
+        return
+    }
+    val range = element.timeRange(start, end)
+    val beforeWords = builder.words.size
+    val beforeText = builder.fullText.length
+    walkChildren(element, builder, range.start ?: start, range.end ?: end)
+    // 子节点有独立时间时沿用其时间；否则只给本层新加入的正文计时。
+    if (range.start != null && range.end != null && builder.words.size == beforeWords &&
+        builder.fullText.length > beforeText
+    ) {
+        val text = builder.fullText.substring(beforeText)
+        builder.fullText.setLength(beforeText)
+        builder.addTimedWord(text, range.start, range.end)
     }
 }
 

@@ -20,25 +20,18 @@ internal fun LyricItem.lyricMainText(): String = when (this) {
 internal fun LyricItem.preferredTranslation(): String? {
     val variants = when (this) {
         is LyricItem.NormalLyric -> translationVariants
-        is LyricItem.WordsLyric -> translationVariants
-    }.map { TranslationCandidate(it.content, it.lang) }
-    val legacy = when (this) {
-        is LyricItem.NormalLyric -> listOfNotNull(translation?.let { TranslationCandidate(it, "unknown") })
-        is LyricItem.WordsLyric -> translation.map { TranslationCandidate(it.content, it.lang) }
+        is LyricItem.WordsLyric -> translation
     }
-    val usable = (variants + legacy).mapNotNull { candidate ->
-        candidate.content.trim()
-            .takeIf { it.isNotEmpty() }
-            ?.let { TranslationCandidate(it, candidate.lang) }
+    // 同文不同语种标注可能分开出现，不能预先按文本去重。
+    var first: String? = null
+    for (variant in variants) {
+        val text = variant.content.trim()
+        if (text.isEmpty()) continue
+        if (isChineseLanguage(variant.lang)) return text
+        if (first == null) first = text
     }
-    if (usable.isEmpty()) return null
-    // 必须先按语种挑中文，再做文本选择：同一句若先以无标注出现、后以中文标注出现，
-    // 提前按文本去重会把中文标注丢掉，只剩其他语言候选。
-    usable.firstOrNull { isChineseLanguage(it.lang) }?.let { return it.content }
-    return usable.first().content
+    return first ?: (this as? LyricItem.NormalLyric)?.translation?.trim()?.takeIf { it.isNotEmpty() }
 }
-
-private data class TranslationCandidate(val content: String, val lang: String)
 
 private fun isChineseLanguage(lang: String): Boolean {
     val normalized = lang.trim().lowercase().replace('_', '-')

@@ -28,7 +28,6 @@ sealed class LyricItem(
         val startTime: Long,
         val endTime: Long,
         override val key: String,
-        val translationVariants: List<Translation> = emptyList(),
         /** Full main-line text, including un-timed text nodes. */
         val content: String? = null,
     ) : LyricItem(time = startTime) {
@@ -77,40 +76,8 @@ fun List<LyricItem>.findPlayingIndex(time: Long): Int {
         }
     }
 
-    // 处理边界情况：
-    return when {
-        // 所有元素的时间都大于目标时间
-        result == Int.MAX_VALUE -> Int.MAX_VALUE
-
-        // 检查找到的索引是否有效（下一个元素时间是否超过当前时间）
-        result == lastIndex || get(result + 1).time > time -> result
-
-        // 理论上不会到达这里
-        else -> Int.MAX_VALUE
-    }
+    return result
 }
-
-fun List<LyricItem.WordsLyric.WordWithTiming>.findPlayingIndexForWords(time: Long): Int {
-    var left = 0
-    var right = size - 1
-
-    while (left <= right) {
-        val mid = left + (right - left) / 2
-        val midItem = this[mid]
-
-        if (midItem.startTime <= time && midItem.endTime >= time) {
-            return mid
-        } else if (midItem.endTime < time) {
-            left = mid + 1
-        } else {
-            right = mid - 1
-        }
-    }
-
-    return Int.MAX_VALUE
-}
-
-fun List<LyricItem>.findPlayingItem(time: Long): LyricItem? = this.getOrNull(findPlayingIndex(time))
 
 fun LyricItem.WordsLyric.getSentenceContent(): String =
     content?.takeIf { it.isNotBlank() } ?: words.joinToString(separator = "") { it.content }

@@ -162,7 +162,6 @@ class LyricTranslationTest {
             startTime = 0L,
             endTime = 1_000L,
             key = "l1",
-            translationVariants = translations,
         )
 
     private fun translation(

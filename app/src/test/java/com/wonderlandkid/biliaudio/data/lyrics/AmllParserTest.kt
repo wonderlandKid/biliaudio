@@ -4,7 +4,6 @@ import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.getSentenceContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -132,7 +131,6 @@ class AmllParserTest {
         val line = AmllParser.parse(content).single() as LyricItem.WordsLyric
 
         assertEquals(listOf("inline", "sidecar"), line.translation.map { it.content })
-        assertEquals(listOf("inline", "sidecar"), line.translationVariants.map { it.content })
     }
 
     @Test
@@ -216,7 +214,7 @@ class AmllParserTest {
         assertEquals("翻译", line.translation.single().content)
         assertEquals("zh-Hans", line.translation.single().lang)
         assertEquals(listOf(1_000L, 1_500L), line.translation.single().words.map { it.startTime })
-        assertNotNull(line.translationVariants.singleOrNull())
+        assertEquals("翻译", line.preferredTranslation())
     }
 
     @Test

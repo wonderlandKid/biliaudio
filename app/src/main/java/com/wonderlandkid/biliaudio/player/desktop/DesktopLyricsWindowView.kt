@@ -77,7 +77,7 @@ internal class DesktopLyricsWindowView(
         val translation = content.translation
         if (translation != null) {
             val translatedWords = wordLine?.let {
-                (it.translationVariants + it.translation).firstOrNull { variant ->
+                it.translation.firstOrNull { variant ->
                     variant.content.trim() == translation && variant.words.isNotEmpty()
                 }?.words
             }.orEmpty()

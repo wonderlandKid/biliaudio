@@ -25,7 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.model.LyricItem
-import com.wonderlandkid.biliaudio.data.model.getSentenceContent
+import com.wonderlandkid.biliaudio.data.lyrics.lyricMainText
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
@@ -133,10 +133,7 @@ internal fun PlainLyricsContent(
             key = { index, line -> "plain:$index:${line.key}" },
             contentType = { _, _ -> "plain" },
         ) { _, line ->
-            val text = when (line) {
-                is LyricItem.NormalLyric -> line.content
-                is LyricItem.WordsLyric -> line.getSentenceContent()
-            }
+            val text = line.lyricMainText()
             Text(
                 text = text.ifBlank { EMPTY_LINE_PLACEHOLDER },
                 style = MaterialTheme.typography.titleLarge,
