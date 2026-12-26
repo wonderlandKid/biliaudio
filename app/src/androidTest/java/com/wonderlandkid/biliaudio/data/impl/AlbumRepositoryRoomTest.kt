@@ -1,12 +1,15 @@
 package com.wonderlandkid.biliaudio.data.impl
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.wonderlandkid.biliaudio.data.db.*
 import com.wonderlandkid.biliaudio.data.model.*
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
+import com.wonderlandkid.biliaudio.data.repository.replaceCover
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -19,6 +22,33 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AlbumRepositoryRoomTest {
     private val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun invalidImageKeepsCurrentFileAndSuccessfulChangesRemoveOnlyReplacedFiles() = runBlocking {
+        withDatabase { db ->
+            val albums = AlbumRepositoryImpl(db, FakeBili())
+            val id = albums.saveAlbumWithTracks(album("BV1GJ411x7h7", 111L, "A"), listOf(track("track-a")))
+            val covers = AlbumCoverRepositoryImpl(context)
+            val output = ByteArrayOutputStream()
+            val image = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+            image.compress(Bitmap.CompressFormat.PNG, 100, output)
+            image.recycle()
+            val bytes = output.toByteArray()
+
+            assertTrue(covers.replaceCover(albums, id, bytes))
+            val first = File(albums.getAlbum(id)!!.coverLocalPath!!)
+            assertTrue(!covers.replaceCover(albums, id, byteArrayOf(0)))
+            assertEquals(first.path, albums.getAlbum(id)!!.coverLocalPath)
+            assertTrue(first.length() > 0)
+
+            assertTrue(covers.replaceCover(albums, id, bytes))
+            val second = File(albums.getAlbum(id)!!.coverLocalPath!!)
+            assertTrue(!first.exists() && second.length() > 0)
+            assertTrue(covers.replaceCover(albums, id, null))
+            assertNull(albums.getAlbum(id)!!.coverLocalPath)
+            assertTrue(!second.exists())
+        }
+    }
 
     @Test
     fun duplicateAndExplicitMoveKeepCoverAndLinkedData() = runBlocking {
