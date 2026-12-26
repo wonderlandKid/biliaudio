@@ -31,10 +31,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +74,6 @@ import com.wonderlandkid.biliaudio.ui.library.LibraryScreen
 import com.wonderlandkid.biliaudio.ui.login.LoginScreen
 import com.wonderlandkid.biliaudio.ui.lyrics.AlbumLyricsImportScreen
 import com.wonderlandkid.biliaudio.ui.lyrics.LyricsManagementScreen
-import com.wonderlandkid.biliaudio.ui.player.PlayerPage
 import com.wonderlandkid.biliaudio.ui.playlist.PlaylistDetailScreen
 import com.wonderlandkid.biliaudio.ui.playlist.PlaylistsScreen
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
@@ -150,8 +147,6 @@ fun AppNavHost() {
 
     val scrollState = rememberRootTabScrollState(navController, currentRoute, scope)
 
-    // 收起时记住当前页，重新拉起时恢复同一页。
-    var playerPage by rememberSaveable { mutableStateOf(PlayerPage.Cover) }
     val surface = rememberPlayerSurfaceState(scope, screenHeightPx)
     val pointerWatcher = Modifier.playerSurfaceEffects(
         surface = surface,
@@ -271,10 +266,7 @@ fun AppNavHost() {
             PlayerSurfaceLayer(
                 surface = surface,
                 visible = showMiniPlayer || surface.progress > 0f,
-                hasTrack = hasTrack,
-                isPlaying = playbackState.isPlaying,
-                playerPage = playerPage,
-                onPageChanged = { playerPage = it },
+                playback = playbackState,
                 onOpenArtist = { openPlayerDetail(Routes.artist(it)) },
                 onOpenAlbum = { openPlayerDetail(Routes.album(it)) },
                 miniBottomPadding = miniBottomPadding,

@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -26,7 +27,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -44,7 +49,9 @@ import com.wonderlandkid.biliaudio.ui.diagProgress
 import com.wonderlandkid.biliaudio.ui.navigation.PlayerSurfaceState
 import com.wonderlandkid.biliaudio.ui.navigation.playerDrag
 import com.wonderlandkid.biliaudio.ui.player.NowPlayingScreen
+import com.wonderlandkid.biliaudio.player.PlaybackHighlight
 import com.wonderlandkid.biliaudio.ui.player.PlayerPage
+import com.wonderlandkid.biliaudio.ui.player.PlayerViewport
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Dimens
@@ -62,10 +69,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
 internal fun PlayerSurfaceLayer(
     surface: PlayerSurfaceState,
     visible: Boolean,
-    hasTrack: Boolean,
-    isPlaying: Boolean,
-    playerPage: PlayerPage,
-    onPageChanged: (PlayerPage) -> Unit,
+    playback: PlaybackHighlight,
     onOpenArtist: (String) -> Unit,
     onOpenAlbum: (Long) -> Unit,
     miniBottomPadding: Dp,
@@ -73,6 +77,8 @@ internal fun PlayerSurfaceLayer(
     bottomInset: Dp,
     hazeState: HazeState,
 ) {
+    // 即使路由暂时隐藏播放器也要保留当前页。
+    var playerPage by rememberSaveable { mutableStateOf(PlayerPage.Cover) }
     val playerProgress = surface.progress
     val dragModifier = Modifier.playerDrag(surface = surface, page = playerPage)
     val compactDragModifier = if (playerProgress < 1f || surface.dragging) dragModifier else Modifier
@@ -120,10 +126,6 @@ internal fun PlayerSurfaceLayer(
         val height = lerp(miniHeight, maxHeight, playerProgress)
         val shape = RoundedCornerShape(lerp(Dimens.cardCorner, 0.dp, playerProgress))
         val colors = MaterialTheme.colorScheme
-        val opaque = smoothStep(0f, 0.025f, playerProgress)
-        val surfaceTop = lerp(colors.surface, colors.primary, 0.11f)
-        val surfaceMiddle = lerp(colors.surface, colors.primary, 0.055f)
-
         if (!compact) {
             Box(
                 Modifier
@@ -133,7 +135,7 @@ internal fun PlayerSurfaceLayer(
         }
 
         AnimatedVisibility(
-            visible = hasTrack || !compact,
+            visible = playback.trackId != null || !compact,
             enter = slideInVertically(
                 animationSpec = tween(BiliMotion.MiniPlayerEnterMs, easing = BiliMotion.EmphasizedDecelerate),
             ) { it / 2 } + fadeIn(tween(BiliMotion.MiniPlayerEnterMs, easing = BiliMotion.EmphasizedDecelerate)),
@@ -149,45 +151,22 @@ internal fun PlayerSurfaceLayer(
                     .then(compactDragModifier)
                     .then(if (compact) Modifier.clickable(onClick = onClick) else Modifier),
             ) {
-                if (opaque < 1f) {
-                    CompactPlayerBackdrop(
-                        hazeState = hazeState,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                }
-                if (!compact) {
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .drawWithCache {
-                                val brush = Brush.verticalGradient(
-                                    0f to lerp(colors.surfaceContainer, surfaceTop, playerProgress),
-                                    0.45f to lerp(colors.surfaceContainer, surfaceMiddle, playerProgress),
-                                    1f to lerp(colors.surfaceContainer, colors.surface, playerProgress),
-                                )
-                                onDrawBehind { drawRect(brush, alpha = opaque) }
-                            },
-                    )
-                }
-                PlayerGlow(
-                    isMoving = isPlaying && expanded,
-                    opacity = smoothStep(0.8f, 1f, playerProgress),
-                    modifier = Modifier.matchParentSize(),
-                )
-
+                PlayerBackdrop(hazeState, playerProgress, playback.isPlaying)
                 BackHandler(enabled = !compact) { onClose() }
                 NowPlayingScreen(
                     progress = playerProgress,
                     initialPage = playerPage,
-                    onPageChanged = onPageChanged,
-                    headingDrag = dragModifier,
-                    onOpenArtist = onOpenArtist,
-                    onOpenAlbum = onOpenAlbum,
-                    compactContentSize = compactContentSize,
-                    expandedContentSize = expandedContentSize,
-                    statusBarInset = statusBarInset,
-                    bottomInset = bottomInset,
-                    coverRequestPx = with(density) { availableWidth.roundToPx().coerceIn(720, 1536) },
+                    onPageChanged = { playerPage = it },
+                    viewport = PlayerViewport(
+                        headingDrag = dragModifier,
+                        onOpenArtist = onOpenArtist,
+                        onOpenAlbum = onOpenAlbum,
+                        compactContentSize = compactContentSize,
+                        expandedContentSize = expandedContentSize,
+                        statusBarInset = statusBarInset,
+                        bottomInset = bottomInset,
+                        coverRequestPx = with(density) { availableWidth.roundToPx().coerceIn(720, 1536) },
+                    ),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
@@ -206,6 +185,40 @@ internal fun PlayerSurfaceLayer(
         }
 
     }
+}
+
+@Composable
+private fun BoxScope.PlayerBackdrop(hazeState: HazeState, playerProgress: Float, isPlaying: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val opaque = smoothStep(0f, 0.025f, playerProgress)
+    val surfaceTop = lerp(colors.surface, colors.primary, 0.11f)
+    val surfaceMiddle = lerp(colors.surface, colors.primary, 0.055f)
+
+    if (opaque < 1f) {
+        CompactPlayerBackdrop(
+            hazeState = hazeState,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
+    if (playerProgress > 0f) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawWithCache {
+                    val brush = Brush.verticalGradient(
+                        0f to lerp(colors.surfaceContainer, surfaceTop, playerProgress),
+                        0.45f to lerp(colors.surfaceContainer, surfaceMiddle, playerProgress),
+                        1f to lerp(colors.surfaceContainer, colors.surface, playerProgress),
+                    )
+                    onDrawBehind { drawRect(brush, alpha = opaque) }
+                },
+        )
+    }
+    PlayerGlow(
+        isMoving = isPlaying && playerProgress == 1f,
+        opacity = smoothStep(0.8f, 1f, playerProgress),
+        modifier = Modifier.matchParentSize(),
+    )
 }
 
 @Composable

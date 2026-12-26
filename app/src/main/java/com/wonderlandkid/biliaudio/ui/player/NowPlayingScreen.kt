@@ -92,7 +92,7 @@ private const val LoadingHintDelayMs = 350L
 
 private enum class PlayerSlot { CompactHeading, ExpandedHeadingSlot, ExpandedHeading, Pager, Controls, More }
 
-private data class PlayerViewport(
+internal data class PlayerViewport(
     val compactContentSize: DpSize,
     val expandedContentSize: DpSize,
     val statusBarInset: Dp,
@@ -115,14 +115,7 @@ internal fun NowPlayingScreen(
     progress: Float,
     initialPage: PlayerPage,
     onPageChanged: (PlayerPage) -> Unit,
-    headingDrag: Modifier,
-    onOpenArtist: (String) -> Unit,
-    onOpenAlbum: (Long) -> Unit,
-    compactContentSize: DpSize,
-    expandedContentSize: DpSize,
-    statusBarInset: Dp,
-    bottomInset: Dp,
-    coverRequestPx: Int,
+    viewport: PlayerViewport,
     modifier: Modifier = Modifier,
     controller: PlaybackController = rememberAppContainer().playbackController,
 ) {
@@ -167,16 +160,7 @@ internal fun NowPlayingScreen(
                 progress = progress,
                 initialPage = initialPage,
                 onPageChanged = onPageChanged,
-                viewport = PlayerViewport(
-                    compactContentSize = compactContentSize,
-                    expandedContentSize = expandedContentSize,
-                    statusBarInset = statusBarInset,
-                    bottomInset = bottomInset,
-                    coverRequestPx = coverRequestPx,
-                    headingDrag = headingDrag,
-                    onOpenArtist = onOpenArtist,
-                    onOpenAlbum = onOpenAlbum,
-                ),
+                viewport = viewport,
                 controller = controller,
             )
         }
@@ -184,7 +168,7 @@ internal fun NowPlayingScreen(
             if (showLoading) {
                 LinearProgressIndicator(
                     modifier = Modifier
-                        .padding(top = statusBarInset)
+                        .padding(top = viewport.statusBarInset)
                         .semantics { stateDescription = "正在加载" }
                         .fillMaxWidth()
                         .height(2.dp),
@@ -195,7 +179,7 @@ internal fun NowPlayingScreen(
             BiliSnackbarHost(
                 snackbarHostState,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                bottomInset = bottomInset,
+                bottomInset = viewport.bottomInset,
             )
         }
     }
@@ -267,11 +251,8 @@ private fun NowPlayingScene(
     val artist = (if (state.previewOwner != null) "试听中 · " else "") + entry?.artist.orEmpty()
     val album = entry?.albumTitle.orEmpty()
     val useExpandedHeading = progress >= HEADING_SWITCH
-    val headingOpacity = if (useExpandedHeading) {
-        smoothStep(0.48f, 0.76f, progress)
-    } else {
-        1f - smoothStep(0.06f, HEADING_SWITCH, progress)
-    }
+    val compactAlpha = 1f - smoothStep(0.06f, HEADING_SWITCH, progress)
+    val expandedAlpha = smoothStep(0.48f, 0.76f, progress)
 
     // 全屏标题槽的估算读数需在 composition 中取，measure 阶段不能再读主题/密度。
     val density = LocalDensity.current
@@ -328,19 +309,19 @@ private fun NowPlayingScene(
                 goToPage = goToPage,
             )
         }.single().measure(Constraints.fixed(width, height))
-        val more = if (useExpandedHeading && headingOpacity > 0f) {
+        val more = if (expandedAlpha > 0f) {
             subcompose(PlayerSlot.More) {
                 NowPlayingOptionsMenu(
                     enabled = expanded,
                     audioSource = state.audioSource,
-                    isLocalAlbum = state.queue.getOrNull(state.currentIndex)?.isLocalAlbum == true,
+                    isLocalAlbum = entry?.isLocalAlbum == true,
                     onSwitchAudioSource = controller::switchAudioSource,
                 )
             }.single().measure(Constraints(maxWidth = width, maxHeight = height))
         } else null
         layout(width, height) {
-            if (!useExpandedHeading && headingOpacity > 0f) {
-                heading.placeable.placeRelativeWithLayer(heading.x, heading.y) { alpha = headingOpacity }
+            if (compactAlpha > 0f) {
+                heading.placeable.placeRelativeWithLayer(heading.x, heading.y) { alpha = compactAlpha }
             }
             // 封面经过标题时由绘制顺序处理遮挡。
             pages.placeRelative(0, 0)
@@ -353,9 +334,9 @@ private fun NowPlayingScene(
             }
             // 标题接收点击和下拉。拖动越过标题切换点后仍保留同一手势节点。
             if (!compact) heading.full.placeRelativeWithLayer(0, heading.fullY) {
-                alpha = if (useExpandedHeading) headingOpacity else 0f
+                alpha = expandedAlpha
             }
-            more?.placeRelativeWithLayer(width - more.width, heading.y) { alpha = headingOpacity }
+            more?.placeRelativeWithLayer(width - more.width, heading.y) { alpha = expandedAlpha }
         }
     }
 }

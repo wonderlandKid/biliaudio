@@ -29,6 +29,7 @@ import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.player.QueueSummary
 import com.wonderlandkid.biliaudio.ui.player.NowPlayingScreen
 import com.wonderlandkid.biliaudio.ui.player.PlayerPage
+import com.wonderlandkid.biliaudio.ui.player.PlayerViewport
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -71,12 +72,15 @@ class PlayerPagerTest {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     NowPlayingScreen(
                         progress = progress.floatValue, initialPage = PlayerPage.Cover,
-                        onPageChanged = { page = it }, compactContentSize = DpSize(maxWidth, 64.dp),
-                        expandedContentSize = DpSize(maxWidth, maxHeight),
-                        statusBarInset = 0.dp, bottomInset = 0.dp, coverRequestPx = 128,
+                        onPageChanged = { page = it },
+                        viewport = PlayerViewport(
+                            compactContentSize = DpSize(maxWidth, 64.dp),
+                            expandedContentSize = DpSize(maxWidth, maxHeight),
+                            statusBarInset = 0.dp, bottomInset = 0.dp, coverRequestPx = 128,
+                            headingDrag = Modifier, onOpenArtist = { error("意外跳到艺术家") },
+                            onOpenAlbum = { error("意外跳到专辑") },
+                        ),
                         modifier = Modifier.fillMaxSize(), controller = model,
-                        headingDrag = Modifier, onOpenArtist = { error("意外跳到艺术家") },
-                        onOpenAlbum = { error("意外跳到专辑") },
                     )
                 }
             }
