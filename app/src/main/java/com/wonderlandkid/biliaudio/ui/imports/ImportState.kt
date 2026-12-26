@@ -15,7 +15,7 @@ import com.wonderlandkid.biliaudio.ui.components.CoverPick
 enum class ImportTab(val label: String) {
     BV("BV 号"),
 
-    /** 「归档」：归档 JSON（推荐）+ 兼容旧批量格式。 */
+    /** 「归档」：专辑或分割点分享 JSON。 */
     SEARCH("搜索"),
     BATCH("归档"),
     LOCAL("本地"),
@@ -124,12 +124,15 @@ data class ArchiveImportState(
         get() = preview != null && !isPreviewing && !isImporting && previewError == null
 }
 
-/** 导入页整体 UI 状态。 */
+data class LocalImportState(
+    val busy: Boolean = false,
+    val result: LocalAlbumImporter.FolderResult? = null,
+    val error: String? = null,
+)
+
 data class ImportUiState(
     val selectedTab: ImportTab = ImportTab.BV,
-    val isImportingLocal: Boolean = false,
-    val localResult: LocalAlbumImporter.FolderResult? = null,
-    val localError: String? = null,
+    val local: LocalImportState = LocalImportState(),
     // ---- BV 号导入 ----
     val bv: VideoImportState = VideoImportState(),
     // ---- 归档 ----

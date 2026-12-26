@@ -75,20 +75,19 @@ class ImportViewModel(
     // ------------------------------------------------------------------
 
     fun importLocalFolder(uri: android.net.Uri) {
-        if (_uiState.value.isImportingLocal) return
-        _uiState.update { it.copy(isImportingLocal = true, localResult = null, localError = null) }
+        if (_uiState.value.local.busy) return
+        _uiState.update { it.copy(local = LocalImportState(busy = true)) }
         viewModelScope.launch {
             try {
                 val result = localAlbumImporter.importFolder(uri)
-                _uiState.update { it.copy(localResult = result) }
+                _uiState.update { it.copy(local = LocalImportState(result = result)) }
             } catch (cancellation: CancellationException) {
+                _uiState.update { it.copy(local = LocalImportState()) }
                 throw cancellation
             } catch (error: Exception) {
                 Diag.log("Import", "local album failed type=${error.javaClass.simpleName}")
                 val message = localImportErrorMessage(error)
-                _uiState.update { it.copy(localError = message ?: "本地专辑导入失败") }
-            } finally {
-                _uiState.update { it.copy(isImportingLocal = false) }
+                _uiState.update { it.copy(local = LocalImportState(error = message ?: "本地专辑导入失败")) }
             }
         }
     }

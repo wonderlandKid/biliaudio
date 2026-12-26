@@ -341,7 +341,7 @@ private fun ArchiveInputCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 180.dp),
-            placeholder = { Text("在此粘贴归档 JSON 或旧格式文本") },
+            placeholder = { Text("在此粘贴专辑或分割点 JSON") },
             minLines = 8,
             maxLines = 14,
             shape = MaterialTheme.shapes.medium,
@@ -563,13 +563,13 @@ private fun LocalAlbumImportTab(
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         Text("选择专辑文件夹，或选择包含多张专辑的艺术家文件夹。播放时直接读取原文件。")
-        Button(onClick = onPickFolder, enabled = !state.isImportingLocal) { Text("选择文件夹") }
-        if (state.isImportingLocal) {
+        Button(onClick = onPickFolder, enabled = !state.local.busy) { Text("选择文件夹") }
+        if (state.local.busy) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             Text("正在扫描文件夹…")
         }
-        state.localError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        state.localResult?.let { result ->
+        state.local.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        state.local.result?.let { result ->
             Text(
                 text = localImportSummary(result),
                 style = MaterialTheme.typography.titleMedium,
