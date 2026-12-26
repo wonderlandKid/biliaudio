@@ -190,11 +190,6 @@ sealed interface ImportResult {
     ) : ImportResult
 }
 
-data class BatchImportReport(
-    val results: List<ImportResult>,
-) {
-    val successCount: Int get() = results.count { it is ImportResult.Success }}
-
 /** B 站相关接口错误。 */
 class BiliApiException(
     message: String,

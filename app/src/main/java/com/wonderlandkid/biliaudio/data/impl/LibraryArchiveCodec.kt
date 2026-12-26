@@ -10,7 +10,6 @@ import com.wonderlandkid.biliaudio.data.model.LIBRARY_ARCHIVE_FORMAT
 import com.wonderlandkid.biliaudio.data.model.LIBRARY_ARCHIVE_MIN_READER_VERSION
 import com.wonderlandkid.biliaudio.data.model.LIBRARY_ARCHIVE_VERSION
 import com.wonderlandkid.biliaudio.data.model.LibraryArchive
-import com.wonderlandkid.biliaudio.data.net.BiliUrlParser
 import com.wonderlandkid.biliaudio.data.net.jsonObjectOrNull
 import com.wonderlandkid.biliaudio.data.net.stringOrNull
 import kotlinx.serialization.json.Json
@@ -33,12 +32,10 @@ data class ArchiveParseResult(
  */
 class LibraryArchiveCodec(
     private val json: Json = defaultJson,
-    private val legacyParser: BatchImportParser = BatchImportParser(),
 ) {
 
     /**
      * 解析文本。无法识别时抛 [ArchiveFormatException]；
-     * 旧“快捷导入”文本格式仍归一化成 v3 归档（不是旧归档兼容）。
      */
     fun parse(text: String, expectedKind: ArchiveKind? = null): ArchiveParseResult {
         val trimmed = text.trim().trimStart('\uFEFF').trim()
@@ -64,18 +61,7 @@ class LibraryArchiveCodec(
             }
         }
 
-        val legacy = legacyParser.parse(trimmed)
-        val errors = legacy.errors.map { ArchiveParseError(it.source, it.message) }
-        if (legacy.items.isEmpty()) {
-            throw ArchiveFormatException(
-                errors.firstOrNull()?.message ?: "无法识别的文件格式（既不是归档 JSON，也不是支持的批量导入格式）",
-            )
-        }
-        return ArchiveParseResult(
-            archive = validateAndNormalize(legacyToArchive(legacy.items)),
-            recognizedAs = "legacy-batch",
-            errors = errors,
-        )
+        throw ArchiveFormatException("无法识别归档。请使用哔哩专辑导出的 JSON，BV 号请从视频入口导入。")
     }
 
     /** 序列化为 library/album/segments 域 JSON。 */
@@ -296,28 +282,6 @@ class LibraryArchiveCodec(
         if (trimmed.isEmpty()) return null
         if (trimmed.length > maxLength) throw ArchiveFormatException("${fieldName}过长（最多 $maxLength 个字符）")
         return trimmed
-    }
-
-    private fun legacyToArchive(items: List<BatchImportItem>): LibraryArchive {
-        val albums = items.map { item ->
-            val raw = item.bvidOrUrl.trim()
-            val bvid = when (val ref = BiliUrlParser.parse(raw)) {
-                is BiliUrlParser.VideoRef.Bvid -> ref.bvid
-                else -> null
-            }
-            ArchiveAlbum(
-                source = SOURCE_BILIBILI,
-                bvid = bvid,
-                url = if (bvid == null && raw.isNotBlank()) raw else null,
-                page = 1,
-                title = item.albumTitle,
-                artist = item.artist,
-                segments = item.segments.takeIf { it.isNotEmpty() }?.map {
-                    ArchiveSegment(startMs = it.startMs, title = it.title)
-                },
-            )
-        }
-        return LibraryArchive.create(kind = ArchiveKind.LIBRARY, albums = albums)
     }
 
     companion object {

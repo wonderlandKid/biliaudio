@@ -10,7 +10,6 @@ import com.wonderlandkid.biliaudio.data.model.ArchiveFormatException
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.ArchiveKind
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
-import com.wonderlandkid.biliaudio.data.model.BatchImportReport
 import com.wonderlandkid.biliaudio.data.model.BiliPage
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
@@ -494,7 +493,5 @@ class LibraryArchiveRepositoryTest {
             val id = saveAlbumWithTracks(newAlbum, newTracks)
             return ImportResult.Success(id, newAlbum.title, newTracks.size)
         }
-
-        override suspend fun importBatchText(text: String): BatchImportReport = BatchImportReport(emptyList())
     }
 }

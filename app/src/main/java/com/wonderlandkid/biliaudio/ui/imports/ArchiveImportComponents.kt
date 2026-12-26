@@ -187,7 +187,6 @@ fun ArchivePreviewCard(
             title = "解析预览",
             badge = when (preview.recognizedAs) {
                 "biliaudio-library" -> "归档格式 v1"
-                "legacy-batch" -> "兼容旧格式"
                 else -> preview.recognizedAs
             },
         )

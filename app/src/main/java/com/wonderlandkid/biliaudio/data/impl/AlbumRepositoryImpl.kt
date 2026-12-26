@@ -9,7 +9,6 @@ import com.wonderlandkid.biliaudio.data.db.toModel
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.AlbumImportRequest
 import com.wonderlandkid.biliaudio.data.model.AlbumWithTracks
-import com.wonderlandkid.biliaudio.data.model.BatchImportReport
 import com.wonderlandkid.biliaudio.data.model.BiliApiException
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.ImportMode
@@ -22,7 +21,6 @@ import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -32,18 +30,16 @@ private const val TAG = "Import"
 private const val SOURCE_BILIBILI = "bilibili"
 
 /**
- * 专辑 / 曲目库：Room 持久化 + 单条/批量导入。
+ * 专辑 / 曲目库：Room 持久化 + 专辑导入。
  *
  * 导入行为（与 docs/IMPORT_FORMATS.md 一致）：
  * - 同一 bvid 已存在时**覆盖更新**：保留原 id / createdAt / lastPlayedAt / playCount，替换元信息与分曲；
- * - 单条失败不影响其他条目（批量导入逐条收集 [ImportResult]）；
  * - 多 P 视频支持 [ImportMode.MULTI_PAGE]：每个分 P 自动成为一首曲目；曲目记录 sourceCid/page，
  *   播放层按曲目解析分 P 音频流，实现无需手动切歌的无缝队列。
  */
 class AlbumRepositoryImpl(
     private val database: AppDatabase,
     private val biliRepository: BiliRepository,
-    private val parser: BatchImportParser = BatchImportParser(),
 ) : AlbumRepository {
 
     private val albumDao = database.albumDao()
@@ -458,30 +454,6 @@ class AlbumRepositoryImpl(
         }
     }
 
-    override suspend fun importBatchText(text: String): BatchImportReport {
-        val parsed = parser.parse(text)
-        Diag.log(TAG, "importBatch START items=${parsed.items.size} errors=${parsed.errors.size}")
-        val results = mutableListOf<ImportResult>()
-        for ((index, item) in parsed.items.withIndex()) {
-            // 网络请求串行 + 间隔，避免 B 站风控（BiliApi 内部另有 300ms 节流）
-            if (index > 0) delay(BATCH_IMPORT_INTERVAL_MS)
-            results += importAlbum(
-                AlbumImportRequest(
-                    bvidOrUrl = item.bvidOrUrl,
-                    albumTitle = item.albumTitle,
-                    artist = item.artist,
-                    mode = item.mode,
-                    segments = item.segments,
-                ),
-            )
-        }
-        // 解析失败项也进入报告，让 UI 能逐条展示
-        parsed.errors.forEach { error ->
-            results += ImportResult.Failure(error.source, error.message)
-        }
-        return BatchImportReport(results)
-    }
-
     /**
      * 生成曲目分割方案：
      * - 未指定分割点 → **不生成任何曲目**（专辑处于「未分割」状态，播放时由播放器虚拟成整张一首，
@@ -504,8 +476,6 @@ class AlbumRepositoryImpl(
     }
 
     private companion object {
-        /** 批量导入两条之间的额外等待（BiliApi 请求节流之外）。 */
-        const val BATCH_IMPORT_INTERVAL_MS = 350L
     }
 
     private class ImportConflict(message: String) : Exception(message)

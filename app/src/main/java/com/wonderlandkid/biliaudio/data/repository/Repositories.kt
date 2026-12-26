@@ -5,7 +5,6 @@ import com.wonderlandkid.biliaudio.data.model.AlbumImportRequest
 import com.wonderlandkid.biliaudio.data.model.AlbumWithTracks
 import com.wonderlandkid.biliaudio.data.model.AppSettings
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
-import com.wonderlandkid.biliaudio.data.model.BatchImportReport
 import com.wonderlandkid.biliaudio.data.model.SegmentSpec
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
@@ -53,14 +52,6 @@ interface AlbumRepository {
 
     /** 单个专辑导入（BV 号/链接 + 可选自定义分割点）。 */
     suspend fun importAlbum(request: AlbumImportRequest): ImportResult
-
-    /**
-     * 批量导入。支持：
-     * 1) JSON 数组；
-     * 2) 文本行：`BV号[,专辑名[,艺术家]]`，可跟缩进/下划线开头的分割点行 `mm:ss 歌名`；
-     * 3) CSV：`BV号,专辑名,艺术家,mm:ss,歌名` 每行一首。
-     */
-    suspend fun importBatchText(text: String): BatchImportReport
 }
 
 /** 在线封面搜索（网易云音乐）+ 封面文件存取。 */

@@ -150,28 +150,20 @@ class LibraryArchiveCodecTest {
             """{"format":"biliaudio-library","version":3,"kind":"album",
                "albums":[{"bvid":"BV1GJ411x7h7","segments":[]}]}""",
         ).archive.albums.single()
-        assertTrue(clear.segments != null && clear.segments!!.isEmpty())
+        assertTrue(clear.segments?.isEmpty() == true)
     }
 
     @Test
-    fun `legacy text block normalized to v3 library`() {
-        val parsed = codec.parse(
-            """
-            BV1GJ411x7h7 某专辑
-              00:00 第一首
-              01:30 第二首
-            """.trimIndent(),
-        )
-        assertEquals(ArchiveKind.LIBRARY, parsed.archive.kind)
-        val album = parsed.archive.albums.single()
-        assertEquals("bilibili:BV1GJ411x7h7#1", album.albumKey)
-        assertEquals(2, album.segments?.size)
-    }
-
-    @Test
-    fun `legacy batch without segments keeps segments unspecified`() {
-        val album = codec.parse("BV1GJ411x7h7 某专辑").archive.albums.single()
-        assertNull(album.segments)
+    fun `legacy batch inputs are rejected before archive preview`() {
+        for (text in listOf(
+            "BV1GJ411x7h7 某专辑\n  00:00 第一首",
+            "BV1GJ411x7h7,专辑,歌手,00:00,第一首",
+            """[{"bvid":"BV1GJ411x7h7"}]""",
+            "BV1GJ411x7h7",
+        )) {
+            val error = runCatching { codec.parse(text) }.exceptionOrNull()
+            assertTrue(error is ArchiveFormatException && error.message.orEmpty().contains("无法识别归档"))
+        }
     }
 
     @Test
