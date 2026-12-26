@@ -1,11 +1,13 @@
-# 项目现状与交接（v0.114.4）
+# 项目现状与交接（v0.114.5）
 
-> 最后更新：2026-12-26 · 开发版本 v0.114.4。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-26 · 开发版本 v0.114.5。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
 
-本地验证版统一队列准备和起播决策，见 [实验对比](PLAYBACK_EXPERIMENT.md) 与 [书签提交与定位](QUEUE_SESSIONS.md#书签提交与定位)。
+本地验证版精简登录、备份、归档和歌词来源切换，统一响度参数范围。详见 [第一阶段计划与验收](SIMPLIFICATION_B1.md)。
+
+v0.114.4 统一队列准备和起播决策，见 [实验对比](PLAYBACK_EXPERIMENT.md) 与 [书签提交与定位](QUEUE_SESSIONS.md#书签提交与定位)。
 
 [多播放会话](QUEUE_SESSIONS.md)支持 10 个独立队列。播放页左侧横滑封面，点按切换，长按移除。专辑详情的单按钮随播放状态切换。点播放器顶部艺术家或专辑名，收起后打开当前曲目对应的详情。歌单与单张专辑里的同一首歌分别记忆进度。
 
