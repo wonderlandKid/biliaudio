@@ -148,3 +148,7 @@ GET https://api.bilibili.com/x/web-interface/wbi/search/type?search_type=video&k
 仅在 BV、链接或搜索导入预览时请求一次 `GET /x/player/v2?bvid=…&cid=…`，网络超时 3 秒。取 `data.view_points` 中 `type=2` 的章节，按 `from`（秒）排序，`content` 作为曲名。至少两章，起点不能重复或越界。结束位置沿用分割点规则。请求失败、解析异常或文本回读不一致时不自动填入。批量导入、刷新已有专辑和播放均不发起该请求。
 
 样例 `BV1GV411M7oL`（cid 1182196950）共 8 章，测试样例只保存章节字段。
+
+## 网易云专辑封面
+
+用户提交关键词后请求 `https://music.163.com/api/search/get`，参数 s 为关键词，type=10，limit=20。使用独立封面客户端，不附带 B 站登录信息。读取 result.albums 的 picUrl，艺术家兼容 artists 数组或 artist 对象。图片限定网易云音乐 CDN，统一使用 HTTPS，缩略图请求 240px，选中后请求 1080px，下载上限 8 MiB。网站接口可能调整，搜索失败仍可从相册选图。

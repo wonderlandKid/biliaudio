@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import com.wonderlandkid.biliaudio.data.repository.CoverCandidate
+import com.wonderlandkid.biliaudio.ui.rememberAppContainer
+import com.wonderlandkid.biliaudio.util.Diag
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
@@ -51,15 +59,15 @@ import kotlinx.coroutines.withContext
 
 /** 一次封面选择的结果（由调用方负责保存到数据库 / 文件）。 */
 sealed interface CoverPick {
-    /** 相册图片，已读取为 [bytes] 以便直接压缩保存。 */
-    data class LocalImage(val uri: Uri, val bytes: ByteArray) : CoverPick
+    /** 相册和搜索结果共用同一份预览和保存数据。 */
+    class Image(val bytes: ByteArray) : CoverPick
 
     /** 恢复 B 站原始封面（清空自定义封面）。 */
     data object RestoreBilibili : CoverPick
 }
 
 /**
- * 共享封面选择弹层（导入/专辑详情复用）：预览当前封面，支持相册选图和恢复 B 站封面。
+ * 共享封面选择弹层（导入/专辑详情复用）：预览当前封面，支持网易云搜索、相册选图和恢复 B 站封面。
  * 只负责选择不写库，结果经 [onPick] 交给调用方保存并关闭。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,6 +75,7 @@ sealed interface CoverPick {
 fun CoverPickerSheet(
     visible: Boolean,
     title: String,
+    initialQuery: String,
     currentCoverModel: Any?,
     allowRestoreBilibili: Boolean,
     onDismiss: () -> Unit,
@@ -76,27 +85,48 @@ fun CoverPickerSheet(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var isReadingLocal by remember { mutableStateOf(false) }
-    var localError by remember { mutableStateOf<String?>(null) }
+    val covers = rememberAppContainer().albumCoverRepository
+    val focus = LocalFocusManager.current
+    var query by remember(initialQuery) { mutableStateOf(initialQuery) }
+    var results by remember { mutableStateOf<List<CoverCandidate>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
 
-    // 从相册选择：读取图片字节后回调 LocalImage（最多 12MB，避免 OOM）
-    val photoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        isReadingLocal = true
-        localError = null
+    fun runTask(action: String, task: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        focus.clearFocus()
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching { readUriBytes(context, uri, MAX_LOCAL_IMAGE_BYTES) }
+            try {
+                task()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Diag.log("Cover", "$action failed type=${e.javaClass.simpleName}")
+                error = "${action}失败，请重试"
+            } finally {
+                busy = false
             }
-            isReadingLocal = false
-            val bytes = result.getOrNull()
-            if (bytes != null && bytes.isNotEmpty()) {
-                onPick(CoverPick.LocalImage(uri = uri, bytes = bytes))
-            } else {
-                localError = "读取图片失败：${result.exceptionOrNull()?.message ?: "未知错误"}"
-            }
+        }
+    }
+
+    fun search() {
+        val keyword = query.trim()
+        if (keyword.isEmpty()) return
+        runTask("搜索封面") {
+            results = null
+            val matches = covers.searchCovers(keyword)
+            if (query.trim() == keyword) results = matches
+            Diag.log("Cover", "search results=${matches.size}")
+        }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) runTask("读取图片") {
+            val bytes = withContext(Dispatchers.IO) { readUriBytes(context, uri, MAX_LOCAL_IMAGE_BYTES) }
+            check(bytes.isNotEmpty())
+            onPick(CoverPick.Image(bytes))
         }
     }
 
@@ -124,44 +154,70 @@ fun CoverPickerSheet(
                 onDismiss = onDismiss,
             )
             Spacer(Modifier.height(Spacing.lg))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SearchField(
+                    query = query,
+                    onQueryChange = {
+                        query = it
+                        results = null
+                        error = null
+                    },
+                    modifier = Modifier.weight(1f),
+                    placeholder = "专辑名或艺术家",
+                    onSearch = ::search,
+                )
+                TextButton(onClick = ::search, enabled = !busy && query.isNotBlank()) {
+                    Text("搜索")
+                }
+            }
+            if (busy) {
+                CircularProgressIndicator(Modifier.padding(Spacing.sm).size(24.dp), strokeWidth = 2.dp)
+            }
+            error?.let { CoverPickerError(it) }
+            results?.let { matches ->
+                if (matches.isEmpty()) {
+                    Text("没有找到封面，试试只搜专辑名", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                    ) {
+                        items(matches, key = { it.imageUrl }) { album ->
+                            Column(Modifier.width(120.dp).clickable(enabled = !busy) {
+                                runTask("下载封面") {
+                                    val bytes = checkNotNull(covers.fetchCoverBytes(album.imageUrl))
+                                    onPick(CoverPick.Image(bytes))
+                                }
+                            }) {
+                                CoverImage(album.thumbnailUrl, Modifier.size(120.dp))
+                                Text(album.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelLarge)
+                                Text(album.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(Spacing.md))
             Button(
-                onClick = {
-                    localError = null
-                    photoPicker.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                enabled = !isReadingLocal,
+                onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                enabled = !busy,
                 shape = RoundedCornerShape(16.dp),
             ) {
-                if (isReadingLocal) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text("读取图片中…")
-                } else {
-                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text("从相册选择")
-                }
+                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(Spacing.sm))
+                Text("从相册选择")
             }
             if (allowRestoreBilibili) {
                 TextButton(
                     onClick = { onPick(CoverPick.RestoreBilibili) },
+                    enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("恢复 B 站原始封面")
                 }
-            }
-            localError?.let { error ->
-                Spacer(Modifier.height(Spacing.sm))
-                CoverPickerError(message = error)
             }
             Spacer(Modifier.height(Spacing.lg))
             Text(
@@ -179,7 +235,7 @@ private fun CoverPickerIntro(title: String, currentCoverModel: Any?, onDismiss: 
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "从相册选择图片作为新封面",
+                "搜索网易云专辑封面，或从相册选择",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -199,7 +255,7 @@ private fun CoverPickerIntro(title: String, currentCoverModel: Any?, onDismiss: 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                if (currentCoverModel == null) "暂无封面" else "选择新封面后，确认导入 / 保存才会生效",
+                if (currentCoverModel == null) "暂无封面" else "点选搜索结果即可使用该封面",
                 style = MaterialTheme.typography.bodyMedium,
             )
         }

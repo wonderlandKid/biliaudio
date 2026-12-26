@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.player
 
 import com.wonderlandkid.biliaudio.data.net.BiliConstants
+import com.wonderlandkid.biliaudio.data.net.coverReferer
 import java.util.concurrent.TimeUnit
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -19,7 +20,7 @@ internal object MediaHttp {
     val mediaHeadersInterceptor: Interceptor = Interceptor { chain ->
         val request = chain.request().newBuilder()
             .header("User-Agent", BiliConstants.USER_AGENT)
-            .header("Referer", BiliConstants.REFERER)
+            .header("Referer", coverReferer(chain.request().url.host))
             .build()
         chain.proceed(request)
     }

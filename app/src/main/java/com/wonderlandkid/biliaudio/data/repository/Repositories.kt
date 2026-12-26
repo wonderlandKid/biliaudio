@@ -56,8 +56,12 @@ interface AlbumRepository {
     suspend fun importAlbum(request: AlbumImportRequest): ImportResult
 }
 
-/** 远程封面下载 + 封面文件存取。 */
+data class CoverCandidate(val title: String, val artist: String, val thumbnailUrl: String, val imageUrl: String)
+
+/** 专辑封面搜索、下载与保存。 */
 interface AlbumCoverRepository {
+    suspend fun searchCovers(query: String): List<CoverCandidate>
+
     /** 下载远程封面图片字节（用于导出 B 站原始封面等）；失败返回 null。 */
     suspend fun fetchCoverBytes(url: String): ByteArray?
 

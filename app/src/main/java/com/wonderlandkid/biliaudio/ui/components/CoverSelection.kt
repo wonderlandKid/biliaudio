@@ -15,7 +15,7 @@ internal suspend fun applyCoverSelection(
     if (pick == null) return null
     return try {
         val bytes = when (pick) {
-            is CoverPick.LocalImage -> pick.bytes
+            is CoverPick.Image -> pick.bytes
             CoverPick.RestoreBilibili -> null
         }
         check(albumCoverRepository.replaceCover(albumRepository, albumId, bytes)) { "封面图片保存失败" }

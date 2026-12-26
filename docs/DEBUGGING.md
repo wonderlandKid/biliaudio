@@ -105,8 +105,9 @@
 
 ## 2.1 自定义封面相关
 
-- 换封面流程：导入预览/专辑详情 → 换封面 → 相册选择 / 恢复 B 站原始封面。
+- 换封面流程：导入预览/专辑详情 → 换封面 → 网易云搜索 / 相册选择 / 恢复 B 站原始封面。搜索无结果可去掉 UP 主名，只搜专辑标题。
 - 日志（tag `Cover`）：
+  - `search results=N` 为候选数，失败只记操作和异常类型，不记查询词。
   - `cover download bytes=N`：图片下载；失败会记录异常；
   - `save cover album=X bytes=N path=..jpg`：解码压缩保存到 `files/covers/`；
   - `update album=X cover=<bilibili>`：恢复 B 站封面（本地文件路径被清空）。

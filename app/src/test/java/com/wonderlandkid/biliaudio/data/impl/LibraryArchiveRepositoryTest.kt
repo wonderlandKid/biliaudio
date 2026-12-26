@@ -18,6 +18,7 @@ import com.wonderlandkid.biliaudio.data.model.LibraryArchive
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
+import com.wonderlandkid.biliaudio.data.repository.CoverCandidate
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
@@ -71,15 +72,18 @@ class LibraryArchiveRepositoryTest {
     }
 
     @Test
-    fun `single album export and import keeps segments`() = runBlocking {
+    fun `single album export and import keeps segments and custom cover`() = runBlocking {
         val fakes = fakes()
-        val albumId = fakes.seed()
+        val albumId = fakes.seedWithCover()
+        val original = File(fakes.albumRepo.albumsFlow.value.single().coverLocalPath!!).readBytes()
         val json = fakes.repository.exportAlbumJson(albumId)!!
         fakes.albumRepo.clear()
         val report = fakes.repository.importArchive(json, ArchiveImportMode.MERGE)
         assertEquals(1, report.createdCount)
         val album = fakes.albumRepo.albumsFlow.value.single()
         assertEquals(2, fakes.albumRepo.allTracks(album.id).size)
+        assertEquals(fakes.cover.fixedPath, album.coverLocalPath)
+        assertTrue(original.contentEquals(fakes.cover.saved.single()))
         val parsed = LibraryArchiveCodec().parse(json)
         assertEquals(ArchiveKind.ALBUM, parsed.kind)
     }
@@ -366,6 +370,7 @@ class LibraryArchiveRepositoryTest {
     private class FakeAlbumCoverRepository : AlbumCoverRepository {
         val saved = mutableListOf<ByteArray>()
         val fixedPath = "/fake/covers/album-cover.jpg"
+        override suspend fun searchCovers(query: String) = emptyList<CoverCandidate>()
         override suspend fun fetchCoverBytes(url: String): ByteArray? = null
         override suspend fun saveAlbumCover(albumId: Long, bytes: ByteArray): String? {
             saved += bytes

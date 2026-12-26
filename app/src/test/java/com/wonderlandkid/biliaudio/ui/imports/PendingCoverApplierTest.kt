@@ -7,6 +7,7 @@ import com.wonderlandkid.biliaudio.data.model.ImportResult
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
+import com.wonderlandkid.biliaudio.data.repository.CoverCandidate
 import com.wonderlandkid.biliaudio.data.repository.replaceCover
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
@@ -22,12 +23,16 @@ import org.junit.Test
 class PendingCoverApplierTest {
 
     @Test
-    fun `本地封面保存后写入专辑`() = runTest {
+    fun `相册或网络图片先预览再保存同一份数据`() = runTest {
         val covers = FakeAlbumCoverRepository()
         val albums = FakeAlbumRepository()
         val bytes = byteArrayOf(1, 2, 3)
 
-        assertTrue(covers.replaceCover(albums, 7L, bytes))
+        val pick = CoverPick.Image(bytes)
+        val draft = VideoImportState(pendingCover = pick)
+        assertTrue(draft.pendingCoverModel === bytes)
+        assertTrue(covers.saved.isEmpty())
+        assertNull(applyCoverSelection(7L, draft.pendingCover, covers, albums))
 
         assertEquals(1, covers.saved.size)
         assertEquals(7L, covers.saved.single().first)
@@ -107,6 +112,7 @@ class PendingCoverApplierTest {
     ) : AlbumCoverRepository {
         val saved = mutableListOf<Pair<Long, ByteArray>>()
 
+        override suspend fun searchCovers(query: String) = emptyList<CoverCandidate>()
         override suspend fun fetchCoverBytes(url: String): ByteArray? = null
 
         override suspend fun saveAlbumCover(albumId: Long, bytes: ByteArray): String? {

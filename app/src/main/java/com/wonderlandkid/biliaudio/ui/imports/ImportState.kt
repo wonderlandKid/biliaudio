@@ -63,7 +63,7 @@ data class VideoImportState(
     /** 预览当前应展示的封面数据（优先待应用封面，否则 B 站封面） */
     val pendingCoverModel: Any?
         get() = when (val pick = pendingCover) {
-            is CoverPick.LocalImage -> pick.uri
+            is CoverPick.Image -> pick.bytes
             CoverPick.RestoreBilibili -> null
             null -> info?.coverUrl
         }

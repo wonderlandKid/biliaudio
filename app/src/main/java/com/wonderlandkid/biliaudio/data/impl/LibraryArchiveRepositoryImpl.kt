@@ -24,6 +24,7 @@ import com.wonderlandkid.biliaudio.data.model.LibraryArchive
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.net.BiliUrlParser
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
+import com.wonderlandkid.biliaudio.data.repository.CoverCandidate
 import com.wonderlandkid.biliaudio.data.repository.replaceCover
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
@@ -562,6 +563,7 @@ private const val MAX_COVER_BYTES = 2 * 1024 * 1024
 
 /** 无封面仓库：用于不关心封面的测试/纯数据场景。 */
 internal object NoopAlbumCoverRepository : AlbumCoverRepository {
+    override suspend fun searchCovers(query: String) = emptyList<CoverCandidate>()
     override suspend fun fetchCoverBytes(url: String): ByteArray? = null
     override suspend fun saveAlbumCover(albumId: Long, bytes: ByteArray): String? = null
     override fun deleteAlbumCoverFile(path: String?) = Unit

@@ -13,13 +13,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
-import okhttp3.Headers
+import com.wonderlandkid.biliaudio.data.net.coverReferer
+import com.wonderlandkid.biliaudio.data.net.searchNetEaseCovers
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
  * 专辑封面仓库实现：
- * - 远程封面：按 URL 下载图片（用于导出 B 站原始封面）；
+ * - 远程封面：按 URL 下载图片（B 站原图及网易云候选）；
  * - 封面文件：解码图片 → 缩放（长边 ≤1080）→ 压缩 JPEG(88) 存到 `files/covers/album-<id>-<随机后缀>.jpg`；
  * - 新文件独立写入，旧封面由专辑仓库在数据库提交后清理。
  */
@@ -28,6 +30,8 @@ class AlbumCoverRepositoryImpl(context: Context) : AlbumCoverRepository {
     private val appContext = context.applicationContext
     private val coversDir: File = File(appContext.filesDir, "covers")
     private val client = defaultClient()
+
+    override suspend fun searchCovers(query: String) = client.searchNetEaseCovers(query)
 
     override suspend fun fetchCoverBytes(url: String): ByteArray? =
         runCatching { fetchImage(url) }
@@ -40,9 +44,12 @@ class AlbumCoverRepositoryImpl(context: Context) : AlbumCoverRepository {
 
     private suspend fun fetchImage(url: String): ByteArray? = withContext(Dispatchers.IO) {
         if (url.isBlank()) return@withContext null
+        val image = normalizeImageUrl(url).toHttpUrl()
         val request = Request.Builder()
-            .url(normalizeImageUrl(url))
-            .headers(IMAGE_HEADERS)
+            .url(image)
+            .header("Referer", coverReferer(image.host))
+            .header("User-Agent", BiliConstants.USER_AGENT)
+            .header("Accept", "image/*")
             .get()
             .build()
         client.newCall(request).execute().use { response ->
@@ -108,12 +115,6 @@ class AlbumCoverRepositoryImpl(context: Context) : AlbumCoverRepository {
         const val TAG = "Cover"
         const val MAX_EDGE_PX = 1080
         const val MAX_IMAGE_BYTES = 8 * 1024 * 1024
-
-        val IMAGE_HEADERS: Headers = Headers.Builder()
-            .add("User-Agent", BiliConstants.USER_AGENT)
-            .add("Referer", BiliConstants.REFERER)
-            .add("Accept", "image/*")
-            .build()
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
