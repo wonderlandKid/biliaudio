@@ -25,15 +25,11 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +66,6 @@ sealed interface CoverPick {
  * 共享封面选择弹层（导入/专辑详情复用）：预览当前封面，支持网易云搜索、相册选图和恢复 B 站封面。
  * 只负责选择不写库，结果经 [onPick] 交给调用方保存并关闭。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CoverPickerSheet(
     visible: Boolean,
@@ -130,16 +125,7 @@ fun CoverPickerSheet(
         }
     }
 
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = null,
-    ) {
+    BiliBottomSheet(onDismiss, MaterialTheme.colorScheme.surface) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -175,27 +161,10 @@ fun CoverPickerSheet(
             }
             error?.let { CoverPickerError(it) }
             results?.let { matches ->
-                if (matches.isEmpty()) {
-                    Text("没有找到封面，试试只搜专辑名", style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.sm),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                    ) {
-                        items(matches, key = { it.imageUrl }) { album ->
-                            Column(Modifier.width(120.dp).clickable(enabled = !busy) {
-                                runTask("下载封面") {
-                                    val bytes = checkNotNull(covers.fetchCoverBytes(album.imageUrl))
-                                    onPick(CoverPick.Image(bytes))
-                                }
-                            }) {
-                                CoverImage(album.thumbnailUrl, Modifier.size(120.dp))
-                                Text(album.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.labelLarge)
-                                Text(album.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
+                CoverResults(matches, busy) { album ->
+                    runTask("下载封面") {
+                        val bytes = checkNotNull(covers.fetchCoverBytes(album.imageUrl))
+                        onPick(CoverPick.Image(bytes))
                     }
                 }
             }
@@ -225,6 +194,28 @@ fun CoverPickerSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
             )
+        }
+    }
+}
+
+@Composable
+private fun CoverResults(matches: List<CoverCandidate>, busy: Boolean, select: (CoverCandidate) -> Unit) {
+    if (matches.isEmpty()) {
+        Text("没有找到封面，试试只搜专辑名", style = MaterialTheme.typography.bodyMedium)
+        return
+    }
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        items(matches, key = { it.imageUrl }) { album ->
+            Column(Modifier.width(120.dp).clickable(enabled = !busy) { select(album) }) {
+                CoverImage(album.thumbnailUrl, Modifier.size(120.dp))
+                Text(album.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelLarge)
+                Text(album.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

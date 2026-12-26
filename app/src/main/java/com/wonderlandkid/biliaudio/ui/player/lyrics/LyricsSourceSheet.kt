@@ -24,14 +24,10 @@ import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.wonderlandkid.biliaudio.ui.components.BiliBottomSheet
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.player.lyrics.LyricsUiState
@@ -61,7 +58,6 @@ import com.wonderlandkid.biliaudio.util.TimeUtils
  *
  * 视觉保持本项目扁平 Material 3（列表项用 MaterialTheme 排版，不新增卡片组件）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LyricsSourceSheet(
     state: LyricsUiState,
@@ -79,15 +75,7 @@ internal fun LyricsSourceSheet(
         state.candidates.filter { it.id == state.selectedCandidateId || it.id == state.recommendedCandidateId }
             .ifEmpty { state.candidates.take(1) }
     }
-    val sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-            dragHandle = null,
-    ) {
+    BiliBottomSheet(onDismiss) {
         Column(modifier = Modifier.fillMaxWidth()) {
             LyricsSourceHeader(state = state)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))

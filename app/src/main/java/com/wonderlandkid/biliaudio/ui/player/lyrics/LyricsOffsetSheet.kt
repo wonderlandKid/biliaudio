@@ -12,19 +12,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import com.wonderlandkid.biliaudio.ui.components.BiliBottomSheet
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 /**
@@ -33,7 +30,6 @@ import com.wonderlandkid.biliaudio.ui.theme.Spacing
  * 调整立即生效并持久化到本机歌词快照（[com.wonderlandkid.biliaudio.player.lyrics.CurrentLyricsSession.adjustOffset]）。
  * 约定：正数 = 歌词提前显示；网络歌词常见需要 +0.1s ~ +0.5s 微调。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LyricsOffsetSheet(
     delayMs: Long,
@@ -41,15 +37,7 @@ internal fun LyricsOffsetSheet(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-            dragHandle = null,
-    ) {
+    BiliBottomSheet(onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
