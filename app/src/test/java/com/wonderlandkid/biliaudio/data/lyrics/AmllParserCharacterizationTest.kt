@@ -148,6 +148,20 @@ class AmllParserCharacterizationTest {
     }
 
     @Test
+    fun plainTimedLinePrefersChineseEvenWhenEnglishComesFirst() {
+        val xml = """
+            <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+                <body><p begin="1" end="2">Bonjour
+                    <span ttm:role="x-translation" xml:lang="en">Hello</span>
+                    <span ttm:role="x-translation" xml:lang="zh-Hans">你好</span>
+                </p></body>
+            </tt>
+        """.trimIndent()
+        val line = AmllParser.parse(xml).single() as LyricItem.NormalLyric
+        assertEquals("你好", line.preferredTranslation())
+    }
+
+    @Test
     fun rubyWithoutTiming_fallsBackToPlainText() {
         val content = """
             <tt xmlns="http://www.w3.org/ns/ttml"

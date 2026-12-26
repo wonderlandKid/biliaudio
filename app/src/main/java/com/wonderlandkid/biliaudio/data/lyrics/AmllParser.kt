@@ -271,6 +271,7 @@ private fun parseLine(
             translation = translations.firstOrNull()?.content,
             time = start,
             key = lineKey,
+            translationVariants = translations,
         )
     }
 
