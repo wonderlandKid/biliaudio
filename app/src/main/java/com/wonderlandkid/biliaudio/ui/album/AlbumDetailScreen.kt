@@ -93,9 +93,9 @@ fun AlbumDetailScreen(
     ) { uri ->
         if (uri != null) viewModel.saveCoverTo(uri)
     }
-    // 导出专辑文件：系统文件选择器（CreateDocument，默认文件名 <专辑名>-biliaudio.json）
+    // 导出专辑 ZIP：系统文件选择器（CreateDocument，默认文件名 <专辑名>-biliaudio.zip）
     val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json"),
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
         if (uri != null) viewModel.exportAlbumTo(uri)
     }
@@ -346,7 +346,7 @@ private fun RowScope.AlbumDetailActions(
         )
         if (!isLocalAlbum) {
             BiliActionMenuItem(
-                label = "导出专辑文件",
+                label = "导出专辑 ZIP",
                 icon = Icons.Rounded.FileDownload,
                 enabled = menuEnabled && !state.isExporting,
                 onClick = actions.onExport,
@@ -405,7 +405,7 @@ private val ILLEGAL_FILE_NAME_CHARS = Regex("""[\\/:*?"<>|\u0000-\u001F]""")
 private val FILE_NAME_WHITESPACE = Regex("""\s+""")
 
 /**
- * 生成 SAF 默认文件名：`<安全化专辑名>-biliaudio.json`。
+ * 生成 SAF 默认文件名：`<安全化专辑名>-biliaudio.zip`。
  *
  * 去掉文件系统非法字符、压缩空白，标题部分最长 [MAX_EXPORT_TITLE_LENGTH] 个字符；
  * 标题为空时回退为 "album"。
@@ -419,7 +419,7 @@ private fun buildExportFileName(albumTitle: String): String {
         .take(MAX_EXPORT_TITLE_LENGTH)
         .trim()
         .ifBlank { "album" }
-    return "$sanitized-biliaudio.json"
+    return "$sanitized-biliaudio.zip"
 }
 
 /** 保存封面时的文件名：去掉文件系统非法字符。 */

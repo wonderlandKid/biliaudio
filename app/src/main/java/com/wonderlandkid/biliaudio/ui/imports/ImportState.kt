@@ -4,6 +4,8 @@ import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter
 import com.wonderlandkid.biliaudio.data.impl.SplitTextParser
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportReport
+import com.wonderlandkid.biliaudio.data.model.ArchiveKind
+import com.wonderlandkid.biliaudio.data.model.ArchiveTreeEntry
 import com.wonderlandkid.biliaudio.data.model.ArchivePreview
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
@@ -15,7 +17,7 @@ import com.wonderlandkid.biliaudio.ui.components.CoverPick
 enum class ImportTab(val label: String) {
     BV("BV 号"),
 
-    /** 「归档」：专辑或分割点分享 JSON。 */
+    /** 「归档」：专辑或音乐库 ZIP。 */
     SEARCH("搜索"),
     BATCH("归档"),
     LOCAL("本地"),
@@ -95,14 +97,13 @@ data class VideoImportState(
 /**
  * 「归档」Tab 状态。
  *
- * 流程：输入文本 / 选择文件 → 选导入模式 → 解析预览（不写库，展示计划动作）
+ * 流程：选择 ZIP → 选导入模式 → 解析预览（不写库，展示计划动作）
  * → 开始导入 → 逐条结果报告。
  */
 data class ArchiveImportState(
     /** 导入模式，默认合并导入 */
     val mode: ArchiveImportMode = ArchiveImportMode.MERGE,
-    /** 粘贴或从文件读取的归档文本 */
-    val text: String = "",
+    val entries: List<ArchiveTreeEntry> = emptyList(),
     /** 从文件读取时的文件名（仅展示用） */
     val fileName: String? = null,
     val task: ArchiveTask? = null,
@@ -113,8 +114,9 @@ data class ArchiveImportState(
     val importError: String? = null,
 ) {
     val busy get() = task != null
-    val canPreview get() = !busy && text.isNotBlank()
+    val canPreview get() = !busy && entries.isNotEmpty()
     val canImport get() = canPreview && preview != null && previewError == null
+    val canReplace get() = canImport && mode == ArchiveImportMode.MERGE && preview?.kind == ArchiveKind.LIBRARY
 }
 
 enum class ArchiveTask { READ, PREVIEW, IMPORT }

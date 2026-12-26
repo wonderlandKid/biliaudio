@@ -9,6 +9,11 @@ import com.wonderlandkid.biliaudio.data.model.ArchiveAlbum
 import com.wonderlandkid.biliaudio.data.model.ArchiveFormatException
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.ArchiveKind
+import com.wonderlandkid.biliaudio.data.model.ArchiveZip
+import com.wonderlandkid.biliaudio.data.model.ArchiveTreeEntry
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.model.BiliPage
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
@@ -38,11 +43,73 @@ import java.util.UUID
 
 class LibraryArchiveRepositoryTest {
 
+    private fun roundTrip(entries: List<ArchiveTreeEntry>, cache: File): List<ArchiveTreeEntry> {
+        val output = ByteArrayOutputStream()
+        ArchiveZip.write(output, entries)
+        return ArchiveZip.read(output.toByteArray().inputStream(), cache)
+    }
+
+    @Test
+    fun `ZIP rejects a corrupt stored album even with an intact central directory`() {
+        val cache = kotlin.io.path.createTempDirectory().toFile()
+        val data = "album-payload".toByteArray()
+        val out = ByteArrayOutputStream()
+        val payloadOffset = ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("album.json").apply {
+                method = ZipEntry.STORED
+                size = data.size.toLong()
+                crc = java.util.zip.CRC32().apply { update(data) }.value
+            })
+            val offset = out.size()
+            zip.write(data)
+            offset
+        }
+        val bytes = out.toByteArray()
+        assertTrue(data.contentEquals(bytes.copyOfRange(payloadOffset, payloadOffset + data.size)))
+        bytes[payloadOffset] = 0
+        try {
+            val error = runCatching { ArchiveZip.read(bytes.inputStream(), cache) }.exceptionOrNull()
+            assertTrue(error is ArchiveFormatException && error.message == "ZIP 文件校验失败")
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `invalid archives fail before import and remove temporary files`() {
+        val cache = kotlin.io.path.createTempDirectory().toFile()
+        fun zip(vararg paths: String): ByteArray {
+            val output = ByteArrayOutputStream()
+            ZipOutputStream(output).use { stream ->
+                paths.forEach { path ->
+                    stream.putNextEntry(ZipEntry(path))
+                    stream.write(123)
+                    stream.closeEntry()
+                }
+            }
+            return output.toByteArray()
+        }
+        try {
+            val valid = zip("album.json")
+            for (bytes in listOf(
+                "{}".toByteArray(), valid.copyOf(valid.size - 10), zip("../album.json"),
+                zip("album.json", "library.json"), zip("manifest.json"),
+                zip("manifest.json", "library.json", "covers/../../other"),
+            )) {
+                val error = runCatching { ArchiveZip.read(bytes.inputStream(), cache) }.exceptionOrNull()
+                assertTrue(error is ArchiveFormatException)
+                assertTrue(cache.listFiles()!!.isEmpty())
+            }
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
     @Test
     fun `bundle export splits files and excludes inline cover`() = runBlocking {
         val fakes = fakes()
-        val root = fakes.seedWithCover()
-        val entries = fakes.repository.exportTreeEntries()
+        fakes.seedWithCover()
+        val entries = roundTrip(fakes.repository.exportTreeEntries(), fakes.backupDir)
         val paths = entries.map { it.relativePath }
         assertTrue(paths.contains("manifest.json"))
         assertTrue(paths.contains("library.json"))
@@ -62,8 +129,11 @@ class LibraryArchiveRepositoryTest {
     fun `bundle merge creates album with tracks`() = runBlocking {
         val fakes = fakes()
         fakes.seed()
-        val entries = fakes.repository.exportTreeEntries()
+        val entries = roundTrip(fakes.repository.exportTreeEntries(), fakes.backupDir)
         fakes.albumRepo.clear()
+        val preview = fakes.repository.previewEntries(entries, ArchiveImportMode.MERGE)
+        assertEquals(ArchiveKind.LIBRARY, preview.kind)
+        assertTrue(fakes.albumRepo.albumsFlow.value.isEmpty())
         val report = fakes.repository.importTreeEntries(entries, ArchiveImportMode.MERGE)
         assertEquals(1, report.createdCount)
         val album = fakes.albumRepo.albumsFlow.value.single()
@@ -78,7 +148,9 @@ class LibraryArchiveRepositoryTest {
         val original = File(fakes.albumRepo.albumsFlow.value.single().coverLocalPath!!).readBytes()
         val json = fakes.repository.exportAlbumJson(albumId)!!
         fakes.albumRepo.clear()
-        val report = fakes.repository.importArchive(json, ArchiveImportMode.MERGE)
+        val entries = roundTrip(ArchiveZip.album(json), fakes.backupDir)
+        assertEquals(ArchiveKind.ALBUM, fakes.repository.previewEntries(entries, ArchiveImportMode.MERGE).kind)
+        val report = fakes.repository.importTreeEntries(entries, ArchiveImportMode.MERGE)
         assertEquals(1, report.createdCount)
         val album = fakes.albumRepo.albumsFlow.value.single()
         assertEquals(2, fakes.albumRepo.allTracks(album.id).size)
@@ -197,7 +269,8 @@ class LibraryArchiveRepositoryTest {
         val fakes = fakes()
         val id = fakes.seed()
         val json = fakes.repository.exportAlbumJson(id)!!
-        val failure = runCatching { fakes.repository.importArchive(json, ArchiveImportMode.REPLACE) }
+        val entries = roundTrip(ArchiveZip.album(json), fakes.backupDir)
+        val failure = runCatching { fakes.repository.importTreeEntries(entries, ArchiveImportMode.REPLACE) }
         assertTrue(failure.exceptionOrNull() is ArchiveFormatException)
         assertEquals(id, fakes.albumRepo.albumsFlow.value.single().id)
     }

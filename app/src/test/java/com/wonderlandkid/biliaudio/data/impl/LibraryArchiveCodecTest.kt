@@ -167,13 +167,6 @@ class LibraryArchiveCodecTest {
     }
 
     @Test
-    fun `sample segment json is parseable`() {
-        val parsed = codec.parse(codec.sampleSegmentJson())
-        assertEquals(ArchiveKind.SEGMENTS, parsed.kind)
-        assertEquals(1, parsed.albums.size)
-    }
-
-    @Test
     fun `rejects invalid bvid and page mismatch`() {
         val error = runCatching {
             codec.parse("""{"format":"biliaudio-library","version":3,"albums":[{"bvid":"BVbad"}]}""")

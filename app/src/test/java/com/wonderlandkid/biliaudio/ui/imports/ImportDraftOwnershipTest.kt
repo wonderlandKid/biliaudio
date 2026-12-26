@@ -22,11 +22,15 @@ class ImportDraftOwnershipTest {
 
     @Test
     fun archiveTasksExcludeEachOtherAndRequirePreviewBeforeWriting() {
-        val draft = ArchiveImportState(text = "{}")
+        val draft = ArchiveImportState(entries = com.wonderlandkid.biliaudio.data.model.ArchiveZip.album("{}"))
         assertTrue(draft.canPreview)
         assertFalse(draft.canImport)
         val ready = draft.copy(preview = ArchivePreview(ArchiveKind.ALBUM, 1, 2, emptyList()))
         assertTrue(ready.canImport)
+        assertFalse(ready.canReplace)
+        val library = ready.copy(preview = ArchivePreview(ArchiveKind.LIBRARY, 1, 2, emptyList()))
+        assertTrue(library.canReplace)
+        assertFalse(library.copy(task = ArchiveTask.IMPORT).canReplace)
         assertFalse(ready.copy(previewError = "失败").canImport)
         for (task in ArchiveTask.entries) {
             val active = ready.copy(task = task)

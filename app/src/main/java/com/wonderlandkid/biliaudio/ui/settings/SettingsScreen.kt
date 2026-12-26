@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
@@ -137,9 +136,7 @@ fun SettingsScreen(
         }
         onPauseOrDispose { }
     }
-    val isExportingTree by viewModel.isExportingTree.collectAsStateWithLifecycle()
-    val isImportingTree by viewModel.isImportingTree.collectAsStateWithLifecycle()
-    val treeImportReport by viewModel.treeImportResult.collectAsStateWithLifecycle()
+    val isExportingZip by viewModel.isExportingZip.collectAsStateWithLifecycle()
 
     // 用户数据（歌单/统计）独立 JSON 备份：与音乐库归档完全分开
     val userDataExportLauncher = rememberLauncherForActivityResult(
@@ -149,22 +146,9 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) viewModel.importUserData(uri) }
 
-    // 目录归档：导出到文件夹 / 从文件夹导入（SAF 选择目录）
-    val treeExportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree(),
-    ) { uri ->
-        if (uri != null) viewModel.exportTreeToFolder(uri)
-    }
-    var pendingTreeImportUri by remember { mutableStateOf<Uri?>(null) }
-    var treeImportMode by remember { mutableStateOf(ArchiveImportMode.MERGE) }
-    val treeImportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree(),
-    ) { uri ->
-        if (uri != null) {
-            treeImportMode = ArchiveImportMode.MERGE
-            pendingTreeImportUri = uri
-        }
-    }
+    val zipExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri -> if (uri != null) viewModel.exportZip(uri) }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
@@ -245,12 +229,10 @@ fun SettingsScreen(
                 onOpenLyricsManagement = onOpenLyricsManagement,
             )
             settingsBackupSection(
-                isExportingTree = isExportingTree,
-                isImportingTree = isImportingTree,
+                isExportingZip = isExportingZip,
                 lastAutoBackupAt = lastAutoBackupAt,
-                onImportShareClick = onOpenBackupImport,
-                onExportTreeClick = { treeExportLauncher.launch(null) },
-                onImportTreeClick = { treeImportLauncher.launch(null) },
+                onExportZipClick = { zipExportLauncher.launch("biliaudio-library.zip") },
+                onImportZipClick = onOpenBackupImport,
                 onExportUserData = { userDataExportLauncher.launch(buildUserDataFileName()) },
                 onImportUserData = {
                     userDataImportLauncher.launch(
@@ -269,27 +251,6 @@ fun SettingsScreen(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
             bottomInset = Spacing.lg + LocalMiniPlayerContentInset.current,
-        )
-    }
-
-    val treeImportUri = pendingTreeImportUri
-    if (treeImportUri != null) {
-        TreeImportModeDialog(
-            mode = treeImportMode,
-            onModeChange = { treeImportMode = it },
-            onConfirm = {
-                pendingTreeImportUri = null
-                viewModel.importTreeFromFolder(treeImportUri, treeImportMode)
-            },
-            onDismiss = { pendingTreeImportUri = null },
-        )
-    }
-
-    val treeReport = treeImportReport
-    if (treeReport != null) {
-        TreeImportResultDialog(
-            report = treeReport,
-            onDismiss = viewModel::dismissTreeImportResult,
         )
     }
 

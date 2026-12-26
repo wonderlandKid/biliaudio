@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Save
@@ -35,12 +34,10 @@ import java.util.Date
 import java.util.Locale
 
 internal fun LazyListScope.settingsBackupSection(
-    isExportingTree: Boolean,
-    isImportingTree: Boolean,
+    isExportingZip: Boolean,
     lastAutoBackupAt: Long?,
-    onImportShareClick: () -> Unit,
-    onExportTreeClick: () -> Unit,
-    onImportTreeClick: () -> Unit,
+    onExportZipClick: () -> Unit,
+    onImportZipClick: () -> Unit,
     onExportUserData: () -> Unit,
     onImportUserData: () -> Unit,
 ) {
@@ -50,12 +47,10 @@ internal fun LazyListScope.settingsBackupSection(
     item(key = "backup_restore", contentType = "backup_restore") {
         SettingsPadded {
             BackupRestoreCard(
-                isExportingTree = isExportingTree,
-                isImportingTree = isImportingTree,
+                isExportingZip = isExportingZip,
                 lastAutoBackupAt = lastAutoBackupAt,
-                onImportShareClick = onImportShareClick,
-                onExportTreeClick = onExportTreeClick,
-                onImportTreeClick = onImportTreeClick,
+                onExportZipClick = onExportZipClick,
+                onImportZipClick = onImportZipClick,
             )
         }
     }
@@ -90,43 +85,31 @@ private fun BackupCard(
 /** 音乐库备份卡片：整库导出/恢复 + 单分享文件导入，动作行整行可点。 */
 @Composable
 internal fun BackupRestoreCard(
-    isExportingTree: Boolean,
-    isImportingTree: Boolean,
+    isExportingZip: Boolean,
     lastAutoBackupAt: Long?,
-    onImportShareClick: () -> Unit,
-    onExportTreeClick: () -> Unit,
-    onImportTreeClick: () -> Unit,
+    onExportZipClick: () -> Unit,
+    onImportZipClick: () -> Unit,
 ) {
-    val busy = isExportingTree || isImportingTree
     BackupCard(
         title = "音乐库备份",
         subtitle = "导出专辑、分曲、封面和设置，或从备份恢复",
     ) {
         SettingsActionRow(
             icon = Icons.Rounded.Save,
-            title = "导出到文件夹",
-            description = "选择目标文件夹，同名文件会覆盖",
-            enabled = !busy,
-            busy = isExportingTree,
+            title = "导出音乐库 ZIP",
+            description = "包含专辑播放次数与最近播放时间，不含本地专辑、音频和歌词",
+            enabled = !isExportingZip,
+            busy = isExportingZip,
             busyText = "导出中…",
-            onClick = onExportTreeClick,
+            onClick = onExportZipClick,
         )
         BiliGroupDivider()
         SettingsActionRow(
             icon = Icons.Rounded.FolderOpen,
-            title = "从备份文件夹恢复",
-            description = "选择本应用导出的备份文件夹",
-            enabled = !busy,
-            busy = isImportingTree,
-            busyText = "导入中…",
-            onClick = onImportTreeClick,
-        )
-        BiliGroupDivider()
-        SettingsActionRow(
-            icon = Icons.Rounded.FileUpload,
-            title = "导入分享文件",
-            description = "导入单专辑或分割点 JSON",
-            onClick = onImportShareClick,
+            title = "导入 ZIP",
+            description = "接收专辑或恢复音乐库，无需解压",
+            enabled = !isExportingZip,
+            onClick = onImportZipClick,
         )
         BiliGroupDivider()
         BiliGroupItem(

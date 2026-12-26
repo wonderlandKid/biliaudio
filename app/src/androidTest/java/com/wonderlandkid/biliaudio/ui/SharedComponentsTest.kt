@@ -20,10 +20,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.dp
-import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.ui.settings.LoudnessPage
 import com.wonderlandkid.biliaudio.ui.settings.LoudnessScreen
-import com.wonderlandkid.biliaudio.ui.settings.TreeImportModeDialog
+import com.wonderlandkid.biliaudio.ui.imports.ReplaceLibraryDialog
 import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
@@ -38,21 +37,15 @@ class SharedComponentsTest {
     val compose = createComposeRule()
 
     @Test
-    fun backupModeChangesRequireExplicitConfirmationAndExposeOverwriteWarning() {
-        var confirmed: ArchiveImportMode? = null
+    fun overwriteRequiresExplicitConfirmationAndShowsWarning() {
+        var confirmed = false
         compose.setContent {
-            var mode by remember { mutableStateOf(ArchiveImportMode.MERGE) }
-            MaterialTheme {
-                TreeImportModeDialog(mode, { mode = it }, { confirmed = mode }, {})
-            }
+            MaterialTheme { ReplaceLibraryDialog({ confirmed = true }, {}) }
         }
-        compose.onNodeWithText("覆盖全库").performScrollTo().performClick()
-        compose.onNodeWithText("覆盖会移除", substring = true).performScrollTo().assertIsDisplayed()
-        compose.runOnIdle { assertEquals(null, confirmed) }
-        compose.onNodeWithText("仅更新分割点").performScrollTo().performClick()
-        compose.onNodeWithText("覆盖会移除", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("开始恢复").performClick()
-        compose.runOnIdle { assertEquals(ArchiveImportMode.SEGMENTS_ONLY, confirmed) }
+        compose.onNodeWithText("覆盖会移除", substring = true).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(false, confirmed) }
+        compose.onNodeWithText("覆盖全库").performClick()
+        compose.runOnIdle { assertEquals(true, confirmed) }
     }
 
     @Test

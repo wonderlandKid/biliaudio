@@ -130,8 +130,8 @@ class UiArchitectureConsistencyTest {
     fun `settings single actions use the whole row`() {
         val settings = settingsSource()
         assertFalse("备份动作不应再在右侧放「选择文件夹」小按钮", settings.contains("Text(\"选择文件夹\")"))
-        assertTrue("导出动作应由整行触发", settings.contains("onClick = onExportTreeClick"))
-        assertTrue("恢复动作应由整行触发", settings.contains("onClick = onImportTreeClick"))
+        assertTrue("导出动作应由整行触发", settings.contains("onClick = onExportZipClick"))
+        assertTrue("恢复动作应由整行触发", settings.contains("onClick = onImportZipClick"))
         assertTrue("备份卡片使用「音乐库备份」标题", settings.contains("title = \"音乐库备份\""))
     }
 

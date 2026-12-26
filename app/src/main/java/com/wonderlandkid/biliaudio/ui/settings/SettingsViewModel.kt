@@ -2,13 +2,10 @@ package com.wonderlandkid.biliaudio.ui.settings
 
 import android.content.Context
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wonderlandkid.biliaudio.data.model.AppSettings
-import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
-import com.wonderlandkid.biliaudio.data.model.ArchiveImportReport
-import com.wonderlandkid.biliaudio.data.model.ArchiveTreeEntry
+import com.wonderlandkid.biliaudio.data.model.ArchiveZip
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.repository.AuthRepository
 import com.wonderlandkid.biliaudio.data.repository.AuthState
@@ -53,17 +50,9 @@ internal class SettingsViewModel(
     private val _lastAutoBackupAt = MutableStateFlow<Long?>(null)
     val lastAutoBackupAt: StateFlow<Long?> = _lastAutoBackupAt.asStateFlow()
 
-    /** 是否正在导出「目录形态归档」到文件夹。 */
-    private val _isExportingTree = MutableStateFlow(false)
-    val isExportingTree: StateFlow<Boolean> = _isExportingTree.asStateFlow()
-
-    /** 是否正在从文件夹导入「目录形态归档」。 */
-    private val _isImportingTree = MutableStateFlow(false)
-    val isImportingTree: StateFlow<Boolean> = _isImportingTree.asStateFlow()
-
-    /** 目录导入结果（非空时由页面弹窗展示统计与备份路径）。 */
-    private val _treeImportResult = MutableStateFlow<ArchiveImportReport?>(null)
-    val treeImportResult: StateFlow<ArchiveImportReport?> = _treeImportResult.asStateFlow()
+    /** 是否正在导出音乐库 ZIP。 */
+    private val _isExportingZip = MutableStateFlow(false)
+    val isExportingZip: StateFlow<Boolean> = _isExportingZip.asStateFlow()
 
     /** 一次性提示（退出登录 / 导出结果等）。 */
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -93,42 +82,14 @@ internal class SettingsViewModel(
         }
     }
 
-    fun exportTreeToFolder(treeUri: Uri) = launchBackup(
-        "export archive", "导出音乐库备份", _isExportingTree,
-    ) {
-        val fileCount = withContext(Dispatchers.IO) {
-            val root = backupDirectory(treeUri)
+    fun exportZip(uri: Uri) = launchBackup("export ZIP", "导出音乐库", _isExportingZip) {
+        withContext(Dispatchers.IO) {
             val entries = libraryArchiveRepository.exportTreeEntries()
-            if (entries.isEmpty()) throw IOException("当前音乐库为空，没有可导出的内容")
-            entries.forEach { entry ->
-                val segments = entry.relativePath.split('/').filter { it.isNotBlank() }
-                if (segments.isEmpty()) throw IOException("备份文件路径为空")
-                val dir = segments.dropLast(1).fold(root, ::ensureDirectory)
-                writeTreeEntry(dir, segments.last(), entry)
-            }
-            entries.size
+            val output = appContext.contentResolver.openOutputStream(uri, "wt")
+                ?: throw IOException("无法写入所选文件")
+            output.use { ArchiveZip.write(it, entries) }
         }
-        "已导出音乐库备份：$fileCount 个文件"
-    }
-
-    fun importTreeFromFolder(treeUri: Uri, mode: ArchiveImportMode) = launchBackup(
-        "import archive", "恢复音乐库", _isImportingTree,
-    ) {
-        val report = withContext(Dispatchers.IO) {
-            val entries = readTreeEntries(backupDirectory(treeUri))
-            if (entries.isEmpty()) {
-                throw IOException("所选文件夹中没有备份文件，请确认选中了「导出到文件夹」生成的备份文件夹")
-            }
-            libraryArchiveRepository.importTreeEntries(entries, mode)
-        }
-        _treeImportResult.value = report
-        refreshLastAutoBackup()
-        "恢复完成：新建 ${report.createdCount} / 更新 ${report.updatedCount} / " +
-            "分曲更新 ${report.segmentsUpdatedCount} / 跳过 ${report.skippedCount} / 失败 ${report.failedCount}"
-    }
-
-    fun dismissTreeImportResult() {
-        _treeImportResult.value = null
+        "已导出音乐库 ZIP，可直接发送给朋友"
     }
 
     fun exportUserData(uri: Uri) = launchBackup("export user data", "导出用户数据") {
@@ -172,62 +133,8 @@ internal class SettingsViewModel(
         }
     }
 
-    private fun backupDirectory(uri: Uri): DocumentFile =
-        DocumentFile.fromTreeUri(appContext, uri) ?: throw IOException("无法访问所选文件夹")
-
-    /** 在 SAF 目录下确保存在子目录，返回该目录。 */
-    private fun ensureDirectory(parent: DocumentFile, name: String): DocumentFile {
-        val existing = parent.findFile(name)
-        if (existing != null && existing.isDirectory) return existing
-        return parent.createDirectory(name)
-            ?: throw IOException("创建目录失败：$name")
-    }
-
-    /** 把归档条目写入 SAF 目录（同名文件覆盖内容）。 */
-    private fun writeTreeEntry(parent: DocumentFile, fileName: String, entry: ArchiveTreeEntry) {
-        val document = parent.findFile(fileName)?.takeIf { it.isFile }
-            ?: parent.createFile(entry.mimeType.ifBlank { "application/octet-stream" }, fileName)
-            ?: throw IOException("创建文件失败：$fileName")
-        val output = appContext.contentResolver.openOutputStream(document.uri)
-            ?: throw IOException("无法写入文件：$fileName")
-        output.use { stream ->
-            stream.write(entry.bytes)
-            stream.flush()
-        }
-    }
-
-    /** 递归读取目录下的 *.json 文件为归档条目（限制深度/数量/单文件大小）。 */
-    private fun readTreeEntries(root: DocumentFile): List<ArchiveTreeEntry> {
-        val entries = ArrayList<ArchiveTreeEntry>()
-
-        fun walk(dir: DocumentFile, prefix: String, depth: Int) {
-            if (depth > MAX_TREE_DEPTH || entries.size >= MAX_TREE_FILES) return
-            val children = dir.listFiles()
-            for (child in children) {
-                if (entries.size >= MAX_TREE_FILES) return
-                val name = child.name?.takeIf { it.isNotBlank() } ?: continue
-                val relativePath = if (prefix.isEmpty()) name else "$prefix/$name"
-                if (child.isDirectory) {
-                    walk(child, relativePath, depth + 1)
-                    continue
-                }
-                // bundle 里既有 JSON 也有 covers 二进制，全部读取（由 manifest 定位）
-                val bytes = runCatching { readDocumentBytes(child.uri) }.getOrNull() ?: continue
-                if (bytes.isEmpty()) continue
-                entries += ArchiveTreeEntry(
-                    relativePath = relativePath,
-                    bytes = bytes,
-                    mimeType = child.type?.takeIf { it.isNotBlank() } ?: "application/json",
-                )
-            }
-        }
-
-        walk(root, prefix = "", depth = 0)
-        return entries.sortedBy { it.relativePath }
-    }
-
     /** 读取单个 SAF 文档的字节（带大小上限）。 */
-    private fun readDocumentBytes(uri: Uri, maxBytes: Int = MAX_TREE_FILE_BYTES): ByteArray {
+    private fun readDocumentBytes(uri: Uri, maxBytes: Int): ByteArray {
         val input = appContext.contentResolver.openInputStream(uri)
             ?: throw IOException("无法读取文件")
         input.use { stream ->
@@ -340,9 +247,5 @@ internal class SettingsViewModel(
     private companion object {
         private const val MAX_USER_DATA_BYTES = 8 * 1024 * 1024
 
-        /** 目录导入递归深度 / 文件数 / 单文件大小限制（防止误选超大目录）。 */
-        const val MAX_TREE_DEPTH = 8
-        const val MAX_TREE_FILES = 3000
-        const val MAX_TREE_FILE_BYTES = 64 * 1024 * 1024
     }
 }

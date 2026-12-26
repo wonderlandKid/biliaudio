@@ -18,6 +18,7 @@ import com.wonderlandkid.biliaudio.data.model.ArchivePreview
 import com.wonderlandkid.biliaudio.data.model.ArchivePreviewItem
 import com.wonderlandkid.biliaudio.data.model.ArchiveSegment
 import com.wonderlandkid.biliaudio.data.model.ArchiveSettingsDocument
+import com.wonderlandkid.biliaudio.data.model.ArchiveZip
 import com.wonderlandkid.biliaudio.data.model.ArchiveTreeEntry
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.model.LibraryArchive
@@ -49,7 +50,7 @@ import java.util.UUID
  * 音乐库归档仓库（v3 分域 bundle）。
  *
  * - 整库导出 = 目录 bundle：manifest.json + library.json + settings.json(可选) + covers/；
- * - 单专辑/分割点仍支持单 JSON 分享；
+ * - 单专辑 ZIP 内的 album.json 内嵌封面；
  * - 导入按 albumKey upsert；REPLACE 前自动备份为私有目录下的 bundle；
  * - 设置只在 REPLACE 恢复时应用（默认不覆盖本地设置）。
  */
@@ -63,8 +64,6 @@ class LibraryArchiveRepositoryImpl internal constructor(
     private val bundleCodec: ArchiveBundleCodec = ArchiveBundleCodec(codec),
     private val commitAlbums: suspend (List<ArchiveAlbumWrite>, List<Album>?) -> List<Long>,
 ) : LibraryArchiveRepository {
-    override fun sampleSegmentJson() = codec.sampleSegmentJson()
-
 
     private val importMutex = Mutex()
 
@@ -94,7 +93,7 @@ class LibraryArchiveRepositoryImpl internal constructor(
     override suspend fun exportAlbumJson(albumId: Long): String? {
         val album = albumRepository.getAlbum(albumId)?.takeUnless { it.isLocal } ?: return null
         val tracks = albumRepository.getTracks(albumId)
-        val albumEntry = album.toArchiveAlbum(tracks, inlineCover = true)
+        val albumEntry = album.toArchiveAlbum(tracks)
         return codec.encode(
             LibraryArchive.create(
                 kind = ArchiveKind.ALBUM,
@@ -112,13 +111,7 @@ class LibraryArchiveRepositoryImpl internal constructor(
         val coverBytes = LinkedHashMap<String, ByteArray>()
         for (album in albums) {
             val tracks = albumRepository.getTracks(album.id)
-            val entry = album.toArchiveAlbum(tracks, inlineCover = false)
-            entry.cover?.let { cover ->
-                readCoverBytes(album.coverLocalPath)?.let { bytes ->
-                    coverBytes[cover.hash] = bytes
-                }
-            }
-            archiveAlbums += entry
+            archiveAlbums += album.toArchiveAlbum(tracks, coverBytes)
         }
         val library = LibraryArchive.create(
             kind = ArchiveKind.LIBRARY,
@@ -139,15 +132,20 @@ class LibraryArchiveRepositoryImpl internal constructor(
         ).also { Diag.log(TAG, "archive export bundle files=${it.size}") }
     }
 
-    private fun Album.toArchiveAlbum(tracks: List<Track>, inlineCover: Boolean): ArchiveAlbum {
+    private fun Album.toArchiveAlbum(
+        tracks: List<Track>,
+        bundleCovers: MutableMap<String, ByteArray>? = null,
+    ): ArchiveAlbum {
         val coverFile = readCoverBytes(coverLocalPath)
         val cover = if (coverFile != null) {
             val mime = detectMime(coverFile)
+            val hash = LibraryArchiveCodec.sha256Hex(coverFile)
+            bundleCovers?.put(hash, coverFile)
             ArchiveCover(
-                hash = LibraryArchiveCodec.sha256Hex(coverFile),
+                hash = hash,
                 mime = mime,
                 byteLength = coverFile.size,
-                dataBase64 = if (inlineCover) okio.ByteString.of(*coverFile).base64() else null,
+                dataBase64 = if (bundleCovers == null) okio.ByteString.of(*coverFile).base64() else null,
             )
         } else {
             null
@@ -183,7 +181,7 @@ class LibraryArchiveRepositoryImpl internal constructor(
 
     private fun readCoverBytes(path: String?): ByteArray? {
         val file = path?.let(::File) ?: return null
-        if (!file.isFile) return null
+        if (!file.isFile || file.length() !in 1L..MAX_COVER_BYTES.toLong()) return null
         return runCatching { file.readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() && it.size <= MAX_COVER_BYTES }
     }
 
@@ -198,13 +196,13 @@ class LibraryArchiveRepositoryImpl internal constructor(
     // 单 JSON 预览/导入（仅 album / segments 分享文件）
     // ------------------------------------------------------------------
 
-    override suspend fun preview(text: String, mode: ArchiveImportMode): ArchivePreview {
+    private suspend fun preview(text: String, mode: ArchiveImportMode): ArchivePreview {
         val parsed = codec.parse(text)
         requireShareImport(parsed, mode)
         return previewLibrary(parsed, mode)
     }
 
-    override suspend fun importArchive(text: String, mode: ArchiveImportMode): ArchiveImportReport {
+    suspend fun importArchive(text: String, mode: ArchiveImportMode): ArchiveImportReport {
         val parsed = codec.parse(text)
         requireShareImport(parsed, mode)
         return importParsed(
@@ -218,10 +216,10 @@ class LibraryArchiveRepositoryImpl internal constructor(
 
     private fun requireShareImport(archive: LibraryArchive, mode: ArchiveImportMode) {
         if (mode == ArchiveImportMode.REPLACE) {
-            throw ArchiveFormatException("覆盖全库只支持从设置恢复整库备份目录")
+            throw ArchiveFormatException("覆盖全库只支持从设置恢复整库 ZIP")
         }
         if (archive.kind == ArchiveKind.LIBRARY) {
-            throw ArchiveFormatException("整库备份现在是目录 bundle（manifest/library/settings/covers），不支持单 JSON 导入")
+            throw ArchiveFormatException("请使用完整的音乐库 ZIP")
         }
     }
 
@@ -229,10 +227,19 @@ class LibraryArchiveRepositoryImpl internal constructor(
     // 目录 bundle 导出/导入
     // ------------------------------------------------------------------
 
+    private fun List<ArchiveTreeEntry>.albumJson() =
+        singleOrNull()?.takeIf { it.relativePath == ArchiveZip.ALBUM }?.bytes?.decodeToString()
+
+    override suspend fun previewEntries(entries: List<ArchiveTreeEntry>, mode: ArchiveImportMode): ArchivePreview {
+        entries.albumJson()?.let { return preview(it, mode) }
+        return previewLibrary(bundleCodec.parseEntries(entries).library, mode)
+    }
+
     override suspend fun importTreeEntries(
         entries: List<ArchiveTreeEntry>,
         mode: ArchiveImportMode,
     ): ArchiveImportReport {
+        entries.albumJson()?.let { return importArchive(it, mode) }
         val contents = try {
             bundleCodec.parseEntries(entries)
         } catch (e: ArchiveFormatException) {

@@ -105,7 +105,7 @@ class ArchiveBundleCodec(
             }
         }
         val manifestEntry = files[MANIFEST_FILE]
-            ?: throw ArchiveFormatException("缺少清单文件 manifest.json，请确认选中了应用导出的备份文件夹")
+            ?: throw ArchiveFormatException("缺少清单文件 manifest.json，请确认选中了应用导出的音乐库 ZIP")
         val manifest = runCatching {
             json.decodeFromString(ArchiveManifest.serializer(), manifestEntry.bytes.toString(Charsets.UTF_8))
         }.getOrElse { e ->

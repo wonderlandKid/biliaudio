@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 /**
  * 导入页 ViewModel：
  * - BV 号 / 视频链接 → [BiliRepository.previewVideo] 解析预览 → [AlbumRepository.importAlbum]；
- * - 归档 → [LibraryArchiveRepository.preview] 预览 → [LibraryArchiveRepository.importArchive]；
+ * - 归档 → [LibraryArchiveRepository.previewEntries] 预览 → [LibraryArchiveRepository.importTreeEntries]；
  * - 关键词搜索 → [BiliRepository.searchVideos] → 预览 → 导入。
  *
  * 依赖从 [com.wonderlandkid.biliaudio.di.AppContainer] 注入（通过 appViewModel {}）。
@@ -60,15 +60,6 @@ class ImportViewModel(
     /** 一次性提示（Snackbar 用），避免把瞬时事件塞进持久状态。 */
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
-
-    /**
-     * 最小分割点归档示例（由数据层 Codec 生成，保证与解析器完全一致）。
-     * 供「支持的格式」卡片展示，懒加载避免无谓构造。
-     */
-    val sampleSegmentJson: String by lazy {
-        runCatching { libraryArchiveRepository.sampleSegmentJson() }
-            .getOrDefault("")
-    }
 
     // ------------------------------------------------------------------
     // Tab
@@ -171,47 +162,44 @@ class ImportViewModel(
     }
 
     fun setArchiveMode(mode: ArchiveImportMode) {
-        if (mode != ArchiveImportMode.REPLACE && mode != archive.mode && !archive.busy) {
-            setArchive(ArchiveImportState(mode, archive.text, archive.fileName))
-        }
+        if (mode == ArchiveImportMode.REPLACE || mode == archive.mode || archive.busy) return
+        setArchive(ArchiveImportState(mode, archive.entries, archive.fileName))
+        previewArchive()
     }
 
-    fun updateArchiveText(text: String) {
-        if (!archive.busy) setArchive(ArchiveImportState(archive.mode, text))
+    fun clearArchive() {
+        if (!archive.busy) setArchive(ArchiveImportState())
     }
-
-    fun clearArchive() = updateArchiveText("")
 
     fun loadArchiveFile(uri: Uri) {
         if (archive.busy) return
-        val state = archive.copy(previewError = null, importError = null)
+        val state = ArchiveImportState(archive.mode)
         runArchiveTask(state, ArchiveTask.READ) {
-            val (fileName, text) = readArchiveTextFile(appContext, uri, MAX_ARCHIVE_FILE_BYTES)
-            _messages.tryEmit("已读取文件：$fileName")
-            ArchiveImportState(state.mode, text, fileName)
+            val (name, entries) = readArchiveZip(appContext, uri)
+            preview(state.copy(entries = entries, fileName = name))
         }
+    }
+
+    private suspend fun preview(state: ArchiveImportState) = withContext(Dispatchers.IO) {
+        state.copy(preview = libraryArchiveRepository.previewEntries(state.entries, state.mode))
     }
 
     fun previewArchive() {
         if (!archive.canPreview) return
-        val state = ArchiveImportState(archive.mode, archive.text, archive.fileName)
-        runArchiveTask(state, ArchiveTask.PREVIEW) {
-            val preview = withContext(Dispatchers.IO) {
-                libraryArchiveRepository.preview(state.text, state.mode)
-            }
-            state.copy(preview = preview)
-        }
+        val state = archive.copy(previewError = null, importError = null)
+        runArchiveTask(state, ArchiveTask.PREVIEW) { preview(state) }
     }
 
-    fun importArchive() {
-        if (!archive.canImport) return
-        val state = archive.copy(importError = null, report = null)
+    fun importArchive(replace: Boolean = false) {
+        if (!archive.canImport || (replace && !archive.canReplace)) return
+        val state = archive.copy(importError = null)
+        val mode = if (replace) ArchiveImportMode.REPLACE else state.mode
         runArchiveTask(state, ArchiveTask.IMPORT) {
             val report = withContext(Dispatchers.IO) {
-                libraryArchiveRepository.importArchive(state.text, state.mode)
+                libraryArchiveRepository.importTreeEntries(state.entries, mode)
             }
             _messages.tryEmit(archiveReportSummary(report))
-            state.copy(preview = null, report = report)
+            ArchiveImportState(fileName = state.fileName, report = report)
         }
     }
 

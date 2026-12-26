@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wonderlandkid.biliaudio.data.model.ArchiveZip
 import com.wonderlandkid.biliaudio.data.repository.LocalAlbumImporter
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
@@ -444,7 +445,7 @@ class AlbumDetailViewModel(
     }
 
     /**
-     * 更多菜单 → 导出专辑文件：把单专辑 JSON 写入系统文件选择器（SAF）返回的 [uri]。
+     * 更多菜单 → 导出专辑文件：把单专辑 ZIP 写入系统文件选择器（SAF）返回的 [uri]。
      *
      * 读库 / 序列化 / 写文件都在 IO 线程完成；结果通过一次性 [AlbumDetailUiState.message]
      * 走现有 Snackbar 通道提示。
@@ -455,16 +456,14 @@ class AlbumDetailViewModel(
             _uiState.update { it.copy(isExporting = true) }
             val resultMessage = try {
                 withContext(Dispatchers.IO) {
-                    // 1) 生成单专辑归档 JSON（专辑不存在返回 null）
                     val json = libraryArchiveRepository.exportAlbumJson(albumId)
                         ?: return@withContext "导出失败：专辑不存在"
-                    // 2) 写入用户选中的文件（UTF-8）
-                    val output = appContext.contentResolver.openOutputStream(uri)
+                    val output = appContext.contentResolver.openOutputStream(uri, "wt")
                         ?: return@withContext "导出失败：无法写入所选文件"
                     output.use { stream ->
-                        stream.write(json.toByteArray(Charsets.UTF_8))
+                        ArchiveZip.write(stream, ArchiveZip.album(json))
                     }
-                    "已导出专辑文件"
+                    "已导出专辑 ZIP"
                 }
             } catch (ce: CancellationException) {
                 throw ce

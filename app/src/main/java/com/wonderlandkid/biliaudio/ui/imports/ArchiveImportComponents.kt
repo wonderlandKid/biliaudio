@@ -3,7 +3,6 @@ package com.wonderlandkid.biliaudio.ui.imports
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,8 +21,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,8 +38,6 @@ import com.wonderlandkid.biliaudio.data.model.ArchiveKind
 import com.wonderlandkid.biliaudio.data.model.ArchiveParseError
 import com.wonderlandkid.biliaudio.data.model.ArchivePreview
 import com.wonderlandkid.biliaudio.data.model.ArchivePreviewItem
-import com.wonderlandkid.biliaudio.ui.components.BiliGroup
-import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 // ---------------------------------------------------------------------------
@@ -110,62 +103,6 @@ fun ArchiveModeSelector(
     }
 }
 
-/**
- * 「格式说明」折叠卡：归档 JSON 字段与示例都收在这里，默认收起。
- */
-@Composable
-fun ArchiveFormatGuide(
-    sampleSegmentJson: String,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    BiliGroup(modifier = modifier, contentPadding = PaddingValues(0.dp)) {
-        BiliGroupItem(
-            title = "格式说明",
-            subtitle = "专辑和分割点分享文件示例",
-            onClick = { expanded = !expanded },
-            leading = {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            },
-            trailing = {
-                Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-        )
-        if (expanded) {
-            Column(
-                modifier = Modifier.padding(
-                    start = Spacing.lg,
-                    end = Spacing.lg,
-                    bottom = Spacing.lg,
-                ),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                Text(
-                    text = "使用归档 JSON（*.biliaudio.json）：一个文件承载「专辑 + 分曲时间点」，" +
-                        "粘贴普通时间表请用分割点编辑器。整库恢复在设置中进行。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "核心字段：format=\"biliaudio-library\"、version、albums[]" +
-                        "（每项 bvid 或 url、page、title / artist 可选、segments[]）。" +
-                        "分曲时间点二选一：startMs（毫秒整数）或 start（00:00 / 00:45 / 01:02:03.500）。",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                CodeBlock(text = sampleSegmentJson.ifBlank { "（示例生成失败，请参考 docs/LIBRARY_ARCHIVE.md）" })
-            }
-        }
-    }
-}
-
 /** 预览卡片头：识别格式、专辑数、分曲数。 */
 @Composable
 fun ArchivePreviewCard(
@@ -177,7 +114,11 @@ fun ArchivePreviewCard(
             icon = Icons.Rounded.Info,
             iconSize = 20.dp,
             title = "解析预览",
-            badge = if (preview.kind == ArchiveKind.SEGMENTS) "分割点" else "专辑",
+            badge = when (preview.kind) {
+                ArchiveKind.LIBRARY -> "音乐库"
+                ArchiveKind.SEGMENTS -> "分割点"
+                ArchiveKind.ALBUM -> "专辑"
+            },
         )
         Text(
             text = "以下为计划动作，尚未写入数据库；确认无误后点「开始导入」。",
@@ -226,10 +167,13 @@ fun ArchiveImportReportCard(
             badge = archiveModeLabel(report.mode),
         )
         ArchiveReportStats(report)
+        if (report.mode == ArchiveImportMode.REPLACE) {
+            Text(if (report.backupFilePath != null) "覆盖前已自动备份音乐库" else "已取消覆盖，音乐库未改动")
+        }
     }
 }
 
-/** 导入结果五项统计；归档结果卡片与目录恢复结果弹窗共用。 */
+/** 导入结果五项统计。 */
 @Composable
 internal fun ArchiveReportStats(
     report: ArchiveImportReport,

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +43,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -52,9 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStoreOwner
@@ -169,35 +169,48 @@ internal fun ArchiveImportScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = rememberImportSnackbar(viewModel)
-    BiliDetailScaffold(onBack = onBack, title = "归档导入", snackbarHostState = snackbarHostState) { innerPadding ->
+    BiliDetailScaffold(onBack = onBack, title = "导入 ZIP", snackbarHostState = snackbarHostState) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding).imePadding()) {
-            ArchiveImportContent(state.archive, viewModel)
+            ArchiveImportContent(state.archive, viewModel, fromSettings = true)
         }
     }
 }
 
 @Composable
-private fun ArchiveImportContent(state: ArchiveImportState, viewModel: ImportViewModel) {
-    val focusManager = LocalFocusManager.current
-    // 部分文件管理器将文本归档标记为 octet-stream。
+private fun ArchiveImportContent(state: ArchiveImportState, viewModel: ImportViewModel, fromSettings: Boolean = false) {
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.loadArchiveFile(uri)
     }
+    var confirmReplace by remember(state.preview) { mutableStateOf(false) }
+    if (confirmReplace && state.canReplace) {
+        ReplaceLibraryDialog(
+            onConfirm = {
+                confirmReplace = false
+                viewModel.importArchive(replace = true)
+            },
+            onDismiss = { confirmReplace = false },
+        )
+    }
     ArchiveImportTab(
         state = state,
-        sampleSegmentJson = viewModel.sampleSegmentJson,
         onModeSelect = viewModel::setArchiveMode,
-        onTextChange = viewModel::updateArchiveText,
-        onPickFile = { filePicker.launch(arrayOf("*/*")) },
-        onPreview = {
-            focusManager.clearFocus()
-            viewModel.previewArchive()
-        },
-        onImport = {
-            focusManager.clearFocus()
-            viewModel.importArchive()
-        },
+        onPickFile = { filePicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+        onPreview = viewModel::previewArchive,
+        onImport = { viewModel.importArchive() },
+        onReplace = if (fromSettings && state.canReplace) ({ confirmReplace = true }) else null,
         onClear = viewModel::clearArchive,
+    )
+}
+
+@Composable
+internal fun ReplaceLibraryDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    BiliDestructiveConfirmation(
+        title = "覆盖整个音乐库？",
+        description = "覆盖会移除备份中没有的在线专辑、关联歌单条目和听歌统计，并恢复备份中的音质、深色模式和诊断设置。" +
+            "本地专辑会保留。覆盖前会自动备份音乐库，歌单与统计请另行备份。接收朋友分享建议使用合并导入。",
+        confirmLabel = "覆盖全库",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 
@@ -265,9 +278,8 @@ private fun BvImportTab(
 @Composable
 private fun ArchiveImportTab(
     state: ArchiveImportState,
-    sampleSegmentJson: String,
     onModeSelect: (ArchiveImportMode) -> Unit,
-    onTextChange: (String) -> Unit,
+    onReplace: (() -> Unit)?,
     onPickFile: () -> Unit,
     onPreview: () -> Unit,
     onImport: () -> Unit,
@@ -285,10 +297,7 @@ private fun ArchiveImportTab(
             ArchiveModeSelector(mode = state.mode, enabled = !state.busy, onSelect = onModeSelect)
         }
         item {
-            ArchiveInputCard(state, onTextChange, onPickFile, onClear, onPreview)
-        }
-        item {
-            ArchiveFormatGuide(sampleSegmentJson = sampleSegmentJson)
+            ArchiveInputCard(state, onPickFile, onClear)
         }
         if (state.task == ArchiveTask.PREVIEW) {
             item { ImportLoadingCard("正在解析归档文件…") }
@@ -304,7 +313,7 @@ private fun ArchiveImportTab(
             }
         }
         if (preview != null) {
-            archivePreviewItems(preview, state.canImport, state.task == ArchiveTask.IMPORT, onImport)
+            archivePreviewItems(preview, state.canImport, state.task == ArchiveTask.IMPORT, onImport, onReplace)
         }
         val importError = state.importError
         if (importError != null) {
@@ -312,7 +321,6 @@ private fun ArchiveImportTab(
                 ImportErrorCard(
                     message = importError,
                     title = "导入失败",
-                    onRetry = onImport,
                 )
             }
         }
@@ -323,78 +331,19 @@ private fun ArchiveImportTab(
 }
 
 @Composable
-private fun ArchiveInputCard(
-    state: ArchiveImportState,
-    onTextChange: (String) -> Unit,
-    onPickFile: () -> Unit,
-    onClear: () -> Unit,
-    onPreview: () -> Unit,
-) {
-    val lineCount = remember(state.text) {
-        state.text.lines().count { it.isNotBlank() }
-    }
+private fun ArchiveInputCard(state: ArchiveImportState, onPickFile: () -> Unit, onClear: () -> Unit) {
     ImportInputCard(spacing = Spacing.sm) {
-        Text("选择文件或粘贴内容", style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(
-            value = state.text,
-            readOnly = state.busy,
-            onValueChange = onTextChange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 180.dp),
-            placeholder = { Text("在此粘贴专辑或分割点 JSON") },
-            minLines = 8,
-            maxLines = 14,
-            shape = MaterialTheme.shapes.medium,
-            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-        )
+        Text(state.fileName ?: "选择专辑或音乐库 ZIP，无需解压", style = MaterialTheme.typography.titleMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(
-                onClick = onPickFile,
-                enabled = !state.busy,
-                shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                if (state.task == ArchiveTask.READ) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text("读取中…")
-                } else {
-                    Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text("选择文件")
-                }
+            OutlinedButton(onClick = onPickFile, enabled = !state.busy) {
+                Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(Spacing.sm))
+                Text(if (state.task == ArchiveTask.READ) "正在读取…" else "选择 ZIP")
             }
-            TextButton(
-                onClick = onClear,
-                enabled = !state.busy && state.text.isNotBlank(),
-            ) {
-                Text("清空")
-            }
-            Spacer(Modifier.weight(1f))
-            if (lineCount > 0) {
-                Text(
-                    text = "$lineCount 行",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (state.fileName != null) {
+                TextButton(onClick = onClear, enabled = !state.busy) { Text("清空") }
             }
         }
-        if (state.fileName != null) {
-            Text(
-                text = "已读取：${state.fileName}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        ImportPrimaryButton(
-            label = "解析预览",
-            onClick = onPreview,
-            enabled = state.canPreview,
-            loadingLabel = if (state.task == ArchiveTask.PREVIEW) "解析中…" else null,
-            leadingIcon = Icons.Rounded.Search,
-        )
     }
 }
 
@@ -403,8 +352,24 @@ private fun LazyListScope.archivePreviewItems(
     canImport: Boolean,
     isImporting: Boolean,
     onImport: () -> Unit,
+    onReplace: (() -> Unit)?,
 ) {
     item { ArchivePreviewCard(preview) }
+    item {
+        ImportPrimaryButton(
+            label = "开始导入",
+            onClick = onImport,
+            enabled = canImport,
+            loadingLabel = if (isImporting) "正在导入…" else null,
+        )
+    }
+    if (onReplace != null) {
+        item {
+            TextButton(onClick = onReplace) {
+                Text("覆盖全库…", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
     if (preview.items.isNotEmpty()) {
         item { ArchiveSubHeader("计划动作（${preview.items.size} 项）") }
         itemsIndexed(
@@ -413,14 +378,6 @@ private fun LazyListScope.archivePreviewItems(
         ) { _, item ->
             ArchivePreviewItemRow(item)
         }
-    }
-    item {
-        ImportPrimaryButton(
-            label = "开始导入",
-            onClick = onImport,
-            enabled = canImport,
-            loadingLabel = if (isImporting) "正在导入…" else null,
-        )
     }
 }
 

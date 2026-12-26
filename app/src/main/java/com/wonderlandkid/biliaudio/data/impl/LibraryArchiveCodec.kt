@@ -35,7 +35,7 @@ class LibraryArchiveCodec(
 
         val root = runCatching { json.parseToJsonElement(trimmed).jsonObjectOrNull() }.getOrNull()
         if (root == null || root.stringOrNull("format") != LIBRARY_ARCHIVE_FORMAT) {
-            throw ArchiveFormatException("无法识别归档。请使用哔哩专辑导出的 JSON，BV 号请从视频入口导入。")
+            throw ArchiveFormatException("无法识别归档。请使用哔哩专辑导出的 ZIP，BV 号请从视频入口导入。")
         }
         val archive = runCatching { json.decodeFromJsonElement(LibraryArchive.serializer(), root) }
             .getOrElse { throw ArchiveFormatException("归档文件解析失败：${it.message ?: "格式不正确"}") }
@@ -47,24 +47,6 @@ class LibraryArchiveCodec(
         val normalized = validateAndNormalize(archive)
         return json.encodeToString(LibraryArchive.serializer(), normalized)
     }
-
-    /** 生成“仅分割点”示例。 */
-    fun sampleSegmentJson(): String = encode(
-        LibraryArchive.create(
-            kind = ArchiveKind.SEGMENTS,
-            albums = listOf(
-                ArchiveAlbum(
-                    bvid = "BV1GJ411x7h7",
-                    page = 1,
-                    segments = listOf(
-                        ArchiveSegment(startMs = 0, endMs = 45_000, title = "曲目一"),
-                        ArchiveSegment(startMs = 45_000, endMs = 120_000, title = "曲目二"),
-                        ArchiveSegment(startMs = 120_000, endMs = 213_000, title = "曲目三"),
-                    ),
-                ),
-            ),
-        ),
-    )
 
     /** 目录 bundle 合并/单独文件导入前做一次校验。 */
     fun validateAndNormalize(archive: LibraryArchive): LibraryArchive {
