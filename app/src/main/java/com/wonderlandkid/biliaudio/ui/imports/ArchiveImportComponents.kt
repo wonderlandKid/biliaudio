@@ -39,6 +39,7 @@ import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportReport
 import com.wonderlandkid.biliaudio.data.model.ArchiveItemAction
 import com.wonderlandkid.biliaudio.data.model.ArchiveItemResult
+import com.wonderlandkid.biliaudio.data.model.ArchiveKind
 import com.wonderlandkid.biliaudio.data.model.ArchiveParseError
 import com.wonderlandkid.biliaudio.data.model.ArchivePreview
 import com.wonderlandkid.biliaudio.data.model.ArchivePreviewItem
@@ -47,7 +48,7 @@ import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 // ---------------------------------------------------------------------------
-// 归档 / 批量导入：模式选择 / 格式说明 / 预览 / 结果
+// 归档：模式选择 / 格式说明 / 预览 / 结果
 // ---------------------------------------------------------------------------
 
 /** 导入模式文案。 */
@@ -185,10 +186,7 @@ fun ArchivePreviewCard(
             icon = Icons.Rounded.Info,
             iconSize = 20.dp,
             title = "解析预览",
-            badge = when (preview.recognizedAs) {
-                "biliaudio-library" -> "归档格式 v1"
-                else -> preview.recognizedAs
-            },
+            badge = if (preview.kind == ArchiveKind.SEGMENTS) "分割点" else "专辑",
         )
         Text(
             text = "以下为计划动作，尚未写入数据库；确认无误后点「开始导入」。",
@@ -198,7 +196,6 @@ fun ArchivePreviewCard(
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             InfoPill("专辑 ${preview.albumCount}")
             InfoPill("分曲 ${preview.trackCount}")
-            InfoPill(if (preview.hasSettings) "含设置" else "无设置")
         }
     }
 }

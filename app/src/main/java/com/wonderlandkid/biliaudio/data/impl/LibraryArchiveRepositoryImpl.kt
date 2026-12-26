@@ -198,18 +198,18 @@ class LibraryArchiveRepositoryImpl internal constructor(
 
     override suspend fun preview(text: String, mode: ArchiveImportMode): ArchivePreview {
         val parsed = codec.parse(text)
-        requireShareImport(parsed.archive, mode)
-        return previewLibrary(parsed.archive, mode, parsed.recognizedAs, parsed.errors)
+        requireShareImport(parsed, mode)
+        return previewLibrary(parsed, mode)
     }
 
     override suspend fun importArchive(text: String, mode: ArchiveImportMode): ArchiveImportReport {
         val parsed = codec.parse(text)
-        requireShareImport(parsed.archive, mode)
+        requireShareImport(parsed, mode)
         return importParsed(
-            library = parsed.archive,
+            library = parsed,
             settings = null,
             covers = emptyMap(),
-            errors = parsed.errors,
+            errors = emptyList(),
             mode = mode,
         )
     }
@@ -262,8 +262,6 @@ class LibraryArchiveRepositoryImpl internal constructor(
     private suspend fun previewLibrary(
         library: LibraryArchive,
         mode: ArchiveImportMode,
-        recognizedAs: String,
-        errors: List<ArchiveParseError>,
     ): ArchivePreview {
         val items = library.albums.map { album ->
             val offlineBvid = resolveBvidOffline(album)
@@ -286,13 +284,10 @@ class LibraryArchiveRepositoryImpl internal constructor(
             )
         }
         return ArchivePreview(
-            recognizedAs = recognizedAs,
             kind = library.kind,
             albumCount = library.albums.size,
             trackCount = library.albums.sumOf { it.segments?.size ?: 0 },
-            hasSettings = false,
             items = items,
-            parseErrors = errors,
         )
     }
 

@@ -203,13 +203,10 @@ data class ArchiveParseError(
 )
 
 data class ArchivePreview(
-    val recognizedAs: String,
     val kind: ArchiveKind,
     val albumCount: Int,
     val trackCount: Int,
-    val hasSettings: Boolean,
     val items: List<ArchivePreviewItem>,
-    val parseErrors: List<ArchiveParseError> = emptyList(),
 )
 
 data class ArchivePreviewItem(

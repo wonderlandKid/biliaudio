@@ -28,7 +28,7 @@ class LibraryArchiveCodecTest {
             }]}
             """.trimIndent(),
         )
-        val album = parsed.archive.albums.single()
+        val album = parsed.albums.single()
         assertEquals("bilibili:BV1GJ411x7h7#2", album.albumKey)
         assertEquals(2, album.segments?.size)
         assertEquals(45_000L, album.segments!![0].endMs)
@@ -52,7 +52,7 @@ class LibraryArchiveCodecTest {
             segments = listOf(ArchiveSegment(id = "tid", startMs = 0, endMs = 100_000, title = "曲")),
         )
         val encoded = codec.encode(LibraryArchive.create(kind = ArchiveKind.ALBUM, albums = listOf(album)))
-        val reparsed = codec.parse(encoded).archive.albums.single()
+        val reparsed = codec.parse(encoded).albums.single()
         assertEquals("bilibili:BV1GJ411x7h7#1", reparsed.albumKey)
         assertEquals(hash, reparsed.cover?.hash)
         assertEquals(bytes.size, reparsed.cover?.byteLength)
@@ -143,13 +143,13 @@ class LibraryArchiveCodecTest {
     fun `segments null means keep and empty array means clear`() {
         val keep = codec.parse(
             """{"format":"biliaudio-library","version":3,"kind":"album","albums":[{"bvid":"BV1GJ411x7h7"}]}""",
-        ).archive.albums.single()
+        ).albums.single()
         assertNull(keep.segments)
 
         val clear = codec.parse(
             """{"format":"biliaudio-library","version":3,"kind":"album",
                "albums":[{"bvid":"BV1GJ411x7h7","segments":[]}]}""",
-        ).archive.albums.single()
+        ).albums.single()
         assertTrue(clear.segments?.isEmpty() == true)
     }
 
@@ -169,8 +169,8 @@ class LibraryArchiveCodecTest {
     @Test
     fun `sample segment json is parseable`() {
         val parsed = codec.parse(codec.sampleSegmentJson())
-        assertEquals(ArchiveKind.SEGMENTS, parsed.archive.kind)
-        assertEquals(1, parsed.archive.albums.size)
+        assertEquals(ArchiveKind.SEGMENTS, parsed.kind)
+        assertEquals(1, parsed.albums.size)
     }
 
     @Test

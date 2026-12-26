@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 /**
  * 导入页 ViewModel：
  * - BV 号 / 视频链接 → [BiliRepository.previewVideo] 解析预览 → [AlbumRepository.importAlbum]；
- * - 归档 / 批量文本 → [LibraryArchiveRepository.preview] 预览 → [LibraryArchiveRepository.importArchive]；
+ * - 归档 → [LibraryArchiveRepository.preview] 预览 → [LibraryArchiveRepository.importArchive]；
  * - 关键词搜索 → [BiliRepository.searchVideos] → 预览 → 导入。
  *
  * 依赖从 [com.wonderlandkid.biliaudio.di.AppContainer] 注入（通过 appViewModel {}）。
@@ -161,7 +161,7 @@ class ImportViewModel(
     }
 
     // ------------------------------------------------------------------
-    // 归档 / 批量导入
+    // 归档
     // ------------------------------------------------------------------
 
     /** 切换导入模式；模式影响预览的计划动作，因此清空旧预览与报告。 */
@@ -269,9 +269,6 @@ class ImportViewModel(
                 }
                 _uiState.update {
                     it.copy(archive = it.archive.copy(isPreviewing = false, preview = preview))
-                }
-                if (preview.parseErrors.isNotEmpty()) {
-                    _messages.tryEmit("预览完成：${preview.parseErrors.size} 条条目解析失败，详见下方列表")
                 }
             } catch (ce: CancellationException) {
                 throw ce

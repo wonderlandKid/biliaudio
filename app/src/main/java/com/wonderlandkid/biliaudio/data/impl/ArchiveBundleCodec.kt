@@ -145,7 +145,7 @@ class ArchiveBundleCodec(
             ?: throw ArchiveFormatException("manifest 中没有 library 文件")
         val libraryEntry = files[libraryPath]
             ?: throw ArchiveFormatException("归档缺少 library.json")
-        val library = libraryCodec.parse(libraryEntry.bytes.toString(Charsets.UTF_8)).archive
+        val library = libraryCodec.parse(libraryEntry.bytes.toString(Charsets.UTF_8))
         if (library.kind != com.wonderlandkid.biliaudio.data.model.ArchiveKind.LIBRARY) {
             throw ArchiveFormatException("bundle 中的 library 文件 kind 必须为 library")
         }

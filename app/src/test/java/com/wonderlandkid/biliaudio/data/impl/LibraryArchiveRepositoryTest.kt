@@ -80,7 +80,7 @@ class LibraryArchiveRepositoryTest {
         assertEquals(1, report.createdCount)
         val album = fakes.albumRepo.albumsFlow.value.single()
         assertEquals(2, fakes.albumRepo.allTracks(album.id).size)
-        val parsed = LibraryArchiveCodec().parse(json).archive
+        val parsed = LibraryArchiveCodec().parse(json)
         assertEquals(ArchiveKind.ALBUM, parsed.kind)
     }
 

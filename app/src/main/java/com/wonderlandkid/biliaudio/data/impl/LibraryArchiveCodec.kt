@@ -4,7 +4,6 @@ import com.wonderlandkid.biliaudio.data.model.ArchiveAlbum
 import com.wonderlandkid.biliaudio.data.model.ArchiveCover
 import com.wonderlandkid.biliaudio.data.model.ArchiveFormatException
 import com.wonderlandkid.biliaudio.data.model.ArchiveKind
-import com.wonderlandkid.biliaudio.data.model.ArchiveParseError
 import com.wonderlandkid.biliaudio.data.model.ArchiveSegment
 import com.wonderlandkid.biliaudio.data.model.LIBRARY_ARCHIVE_FORMAT
 import com.wonderlandkid.biliaudio.data.model.LIBRARY_ARCHIVE_MIN_READER_VERSION
@@ -15,13 +14,6 @@ import com.wonderlandkid.biliaudio.data.net.stringOrNull
 import kotlinx.serialization.json.Json
 import okio.ByteString.Companion.decodeBase64
 import java.security.MessageDigest
-
-/** 归档解析结果（recognizedAs 用于 UI 展示识别到的格式）。 */
-data class ArchiveParseResult(
-    val archive: LibraryArchive,
-    val recognizedAs: String,
-    val errors: List<ArchiveParseError> = emptyList(),
-)
 
 /**
  * library 域 v3 编解码器（docs/ARCHIVE_LAYOUT_V3.md）。
@@ -34,34 +26,20 @@ class LibraryArchiveCodec(
     private val json: Json = defaultJson,
 ) {
 
-    /**
-     * 解析文本。无法识别时抛 [ArchiveFormatException]；
-     */
-    fun parse(text: String, expectedKind: ArchiveKind? = null): ArchiveParseResult {
+    fun parse(text: String): LibraryArchive {
         val trimmed = text.trim().trimStart('\uFEFF').trim()
         if (trimmed.isEmpty()) throw ArchiveFormatException("文件内容为空")
         if (trimmed.length > MAX_TEXT_LENGTH) {
             throw ArchiveFormatException("文件过大（上限 ${MAX_TEXT_LENGTH / 1024 / 1024} MB）")
         }
 
-        if (trimmed.startsWith("{")) {
-            val root = runCatching { json.parseToJsonElement(trimmed).jsonObjectOrNull() }.getOrNull()
-            if (root?.stringOrNull("format") == LIBRARY_ARCHIVE_FORMAT) {
-                val archive = runCatching { json.decodeFromString<LibraryArchive>(trimmed) }
-                    .getOrElse { e ->
-                        throw ArchiveFormatException("归档文件解析失败：${e.message ?: "格式不正确"}")
-                    }
-                val normalized = validateAndNormalize(archive)
-                if (expectedKind != null && normalized.kind != expectedKind) {
-                    throw ArchiveFormatException(
-                        "归档类型不匹配：期望 $expectedKind，实际 ${normalized.kind}",
-                    )
-                }
-                return ArchiveParseResult(archive = normalized, recognizedAs = "biliaudio-v3")
-            }
+        val root = runCatching { json.parseToJsonElement(trimmed).jsonObjectOrNull() }.getOrNull()
+        if (root == null || root.stringOrNull("format") != LIBRARY_ARCHIVE_FORMAT) {
+            throw ArchiveFormatException("无法识别归档。请使用哔哩专辑导出的 JSON，BV 号请从视频入口导入。")
         }
-
-        throw ArchiveFormatException("无法识别归档。请使用哔哩专辑导出的 JSON，BV 号请从视频入口导入。")
+        val archive = runCatching { json.decodeFromJsonElement(LibraryArchive.serializer(), root) }
+            .getOrElse { throw ArchiveFormatException("归档文件解析失败：${it.message ?: "格式不正确"}") }
+        return validateAndNormalize(archive)
     }
 
     /** 序列化为 library/album/segments 域 JSON。 */

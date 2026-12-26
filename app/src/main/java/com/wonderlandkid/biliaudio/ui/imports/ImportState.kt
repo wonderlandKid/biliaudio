@@ -93,7 +93,7 @@ data class VideoImportState(
 }
 
 /**
- * 「归档 / 批量导入」Tab 状态。
+ * 「归档」Tab 状态。
  *
  * 流程：输入文本 / 选择文件 → 选导入模式 → 解析预览（不写库，展示计划动作）
  * → 开始导入 → 逐条结果报告。
@@ -132,7 +132,7 @@ data class ImportUiState(
     val localError: String? = null,
     // ---- BV 号导入 ----
     val bv: VideoImportState = VideoImportState(),
-    // ---- 归档 / 批量导入 ----
+    // ---- 归档 ----
     val archive: ArchiveImportState = ArchiveImportState(),
     // ---- 搜索导入 ----
     val searchQuery: String = "",

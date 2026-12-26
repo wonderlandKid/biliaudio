@@ -36,20 +36,20 @@ class ArchiveGoldenSamplesTest {
     @Test
     fun `library v3 golden sample parses and round-trips`() {
         val parsed = libraryCodec.parse(sample("biliaudio-library-full.sample.json"))
-        assertEquals("biliaudio-v3", parsed.recognizedAs)
-        assertEquals(ArchiveKind.LIBRARY, parsed.archive.kind)
-        assertEquals(1, parsed.archive.albums.size)
+        assertEquals(3, parsed.version)
+        assertEquals(ArchiveKind.LIBRARY, parsed.kind)
+        assertEquals(1, parsed.albums.size)
 
-        val album = parsed.archive.albums.single()
+        val album = parsed.albums.single()
         assertEquals("bilibili:BV1GJ411x7h7#1", album.albumKey)
         assertEquals(3, album.segments?.size)
-        assertNotNull("样例应包含导出元数据 archiveId", parsed.archive.archiveId)
-        assertNotNull("样例应包含 exportedAt", parsed.archive.exportedAt)
+        assertNotNull("样例应包含导出元数据 archiveId", parsed.archiveId)
+        assertNotNull("样例应包含 exportedAt", parsed.exportedAt)
 
         // 冻结守卫：读 → 写 → 再读，结构必须完全一致
-        val encoded = libraryCodec.encode(parsed.archive)
+        val encoded = libraryCodec.encode(parsed)
         val reparsed = libraryCodec.parse(encoded)
-        assertEquals(parsed.archive, reparsed.archive)
+        assertEquals(parsed, reparsed)
         assertTrue(encoded.contains("\"format\": \"biliaudio-library\""))
         assertTrue(encoded.contains("\"version\": 3"))
         assertTrue(encoded.contains("\"minReaderVersion\": 3"))
@@ -57,27 +57,27 @@ class ArchiveGoldenSamplesTest {
 
     @Test
     fun `library albums use canonical albumKey order on encode`() {
-        val sample = libraryCodec.parse(sample("biliaudio-library-full.sample.json")).archive
+        val sample = libraryCodec.parse(sample("biliaudio-library-full.sample.json"))
         val reversed = sample.copy(
             albums = sample.albums + sample.albums.map { it.copy(albumKey = "bilibili:BV1GJ411x7h8#1", bvid = "BV1GJ411x7h8") },
         ).let { it.copy(albums = it.albums.reversed()) }
 
         val encoded = libraryCodec.encode(reversed)
-        val keys = libraryCodec.parse(encoded).archive.albums.map { it.albumKey }
+        val keys = libraryCodec.parse(encoded).albums.map { it.albumKey }
         assertEquals(listOf("bilibili:BV1GJ411x7h7#1", "bilibili:BV1GJ411x7h8#1"), keys)
     }
 
     @Test
     fun `segments golden sample parses and round-trips`() {
         val parsed = libraryCodec.parse(sample("biliaudio-segments.sample.json"))
-        assertEquals(ArchiveKind.SEGMENTS, parsed.archive.kind)
-        val album = parsed.archive.albums.single()
+        assertEquals(ArchiveKind.SEGMENTS, parsed.kind)
+        val album = parsed.albums.single()
         assertEquals("BV1GJ411x7h7", album.bvid)
         assertEquals(3, album.segments?.size)
         assertEquals(0L, album.segments?.first()?.startMs)
 
-        val reparsed = libraryCodec.parse(libraryCodec.encode(parsed.archive))
-        assertEquals(parsed.archive, reparsed.archive)
+        val reparsed = libraryCodec.parse(libraryCodec.encode(parsed))
+        assertEquals(parsed, reparsed)
     }
 
     @Test
@@ -144,7 +144,7 @@ class ArchiveGoldenSamplesTest {
         val text = sample("biliaudio-library-full.sample.json")
             .replaceFirst("\"version\": 3,", "\"version\": 3,\n    \"futureField\": {\"a\": 1},")
         val parsed = libraryCodec.parse(text)
-        assertEquals(1, parsed.archive.albums.size)
+        assertEquals(1, parsed.albums.size)
 
         val userText = sample("biliaudio-userdata.sample.json")
             .replaceFirst("\"version\": 1,", "\"version\": 1,\n    \"futureTracking\": true,")

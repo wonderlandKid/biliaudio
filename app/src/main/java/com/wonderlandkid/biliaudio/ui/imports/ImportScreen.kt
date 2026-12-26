@@ -259,7 +259,7 @@ private fun BvImportTab(
 }
 
 // ---------------------------------------------------------------------------
-// Tab 内容：归档 / 批量导入
+// Tab 内容：归档
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -413,7 +413,6 @@ private fun LazyListScope.archivePreviewItems(
             ArchivePreviewItemRow(item)
         }
     }
-    archiveParseErrors(preview.parseErrors, "preview_error")
     item {
         ImportPrimaryButton(
             label = "开始导入",
