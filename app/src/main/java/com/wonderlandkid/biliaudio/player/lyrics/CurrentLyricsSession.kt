@@ -88,7 +88,7 @@ class CurrentLyricsSession(
                 }
                 val key = currentKey ?: return@collect
                 if (uid != key.uid && uid != key.legacyUid) return@collect
-                if (hasConsumers()) load(key, keepMessage = true) else needsReload = true
+                load(key, keepMessage = true)
             }
         }
     }
@@ -197,189 +197,105 @@ class CurrentLyricsSession(
      * 但该共享行只有用户资产（手动选择/本地导入/已关闭）才复用；
      * 旧版本的自动匹配行归属不明，直接忽略，避免同专辑曲目串歌词。
      */
-    private suspend fun readStored(key: LyricsTrackKey): Pair<StoredLyrics, String>? {
-        val own = withContext(ioDispatcher) { lyricsRepository.getStored(key.uid) }
-        if (own != null) return own to key.uid
-        val legacyUid = key.legacyUid ?: return null
-        val legacy = withContext(ioDispatcher) { lyricsRepository.getStored(legacyUid) } ?: return null
-        return if (isReusableLegacyStored(legacy)) {
-            legacy to legacyUid
-        } else {
-            null
-        }
+    private suspend fun readStored(key: LyricsTrackKey): Pair<StoredLyrics, String>? = withContext(ioDispatcher) {
+        lyricsRepository.getStored(key.uid)?.let { return@withContext it to key.uid }
+        val legacy = key.legacyUid ?: return@withContext null
+        lyricsRepository.getStored(legacy)?.takeIf(::isReusableLegacyStored)?.let { it to legacy }
     }
 
     private suspend fun resolveLyrics(key: LyricsTrackKey) {
-        val storedEntry = readStored(key)
+        val entry = readStored(key)
         currentCoroutineContext().ensureActive()
-        activeStoredUid = storedEntry?.second
-        val stored = storedEntry?.first
-
+        activeStoredUid = entry?.second
+        val stored = entry?.first
         val local = stored?.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE }
-        val ownPreference = sourcePreferences.preference(key.uid)
         // 旧 album 偏好只服务于「当前读到的就是旧共享行」；
         // 本曲自己的本地行（例如批量导入）不能继承旧专辑的在线优先值。
         val prefersOnline = resolvePrefersOnline(
             stored = stored,
             legacyUid = key.legacyUid,
             activeStoredUid = activeStoredUid,
-            ownPreference = ownPreference,
+            ownPreference = sourcePreferences.preference(key.uid),
             preference = sourcePreferences::preference,
         )
         publish {
             it.copy(localSourceName = local?.sourceName, prefersOnline = prefersOnline, delayMs = stored?.delayMs ?: 0L)
         }
 
-        if (stored != null && stored.suppressed) {
-            publish {
-                it.copy(
-                    isLoading = false,
-                    parsed = null,
-                    rawText = "",
-                    sourceType = stored.sourceType,
-                    sourceName = stored.sourceName,
-                    isManual = stored.isManual,
-                    delayMs = stored.delayMs,
-                    suppressed = true,
-                    errorMessage = null,
-                )
-            }
-            return
-        }
-
-        val wrongLiveVersion = key.isOutdatedLiveStored(stored)
-        if (!prefersOnline && !wrongLiveVersion && stored != null && stored.rawLyrics.isNotBlank()) {
+        if (stored?.suppressed == true) return publish { it.withStored(stored, parsed = null) }
+        if (prefersOnline) {
+            if (restoreSessionCandidate(key.uid)) return
+        } else if (stored != null && stored.rawLyrics.isNotBlank() && !key.isOutdatedLiveStored(stored)) {
             val parsed = parseForDisplay(stored.rawLyrics)
-            currentCoroutineContext().ensureActive()
-            if (parsed.lines.isNotEmpty()) {
-                publish {
-                    it.copy(
-                        isLoading = false,
-                        parsed = parsed,
-                        rawText = stored.rawLyrics,
-                        selectedCandidateId = sourcePreferences.candidateId(key.uid)
-                            .takeIf { stored.sourceType == LyricSourceType.ONLINE },
-                        sourceType = stored.sourceType,
-                        sourceName = stored.sourceName,
-                        isManual = stored.isManual,
-                        delayMs = stored.delayMs,
-                        suppressed = false,
-                        errorMessage = null,
-                    )
-                }
-                return
-            }
+            if (!parsed.isEmpty) return publish { it.withStored(stored, parsed) }
             Diag.log(TAG, "stored lyrics parse empty uid=${key.uid}, will search online")
         }
-
-        if (prefersOnline) {
-            val candidate = sessionCandidates[key.uid]
-            if (candidate != null) {
-                val parsed = parseForDisplay(candidate.rawLyrics)
-                if (parsed.lines.isNotEmpty()) {
-                    publish {
-                        it.copy(
-                            isLoading = false,
-                            parsed = parsed,
-                            rawText = candidate.rawLyrics,
-                            selectedCandidateId = candidate.id,
-                            sourceType = LyricSourceType.ONLINE,
-                            sourceName = candidate.sourceLabel(),
-                            isManual = true,
-                            candidates = listOf(candidate),
-                            candidateFormats = mapOf(candidate.id to parsed.formatLabel()),
-                        )
-                    }
-                    return
-                }
-                sessionCandidates.remove(key.uid)
-            }
-        }
-
-        // 无快照（或快照解析失败）→ 自动在线匹配
         publish { it.copy(isSearching = true) }
         searchAndApplyAuto(key)
     }
 
-    /**
-     * 自动在线匹配：清洗标题（去掉分曲序号/「专辑_01_」前缀）→ 搜索 → 按时长/标题挑最佳候选 →
-     * 保存并解析。艺术家可能是 UP 主，需要保留纯曲名兜底。
-     */
+    private suspend fun restoreSessionCandidate(uid: String): Boolean {
+        val candidate = sessionCandidates[uid] ?: return false
+        val parsed = parseForDisplay(candidate.rawLyrics)
+        if (parsed.isEmpty) {
+            sessionCandidates.remove(uid)
+            return false
+        }
+        publish {
+            it.withOnline(candidate, parsed, manual = true).copy(
+                candidates = listOf(candidate),
+                candidateFormats = mapOf(candidate.id to parsed.formatLabel()),
+            )
+        }
+        return true
+    }
+
+    private fun LyricsUiState.withStored(stored: StoredLyrics, parsed: ParsedLyrics?) = copy(
+        isLoading = false,
+        parsed = parsed,
+        rawText = if (stored.suppressed) "" else stored.rawLyrics,
+        selectedCandidateId = if (!stored.suppressed && stored.sourceType == LyricSourceType.ONLINE)
+            sourcePreferences.candidateId(trackUid) else null,
+        sourceType = stored.sourceType,
+        sourceName = stored.sourceName,
+        isManual = stored.isManual,
+        suppressed = stored.suppressed,
+        errorMessage = null,
+    )
+
     private suspend fun searchAndApplyAuto(key: LyricsTrackKey) {
         val pool = searchCandidatePool(key)
         currentCoroutineContext().ensureActive()
-
-        if (pool.failed && pool.candidates.isEmpty()) {
+        val preferred = if (_uiState.value.prefersOnline) sourcePreferences.candidateId(key.uid) else null
+        val restored = pool.candidates.firstOrNull { it.id == preferred }
+        val matched = restored ?: pool.matched
+        val parsed = matched?.let { parseForDisplay(it.rawLyrics) }
+        if (matched == null || parsed == null || parsed.isEmpty) {
             publish {
-                it.copy(
-                    isLoading = false,
-                    isSearching = false,
-                    candidates = emptyList(),
-                    searchError = "歌词搜索失败，请稍后重试",
-                    errorMessage = "歌词搜索失败，请稍后重试",
-                )
+                val result = it.withSearchResults(pool)
+                val reason = if (pool.candidates.isEmpty()) "暂无歌词" else "没有匹配到合适的歌词"
+                result.copy(errorMessage = result.searchError ?: reason)
             }
             return
         }
 
-        val candidates = pool.candidates
-        val preferred = if (_uiState.value.prefersOnline) sourcePreferences.candidateId(key.uid) else null
-        val restored = candidates.firstOrNull { it.id == preferred }
-        val matched = restored ?: pool.matched
-        if (matched != null) {
-            val parsed = parseForDisplay(matched.rawLyrics)
-            currentCoroutineContext().ensureActive()
-            if (parsed.lines.isNotEmpty()) {
-                val saved = ioOrNull {
-                    lyricsRepository.save(
-                        trackUid = key.uid,
-                        rawLyrics = matched.rawLyrics,
-                        sourceType = LyricSourceType.ONLINE,
-                        sourceName = matched.sourceLabel(),
-                        isManual = false,
-                    )
-                }
-                currentCoroutineContext().ensureActive()
-                activeStoredUid = key.uid
-                if (saved?.sourceType == LyricSourceType.ONLINE && saved.rawLyrics == matched.rawLyrics) {
-                    sourcePreferences.setCandidateId(key.uid, matched.id)
-                }
-                Diag.log(TAG, "auto matched uid=${key.uid} source=${matched.sourceLabel()}")
-                publish {
-                    it.copy(
-                        isLoading = false,
-                        isSearching = false,
-                        parsed = parsed,
-                        rawText = matched.rawLyrics,
-                        selectedCandidateId = matched.id,
-                        candidateFormats = pool.formats,
-                        recommendedCandidateId = pool.matched?.id,
-                        sourceType = LyricSourceType.ONLINE,
-                        sourceName = matched.sourceLabel(),
-                        isManual = restored != null,
-                        delayMs = saved?.delayMs ?: it.delayMs,
-                        suppressed = false,
-                        candidates = candidates,
-                        searchError = null,
-                        errorMessage = null,
-                    )
-                }
-                return
-            }
-        }
-
-        publish {
-            it.copy(
-                isLoading = false,
-                isSearching = false,
-                candidates = candidates,
-                candidateFormats = pool.formats,
-                searchError = null,
-                errorMessage = when {
-                    candidates.isEmpty() -> "暂无歌词"
-                    else -> "没有匹配到合适的歌词"
-                },
+        currentCoroutineContext().ensureActive()
+        val delayMs = _uiState.value.delayMs
+        val saved = ioOrNull {
+            lyricsRepository.save(
+                key.uid, matched.rawLyrics, LyricSourceType.ONLINE, matched.sourceLabel(),
+                delayMs = delayMs, isManual = false,
             )
+        }
+        currentCoroutineContext().ensureActive()
+        if (saved != null) activeStoredUid = key.uid
+        if (saved?.sourceType == LyricSourceType.ONLINE && saved.rawLyrics == matched.rawLyrics) {
+            sourcePreferences.setCandidateId(key.uid, matched.id)
+        }
+        Diag.log(TAG, "auto matched uid=${key.uid} source=${matched.sourceLabel()}")
+        publish {
+            it.withSearchResults(pool).withOnline(matched, parsed, manual = restored != null)
+                .copy(delayMs = saved?.delayMs ?: it.delayMs)
         }
     }
 
@@ -405,26 +321,7 @@ class CurrentLyricsSession(
         searching.launch {
             try {
                 val pool = searchCandidatePool(key)
-                publish {
-                    it.copy(
-                        isLoading = false,
-                        isSearching = false,
-                        candidates = pool.candidates,
-                        candidateFormats = pool.formats,
-                        recommendedCandidateId = pool.matched?.id,
-                        selectedCandidateId = it.selectedCandidateId ?: pool.candidates.firstOrNull { row ->
-                            it.sourceType == LyricSourceType.ONLINE && row.rawLyrics == it.rawText
-                        }?.id,
-                        searchError = if (pool.failed && pool.candidates.isEmpty()) "歌词搜索失败，请稍后重试" else null,
-                        errorMessage = if (pool.failed && pool.candidates.isEmpty()) {
-                            it.errorMessage ?: "歌词搜索失败，请稍后重试"
-                        } else if (pool.candidates.isEmpty() && it.parsed == null) {
-                            "暂无歌词"
-                        } else {
-                            it.errorMessage
-                        },
-                    )
-                }
+                publish { it.withSearchResults(pool) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -490,20 +387,10 @@ class CurrentLyricsSession(
                 sourcePreferences.setCandidateId(uid, candidate.id)
                 Diag.log(TAG, "manual select uid=$uid source=${candidate.sourceLabel()}")
                 publish {
-                    it.copy(
-                        isLoading = false,
-                        isSearching = false,
-                        parsed = parsed,
-                        rawText = candidate.rawLyrics,
-                        selectedCandidateId = candidate.id,
-                        sourceType = LyricSourceType.ONLINE,
-                        sourceName = candidate.sourceLabel(),
+                    it.withOnline(candidate, parsed, manual = true).copy(
                         localSourceName = local?.sourceName,
                         prefersOnline = local != null,
-                        isManual = true,
                         delayMs = saved.delayMs,
-                        suppressed = false,
-                        errorMessage = null,
                         message = "已切换歌词来源",
                     )
                 }

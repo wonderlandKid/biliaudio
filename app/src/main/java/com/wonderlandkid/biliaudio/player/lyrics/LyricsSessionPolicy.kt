@@ -97,3 +97,44 @@ internal fun ParsedLyrics.formatLabel(): String {
     }
     return if (hasTranslation()) "双语 · $timing" else "原文 · $timing"
 }
+
+/** 手选、自动匹配和进程内复用只改变显示来源，不丢弃本地歌词与偏移。 */
+internal fun LyricsUiState.withOnline(
+    candidate: OnlineLyricCandidate,
+    parsed: ParsedLyrics,
+    manual: Boolean,
+) = copy(
+    isLoading = false,
+    isSearching = false,
+    parsed = parsed,
+    rawText = candidate.rawLyrics,
+    selectedCandidateId = candidate.id,
+    sourceType = LyricSourceType.ONLINE,
+    sourceName = candidate.sourceLabel(),
+    isManual = manual,
+    suppressed = false,
+    searchError = null,
+    errorMessage = null,
+)
+
+/** 搜索只刷新候选，不替换当前正在展示的原文。 */
+internal fun LyricsUiState.withSearchResults(pool: CandidatePoolResult): LyricsUiState {
+    val empty = pool.candidates.isEmpty()
+    val failure = if (pool.failed && empty) "歌词搜索失败，请稍后重试" else null
+    val selected = selectedCandidateId ?: if (sourceType == LyricSourceType.ONLINE)
+        pool.candidates.firstOrNull { it.rawLyrics == rawText }?.id else null
+    return copy(
+        isLoading = false,
+        isSearching = false,
+        candidates = pool.candidates,
+        candidateFormats = pool.formats,
+        recommendedCandidateId = pool.matched?.id,
+        selectedCandidateId = selected,
+        searchError = failure,
+        errorMessage = when {
+            failure != null -> errorMessage ?: failure
+            empty && parsed == null -> "暂无歌词"
+            else -> errorMessage
+        },
+    )
+}

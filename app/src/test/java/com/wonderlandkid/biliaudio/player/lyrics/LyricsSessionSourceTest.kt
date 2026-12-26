@@ -67,6 +67,21 @@ internal class LyricsSessionSourceTest : LyricsSessionFixture() {
     }
 
     @Test
+    fun replacingEmptyOnlineSnapshotRetainsOffset() = runTest {
+        val t = track(1, title = "同名单曲")
+        val h = harness(playbackState(t))
+        h.repository.stored[t.uid] = stored("").copy(delayMs = -850)
+        h.repository.onlineResults = listOf(albumCandidate())
+        val handle = h.session.acquire()
+        pump()
+
+        assertEquals(1L, h.session.uiState.value.selectedCandidateId)
+        assertEquals(-850L, h.session.uiState.value.delayMs)
+        assertEquals(-850L, h.repository.stored.getValue(t.uid).delayMs)
+        handle.close()
+    }
+
+    @Test
     fun manualOnlineSelection_isSharedAcrossConsumers() = runTest {
         val t = track(1)
         val h = harness(playbackState(t))
@@ -96,6 +111,15 @@ internal class LyricsSessionSourceTest : LyricsSessionFixture() {
         val second = h.session.acquire()
         pump()
         assertEquals("歌手 - 在线版", h.session.uiState.value.sourceName)
+        h.session.useLocal()
+        pump()
+        assertEquals("[00:01.00]本地", h.session.uiState.value.rawText)
+        assertNull(h.session.uiState.value.selectedCandidateId)
+        h.session.useOnline()
+        pump()
+        assertEquals(candidate.id, h.session.uiState.value.selectedCandidateId)
+        assertEquals(candidate.rawLyrics, h.session.uiState.value.rawText)
+        assertEquals("[00:01.00]本地", h.repository.stored.getValue(t.uid).rawLyrics)
         assertEquals(0, h.repository.searchCalls)
         second.close()
     }
