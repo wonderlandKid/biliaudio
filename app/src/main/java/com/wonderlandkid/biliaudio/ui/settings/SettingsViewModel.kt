@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.ui.settings
 
 import android.content.Context
 import android.net.Uri
+import com.wonderlandkid.biliaudio.util.writeDocument
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wonderlandkid.biliaudio.data.model.AppSettings
@@ -82,51 +83,50 @@ internal class SettingsViewModel(
         }
     }
 
-    fun exportZip(uri: Uri) = launchBackup("export ZIP", "导出音乐库", _isExportingZip) {
+    fun exportZip(uri: Uri) = launchOperation("export ZIP", "导出音乐库", _isExportingZip) {
         withContext(Dispatchers.IO) {
             val entries = libraryArchiveRepository.exportTreeEntries()
-            val output = appContext.contentResolver.openOutputStream(uri, "wt")
-                ?: throw IOException("无法写入所选文件")
-            output.use { ArchiveZip.write(it, entries) }
+            appContext.writeDocument(uri) { ArchiveZip.write(it, entries) }
         }
-        "已导出音乐库 ZIP，可直接发送给朋友"
+        _messages.tryEmit("已导出音乐库 ZIP，可直接发送给朋友")
     }
 
-    fun exportUserData(uri: Uri) = launchBackup("export user data", "导出用户数据") {
+    fun exportUserData(uri: Uri) = launchOperation("export user data", "导出用户数据") {
         withContext(Dispatchers.IO) {
             val jsonText = userDataBackupRepository.exportJson()
-            val output = appContext.contentResolver.openOutputStream(uri)
-                ?: throw IOException("无法写入所选文件")
-            output.use { it.write(jsonText.toByteArray(Charsets.UTF_8)) }
+            appContext.writeDocument(uri) { it.write(jsonText.toByteArray(Charsets.UTF_8)) }
         }
-        "已导出歌单与听歌统计"
+        _messages.tryEmit("已导出歌单与听歌统计")
     }
 
-    fun importUserData(uri: Uri) = launchBackup("import user data", "导入用户数据") {
+    fun importUserData(uri: Uri) = launchOperation("import user data", "导入用户数据") {
         val report = withContext(Dispatchers.IO) {
             val text = readDocumentBytes(uri, MAX_USER_DATA_BYTES).toString(Charsets.UTF_8)
             userDataBackupRepository.importJson(text)
         }
         val warning = report.warnings.firstOrNull()?.let { "；$it" }.orEmpty()
-        "用户数据导入完成：新建歌单 ${report.playlistsCreated} / 合并 ${report.playlistsMerged} / " +
-            "恢复歌曲 ${report.entriesRestored} / 统计 ${report.statsRestored}$warning"
+        _messages.tryEmit(
+            "用户数据导入完成：新建歌单 ${report.playlistsCreated} / 合并 ${report.playlistsMerged} / " +
+                "恢复歌曲 ${report.entriesRestored} / 统计 ${report.statsRestored}$warning"
+        )
     }
 
-    private fun launchBackup(
+    private fun launchOperation(
         logName: String,
         action: String,
         busy: MutableStateFlow<Boolean>? = null,
-        operation: suspend () -> String,
+        tag: String = "Settings",
+        operation: suspend () -> Unit,
     ) {
         if (busy != null && !busy.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
-                _messages.tryEmit(operation())
+                operation()
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                Diag.log("Settings", "$logName FAILED", t)
-                _messages.tryEmit("${action}失败：${messageOf(t)}")
+                Diag.log(tag, "$logName FAILED", t)
+                _messages.tryEmit("${action}失败：${t.message?.takeIf { it.isNotBlank() } ?: "未知错误"}")
             } finally {
                 busy?.value = false
             }
@@ -142,39 +142,24 @@ internal class SettingsViewModel(
         }
     }
 
-    private fun messageOf(t: Throwable): String =
-        t.message?.takeIf { it.isNotBlank() } ?: "未知错误"
-
     /** 维测日志开关（立即生效并持久化）。 */
-    fun setDiagnosticLogsEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            try {
-                // 关闭前先记一条，便于回溯是谁关的；本身也遵守开关
-                if (!enabled) Diag.log("App", "diagnostic logs disabled by user")
-                settingsRepository.setDiagnosticLogsEnabled(enabled)
-                Diag.enabled = enabled
-                if (enabled) Diag.log("App", "diagnostic logs enabled by user")
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Diag.log("Settings", "save diagnosticLogs FAILED", t)
-                _messages.tryEmit("保存诊断日志设置失败：${t.message ?: "未知错误"}")
-            }
-        }
+    fun setDiagnosticLogsEnabled(enabled: Boolean) = launchOperation("save diagnosticLogs", "保存诊断日志设置") {
+        if (!enabled) Diag.log("App", "diagnostic logs disabled by user")
+        settingsRepository.setDiagnosticLogsEnabled(enabled)
+        Diag.enabled = enabled
+        if (enabled) Diag.log("App", "diagnostic logs enabled by user")
     }
 
     /** 桌面歌词开关（设备本地；悬浮窗授权由设置页负责引导）。 */
-    fun setDesktopLyricsEnabled(enabled: Boolean) = launchSettingsUpdate(
-        successLog = "desktop lyrics enabled=$enabled",
-        failureLog = "save desktopLyrics FAILED",
-        failureMessage = "保存桌面歌词设置失败",
-    ) { settingsRepository.setDesktopLyricsEnabled(enabled) }
+    fun setDesktopLyricsEnabled(enabled: Boolean) = launchOperation("save desktopLyrics", "保存桌面歌词设置") {
+        settingsRepository.setDesktopLyricsEnabled(enabled)
+        Diag.log("Settings", "desktop lyrics enabled=$enabled")
+    }
 
-    fun setDesktopLyricsLocked(locked: Boolean) = launchSettingsUpdate(
-        successLog = "desktop lyrics locked=$locked",
-        failureLog = "save desktopLyricsLocked FAILED",
-        failureMessage = "保存桌面歌词锁定失败",
-    ) { settingsRepository.setDesktopLyricsLocked(locked) }
+    fun setDesktopLyricsLocked(locked: Boolean) = launchOperation("save desktopLyricsLocked", "保存桌面歌词锁定") {
+        settingsRepository.setDesktopLyricsLocked(locked)
+        Diag.log("Settings", "desktop lyrics locked=$locked")
+    }
 
     fun setDesktopLyricsBackgroundEnabled(enabled: Boolean) {
         desktopLyricsAppearancePreferences.setBackgroundEnabled(enabled)
@@ -191,57 +176,23 @@ internal class SettingsViewModel(
         Diag.log("Settings", "desktop lyrics background covers translation=$covers")
     }
 
-    fun resetDesktopLyricsPosition() = launchSettingsUpdate(
-        successLog = "desktop lyrics position reset",
-        failureLog = "reset desktopLyricsPosition FAILED",
-        failureMessage = "恢复桌面歌词位置失败",
-    ) { settingsRepository.setDesktopLyricsPosition(null, null) }
-
-    fun setAudioQuality(preference: AudioQualityPreference) = launchSettingsUpdate(
-        successLog = null,
-        failureLog = "save audioQuality FAILED",
-        failureMessage = "保存音质设置失败",
-    ) { settingsRepository.setAudioQuality(preference) }
-
-    /** @param dark null = 跟随系统，false = 浅色，true = 深色 */
-    fun setDarkTheme(dark: Boolean?) = launchSettingsUpdate(
-        successLog = null,
-        failureLog = "save darkTheme FAILED",
-        failureMessage = "保存外观设置失败",
-    ) { settingsRepository.setDarkTheme(dark) }
-
-    fun logout() {
-        viewModelScope.launch {
-            try {
-                authRepository.logout()
-                _messages.tryEmit("已退出登录")
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Diag.log("Auth", "logout FAILED", t)
-                _messages.tryEmit("退出登录失败：${t.message ?: "未知错误"}")
-            }
-        }
+    fun resetDesktopLyricsPosition() = launchOperation("reset desktopLyricsPosition", "恢复桌面歌词位置") {
+        settingsRepository.setDesktopLyricsPosition(null, null)
+        Diag.log("Settings", "desktop lyrics position reset")
     }
 
-    /** 统一设置写入：保留逐项成功日志与失败提示，取消继续上抛。 */
-    private fun launchSettingsUpdate(
-        successLog: String?,
-        failureLog: String,
-        failureMessage: String,
-        update: suspend () -> Unit,
-    ) {
-        viewModelScope.launch {
-            try {
-                update()
-                if (successLog != null) Diag.log("Settings", successLog)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Diag.log("Settings", failureLog, t)
-                _messages.tryEmit("$failureMessage：${t.message ?: "未知错误"}")
-            }
-        }
+    fun setAudioQuality(preference: AudioQualityPreference) = launchOperation("save audioQuality", "保存音质设置") {
+        settingsRepository.setAudioQuality(preference)
+    }
+
+    /** @param dark null = 跟随系统，false = 浅色，true = 深色 */
+    fun setDarkTheme(dark: Boolean?) = launchOperation("save darkTheme", "保存外观设置") {
+        settingsRepository.setDarkTheme(dark)
+    }
+
+    fun logout() = launchOperation("logout", "退出登录", tag = "Auth") {
+        authRepository.logout()
+        _messages.tryEmit("已退出登录")
     }
 
     private companion object {

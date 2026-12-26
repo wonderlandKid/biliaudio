@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.ui.lyrics
 
 import android.content.Context
 import android.net.Uri
+import com.wonderlandkid.biliaudio.util.writeDocument
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -120,8 +121,7 @@ private class LyricsManagementViewModel(
         val stored = lyrics.getStored(uid)?.takeIf { it.sourceType == LyricSourceType.LOCAL_FILE }
             ?: throw IOException("该本地歌词已被替换或移除")
         withContext(Dispatchers.IO) {
-            val file = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("无法写入目标文件")
-            file.bufferedWriter(Charsets.UTF_8).use { it.write(stored.rawLyrics) }
+            context.writeDocument(uri) { it.write(stored.rawLyrics.toByteArray()) }
         }
     }
 

@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.ui.album
 
 import android.content.Context
 import android.net.Uri
+import com.wonderlandkid.biliaudio.util.writeDocument
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -364,7 +365,7 @@ class AlbumDetailViewModel(
 
     private fun launchStateTask(
         onError: (Exception) -> Unit,
-        onFinished: (AlbumDetailUiState) -> AlbumDetailUiState,
+        onFinished: (AlbumDetailUiState) -> AlbumDetailUiState = { it },
         block: suspend () -> Unit,
     ) {
         viewModelScope.launch {
@@ -384,17 +385,6 @@ class AlbumDetailViewModel(
         _uiState.update { it.copy(deleteError = null) }
     }
 
-    // ------------------------------------------------------------------
-    // 自定义封面
-    // ------------------------------------------------------------------
-
-    /**
-     * 应用用户选择的封面（相册本地图片 / 恢复 B 站原始封面）。
-     *
-     * - 文件保存、下载、写库都在 IO 线程执行；
-     * - 成功后 Room Flow 会自动刷新页面封面，UI 无需手动改状态；
-     * - 结果通过一次性 [AlbumDetailUiState.message] 走 Snackbar。
-     */
     fun applyCover(albumId: Long, pick: CoverPick) {
         if (_uiState.value.isApplyingCover) return
         viewModelScope.launch {
@@ -404,79 +394,50 @@ class AlbumDetailViewModel(
         }
     }
 
-    /**
-     * 封面大图模式 → 保存封面到用户通过 SAF 选择的文件。
-     *
-     * 优先读用户自定义封面的本地文件；没有自定义封面时下载 B 站封面。
-     * 读文件/下载/写目标文件都在 IO 线程，结果走一次性 Snackbar。
-     */
-    fun saveCoverTo(uri: android.net.Uri) {
+    fun saveCoverTo(uri: Uri) {
         val album = _uiState.value.album ?: return
-        viewModelScope.launch {
-            val message = try {
-                withContext(Dispatchers.IO) {
-                    val bytes = album.coverLocalPath
-                        ?.let { path -> File(path).takeIf { it.isFile }?.readBytes() }
-                        ?: album.coverUrl
-                            .takeIf { it.isNotBlank() }
-                            ?.let { cover ->
-                                if (album.isLocal) {
-                                    appContext.contentResolver.openInputStream(Uri.parse(cover))?.use { it.readBytes() }
-                                } else {
-                                    albumCoverRepository.fetchCoverBytes(cover)
-                                }
-                            }
-                        ?: throw IllegalStateException("没有可保存的封面")
-                    val output = appContext.contentResolver.openOutputStream(uri)
-                        ?: throw IllegalStateException("无法打开目标文件")
-                    output.use { stream ->
-                        stream.write(bytes)
-                        stream.flush()
-                    }
-                }
-                "封面已保存"
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                "保存封面失败：${t.message?.takeIf { it.isNotBlank() } ?: "未知错误"}"
+        launchStateTask(onError = { showMessage("保存封面失败：${it.message ?: "未知错误"}") }) {
+            withContext(Dispatchers.IO) {
+                val bytes = coverBytes(album) ?: error("没有可保存的封面")
+                appContext.writeDocument(uri) { it.write(bytes) }
             }
-            _uiState.update { it.copy(message = message) }
+            showMessage("封面已保存")
         }
     }
 
-    /**
-     * 更多菜单 → 导出专辑文件：把单专辑 ZIP 写入系统文件选择器（SAF）返回的 [uri]。
-     *
-     * 读库 / 序列化 / 写文件都在 IO 线程完成；结果通过一次性 [AlbumDetailUiState.message]
-     * 走现有 Snackbar 通道提示。
-     */
-    fun exportAlbumTo(uri: Uri) {
-        if (_uiState.value.isExporting) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isExporting = true) }
-            val resultMessage = try {
-                withContext(Dispatchers.IO) {
-                    val json = libraryArchiveRepository.exportAlbumJson(albumId)
-                        ?: return@withContext "导出失败：专辑不存在"
-                    val output = appContext.contentResolver.openOutputStream(uri, "wt")
-                        ?: return@withContext "导出失败：无法写入所选文件"
-                    output.use { stream ->
-                        ArchiveZip.write(stream, ArchiveZip.album(json))
-                    }
-                    "已导出专辑 ZIP"
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (security: SecurityException) {
-                "导出失败：没有文件写入权限"
-            } catch (io: IOException) {
-                "导出失败：无法写入所选文件（存储空间不足或没有权限）"
-            } catch (throwable: Throwable) {
-                "导出失败：${throwable.message?.takeIf { it.isNotBlank() } ?: "写入文件时出错"}"
-            }
-            _uiState.update { it.copy(isExporting = false, message = resultMessage) }
+    private suspend fun coverBytes(album: Album): ByteArray? {
+        album.coverLocalPath?.let(::File)?.takeIf { it.isFile }?.let { return it.readBytes() }
+        val url = album.coverUrl.takeIf { it.isNotBlank() } ?: return null
+        return if (album.isLocal) {
+            appContext.contentResolver.openInputStream(Uri.parse(url))?.use { it.readBytes() }
+        } else {
+            albumCoverRepository.fetchCoverBytes(url)
         }
     }
+
+    fun exportAlbumTo(uri: Uri) {
+        if (_uiState.value.isExporting) return
+        _uiState.update { it.copy(isExporting = true) }
+        launchStateTask(
+            onError = { error ->
+                val reason = when (error) {
+                    is SecurityException -> "没有文件写入权限"
+                    is IOException -> "无法写入所选文件（存储空间不足或没有权限）"
+                    else -> error.message ?: "写入文件时出错"
+                }
+                showMessage("导出失败：$reason")
+            },
+            onFinished = { it.copy(isExporting = false) },
+        ) {
+            withContext(Dispatchers.IO) {
+                val json = libraryArchiveRepository.exportAlbumJson(albumId) ?: error("专辑不存在")
+                appContext.writeDocument(uri) { ArchiveZip.write(it, ArchiveZip.album(json)) }
+            }
+            showMessage("已导出专辑 ZIP")
+        }
+    }
+
+    private fun showMessage(message: String?) = _uiState.update { it.copy(message = message) }
 
     /** 该专辑需要缓存的分 P 数：曲目有独立 sourceCid 时按 cid 去重，否则为专辑本身 1 个分 P。 */
     private fun totalCachePages(album: Album, tracks: List<Track>): Int {
@@ -490,7 +451,7 @@ class AlbumDetailViewModel(
 
     /** Snackbar 展示过后清空一次性提示。 */
     fun consumeMessage() {
-        _uiState.update { it.copy(message = null) }
+        showMessage(null)
     }
 }
 
