@@ -129,12 +129,12 @@ class PlaybackMappingTest {
             .copy(uid = "local-song", sourceOffsetMs = 0L)
         val entries = PlaybackMapping.buildQueueEntries(album, listOf(track))
 
-        val spec = PlaybackMapping.buildPlaySpecsForTracks(entries, mapOf(track.uid to "content://song")).single()
+        val spec = TrackPlaySpec(entries.single(), "content://song")
 
         assertTrue(entries.single().isLocalAlbum)
         assertFalse(spec.clipEnabled)
         assertEquals(0L, spec.clipStartMs)
-        assertEquals(60_000L, spec.clipDurationMs)
+        assertEquals(60_000L, spec.clipEndMs - spec.clipStartMs)
         assertEquals(35_000L, PlaybackMapping.trackPositionToAlbumPosition(track, 5_000L))
     }
 
@@ -145,7 +145,7 @@ class PlaybackMappingTest {
             album,
             listOf(track(id = 7L, index = 0, startMs = 30_000L, endMs = 95_500L)),
         )
-        val specs = PlaybackMapping.buildPlaySpecs(entries, mapOf(album.id to "https://cdn.example/audio.m4s"))
+        val specs = entries.map { TrackPlaySpec(it, "https://cdn.example/audio.m4s") }
 
         assertEquals(1, specs.size)
         val spec = specs[0]
@@ -153,11 +153,11 @@ class PlaybackMappingTest {
         assertEquals("biliaudio:track:7", spec.mediaId)
         assertEquals(30_000L, spec.clipStartMs)
         assertEquals(95_500L, spec.clipEndMs)
-        assertEquals(65_500L, spec.clipDurationMs)
-        assertEquals("曲目0", spec.title)
-        assertEquals("测试艺术家", spec.artist)
-        assertEquals("测试专辑", spec.albumTitle)
-        assertEquals("https://i0.hdslb.com/test.jpg", spec.coverUrl)
+        assertEquals(65_500L, spec.clipEndMs - spec.clipStartMs)
+        assertEquals("曲目0", spec.entry.track.title)
+        assertEquals("测试艺术家", spec.entry.artist)
+        assertEquals("测试专辑", spec.entry.albumTitle)
+        assertEquals("https://i0.hdslb.com/test.jpg", spec.entry.coverUrl)
     }
 
     @Test
@@ -170,7 +170,7 @@ class PlaybackMappingTest {
                 track(id = 2L, index = 1, startMs = 10_000L, endMs = 10_000L),
             ),
         )
-        val specs = PlaybackMapping.buildPlaySpecs(entries, mapOf(album.id to "https://cdn.example/audio.m4s"))
+        val specs = entries.map { TrackPlaySpec(it, "https://cdn.example/audio.m4s") }
 
         // 负起点收敛到 0
         assertEquals(0L, specs[0].clipStartMs)
@@ -187,7 +187,7 @@ class PlaybackMappingTest {
             listOf(track(id = 1L, index = 0, startMs = 0L, endMs = 10_000L)),
         )
         try {
-            PlaybackMapping.buildPlaySpecs(entries, emptyMap())
+            TrackPlaySpec(entries.single(), "")
             fail("缺少音频流地址时应抛出异常")
         } catch (error: IllegalArgumentException) {
             assertTrue(error.message.orEmpty().contains("音频流获取失败"))
@@ -204,10 +204,7 @@ class PlaybackMappingTest {
             .copy(uid = "p2", sourceCid = 222L, sourcePage = 2, sourceOffsetMs = 0L)
         val entries = PlaybackMapping.buildQueueEntries(album, listOf(page1, page2))
 
-        val specs = PlaybackMapping.buildPlaySpecsForTracks(
-            entries,
-            mapOf("p1" to "https://cdn.example/p1.m4s", "p2" to "https://cdn.example/p2.m4s"),
-        )
+        val specs = entries.map { TrackPlaySpec(it, "https://cdn.example/${it.track.uid}.m4s") }
 
         assertEquals("https://cdn.example/p1.m4s", specs[0].audioUrl)
         assertEquals("https://cdn.example/p2.m4s", specs[1].audioUrl)
@@ -229,10 +226,10 @@ class PlaybackMappingTest {
                 track(id = index.toLong() + 1, index = index, startMs = index * 10_000L, endMs = (index + 1) * 10_000L)
             },
         )
-        val specs = PlaybackMapping.buildPlaySpecs(entries, mapOf(album.id to "https://cdn.example/audio.m4s"))
+        val specs = entries.map { TrackPlaySpec(it, "https://cdn.example/audio.m4s") }
         assertEquals(entries.size, specs.size)
         specs.forEachIndexed { index, spec ->
-            assertEquals(entries[index].track.id, spec.trackId)
+            assertEquals(entries[index].track.id, spec.entry.track.id)
             assertEquals(entries[index].track.startMs, spec.clipStartMs)
             assertEquals(entries[index].track.endMs, spec.clipEndMs)
         }

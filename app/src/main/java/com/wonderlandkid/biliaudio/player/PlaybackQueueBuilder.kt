@@ -36,7 +36,7 @@ internal class PlaybackQueueBuilder(private val normalization: Normalization?) {
     ): QueueBuild {
         val (entries, albums, contextKey) = queue
         val sources = mutableMapOf<Uri, AudioSource>()
-        val urls = entries.associate { entry ->
+        val specs = entries.map { entry ->
             val album = albums.getValue(entry.albumId)
             val track = entry.track
             val source = if (track.hasOwnSource) album.copy(cid = track.sourceCid, page = track.sourcePage) else album
@@ -44,17 +44,15 @@ internal class PlaybackQueueBuilder(private val normalization: Normalization?) {
             val sourceKey = localTrackUid ?: source.cid.toString()
             val uri = Uri.parse("biliaudio://queue/$generation/${source.id}/$sourceKey")
             sources.getOrPut(uri) { AudioSource(source, localTrackUid) }
-            track.uid to uri.toString()
+            TrackPlaySpec(entry, uri.toString())
         }
-        val specs = PlaybackMapping.buildPlaySpecsForTracks(entries, urls)
         val plans = normalization?.takeIf { preview == null }
             ?.Queue(entries.map { Song(albums.getValue(it.albumId), it.track) }, contextKey)
             ?.tickets().orEmpty()
-        val tickets = specs.map { it.mediaId }.zip(plans).toMap()
+        val tickets = specs.zip(plans) { spec, ticket -> spec.mediaId to ticket }.toMap()
         val items = specs.map { spec ->
-            val localArtworkPath = albums[spec.albumId]?.coverLocalPath
-            PlaybackMapping.toMediaItem(spec, artworkData = null, localArtworkPath = localArtworkPath)
-                .buildUpon().setTag(tickets[spec.mediaId]).build()
+            val localArtworkPath = albums[spec.entry.albumId]?.coverLocalPath
+            PlaybackMapping.toMediaItem(spec, localArtworkPath, tickets[spec.mediaId])
         }
         return QueueBuild(specs, sources, tickets, items)
     }

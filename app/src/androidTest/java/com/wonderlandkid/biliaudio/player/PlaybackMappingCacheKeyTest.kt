@@ -1,5 +1,7 @@
 package com.wonderlandkid.biliaudio.player
 
+import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.Track
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -17,21 +19,20 @@ class PlaybackMappingCacheKeyTest {
 
     @Test
     fun mediaItemCarriesMediaIdAsDataSourceKey() {
-        val spec = TrackPlaySpec(
-            albumId = 1L,
-            trackId = 2L,
-            mediaId = "biliaudio:track:2",
-            audioUrl = "biliaudio://queue/1/1/123",
-            title = "曲目",
-            artist = "艺术家",
-            albumTitle = "专辑",
-            coverUrl = "",
-            clipStartMs = 0L,
-            clipEndMs = 1_000L,
+        val album = Album(
+            id = 1, bvid = "test", cid = 123, title = "专辑",
+            artist = "艺术家", coverUrl = "", durationMs = 1000,
         )
+        val track = Track(id = 2, albumId = 1, index = 0, title = "曲目", startMs = 0, endMs = 1000)
+        val entries = PlaybackMapping.buildQueueEntries(album, listOf(track))
+        val queue = PlaybackQueue(album, entries)
+        val item = PlaybackQueueBuilder(null).build(queue, generation = 1, preview = null).mediaItems.single()
 
-        val item = PlaybackMapping.toMediaItem(spec, artworkData = null)
-
+        assertEquals("biliaudio://queue/1/1/123", item.localConfiguration?.uri.toString())
+        assertEquals("曲目", item.mediaMetadata.title)
+        assertEquals("艺术家", item.mediaMetadata.artist)
+        assertEquals("专辑", item.mediaMetadata.albumTitle)
+        assertEquals(1000L, item.clippingConfiguration.endPositionMs)
         assertEquals("biliaudio:track:2", item.mediaId)
         assertEquals("biliaudio:track:2", item.localConfiguration?.customCacheKey)
     }
