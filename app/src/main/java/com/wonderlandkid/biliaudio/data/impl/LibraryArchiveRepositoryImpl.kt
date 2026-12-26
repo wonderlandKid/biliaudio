@@ -1,6 +1,5 @@
 package com.wonderlandkid.biliaudio.data.impl
 
-import android.content.Context
 import com.wonderlandkid.biliaudio.BuildConfig
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.LOCAL_ALBUM_SOURCE
@@ -25,7 +24,6 @@ import com.wonderlandkid.biliaudio.data.model.LibraryArchive
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.net.BiliUrlParser
 import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
-import com.wonderlandkid.biliaudio.data.repository.CoverCandidate
 import com.wonderlandkid.biliaudio.data.repository.replaceCover
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
@@ -55,39 +53,18 @@ import java.util.UUID
  * - 设置只在 REPLACE 恢复时应用（默认不覆盖本地设置）。
  */
 class LibraryArchiveRepositoryImpl internal constructor(
-    private val backupDir: File?,
+    private val backupDir: File,
     private val albumRepository: AlbumRepository,
     private val biliRepository: BiliRepository,
     private val settingsRepository: SettingsRepository,
-    private val albumCoverRepository: AlbumCoverRepository = NoopAlbumCoverRepository,
-    private val codec: LibraryArchiveCodec = LibraryArchiveCodec(),
-    private val bundleCodec: ArchiveBundleCodec = ArchiveBundleCodec(codec),
+    private val albumCoverRepository: AlbumCoverRepository,
     private val commitAlbums: suspend (List<ArchiveAlbumWrite>, List<Album>?) -> List<Long>,
 ) : LibraryArchiveRepository {
 
     private val importMutex = Mutex()
 
-    internal constructor(
-        context: Context,
-        albumRepository: AlbumRepository,
-        biliRepository: BiliRepository,
-        settingsRepository: SettingsRepository,
-        albumCoverRepository: AlbumCoverRepository = NoopAlbumCoverRepository,
-        codec: LibraryArchiveCodec = LibraryArchiveCodec(),
-        commitAlbums: suspend (List<ArchiveAlbumWrite>, List<Album>?) -> List<Long>,
-    ) : this(
-        backupDir = File(context.applicationContext.filesDir, "backups"),
-        albumRepository = albumRepository,
-        biliRepository = biliRepository,
-        settingsRepository = settingsRepository,
-        albumCoverRepository = albumCoverRepository,
-        codec = codec,
-        commitAlbums = commitAlbums,
-    )
-
-    // ------------------------------------------------------------------
-    // 导出
-    // ------------------------------------------------------------------
+    private val codec = LibraryArchiveCodec()
+    private val bundleCodec = ArchiveBundleCodec(codec)
 
     /** 单专辑分享 JSON（kind=album，封面内嵌 base64 以保持单文件可分享）。 */
     override suspend fun exportAlbumJson(albumId: Long): String? {
@@ -192,54 +169,28 @@ class LibraryArchiveRepositoryImpl internal constructor(
         else -> "image/jpeg"
     }
 
-    // ------------------------------------------------------------------
-    // 单 JSON 预览/导入（仅 album / segments 分享文件）
-    // ------------------------------------------------------------------
-
-    private suspend fun preview(text: String, mode: ArchiveImportMode): ArchivePreview {
-        val parsed = codec.parse(text)
-        requireShareImport(parsed, mode)
-        return previewLibrary(parsed, mode)
-    }
-
-    suspend fun importArchive(text: String, mode: ArchiveImportMode): ArchiveImportReport {
-        val parsed = codec.parse(text)
-        requireShareImport(parsed, mode)
-        return importParsed(
-            library = parsed,
-            settings = null,
-            covers = emptyMap(),
-            errors = emptyList(),
-            mode = mode,
-        )
-    }
-
-    private fun requireShareImport(archive: LibraryArchive, mode: ArchiveImportMode) {
+    private fun parseShare(entries: List<ArchiveTreeEntry>, mode: ArchiveImportMode): LibraryArchive? {
+        val file = entries.singleOrNull()?.takeIf { it.relativePath == ArchiveZip.ALBUM } ?: return null
+        val archive = codec.parse(file.bytes.decodeToString())
         if (mode == ArchiveImportMode.REPLACE) {
             throw ArchiveFormatException("覆盖全库只支持从设置恢复整库 ZIP")
         }
         if (archive.kind == ArchiveKind.LIBRARY) {
             throw ArchiveFormatException("请使用完整的音乐库 ZIP")
         }
+        return archive
     }
 
-    // ------------------------------------------------------------------
-    // 目录 bundle 导出/导入
-    // ------------------------------------------------------------------
-
-    private fun List<ArchiveTreeEntry>.albumJson() =
-        singleOrNull()?.takeIf { it.relativePath == ArchiveZip.ALBUM }?.bytes?.decodeToString()
-
     override suspend fun previewEntries(entries: List<ArchiveTreeEntry>, mode: ArchiveImportMode): ArchivePreview {
-        entries.albumJson()?.let { return preview(it, mode) }
-        return previewLibrary(bundleCodec.parseEntries(entries).library, mode)
+        val archive = parseShare(entries, mode) ?: bundleCodec.parseEntries(entries).library
+        return previewLibrary(archive, mode)
     }
 
     override suspend fun importTreeEntries(
         entries: List<ArchiveTreeEntry>,
         mode: ArchiveImportMode,
     ): ArchiveImportReport {
-        entries.albumJson()?.let { return importArchive(it, mode) }
+        parseShare(entries, mode)?.let { return importParsed(BundleContents(it, null, null, emptyMap()), mode) }
         val contents = try {
             bundleCodec.parseEntries(entries)
         } catch (e: ArchiveFormatException) {
@@ -249,23 +200,7 @@ class LibraryArchiveRepositoryImpl internal constructor(
                 parseErrors = listOf(ArchiveParseError("", e.message ?: "bundle 校验失败")),
             )
         }
-        val playlistWarnings = if (contents.playlists?.playlists.isNullOrEmpty()) {
-            emptyList()
-        } else {
-            listOf(
-                ArchiveParseError(
-                    "playlists.json",
-                    "当前版本还不支持导入歌单，已忽略 ${contents.playlists.playlists.size} 个歌单",
-                ),
-            )
-        }
-        return importParsed(
-            library = contents.library,
-            settings = contents.settings,
-            covers = contents.covers,
-            errors = playlistWarnings,
-            mode = mode,
-        )
+        return importParsed(contents, mode)
     }
 
     private suspend fun previewLibrary(
@@ -317,18 +252,20 @@ class LibraryArchiveRepositoryImpl internal constructor(
         )
     }
 
-    private suspend fun importParsed(
-        library: LibraryArchive,
-        settings: ArchiveSettingsDocument?,
-        covers: Map<String, ByteArray>,
-        errors: List<ArchiveParseError>,
-        mode: ArchiveImportMode,
-    ): ArchiveImportReport = importMutex.withLock {
+    private suspend fun importParsed(contents: BundleContents, mode: ArchiveImportMode): ArchiveImportReport =
+        importMutex.withLock { restore(contents, mode) }
+
+    private suspend fun restore(contents: BundleContents, mode: ArchiveImportMode): ArchiveImportReport {
+        val (library, settings, playlists, covers) = contents
         val replacing = mode == ArchiveImportMode.REPLACE
         val previous = if (replacing) albumRepository.albums.first() else null
         val prepared = ArrayList<PreparedAlbum>()
         val results = ArrayList<ArchiveItemResult>()
-        val warnings = errors.toMutableList()
+        val warnings = mutableListOf<ArchiveParseError>()
+        val count = playlists?.playlists?.size ?: 0
+        if (count > 0) {
+            warnings += ArchiveParseError("playlists.json", "当前版本还不支持导入歌单，已忽略 ${count} 个歌单")
+        }
         var backupPath: String? = null
 
         suspend fun restoreCover(item: PreparedAlbum, id: Long) {
@@ -391,7 +328,7 @@ class LibraryArchiveRepositoryImpl internal constructor(
             }
         }
 
-        ArchiveImportReport(mode, results, warnings, backupPath).also {
+        return ArchiveImportReport(mode, results, warnings, backupPath).also {
             Diag.log(TAG, "archive import DONE mode=$mode created=${it.createdCount} " +
                 "updated=${it.updatedCount} failed=${it.failedCount} backup=${backupPath != null}")
         }
@@ -500,7 +437,7 @@ class LibraryArchiveRepositoryImpl internal constructor(
     // ------------------------------------------------------------------
 
     private suspend fun createAutoBackup(): String = withContext(Dispatchers.IO) {
-        val root = backupDir ?: throw IOException("无法访问自动备份目录，已取消覆盖")
+        val root = backupDir
         if (!root.isDirectory && !root.mkdirs()) throw IOException("无法创建自动备份目录，已取消覆盖")
         val name = "biliaudio-backup-${timestampForFile()}-${UUID.randomUUID()}"
         val pending = File(root, ".$name")
@@ -527,9 +464,7 @@ class LibraryArchiveRepositoryImpl internal constructor(
         }
     }
 
-    override fun lastAutoBackupAt(): Long? = backupDir?.let { root ->
-        listBackups(root).maxOfOrNull { it.lastModified() }
-    }
+    override fun lastAutoBackupAt(): Long? = listBackups(backupDir).maxOfOrNull { it.lastModified() }
 
     private fun listBackups(root: File): List<File> =
         root.listFiles { file -> file.isDirectory && file.name.startsWith("biliaudio-backup-") }.orEmpty().toList()
@@ -567,11 +502,3 @@ internal data class ArchiveAlbumWrite(
 
 private const val TAG = "Archive"
 private const val MAX_COVER_BYTES = 2 * 1024 * 1024
-
-/** 无封面仓库：用于不关心封面的测试/纯数据场景。 */
-internal object NoopAlbumCoverRepository : AlbumCoverRepository {
-    override suspend fun searchCovers(query: String) = emptyList<CoverCandidate>()
-    override suspend fun fetchCoverBytes(url: String): ByteArray? = null
-    override suspend fun saveAlbumCover(albumId: Long, bytes: ByteArray): String? = null
-    override fun deleteAlbumCoverFile(path: String?) = Unit
-}

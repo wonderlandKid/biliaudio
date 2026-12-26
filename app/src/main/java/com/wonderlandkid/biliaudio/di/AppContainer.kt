@@ -142,7 +142,7 @@ class AppContainer(context: Context) {
 
     /** 音乐库归档（导出备份 / 导入恢复），见 docs/LIBRARY_ARCHIVE.md */
     val libraryArchiveRepository: LibraryArchiveRepository = LibraryArchiveRepositoryImpl(
-        context = appContext,
+        backupDir = appContext.filesDir.resolve("backups"),
         albumRepository = albumRepository,
         biliRepository = biliRepository,
         settingsRepository = settingsRepository,

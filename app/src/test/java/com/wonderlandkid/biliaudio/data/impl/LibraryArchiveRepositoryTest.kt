@@ -168,7 +168,7 @@ class LibraryArchiveRepositoryTest {
             {"format":"biliaudio-library","version":3,"kind":"album",
              "albums":[{"bvid":"BV1GJ411x7h7","page":1,"title":"新标题"}]}
         """.trimIndent()
-        fakes.repository.importArchive(keepJson, ArchiveImportMode.MERGE)
+        fakes.repository.importTreeEntries(ArchiveZip.album(keepJson), ArchiveImportMode.MERGE)
         var album = fakes.albumRepo.albumsFlow.value.single()
         assertEquals("新标题", album.title)
         assertEquals(2, fakes.albumRepo.allTracks(album.id).size)
@@ -177,7 +177,7 @@ class LibraryArchiveRepositoryTest {
             {"format":"biliaudio-library","version":3,"kind":"album",
              "albums":[{"bvid":"BV1GJ411x7h7","page":1,"segments":[]}]}
         """.trimIndent()
-        fakes.repository.importArchive(clearJson, ArchiveImportMode.MERGE)
+        fakes.repository.importTreeEntries(ArchiveZip.album(clearJson), ArchiveImportMode.MERGE)
         album = fakes.albumRepo.albumsFlow.value.single()
         assertTrue(fakes.albumRepo.allTracks(album.id).isEmpty())
     }
@@ -198,7 +198,7 @@ class LibraryArchiveRepositoryTest {
               {"bvid":"BV1GJ411x7h7","page":1,"segments":[{"startMs":0,"title":"只有一首"}]}
             ]}
         """.trimIndent()
-        val report = fakes.repository.importArchive(single, ArchiveImportMode.SEGMENTS_ONLY)
+        val report = fakes.repository.importTreeEntries(ArchiveZip.album(single), ArchiveImportMode.SEGMENTS_ONLY)
         assertEquals(1, report.segmentsUpdatedCount)
         val album = fakes.albumRepo.albumsFlow.value.single()
         assertEquals("只有一首", fakes.albumRepo.allTracks(album.id).single().title)
@@ -208,7 +208,7 @@ class LibraryArchiveRepositoryTest {
               {"bvid":"BV1GJ411x7h7","page":2,"segments":[{"startMs":0}]}
             ]}
         """.trimIndent()
-        val missingReport = fakes.repository.importArchive(missingPage, ArchiveImportMode.SEGMENTS_ONLY)
+        val missingReport = fakes.repository.importTreeEntries(ArchiveZip.album(missingPage), ArchiveImportMode.SEGMENTS_ONLY)
         assertEquals(1, missingReport.skippedCount)
     }
 
@@ -219,7 +219,7 @@ class LibraryArchiveRepositoryTest {
         val libraryJson = LibraryArchiveCodec().encode(
             LibraryArchive.create(kind = ArchiveKind.LIBRARY, albums = emptyList()),
         )
-        val error = runCatching { fakes.repository.importArchive(libraryJson, ArchiveImportMode.MERGE) }.exceptionOrNull()
+        val error = runCatching { fakes.repository.importTreeEntries(ArchiveZip.album(libraryJson), ArchiveImportMode.MERGE) }.exceptionOrNull()
         assertTrue(error is ArchiveFormatException)
 
         val entries = fakes.repository.exportTreeEntries()
@@ -287,7 +287,7 @@ class LibraryArchiveRepositoryTest {
         val share = fakes.repository.exportAlbumJson(id)!!
         for (restore in listOf<suspend () -> Unit>(
             { fakes.repository.importTreeEntries(tree, ArchiveImportMode.MERGE) },
-            { fakes.repository.importArchive(share, ArchiveImportMode.MERGE) },
+            { fakes.repository.importTreeEntries(ArchiveZip.album(share), ArchiveImportMode.MERGE) },
         )) {
             fakes.albumRepo.clear()
             restore()
@@ -307,11 +307,11 @@ class LibraryArchiveRepositoryTest {
             {"format":"biliaudio-library","version":3,"kind":"album",
              "albums":[{"bvid":"BV1GJ411x7h7","page":1,"title":"改名","segments":[{"startMs":300000}]}]}
         """.trimIndent()
-        assertEquals(1, fakes.repository.importArchive(json, ArchiveImportMode.MERGE).failedCount)
+        assertEquals(1, fakes.repository.importTreeEntries(ArchiveZip.album(json), ArchiveImportMode.MERGE).failedCount)
         assertEquals(before, fakes.albumRepo.getAlbum(id))
         assertEquals(beforeTracks, fakes.albumRepo.allTracks(id))
         fakes.albumRepo.clear()
-        assertEquals(1, fakes.repository.importArchive(json, ArchiveImportMode.MERGE).failedCount)
+        assertEquals(1, fakes.repository.importTreeEntries(ArchiveZip.album(json), ArchiveImportMode.MERGE).failedCount)
         assertTrue(fakes.albumRepo.albumsFlow.value.isEmpty())
     }
 
