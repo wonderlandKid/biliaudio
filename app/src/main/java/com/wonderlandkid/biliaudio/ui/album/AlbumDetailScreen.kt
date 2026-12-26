@@ -168,10 +168,7 @@ fun AlbumDetailScreen(
                 AlbumDetailContent(
                     album = album,
                     tracks = state.tracks,
-                    currentTrackId = state.currentTrackId,
-                    isPlaying = state.isPlaying,
-                    playAction = state.playAction,
-                    preparing = state.preparing,
+                    playback = state.playback,
                     onPlayAlbum = viewModel::playAlbum,
                     onPlayTrack = viewModel::playTrack,
                     onOpenSplitEditor = { onOpenSplitEditor(album.id) },

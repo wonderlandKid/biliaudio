@@ -44,11 +44,7 @@ data class AlbumDetailUiState(
     val isLoading: Boolean = true,
     val album: Album? = null,
     val tracks: List<Track> = emptyList(),
-    /** 当前播放曲目（用于高亮） */
-    val currentTrackId: Long? = null,
-    val isPlaying: Boolean = false,
-    val playAction: AlbumPlayAction = AlbumPlayAction.PlayAll,
-    val preparing: Boolean = false,
+    val playback: AlbumPlaybackSnapshot = AlbumPlaybackSnapshot(),
     val isRefreshing: Boolean = false,
     val isRestoringLocalAccess: Boolean = false,
     val isSavingInfo: Boolean = false,
@@ -76,11 +72,11 @@ data class AlbumDetailUiState(
     val message: String? = null,
 )
 
-internal data class AlbumPlaybackSnapshot(
-    val currentTrackId: Long?,
-    val isPlaying: Boolean,
-    val action: AlbumPlayAction,
-    val preparing: Boolean,
+data class AlbumPlaybackSnapshot(
+    val currentTrackId: Long? = null,
+    val isPlaying: Boolean = false,
+    val action: AlbumPlayAction = AlbumPlayAction.PlayAll,
+    val preparing: Boolean = false,
 )
 
 /**
@@ -161,14 +157,7 @@ class AlbumDetailViewModel(
             ) { _, resumable ->
                 playback.value.albumSnapshot(key, resumable)
             }.collect { snapshot ->
-                _uiState.update {
-                    it.copy(
-                        currentTrackId = snapshot.currentTrackId,
-                        isPlaying = snapshot.isPlaying,
-                        playAction = snapshot.action,
-                        preparing = snapshot.preparing,
-                    )
-                }
+                _uiState.update { it.copy(playback = snapshot) }
             }
         }
     }

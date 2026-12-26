@@ -71,10 +71,7 @@ import com.wonderlandkid.biliaudio.util.TimeUtils
 internal fun AlbumDetailContent(
     album: Album,
     tracks: List<Track>,
-    currentTrackId: Long?,
-    isPlaying: Boolean,
-    playAction: AlbumPlayAction,
-    preparing: Boolean,
+    playback: AlbumPlaybackSnapshot,
     onPlayAlbum: () -> Unit,
     onPlayTrack: (Long) -> Unit,
     onOpenSplitEditor: () -> Unit,
@@ -107,8 +104,8 @@ internal fun AlbumDetailContent(
         }
         item(key = "actions") {
             AlbumPlayActions(
-                action = playAction,
-                preparing = preparing,
+                action = playback.action,
+                preparing = playback.preparing,
                 enabled = tracks.isNotEmpty() || !album.isLocal,
                 onClick = onPlayAlbum,
             )
@@ -141,8 +138,8 @@ internal fun AlbumDetailContent(
                     durationMs = track.durationMs,
                     onClick = { onPlayTrack(track.id) },
                     index = index,
-                    isCurrent = track.id == currentTrackId,
-                    isPlaying = isPlaying,
+                    isCurrent = track.id == playback.currentTrackId,
+                    isPlaying = playback.isPlaying,
                 )
             }
         }
