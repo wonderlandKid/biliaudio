@@ -2,9 +2,6 @@ package com.wonderlandkid.biliaudio.player
 
 import android.content.Context
 import androidx.room.Room
-import com.wonderlandkid.biliaudio.data.model.wholeAlbumTrack
-import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
-import com.wonderlandkid.biliaudio.data.repository.PlaylistRepository
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -16,8 +13,7 @@ import kotlinx.serialization.json.Json
 internal class QueueSessions(
     context: Context,
     scope: CoroutineScope,
-    private val albums: AlbumRepository,
-    private val playlists: PlaylistRepository,
+    private val loader: QueueLoader,
     database: QueueDatabase? = null,
 ) {
     private val history = QueueHistory()
@@ -58,7 +54,7 @@ internal class QueueSessions(
                 serial = maxOf(serial, row.recent, row.slot)
                 val cursor = runCatching { Json.decodeFromString<QueueCursor>(row.cursor) }.getOrNull()
                 val order = runCatching { Json.decodeFromString<List<String>>(row.trackOrder) }.getOrDefault(emptyList())
-                val queue = cursor?.let { resolve(row.source, order) }
+                val queue = cursor?.let { loader.resolve(row.source, order) }
                 if (queue == null) {
                     writes.trySend { delete(row.source) }
                     continue
@@ -75,30 +71,6 @@ internal class QueueSessions(
         } catch (e: Exception) {
             Diag.log("Play", "session load failed: ${e.javaClass.simpleName}")
         }
-    }
-
-    suspend fun resolve(key: String, order: List<String>): PlaybackQueue? =
-        withContext(Dispatchers.IO) { readQueue(key, order) }
-
-    private suspend fun readQueue(key: String, order: List<String>): PlaybackQueue? {
-        val id = key.substringAfter(':').toLongOrNull()
-        if (key.startsWith("album:")) {
-            val album = albums.getAlbum(id ?: return null) ?: return null
-            val tracks = albums.getTracks(album.id).ifEmpty { listOf(album.wholeAlbumTrack()) }
-            return PlaybackQueue(album, PlaybackMapping.buildQueueEntries(album, tracks))
-        }
-        val artist = key.startsWith("artist:")
-        val playlist = if (key.startsWith("playlist:")) {
-            playlists.playlistWithTracks(id ?: return null).first() ?: return null
-        } else null
-        val songs = playlist?.tracks ?: run {
-            val byUid = albums.songs.first().associateBy { it.track.uid }
-            order.mapNotNull(byUid::get)
-        }
-        if (songs.isEmpty()) return null
-        val title = playlist?.playlist?.name ?: if (artist) key.substringAfter(':') else "音乐库"
-        return PlaybackQueue(PlaybackMapping.buildQueueEntries(songs), songs.associate { it.album.id to it.album },
-            key, artist, title)
     }
 
     /** 保留已确认的书签和淘汰顺序，准备失败或连切时只丢弃临时展示。 */

@@ -22,8 +22,6 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder
 import com.wonderlandkid.biliaudio.data.impl.LocalAudioIndex
-import com.wonderlandkid.biliaudio.data.model.Album
-import com.wonderlandkid.biliaudio.data.model.wholeAlbumTrack
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
@@ -40,7 +38,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import com.wonderlandkid.biliaudio.data.repository.PlaylistRepository
 import kotlinx.coroutines.isActive
@@ -77,7 +74,8 @@ class PlaybackEngine internal constructor(
 
     private val appContext: Context = context.applicationContext
     // ---- 上次播放会话（冷启动恢复队列/曲目/进度，恢复为暂停态） ----
-    private val history = QueueSessions(appContext, scope, albumRepository, playlistRepository, sessionDatabase)
+    private val loader = QueueLoader(albumRepository, playlistRepository)
+    private val history = QueueSessions(appContext, scope, loader, sessionDatabase)
     override val sessions = history.sessions
     private var shuffleSeed = kotlin.random.Random.nextLong()
     private var replacing = false
@@ -250,68 +248,22 @@ class PlaybackEngine internal constructor(
         }
     }
     // ------------------------------------------------------------------ 对外控制
-    override fun playAlbum(albumId: Long, startTrackIndex: Int) {
-        launchOperation(targetKey = "album:$albumId") {
-            Diag.log(TAG, "playAlbum album=$albumId startIndex=$startTrackIndex")
-            // 重新播放时从 DB 取最新专辑（换封面后控制中心 artwork 要跟着变）
-            val album = requireAlbum(albumId)
-            val entries = albumQueue(album)
-            startQueue(PlaybackQueue(album, entries), startTrackIndex.coerceIn(0, entries.lastIndex), 0L, autoPlay = play)
-        }
-    }
+    override fun playAlbum(albumId: Long, startTrackIndex: Int) =
+        prepare(QueueRequest.Album(albumId, startTrackIndex))
 
-    private suspend fun albumQueue(album: Album): List<QueueEntry> {
-        val tracks = albumRepository.getTracks(album.id).ifEmpty { listOf(album.wholeAlbumTrack()) }
-        currentCoroutineContext().ensureActive()
-        return PlaybackMapping.buildQueueEntries(album, tracks)
-    }
-
-    override fun playTrack(albumId: Long, trackId: Long) {
-        launchOperation(targetKey = "album:$albumId") {
-            Diag.log(TAG, "playTrack album=$albumId track=$trackId")
-            val album = requireAlbum(albumId)
-            val entries = albumQueue(album)
-            val targetIndex = entries.indexOfFirst { it.track.id == trackId }
-            require(targetIndex >= 0) { "歌曲不存在或已被删除" }
-            startQueue(PlaybackQueue(album, entries), targetIndex, 0L, autoPlay = play)
-        }
-    }
+    override fun playTrack(albumId: Long, trackId: Long) =
+        prepare(QueueRequest.Album(albumId, trackId = trackId))
 
     override fun playSongs(songs: List<TrackWithAlbum>, startIndex: Int) =
-        prepareSongs(songs, startIndex, preShuffled = false)
+        prepare(QueueRequest.Songs("library", songs, startIndex))
 
-    override fun playShuffledSongs(songs: List<TrackWithAlbum>, startIndex: Int) =
-        prepareSongs(songs, startIndex, preShuffled = true)
+    override fun playShuffledSongs(songs: List<TrackWithAlbum>, startIndex: Int) {
+        val artist = songs.firstOrNull()?.album?.artist?.trim().orEmpty().ifBlank { "未知艺术家" }
+        prepare(QueueRequest.Songs("artist:$artist", songs, startIndex))
+    }
 
     override fun playPlaylist(playlistId: Long, songs: List<TrackWithAlbum>, startIndex: Int) =
-        prepareSongs(songs, startIndex, false, "playlist:$playlistId")
-
-    private fun prepareSongs(songs: List<TrackWithAlbum>, startIndex: Int, preShuffled: Boolean, contextKey: String = "other") {
-        launchOperation(targetKey = contextKey) {
-            val albums = songs.associate { it.album.id to it.album }
-            val command = if (preShuffled) "playShuffledSongs" else "playSongs"
-            Diag.log(TAG, "$command songs=${songs.size} startIndex=$startIndex albums=${albums.size}")
-            require(songs.isNotEmpty()) { "没有可播放的歌曲" }
-            val artist = songs.first().album.artist.trim().ifBlank { "未知艺术家" }
-            val playlist = contextKey.substringAfter("playlist:", "").toLongOrNull()
-            val key = when {
-                preShuffled -> "artist:$artist"
-                playlist != null -> contextKey
-                else -> "library"
-            }
-            val title = when {
-                preShuffled -> artist
-                playlist != null -> playlistRepository.playlists.first().first { it.id == playlist }.name
-                else -> "音乐库"
-            }
-            startQueue(
-                PlaybackQueue(PlaybackMapping.buildQueueEntries(songs), albums, key, preShuffled, title),
-                startIndex = startIndex.coerceIn(0, songs.lastIndex),
-                startPositionMs = 0L,
-                autoPlay = play,
-            )
-        }
-    }
+        prepare(QueueRequest.Songs("playlist:$playlistId", songs, startIndex))
 
     override fun togglePlayPause() {
         if (switching != null || pendingRestore) {
@@ -478,11 +430,12 @@ class PlaybackEngine internal constructor(
         // 保存失败沿用既有清理时机，不新增回滚路径。
         val album = queue.albums.values.single()
         launchOperation {
-            val entries = albumQueue(album)
+            val refreshed = loader.album(album)
+            currentCoroutineContext().ensureActive()
             val track = _state.value.currentTrack ?: return@launchOperation
             val target = PlaybackMapping.clampAlbumPosition(track.startMs + player.currentPosition, album.durationMs)
-            val start = PlaybackMapping.previewStart(entries, album.id, target)
-            startQueue(PlaybackQueue(album, entries), start?.index ?: 0,
+            val start = PlaybackMapping.previewStart(refreshed.entries, album.id, target)
+            startQueue(refreshed, start?.index ?: 0,
                 start?.positionMs ?: 0L,
                 autoPlay = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
                 restoring = true)
@@ -649,14 +602,29 @@ class PlaybackEngine internal constructor(
         }
     }
 
-    private suspend fun readAlbum(albumId: Long): Album? {
-        val album = albumRepository.getAlbum(albumId)
-        currentCoroutineContext().ensureActive()
-        return album
+    private fun prepare(request: QueueRequest, autoPlay: Boolean = true, after: (() -> Unit)? = null) {
+        launchOperation(autoPlay, request.key) {
+            Diag.log(TAG, "prepare type=${request.key.substringBefore(':')} play=$play")
+            val resolved = loader.load(request)
+            currentCoroutineContext().ensureActive()
+            if (resolved == null) {
+                history.remove(request.key)
+                val fallback = history.latest
+                if (history.active == null && fallback != null) {
+                    selectSession(fallback.key, forcePlay = play)
+                    return@launchOperation
+                }
+                error("队列已没有可播放的歌曲")
+            }
+            val plan = request.plan(resolved, play)
+            startQueue(plan.queue, plan.target.index, plan.target.positionMs, play, restoring = plan.restoring)
+            // 冷恢复后的 seek/切歌必须作用于刚提交的队列。
+            if (switching === this) {
+                switching = null
+                after?.invoke()
+            }
+        }
     }
-
-    private suspend fun requireAlbum(albumId: Long): Album =
-        readAlbum(albumId) ?: throw IllegalStateException("专辑不存在或已被删除")
 
     private fun startQueue(
         nextQueue: PlaybackQueue,
@@ -777,10 +745,12 @@ class PlaybackEngine internal constructor(
             history.ready.await()
             val bookmark = history.latest ?: return@launch
             try {
-                val restoredQueue = history.resolve(bookmark.key, bookmark.order) ?: return@launch
+                val request = QueueRequest.Resume(bookmark)
+                val resolved = loader.load(request) ?: return@launch
+                ensureActive()
+                val target = request.plan(resolved, play = false).target
                 val cursor = bookmark.cursor
-                val target = restoredQueue.locate(cursor)
-                queue = restoredQueue
+                queue = resolved
                 shuffleSeed = cursor.seed
                 val restored = queue.initialState(target.index, target.positionMs,
                     cursor.session.repeatMode, cursor.session.shuffle)
@@ -810,22 +780,7 @@ class PlaybackEngine internal constructor(
             return
         }
         val bookmark = history[key] ?: return
-        val intent = forcePlay || wantsPlayback()
-        launchOperation(intent, key) {
-            val targetQueue = history.resolve(key, bookmark.order)
-            currentCoroutineContext().ensureActive()
-            if (targetQueue == null) {
-                history.remove(key)
-                if (history.active == null && history.latest != null) {
-                    selectSession(checkNotNull(history.latest).key, forcePlay = play)
-                    return@launchOperation
-                }
-                error("队列已没有可播放的歌曲")
-            }
-            val target = targetQueue.locate(bookmark.cursor)
-            startQueue(targetQueue, target.index, target.positionMs,
-                autoPlay = play, restoring = !bookmark.cursor.completed || !play)
-        }
+        prepare(QueueRequest.Resume(bookmark), forcePlay || wantsPlayback())
     }
 
     override fun removeSession(key: String) {
@@ -864,28 +819,8 @@ class PlaybackEngine internal constructor(
 
     /** 真正 prepare 恢复队列；autoPlay=false 时保持暂停，after 在恢复完成后执行。 */
     private fun resumeRestoredSession(autoPlay: Boolean = true, selectedUid: String? = null, after: (() -> Unit)? = null) {
-        val state = _state.value
-        val albumId = checkNotNull(state.currentAlbumId)
-        Diag.log(TAG, "session RESUME album=$albumId index=${state.currentIndex} " +
-            "pos=${state.positionMs}ms autoPlay=$autoPlay")
-        launchOperation(autoPlay, queue.contextKey) {
-            val bookmark = checkNotNull(history[queue.contextKey])
-            val refreshed = history.resolve(bookmark.key, bookmark.order) ?: error("队列已没有可播放的歌曲")
-            val target = if (selectedUid == null) refreshed.locate(bookmark.cursor) else {
-                val index = refreshed.entries.indexOfFirst { it.track.uid == selectedUid }
-                check(index >= 0) { "所选曲目已移除" }
-                QueueTarget(index, 0)
-            }
-            startQueue(
-                refreshed,
-                startIndex = target.index,
-                startPositionMs = target.positionMs,
-                autoPlay = play,
-                restoring = selectedUid == null,
-            )
-            if (switching === this) switching = null
-            after?.invoke()
-        }
+        val saved = history[queue.contextKey] ?: return
+        prepare(QueueRequest.Resume(saved, selectedUid), autoPlay, after)
     }
 
     /** 保存当前播放会话（轻量 JSON，5 秒节流；暂停/切歌/seek/播完会立即保存）。 */

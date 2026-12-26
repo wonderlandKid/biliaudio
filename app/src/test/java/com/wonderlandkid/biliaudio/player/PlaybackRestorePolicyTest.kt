@@ -150,6 +150,32 @@ class PlaybackRestorePolicyTest {
         }
     }
 
+    @Test
+    fun directPlayClampsIndexesButNeverSubstitutesADeletedTrack() {
+        val queue = PlaybackQueue(listOf(entry(10, 0, 0), entry(11, 1, 60000)), emptyMap(), "album:1")
+        fun start(request: QueueRequest) = request.plan(queue, play = true).target
+        assertEquals(QueueTarget(1, 0), start(QueueRequest.Album(1, index = 9)))
+        assertEquals(QueueTarget(0, 0), start(QueueRequest.Album(1, trackId = 10)))
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { start(QueueRequest.Album(1, trackId = 12)) }
+    }
+
+    @Test
+    fun resumeDistinguishesBrowsingCompletedAndExplicitSelection() {
+        val first = entry(10, 0, 0)
+        val queue = PlaybackQueue(listOf(entry(11, 1, 60000), first), emptyMap(), "playlist:1")
+        val cursor = QueueCursor(session(10, positionMs = 700), "u10")
+        val saved = Bookmark(queue.contextKey, "list", first, cursor, 1, 1, emptyList())
+        val resume = QueueRequest.Resume(saved)
+        assertEquals(QueueTarget(1, 700), resume.plan(queue, true).target)
+        val done = QueueRequest.Resume(saved.copy(cursor = cursor.copy(completed = true)))
+        assertEquals(QueuePlan(queue, QueueTarget(0, 0), restoring = true), done.plan(queue, false))
+        assertEquals(QueuePlan(queue, QueueTarget(0, 0)), done.plan(queue, true))
+        assertEquals(QueuePlan(queue, QueueTarget(1, 0)), QueueRequest.Resume(saved, "u10").plan(queue, true))
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            QueueRequest.Resume(saved, "gone").plan(queue, true)
+        }
+    }
+
     private fun entry(
         id: Long,
         index: Int,
