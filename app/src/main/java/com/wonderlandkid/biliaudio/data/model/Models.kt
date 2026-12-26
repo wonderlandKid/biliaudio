@@ -1,6 +1,11 @@
 package com.wonderlandkid.biliaudio.data.model
 
 import androidx.compose.runtime.Immutable
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
 
 internal const val LOCAL_ALBUM_SOURCE = "local"
 
@@ -10,11 +15,18 @@ internal val Album.isLocal: Boolean get() = source == LOCAL_ALBUM_SOURCE
  * 一张“B 站专辑” = 一个 B 站视频（或视频的一个分 P）。
  * 专辑本身是一首歌的合集，靠 [Track] 的时间点切分成多首。
  */
+@Entity(
+    tableName = "albums",
+    indices = [
+        Index(value = ["source", "bvid", "page"], unique = true),
+        Index(value = ["lastPlayedAt"]),
+    ],
+)
 @Immutable
 data class Album(
-    val id: Long = 0L,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     /** 来源标识（bilibili 或 local） */
-    val source: String = "bilibili",
+    @ColumnInfo(defaultValue = "bilibili") val source: String = "bilibili",
     val bvid: String,
     /** 当前专辑使用的视频分 P 对应的 cid（播放/获取流需要） */
     val cid: Long,
@@ -46,11 +58,23 @@ internal fun Album.wholeAlbumTrack() = Track(
 )
 
 /** 专辑中的一首歌：在专辑音频流中的 [startMs, endMs) 区间。 */
+@Entity(
+    tableName = "tracks",
+    foreignKeys = [
+        ForeignKey(
+            entity = Album::class,
+            parentColumns = ["id"],
+            childColumns = ["albumId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["albumId"]), Index(value = ["uid"], unique = true)],
+)
 @Immutable
 data class Track(
-    val id: Long = 0L,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     /** 跨设备稳定 ID（UUID；归档、歌单与统计按它关联，不依赖自增 id） */
-    val uid: String = "",
+    @ColumnInfo(defaultValue = "") val uid: String = "",
     val albumId: Long,
     val index: Int,
     val title: String,
@@ -60,9 +84,9 @@ data class Track(
      * 曲目音频所在的分 P cid；0 = 沿用专辑 cid（旧数据/单视频分曲）。
      * 多 P 专辑每首曲目都有独立 cid，播放时需要单独解析音频流。
      */
-    val sourceCid: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val sourceCid: Long = 0L,
     /** 曲目所在分 P 序号（1-based）；0 = 沿用专辑 page。 */
-    val sourcePage: Int = 0,
+    @ColumnInfo(defaultValue = "0") val sourcePage: Int = 0,
     /**
      * 曲目在源音频流内的起点；null = 沿用 [startMs]（旧数据/单视频分曲）。
      * 多 P 曲目的 startMs 是专辑时间轴累计值，播放时必须从该 P 的 0ms 开始。

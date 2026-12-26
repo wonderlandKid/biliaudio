@@ -1,11 +1,7 @@
 package com.wonderlandkid.biliaudio.data.impl
 
 import androidx.room.withTransaction
-import com.wonderlandkid.biliaudio.data.db.TrackEntity
-import com.wonderlandkid.biliaudio.data.db.AlbumEntity
 import com.wonderlandkid.biliaudio.data.db.AppDatabase
-import com.wonderlandkid.biliaudio.data.db.toEntity
-import com.wonderlandkid.biliaudio.data.db.toModel
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.AlbumImportRequest
 import com.wonderlandkid.biliaudio.data.model.AlbumWithTracks
@@ -45,74 +41,66 @@ class AlbumRepositoryImpl(
     private val albumDao = database.albumDao()
     private val trackDao = database.trackDao()
 
-    override val albums: Flow<List<Album>> =
-        albumDao.observeAll().map { entities -> entities.map(AlbumEntity::toModel) }
+    override val albums = albumDao.observeAll()
+    override val recentAlbums = albumDao.observeRecent()
 
     override val songs: Flow<List<TrackWithAlbum>> =
-        combine(albumDao.observeAll(), trackDao.observeAll()) { albumEntities, trackEntities ->
-            val albumsById = albumEntities.associateBy { it.id }
-            val albumOrder = albumEntities.mapIndexed { index, entity -> entity.id to index }.toMap()
-            trackEntities
-                .sortedWith(compareBy({ albumOrder[it.albumId] ?: Int.MAX_VALUE }, { it.index }))
-                .mapNotNull { trackEntity ->
-                    albumsById[trackEntity.albumId]?.let { albumEntity ->
-                        TrackWithAlbum(trackEntity.toModel(), albumEntity.toModel())
-                    }
-                }
+        combine(albums, trackDao.observeAll()) { library, tracks ->
+            // DAO 已按曲号排序，按音乐库顺序展开即可。
+            val byAlbum = tracks.groupBy { it.albumId }
+            library.flatMap { album ->
+                byAlbum[album.id].orEmpty().map { TrackWithAlbum(it, album) }
+            }
         }
-
-    override val recentAlbums: Flow<List<Album>> =
-        albumDao.observeRecent().map { entities -> entities.map(AlbumEntity::toModel) }
 
     override fun albumWithTracks(albumId: Long): Flow<AlbumWithTracks?> =
-        combine(albumDao.observeById(albumId), trackDao.observeByAlbum(albumId)) { albumEntity, trackEntities ->
-            albumEntity?.let { AlbumWithTracks(it.toModel(), trackEntities.map { track -> track.toModel() }) }
+        combine(albumDao.observeById(albumId), trackDao.observeByAlbum(albumId)) { album, tracks ->
+            album?.let { AlbumWithTracks(it, tracks) }
         }
 
-    override suspend fun getAlbum(albumId: Long): Album? = albumDao.getById(albumId)?.toModel()
+    override suspend fun getAlbum(albumId: Long): Album? = albumDao.getById(albumId)
 
     override suspend fun getAlbumBySourceKey(source: String, bvid: String, page: Int): Album? =
-        albumDao.getBySourceKey(source = source, bvid = bvid.trim(), page = page)?.toModel()
+        albumDao.getBySourceKey(source = source, bvid = bvid.trim(), page = page)
 
     override suspend fun getTracks(albumId: Long): List<Track> =
-        trackDao.getByAlbum(albumId).map { it.toModel() }
+        trackDao.getByAlbum(albumId)
 
-    override suspend fun getTrack(trackId: Long): Track? = trackDao.getById(trackId)?.toModel()
+    override suspend fun getTrack(trackId: Long): Track? = trackDao.getById(trackId)
 
     override suspend fun saveAlbumWithTracks(album: Album, tracks: List<Track>): Long =
         database.withTransaction {
             val now = System.currentTimeMillis()
-            val entity = album.toEntity()
-            val previous = if (entity.id > 0L) {
-                albumDao.getById(entity.id) ?: throw IllegalStateException("专辑不存在或已被删除")
+            val previous = if (album.id > 0L) {
+                albumDao.getById(album.id) ?: throw IllegalStateException("专辑不存在或已被删除")
             } else {
                 null
             }
             val albumId = if (previous != null) {
                 albumDao.update(
-                    entity.copy(
+                    album.copy(
                         // 重复导入保留自定义封面；事务内读取可避免覆盖并发更换的新路径。
-                        coverLocalPath = entity.coverLocalPath?.takeIf { it.isNotBlank() }
+                        coverLocalPath = album.coverLocalPath?.takeIf { it.isNotBlank() }
                             ?: previous.coverLocalPath,
                         updatedAt = now,
                     ),
                 )
-                entity.id
+                album.id
             } else {
-                albumDao.insert(entity.copy(createdAt = entity.createdAt.takeIf { it > 0L } ?: now, updatedAt = now))
+                albumDao.insert(album.copy(createdAt = album.createdAt.takeIf { it > 0L } ?: now, updatedAt = now))
             }
             rewriteTracks(
                 albumId = albumId,
                 tracks = tracks,
-                oldAlbumCid = previous?.cid ?: entity.cid,
-                newAlbumCid = entity.cid,
+                oldAlbumCid = previous?.cid ?: album.cid,
+                newAlbumCid = album.cid,
                 preferExplicitUid = true,
             )
             albumId
         }
 
     override suspend fun updateAlbum(album: Album) {
-        albumDao.update(album.copy(updatedAt = System.currentTimeMillis()).toEntity())
+        albumDao.update(album.copy(updatedAt = System.currentTimeMillis()))
     }
 
     override suspend fun updateAlbumInfo(albumId: Long, title: String, artist: String): Boolean =
@@ -153,7 +141,7 @@ class AlbumRepositoryImpl(
         trackDao.deleteByAlbum(albumId)
         if (tracks.isNotEmpty()) {
             trackDao.insertAll(tracks.mapIndexed { index, track ->
-                track.forRewrite(albumId, index, matches[index]).toEntity()
+                track.forRewrite(albumId, index, matches[index])
             })
         }
     }
@@ -168,7 +156,7 @@ class AlbumRepositoryImpl(
         }
         val ids = database.withTransaction {
             if (previous != null) {
-                val current = albumDao.getAll().associate { it.id to it.toModel() }
+                val current = albumDao.getAll().associateBy { it.id }
                 check(current == previous.associateBy { it.id }) { "音乐库已变化，请重新开始覆盖恢复" }
                 removed.forEach { albumDao.deleteById(it.id) }
             }
@@ -177,9 +165,9 @@ class AlbumRepositoryImpl(
                 val current = albumDao.getBySourceKey(album.source, album.bvid, album.page)
                 check((current?.id ?: 0L) == album.id) { "专辑已变化，请重新导入" }
                 val id = when {
-                    current == null -> albumDao.insert(album.toEntity())
+                    current == null -> albumDao.insert(album)
                     write.tracksOnly -> current.id
-                    else -> current.id.also { albumDao.update(album.toEntity()) }
+                    else -> current.id.also { albumDao.update(album) }
                 }
                 write.tracks?.let { tracks ->
                     rewriteTracks(
@@ -366,10 +354,9 @@ class AlbumRepositoryImpl(
                     throw ImportConflict("视频时长变短，无法保留原有分曲")
                 }
             }
-            val entity = album.toEntity()
             albumDao.update(
-                entity.copy(
-                    coverLocalPath = entity.coverLocalPath?.takeIf { it.isNotBlank() } ?: previous.coverLocalPath,
+                album.copy(
+                    coverLocalPath = album.coverLocalPath?.takeIf { it.isNotBlank() } ?: previous.coverLocalPath,
                     createdAt = previous.createdAt,
                     updatedAt = System.currentTimeMillis(),
                     lastPlayedAt = previous.lastPlayedAt,
@@ -483,13 +470,12 @@ class AlbumRepositoryImpl(
 internal fun Track.forRewrite(
     albumId: Long,
     index: Int,
-    previous: TrackEntity?,
+    previous: Track?,
 ): Track {
     val old = previous?.takeIf { it.albumId == albumId && it.uid.isNotBlank() }
-    val stableUid = old?.uid ?: uid
     return copy(
-        id = old?.takeIf { it.uid == stableUid }?.id ?: 0L,
-        uid = stableUid,
+        id = old?.id ?: 0L,
+        uid = old?.uid ?: uid.ifBlank { java.util.UUID.randomUUID().toString() },
         albumId = albumId,
         index = index,
     )
@@ -503,15 +489,15 @@ internal fun matchPreviousTracks(
     albumId: Long,
     oldAlbumCid: Long,
     newAlbumCid: Long,
-    previous: List<TrackEntity>,
+    previous: List<Track>,
     incoming: List<Track>,
     preferExplicitUid: Boolean,
-): List<TrackEntity?> {
+): List<Track?> {
     val oldTracks = previous.filter { it.albumId == albumId && it.uid.isNotBlank() }
     val used = HashSet<Long>()
-    val matches = arrayOfNulls<TrackEntity>(incoming.size)
+    val matches = arrayOfNulls<Track>(incoming.size)
 
-    fun claim(index: Int, old: TrackEntity?) {
+    fun claim(index: Int, old: Track?) {
         if (old != null && matches[index] == null && used.add(old.id)) matches[index] = old
     }
     if (preferExplicitUid) {
@@ -523,7 +509,7 @@ internal fun matchPreviousTracks(
     val oldSingle = if (oldAlbumCid == newAlbumCid) {
         oldTracks.filter { it.sourceCid <= 0L }.groupBy { it.startMs }
     } else {
-        emptyMap<Long, List<TrackEntity>>()
+        emptyMap<Long, List<Track>>()
     }
     val oldMulti = oldTracks.filter { it.sourceCid > 0L }.groupBy { it.sourceCid }
     val candidateIndices = incoming.indices.filter {

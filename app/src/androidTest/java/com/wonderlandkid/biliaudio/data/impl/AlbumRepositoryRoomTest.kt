@@ -197,7 +197,7 @@ class AlbumRepositoryRoomTest {
             TrackStatsEntity(trackUid = uid, albumId = albumId, playCount = 3, listenedMs = 45_000L, lastPlayedAt = 123L),
         )
         db.lyricsDao().upsert(
-            LyricEntity(trackUid = uid, rawLyrics = "[00:00]x", sourceType = "LOCAL_FILE", sourceName = "x.lrc", updatedAtMs = 123L),
+            StoredLyrics(trackUid = uid, rawLyrics = "[00:00]x", sourceType = LyricSourceType.LOCAL_FILE, sourceName = "x.lrc", updatedAtMs = 123L),
         )
         return playlistId
     }

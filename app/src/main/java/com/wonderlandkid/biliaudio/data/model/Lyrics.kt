@@ -1,6 +1,9 @@
 package com.wonderlandkid.biliaudio.data.model
 
 import androidx.compose.runtime.Immutable
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.PrimaryKey
 
 /**
  * 歌词模型：多来源候选、本机快照与解析结果。
@@ -40,14 +43,15 @@ data class OnlineLyricCandidate(
  * @param suppressed 已关闭歌词（保留快照与偏移，便于恢复）
  */
 @Immutable
+@Entity(tableName = "lyrics")
 data class StoredLyrics(
-    val trackUid: String,
+    @PrimaryKey val trackUid: String,
     val rawLyrics: String,
     val sourceType: LyricSourceType,
     val sourceName: String,
-    val delayMs: Long = 0L,
-    val isManual: Boolean = false,
-    val suppressed: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val delayMs: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val isManual: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val suppressed: Boolean = false,
     val updatedAtMs: Long = 0L,
 )
 

@@ -4,10 +4,11 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.wonderlandkid.biliaudio.data.model.StoredLyrics
 import com.wonderlandkid.biliaudio.data.repository.LocalLyricsEntry
 import kotlinx.coroutines.flow.Flow
 
-/** 歌词本机缓存 DAO（表 `lyrics`，见 [LyricEntity]）。 */
+/** 歌词本机缓存 DAO（表 `lyrics`，见 [StoredLyrics]）。 */
 @Dao
 interface LyricsDao {
     @Query("SELECT trackUid, sourceName FROM lyrics WHERE sourceType = 'LOCAL_FILE' ORDER BY updatedAtMs DESC")
@@ -18,10 +19,10 @@ interface LyricsDao {
 
 
     @Query("SELECT * FROM lyrics WHERE trackUid = :trackUid")
-    suspend fun getByTrackUid(trackUid: String): LyricEntity?
+    suspend fun getByTrackUid(trackUid: String): StoredLyrics?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(entity: LyricEntity)
+    suspend fun upsert(entity: StoredLyrics)
 
     /** 只更新已有行的偏移；无该行时返回 0（不新建）。 */
     @Query(

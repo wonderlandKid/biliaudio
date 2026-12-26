@@ -2,8 +2,6 @@ package com.wonderlandkid.biliaudio.data.impl
 
 import androidx.room.withTransaction
 import com.wonderlandkid.biliaudio.data.db.AppDatabase
-import com.wonderlandkid.biliaudio.data.db.LyricEntity
-import com.wonderlandkid.biliaudio.data.db.toModel
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.data.model.StoredLyrics
@@ -32,10 +30,10 @@ class LyricsRepositoryImpl(
             entries.forEach { entry ->
                 val existing = lyricsDao.getByTrackUid(entry.trackUid)
                 lyricsDao.upsert(
-                    LyricEntity(
+                    StoredLyrics(
                         trackUid = entry.trackUid,
                         rawLyrics = entry.rawLyrics,
-                        sourceType = LyricSourceType.LOCAL_FILE.name,
+                        sourceType = LyricSourceType.LOCAL_FILE,
                         sourceName = entry.sourceName,
                         delayMs = existing?.delayMs ?: 0L,
                         isManual = true,
@@ -67,7 +65,7 @@ class LyricsRepositoryImpl(
 
     override suspend fun getStored(trackUid: String): StoredLyrics? {
         if (trackUid.isBlank()) return null
-        return lyricsDao.getByTrackUid(trackUid)?.toModel()
+        return lyricsDao.getByTrackUid(trackUid)
     }
 
     override suspend fun save(
@@ -93,22 +91,22 @@ class LyricsRepositoryImpl(
 
         val saved = database.withTransaction {
             val existing = lyricsDao.getByTrackUid(trackUid)
-            if (sourceType == LyricSourceType.ONLINE && existing?.sourceType == LyricSourceType.LOCAL_FILE.name) {
+            if (sourceType == LyricSourceType.ONLINE && existing?.sourceType == LyricSourceType.LOCAL_FILE) {
                 if (isManual && existing.suppressed) {
                     lyricsDao.resumeLocal(trackUid)
-                    return@withTransaction existing.toModel().copy(suppressed = false)
+                    return@withTransaction existing.copy(suppressed = false)
                 }
-                return@withTransaction existing.toModel()
+                return@withTransaction existing
             }
             // 自动匹配不能覆盖用户手动选择 / 已关闭歌词
             if (!isManual && existing != null && (existing.isManual || existing.suppressed)) {
-                return@withTransaction existing.toModel()
+                return@withTransaction existing
             }
 
-            val entity = LyricEntity(
+            val entity = StoredLyrics(
                 trackUid = trackUid,
                 rawLyrics = rawLyrics,
-                sourceType = sourceType.name,
+                sourceType = sourceType,
                 sourceName = sourceName,
                 delayMs = delayMs,
                 isManual = isManual,
@@ -117,7 +115,7 @@ class LyricsRepositoryImpl(
                 updatedAtMs = System.currentTimeMillis(),
             )
             lyricsDao.upsert(entity)
-            entity.toModel()
+            entity
         }
         if (sourceType == LyricSourceType.LOCAL_FILE) localUpdates.emit(trackUid)
         return saved
@@ -140,10 +138,10 @@ class LyricsRepositoryImpl(
         if (updated > 0) return
         // 没有快照时补一条空快照行，保证「关闭状态」可持久化
         lyricsDao.upsert(
-            LyricEntity(
+            StoredLyrics(
                 trackUid = trackUid,
                 rawLyrics = "",
-                sourceType = LyricSourceType.NONE.name,
+                sourceType = LyricSourceType.NONE,
                 sourceName = "",
                 delayMs = 0L,
                 isManual = false,

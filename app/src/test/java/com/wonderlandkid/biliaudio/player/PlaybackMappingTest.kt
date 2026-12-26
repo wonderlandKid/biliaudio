@@ -1,13 +1,12 @@
 package com.wonderlandkid.biliaudio.player
 
+import com.wonderlandkid.biliaudio.data.impl.forRewrite
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.LOCAL_ALBUM_SOURCE
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
-import com.wonderlandkid.biliaudio.ui.album.*
-import com.wonderlandkid.biliaudio.data.db.toEntity
-import com.wonderlandkid.biliaudio.data.impl.forRewrite
 import com.wonderlandkid.biliaudio.player.loudness.Song
+import com.wonderlandkid.biliaudio.ui.album.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,16 +36,19 @@ class PlaybackMappingTest {
     @Test fun reimportReusesLoudnessOnlyForMatchingAudio() {
         val old = track(42, 0, 0, 60_000).copy(uid = "stable")
         val input = old.copy(id = 0, uid = "", title = "新标题")
-        val updated = input.forRewrite(1, 0, old.toEntity())
+        val updated = input.forRewrite(1, 0, old)
         val key = Song(album(), old).key("30280")
         assertEquals(key, Song(album(), updated).key("30280"))
         assertFalse(key == Song(album(), updated.copy(endMs = 60_100)).key("30280"))
         assertFalse(key == Song(album(), updated).key("30251"))
         assertFalse(key == Song(album().copy(cid = 999), updated).key("30280"))
-        val moved = input.copy(startMs = 100).forRewrite(1, 0, old.toEntity())
+        val moved = input.copy(startMs = 100).forRewrite(1, 0, old)
         assertEquals(42L, moved.id)
         assertFalse(key == Song(album(), moved).key("30280"))
-        assertEquals(0L, input.forRewrite(2, 0, old.toEntity()).id)
+        val fresh = input.forRewrite(2, 0, old)
+        assertEquals(0L, fresh.id)
+        assertTrue(fresh.uid.isNotBlank() && fresh.uid != old.uid)
+        assertEquals("external", input.copy(uid = "external").forRewrite(2, 0, null).uid)
     }
 
     private fun album(

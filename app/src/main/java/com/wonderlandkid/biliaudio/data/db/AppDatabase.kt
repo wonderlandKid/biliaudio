@@ -4,8 +4,14 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.LyricSourceType
+import com.wonderlandkid.biliaudio.data.model.StoredLyrics
+import com.wonderlandkid.biliaudio.data.model.Track
 
 /**
  * 应用数据库（单例）。
@@ -18,14 +24,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *
  * 装配：`AppDatabase.getInstance(context)`。
  */
+@TypeConverters(LyricSourceConverter::class)
 @Database(
     entities = [
-        AlbumEntity::class,
-        TrackEntity::class,
+        Album::class,
+        Track::class,
         PlaylistEntity::class,
         PlaylistEntryEntity::class,
         TrackStatsEntity::class,
-        LyricEntity::class,
+        StoredLyrics::class,
     ],
     version = 6,
     exportSchema = false,
@@ -155,4 +162,13 @@ abstract class AppDatabase : RoomDatabase() {
                     .also { instance = it }
             }
     }
+}
+
+class LyricSourceConverter {
+    @TypeConverter
+    fun read(value: String): LyricSourceType =
+        LyricSourceType.entries.firstOrNull { it.name == value } ?: LyricSourceType.NONE
+
+    @TypeConverter
+    fun write(source: LyricSourceType): String = source.name
 }
