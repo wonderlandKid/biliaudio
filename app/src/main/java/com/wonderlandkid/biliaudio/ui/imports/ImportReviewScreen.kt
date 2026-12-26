@@ -7,12 +7,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -36,7 +33,7 @@ internal fun ImportReviewScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val fromBv = source == ImportReviewSource.BV
     val draft = state.draft(source)
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = rememberImportSnackbar(viewModel)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val focus = LocalFocusManager.current
@@ -52,9 +49,6 @@ internal fun ImportReviewScreen(
         }
     }
     BackHandler(enabled = draft?.isImporting == true, onBack = requestBack)
-    LaunchedEffect(viewModel) {
-        viewModel.messages.collect { snackbar.showSnackbar(it) }
-    }
 
     BiliDetailScaffold(onBack = requestBack, title = "导入复核", snackbarHostState = snackbar) { padding ->
         Column(
@@ -85,7 +79,6 @@ internal fun ImportReviewScreen(
                     onAlbumTitleChange = { viewModel.updateTitle(source, it) },
                     onArtistChange = { viewModel.updateArtist(source, it) },
                     onSplitTextChange = { viewModel.updateSplitText(source, it) },
-                    splitTimeFormat = draft.splitTimeFormat,
                     onSplitTimeFormatChange = { viewModel.updateSplitTimeFormat(source, it) },
                     onImportModeChange = { viewModel.updateImportMode(source, it) },
                     onOpenVideo = {

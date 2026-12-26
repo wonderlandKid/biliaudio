@@ -62,22 +62,6 @@ internal fun archiveModeDescription(mode: ArchiveImportMode): String = when (mod
         "先校验备份并自动备份当前音乐库，再替换在线专辑；手机文件夹导入的专辑会保留。"
 }
 
-/** 归档卡片共用容器：统一卡片内边距与内容间距。 */
-@Composable
-private fun ArchiveCard(
-    modifier: Modifier = Modifier,
-    spacing: Dp = Spacing.md,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    ImportCard(modifier = modifier) {
-        Column(
-            modifier = Modifier.padding(Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-            content = content,
-        )
-    }
-}
-
 /** 导入模式单选（胶囊分段按钮）。 */
 @Composable
 fun ArchiveModeSelector(
@@ -86,7 +70,7 @@ fun ArchiveModeSelector(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    ArchiveCard(modifier = modifier) {
+    ImportCard(modifier = modifier) {
         Text(text = "导入模式", style = MaterialTheme.typography.titleMedium)
         val modes = listOf(ArchiveImportMode.MERGE, ArchiveImportMode.SEGMENTS_ONLY)
         BiliChoiceButtons(
@@ -109,7 +93,7 @@ fun ArchivePreviewCard(
     preview: ArchivePreview,
     modifier: Modifier = Modifier,
 ) {
-    ArchiveCard(modifier = modifier, spacing = Spacing.sm) {
+    ImportCard(modifier = modifier, spacing = Spacing.sm) {
         ArchiveCardHeader(
             icon = Icons.Rounded.Info,
             iconSize = 20.dp,
@@ -159,7 +143,7 @@ fun ArchiveImportReportCard(
     report: ArchiveImportReport,
     modifier: Modifier = Modifier,
 ) {
-    ArchiveCard(modifier = modifier) {
+    ImportCard(modifier = modifier) {
         ArchiveCardHeader(
             icon = Icons.Rounded.CheckCircle,
             iconSize = 22.dp,

@@ -5,7 +5,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,8 +29,6 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -55,7 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -228,7 +224,7 @@ private fun BvImportTab(
     ) {
         // ---- 输入区 ----
         item {
-            ImportInputCard(spacing = Spacing.md) {
+            ImportCard(shape = MaterialTheme.shapes.large) {
                 OutlinedTextField(
                     value = state.input,
                     onValueChange = onInputChange,
@@ -332,7 +328,7 @@ private fun ArchiveImportTab(
 
 @Composable
 private fun ArchiveInputCard(state: ArchiveImportState, onPickFile: () -> Unit, onClear: () -> Unit) {
-    ImportInputCard(spacing = Spacing.sm) {
+    ImportCard(spacing = Spacing.sm, shape = MaterialTheme.shapes.large) {
         Text(state.fileName ?: "选择专辑或音乐库 ZIP，无需解压", style = MaterialTheme.typography.titleMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = onPickFile, enabled = !state.busy) {
@@ -595,7 +591,7 @@ private fun localImportSummary(result: LocalAlbumImporter.FolderResult): String 
 }
 
 @Composable
-private fun rememberImportSnackbar(viewModel: ImportViewModel): SnackbarHostState {
+internal fun rememberImportSnackbar(viewModel: ImportViewModel): SnackbarHostState {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
@@ -604,27 +600,7 @@ private fun rememberImportSnackbar(viewModel: ImportViewModel): SnackbarHostStat
 }
 
 @Composable
-private fun ImportInputCard(
-    spacing: Dp,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-            content = content,
-        )
-    }
-}
-
-@Composable
-private fun ImportPrimaryButton(
+internal fun ImportPrimaryButton(
     label: String,
     onClick: () -> Unit,
     enabled: Boolean,

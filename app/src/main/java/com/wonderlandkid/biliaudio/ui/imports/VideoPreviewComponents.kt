@@ -67,7 +67,6 @@ fun VideoPreviewCard(
     onAlbumTitleChange: (String) -> Unit,
     onArtistChange: (String) -> Unit,
     onSplitTextChange: (String) -> Unit,
-    splitTimeFormat: SplitTextParser.TimeFormat,
     onSplitTimeFormatChange: (SplitTextParser.TimeFormat) -> Unit,
     onImportModeChange: (ImportMode) -> Unit,
     onOpenVideo: () -> Unit,
@@ -76,63 +75,47 @@ fun VideoPreviewCard(
     modifier: Modifier = Modifier,
 ) {
     val info = state.info ?: return
-    // 文本域自己保存 TextFieldValue（含选区与输入法组合文本），避免把每次按键经异步 ViewModel
-    // 回写；该反馈若晚一帧，IME 的删除/组字可能与旧文本竞态，已删除内容会回弹（见 CP1 计划）。
-    // 草稿身份变化时才用草稿值重新初始化，导入提交仍以 ViewModel 中同步后的最新文本为准。
-    var titleField by remember(draftKey) { mutableStateOf(TextFieldValue(state.albumTitle)) }
-    var artistField by remember(draftKey) { mutableStateOf(TextFieldValue(state.artist)) }
-    ImportCard(modifier = modifier) {
-        Column(
-            modifier = Modifier.padding(Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) {
-            VideoPreviewHeader(
-                info = info,
-                pendingCoverModel = state.pendingCoverModel,
-                onOpenVideo = onOpenVideo,
-                onChangeCover = onChangeCover,
-            )
+    ImportCard(modifier) {
+        VideoPreviewHeader(
+            info = info,
+            pendingCoverModel = state.pendingCoverModel,
+            onOpenVideo = onOpenVideo,
+            onChangeCover = onChangeCover,
+        )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-            VideoMetadataFields(
-                titleField = titleField,
-                artistField = artistField,
-                onTitleValueChange = { value ->
-                    titleField = value
-                    onAlbumTitleChange(value.text)
-                },
-                onArtistValueChange = { value ->
-                    artistField = value
-                    onArtistChange(value.text)
-                },
-            )
+        Text(
+            text = "专辑信息（可修改）",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        AlbumTextField(draftKey, "专辑名", state.albumTitle, onAlbumTitleChange)
+        AlbumTextField(draftKey, "艺术家", state.artist, onArtistChange)
 
-            if (info.pages.size > 1) {
-                MultiPageModeSection(
-                    pageCount = info.pages.size,
-                    importMode = state.importMode,
-                    onImportModeChange = onImportModeChange,
-                )
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-
-            if (!state.isMultiPageMode) {
-                SplitTextSection(
-                    state = state,
-                    onSplitTextChange = onSplitTextChange,
-                    splitTimeFormat = splitTimeFormat,
-                    onSplitTimeFormatChange = onSplitTimeFormatChange,
-                )
-            }
-
-            VideoImportSubmit(
-                state = state,
+        if (info.pages.size > 1) {
+            MultiPageModeSection(
                 pageCount = info.pages.size,
-                onImport = onImport,
+                importMode = state.importMode,
+                onImportModeChange = onImportModeChange,
             )
         }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+        if (!state.isMultiPageMode) {
+            SplitTextSection(
+                state = state,
+                onSplitTextChange = onSplitTextChange,
+                onSplitTimeFormatChange = onSplitTimeFormatChange,
+            )
+        }
+
+        VideoImportSubmit(
+            state = state,
+            pageCount = info.pages.size,
+            onImport = onImport,
+        )
     }
 }
 
@@ -213,40 +196,15 @@ private fun VideoPreviewHeader(
 }
 
 @Composable
-private fun VideoMetadataFields(
-    titleField: TextFieldValue,
-    artistField: TextFieldValue,
-    onTitleValueChange: (TextFieldValue) -> Unit,
-    onArtistValueChange: (TextFieldValue) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        Text(
-            text = "专辑信息（可修改）",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        AlbumTextField(
-            value = titleField,
-            onValueChange = onTitleValueChange,
-            label = "专辑名",
-        )
-        AlbumTextField(
-            value = artistField,
-            onValueChange = onArtistValueChange,
-            label = "艺术家",
-        )
-    }
-}
-
-@Composable
-private fun AlbumTextField(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
-    label: String,
-) {
+private fun AlbumTextField(draftKey: Any, label: String, initial: String, onChange: (String) -> Unit) {
+    // 选区与输入法组字必须同步更新。只在更换草稿时重置，避免异步回写复活已删除的文本。
+    var field by remember(draftKey) { mutableStateOf(TextFieldValue(initial)) }
     OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = field,
+        onValueChange = {
+            field = it
+            onChange(it.text)
+        },
         modifier = Modifier.fillMaxWidth(),
         label = { Text(label) },
         singleLine = true,
@@ -308,7 +266,6 @@ private fun MultiPageModeSection(
 private fun SplitTextSection(
     state: VideoImportState,
     onSplitTextChange: (String) -> Unit,
-    splitTimeFormat: SplitTextParser.TimeFormat,
     onSplitTimeFormatChange: (SplitTextParser.TimeFormat) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -342,7 +299,7 @@ private fun SplitTextSection(
             colors = previewFieldColors(),
         )
         ImportTimeFormatSelector(
-            selected = splitTimeFormat,
+            selected = state.splitTimeFormat,
             onSelect = onSplitTimeFormatChange,
         )
         if (state.splitText.isNotBlank()) {
@@ -434,20 +391,15 @@ private fun VideoImportSubmit(
     onImport: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        Button(
+        ImportPrimaryButton(
+            label = when {
+                state.isMultiPageMode -> "导入 $pageCount 个分 P 为曲目"
+                state.splitText.isBlank() -> "导入为未分割专辑"
+                else -> "导入到音乐库"
+            },
             onClick = onImport,
-            modifier = Modifier.fillMaxWidth().height(50.dp),
             enabled = state.canImport,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Text(
-                text = when {
-                    state.isMultiPageMode -> "导入 $pageCount 个分 P 为曲目"
-                    state.splitText.isBlank() -> "导入为未分割专辑"
-                    else -> "导入到音乐库"
-                },
-            )
-        }
+        )
         if (state.importError != null) {
             Text(
                 text = state.importError,
