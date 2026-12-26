@@ -8,7 +8,6 @@ import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.model.SegmentSpec
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
-import com.wonderlandkid.biliaudio.data.model.CoverCandidate
 import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
 import com.wonderlandkid.biliaudio.data.model.ImportResult
 import com.wonderlandkid.biliaudio.data.model.ResolvedStreams
@@ -54,15 +53,9 @@ interface AlbumRepository {
     suspend fun importAlbum(request: AlbumImportRequest): ImportResult
 }
 
-/** 在线封面搜索（网易云音乐）+ 封面文件存取。 */
+/** 远程封面下载 + 封面文件存取。 */
 interface AlbumCoverRepository {
-    /**
-     * 搜索专辑封面（网易云专辑搜索）。
-     * @param query 关键词（通常为专辑名 + 艺术家）
-     */
-    suspend fun searchNetEaseAlbums(query: String, limit: Int = 20): List<CoverCandidate>
-
-    /** 下载远程封面图片字节；失败返回 null。 */
+    /** 下载远程封面图片字节（用于导出 B 站原始封面等）；失败返回 null。 */
     suspend fun fetchCoverBytes(url: String): ByteArray?
 
     /**

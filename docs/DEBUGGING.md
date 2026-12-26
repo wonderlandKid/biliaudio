@@ -33,7 +33,7 @@
 | `Lyrics` | 歌词：自动匹配（`auto matched`）、在线搜索失败、解析失败、手动选源/本地导入、关闭/恢复；位置离散事件使用 `clock reanchor seq/pos`，只在序号变化时记录。专辑导入用 `album folder ready` 查看授权后的曲序，用 `album import confirmed` 确认保存 |
 | `LyricsApi` | 在线歌词接口请求（HTTP 失败/解析异常，失败静默返回空列表） |
 | `DesktopLyrics` | 桌面歌词窗口：控制器启停、悬浮窗授权/AppOps 变化、屏幕/锁屏、show/hide 原因、添加失败退避、锁定/位置更新失败、播放 end/stop/error；键盘避让记录 `ime inset bottom=…`、`press/drag cancelled by ime` |
-| `Cover` | 自定义封面：网易云搜索、图片下载/保存、DB 更新（albumId/path） |
+| `Cover` | 自定义封面：图片下载/保存、DB 更新（albumId/path） |
 | `Import` | 专辑导入（BV/批量/文本/本地文件夹）输入、条目数、耗时、失败原因；本地艺术家目录逐张结果；分割点文本解析统计 |
 | `Archive` | 归档导入/导出（模式、条目统计、自动备份路径） |
 | `AudioCache` | 离线缓存下载（CDN 线路测速、滑动窗口低速换线、本地写入失败终止、取消）/跳过/失败、缓存管理删除 |
@@ -105,9 +105,8 @@
 
 ## 2.1 自定义封面相关
 
-- 换封面流程：导入预览/专辑详情 → 换封面 → 相册选择 / 网易云搜索 / 恢复 B 站原始封面。
+- 换封面流程：导入预览/专辑详情 → 换封面 → 相册选择 / 恢复 B 站原始封面。
 - 日志（tag `Cover`）：
-  - `netease search q='..' results=N`：搜索成功数；0 或报错 → 网易云接口/网络问题（非官方接口，可能变更）；
   - `cover download bytes=N`：图片下载；失败会记录异常；
   - `save cover album=X bytes=N path=..jpg`：解码压缩保存到 `files/covers/`；
   - `update album=X cover=<bilibili>`：恢复 B 站封面（本地文件路径被清空）。

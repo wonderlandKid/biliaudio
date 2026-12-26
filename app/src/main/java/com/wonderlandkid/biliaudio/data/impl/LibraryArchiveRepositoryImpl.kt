@@ -569,7 +569,6 @@ private const val MAX_COVER_BYTES = 2 * 1024 * 1024
 
 /** 无封面仓库：用于不关心封面的测试/纯数据场景。 */
 internal object NoopAlbumCoverRepository : AlbumCoverRepository {
-    override suspend fun searchNetEaseAlbums(query: String, limit: Int): List<com.wonderlandkid.biliaudio.data.model.CoverCandidate> = emptyList()
     override suspend fun fetchCoverBytes(url: String): ByteArray? = null
     override suspend fun saveAlbumCover(albumId: Long, bytes: ByteArray): String? = null
     override fun deleteAlbumCoverFile(path: String?) = Unit

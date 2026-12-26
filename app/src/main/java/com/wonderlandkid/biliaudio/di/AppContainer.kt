@@ -127,7 +127,7 @@ class AppContainer(context: Context) {
         albumRepository = albumRepository,
     )
 
-    /** 在线封面搜索（网易云）+ 自定义封面文件存取。 */
+    /** 封面下载 + 自定义封面文件存取。 */
     val albumCoverRepository: AlbumCoverRepository = AlbumCoverRepositoryImpl(appContext)
 
     val localAlbumImporter: LocalAlbumImporter = LocalAlbumImporterImpl(appContext, albumRepository, albumCoverRepository, lyricsRepository)

@@ -64,7 +64,6 @@ data class VideoImportState(
     val pendingCoverModel: Any?
         get() = when (val pick = pendingCover) {
             is CoverPick.LocalImage -> pick.uri
-            is CoverPick.NetEase -> pick.candidate.thumbnailUrl
             CoverPick.RestoreBilibili -> null
             null -> info?.coverUrl
         }

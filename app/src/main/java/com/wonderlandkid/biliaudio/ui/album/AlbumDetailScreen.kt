@@ -84,7 +84,7 @@ fun AlbumDetailScreen(
     var showEditInfo by rememberSaveable { mutableStateOf(false) }
     var showLoudness by rememberSaveable { mutableStateOf(false) }
     if (showLoudness) com.wonderlandkid.biliaudio.ui.settings.LoudnessOverride("album:$albumId") { showLoudness = false }
-    // 「换封面」共享组件（相册 / 网易云 / 恢复 B 站）
+    // 「换封面」共享组件（相册 / 恢复 B 站）
     var showCoverPicker by remember { mutableStateOf(false) }
     // 封面大图欣赏
     var showCoverViewer by remember { mutableStateOf(false) }
@@ -234,7 +234,6 @@ fun AlbumDetailScreen(
         CoverPickerSheet(
             visible = showCoverPicker,
             title = "更换专辑封面",
-            defaultQuery = "${pickerAlbum.title} ${pickerAlbum.artist}".trim(),
             currentCoverModel = pickerAlbum.coverModel(),
             allowRestoreBilibili = !pickerAlbum.isLocal && pickerAlbum.coverLocalPath != null,
             onDismiss = { showCoverPicker = false },

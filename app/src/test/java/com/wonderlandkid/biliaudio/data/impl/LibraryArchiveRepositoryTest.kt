@@ -13,7 +13,6 @@ import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.model.BiliPage
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
-import com.wonderlandkid.biliaudio.data.model.CoverCandidate
 import com.wonderlandkid.biliaudio.data.model.ImportResult
 import com.wonderlandkid.biliaudio.data.model.LibraryArchive
 import com.wonderlandkid.biliaudio.data.model.Track
@@ -367,7 +366,6 @@ class LibraryArchiveRepositoryTest {
     private class FakeAlbumCoverRepository : AlbumCoverRepository {
         val saved = mutableListOf<ByteArray>()
         val fixedPath = "/fake/covers/album-cover.jpg"
-        override suspend fun searchNetEaseAlbums(query: String, limit: Int): List<CoverCandidate> = emptyList()
         override suspend fun fetchCoverBytes(url: String): ByteArray? = null
         override suspend fun saveAlbumCover(albumId: Long, bytes: ByteArray): String? {
             saved += bytes

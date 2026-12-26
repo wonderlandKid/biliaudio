@@ -398,7 +398,7 @@ class AlbumDetailViewModel(
     // ------------------------------------------------------------------
 
     /**
-     * 应用用户选择的封面（相册本地图片 / 网易云在线封面 / 恢复 B 站原始封面）。
+     * 应用用户选择的封面（相册本地图片 / 恢复 B 站原始封面）。
      *
      * - 文件保存、下载、写库都在 IO 线程执行；
      * - 成功后 Room Flow 会自动刷新页面封面，UI 无需手动改状态；
@@ -433,12 +433,6 @@ class AlbumDetailViewModel(
             is CoverPick.LocalImage -> {
                 if (pick.bytes.isEmpty()) throw IllegalStateException("读取到的图片为空")
                 applyCoverBytes(albumId, pick.bytes)
-            }
-
-            is CoverPick.NetEase -> {
-                val bytes = albumCoverRepository.fetchCoverBytes(pick.candidate.fullUrl)
-                    ?: throw IllegalStateException("封面下载失败，请检查网络后重试")
-                applyCoverBytes(albumId, bytes)
             }
 
             CoverPick.RestoreBilibili -> {

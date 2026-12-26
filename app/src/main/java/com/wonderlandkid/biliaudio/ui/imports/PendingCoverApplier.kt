@@ -20,22 +20,7 @@ internal suspend fun applyPendingCover(
     if (pick == null) return null
     return try {
         when (pick) {
-            is CoverPick.LocalImage -> {
-                val path = withContext(Dispatchers.IO) {
-                    albumCoverRepository.saveAlbumCover(albumId, pick.bytes)
-                } ?: error("封面图片保存失败")
-                withContext(Dispatchers.IO) { albumRepository.updateAlbumCover(albumId, path) }
-            }
-
-            is CoverPick.NetEase -> {
-                val bytes = withContext(Dispatchers.IO) {
-                    albumCoverRepository.fetchCoverBytes(pick.candidate.fullUrl)
-                } ?: error("封面下载失败，请检查网络后重试")
-                val path = withContext(Dispatchers.IO) {
-                    albumCoverRepository.saveAlbumCover(albumId, bytes)
-                } ?: error("封面图片保存失败")
-                withContext(Dispatchers.IO) { albumRepository.updateAlbumCover(albumId, path) }
-            }
+            is CoverPick.LocalImage -> applyLocalCover(albumId, pick.bytes, albumCoverRepository, albumRepository)
 
             CoverPick.RestoreBilibili -> withContext(Dispatchers.IO) {
                 albumRepository.updateAlbumCover(albumId, null)
@@ -47,4 +32,17 @@ internal suspend fun applyPendingCover(
     } catch (t: Throwable) {
         "封面设置失败：${t.message?.takeIf { it.isNotBlank() } ?: "未知错误"}"
     }
+}
+
+/** 保存本地封面字节并写入专辑；失败抛异常，由调用方统一提示。 */
+internal suspend fun applyLocalCover(
+    albumId: Long,
+    bytes: ByteArray,
+    albumCoverRepository: AlbumCoverRepository,
+    albumRepository: AlbumRepository,
+) {
+    val path = withContext(Dispatchers.IO) {
+        albumCoverRepository.saveAlbumCover(albumId, bytes)
+    } ?: error("封面图片保存失败")
+    withContext(Dispatchers.IO) { albumRepository.updateAlbumCover(albumId, path) }
 }

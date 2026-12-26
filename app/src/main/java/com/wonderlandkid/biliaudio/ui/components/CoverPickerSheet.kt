@@ -5,47 +5,33 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,17 +39,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.wonderlandkid.biliaudio.data.model.CoverCandidate
-import com.wonderlandkid.biliaudio.ui.appViewModel
-import com.wonderlandkid.biliaudio.ui.imports.CoverPickerViewModel
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.readBounded
 import java.io.IOException
@@ -76,15 +54,12 @@ sealed interface CoverPick {
     /** 相册图片，已读取为 [bytes] 以便直接压缩保存。 */
     data class LocalImage(val uri: Uri, val bytes: ByteArray) : CoverPick
 
-    /** 网易云封面候选，调用方按 [CoverCandidate.fullUrl] 下载原图后保存。 */
-    data class NetEase(val candidate: CoverCandidate) : CoverPick
-
     /** 恢复 B 站原始封面（清空自定义封面）。 */
     data object RestoreBilibili : CoverPick
 }
 
 /**
- * 共享封面选择弹层（导入/专辑详情/分曲编辑复用）：预览当前封面，支持相册选图、网易云搜索和恢复 B 站封面。
+ * 共享封面选择弹层（导入/专辑详情复用）：预览当前封面，支持相册选图和恢复 B 站封面。
  * 只负责选择不写库，结果经 [onPick] 交给调用方保存并关闭。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,7 +67,6 @@ sealed interface CoverPick {
 fun CoverPickerSheet(
     visible: Boolean,
     title: String,
-    defaultQuery: String,
     currentCoverModel: Any?,
     allowRestoreBilibili: Boolean,
     onDismiss: () -> Unit,
@@ -102,17 +76,8 @@ fun CoverPickerSheet(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val viewModel: CoverPickerViewModel = appViewModel { container ->
-        CoverPickerViewModel(albumCoverRepository = container.albumCoverRepository)
-    }
-    val searchState by viewModel.uiState.collectAsStateWithLifecycle()
-
-    var searchOpen by remember { mutableStateOf(false) }
     var isReadingLocal by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
-
-    // 每次打开弹层重置搜索词与结果
-    LaunchedEffect(Unit) { viewModel.reset(defaultQuery) }
 
     // 从相册选择：读取图片字节后回调 LocalImage（最多 12MB，避免 OOM）
     val photoPicker = rememberLauncherForActivityResult(
@@ -159,25 +124,33 @@ fun CoverPickerSheet(
                 onDismiss = onDismiss,
             )
             Spacer(Modifier.height(Spacing.lg))
-            CoverPickerActionButtons(
-                isReadingLocal = isReadingLocal,
-                searchOpen = searchOpen,
-                onPhotoClick = {
+            Button(
+                onClick = {
                     localError = null
                     photoPicker.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                     )
                 },
-                onSearchToggle = {
-                    if (searchOpen) {
-                        searchOpen = false
-                    } else {
-                        searchOpen = true
-                        viewModel.reset(defaultQuery)
-                        if (defaultQuery.isNotBlank()) viewModel.search()
-                    }
-                },
-            )
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                enabled = !isReadingLocal,
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                if (isReadingLocal) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text("读取图片中…")
+                } else {
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text("从相册选择")
+                }
+            }
             if (allowRestoreBilibili) {
                 TextButton(
                     onClick = { onPick(CoverPick.RestoreBilibili) },
@@ -190,17 +163,9 @@ fun CoverPickerSheet(
                 Spacer(Modifier.height(Spacing.sm))
                 CoverPickerError(message = error)
             }
-            if (searchOpen) {
-                Spacer(Modifier.height(Spacing.lg))
-                CoverPickerSearchSection(
-                    state = searchState,
-                    viewModel = viewModel,
-                    onPick = onPick,
-                )
-            }
             Spacer(Modifier.height(Spacing.lg))
             Text(
-                text = "封面仅在导入 / 保存时保存到本机；在线封面来自网易云音乐，版权归原平台及版权方所有。",
+                text = "封面仅在导入 / 保存时保存到本机，版权归原平台及版权方所有。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
             )
@@ -214,7 +179,7 @@ private fun CoverPickerIntro(title: String, currentCoverModel: Any?, onDismiss: 
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "从相册选择，或搜索网易云专辑封面",
+                "从相册选择图片作为新封面",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -241,195 +206,9 @@ private fun CoverPickerIntro(title: String, currentCoverModel: Any?, onDismiss: 
     }
 }
 
+/** 弹层内的错误提示。 */
 @Composable
-private fun CoverPickerActionButtons(
-    isReadingLocal: Boolean,
-    searchOpen: Boolean,
-    onPhotoClick: () -> Unit,
-    onSearchToggle: () -> Unit,
-) {
-    Button(
-        onClick = onPhotoClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp),
-        enabled = !isReadingLocal,
-        shape = RoundedCornerShape(16.dp),
-    ) {
-        if (isReadingLocal) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.onPrimary,
-            )
-            Spacer(Modifier.width(Spacing.sm))
-            Text("读取图片中…")
-        } else {
-            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(Spacing.sm))
-            Text("从相册选择")
-        }
-    }
-    Spacer(Modifier.height(Spacing.sm))
-    OutlinedButton(
-        onClick = onSearchToggle,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp),
-        shape = RoundedCornerShape(16.dp),
-    ) {
-        Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(Spacing.sm))
-        Text(if (searchOpen) "收起网易云搜索" else "网易云搜索封面")
-    }
-}
-
-@Composable
-private fun CoverPickerSearchSection(
-    state: CoverPickerViewModel.UiState,
-    viewModel: CoverPickerViewModel,
-    onPick: (CoverPick) -> Unit,
-) {
-    val focusManager = LocalFocusManager.current
-    fun submitSearch() {
-        focusManager.clearFocus()
-        viewModel.search()
-    }
-    OutlinedTextField(
-        value = state.query,
-        onValueChange = viewModel::setQuery,
-        modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text("搜索网易云专辑，如「专辑名 艺术家」") },
-        singleLine = true,
-        shape = RoundedCornerShape(50),
-        leadingIcon = {
-            Icon(Icons.Rounded.Search, contentDescription = null)
-        },
-        trailingIcon = {
-            IconButton(onClick = { submitSearch() }) {
-                Icon(Icons.Rounded.Search, contentDescription = "搜索")
-            }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
-    )
-    Spacer(Modifier.height(Spacing.sm))
-
-    val searchError = state.error
-    when {
-        state.isSearching -> Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = Spacing.lg),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
-                strokeWidth = 2.5.dp,
-            )
-            Spacer(Modifier.width(Spacing.sm))
-            Text(
-                text = "正在搜索网易云专辑…",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        searchError != null -> CoverPickerError(
-            message = searchError,
-            onRetry = { viewModel.search() },
-        )
-
-        state.hasSearched && state.results.isEmpty() -> Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = Spacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = "没有找到相关封面",
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                text = "换个关键词试试，例如「专辑名 艺术家」",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            TextButton(onClick = { viewModel.search() }) { Text("重试") }
-        }
-
-        state.results.isNotEmpty() -> LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 360.dp),
-            contentPadding = PaddingValues(vertical = Spacing.xs),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            items(
-                items = state.results,
-                key = { candidate -> candidate.id },
-            ) { candidate ->
-                CoverCandidateCell(candidate = candidate) {
-                    onPick(CoverPick.NetEase(candidate))
-                }
-            }
-        }
-
-        else -> Text(
-            text = "输入专辑名或艺术家，点搜索按钮查找网易云专辑封面。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/** 网易云专辑封面候选格子（3 列网格中的一项）。 */
-@Composable
-private fun CoverCandidateCell(
-    candidate: CoverCandidate,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(2.dp),
-    ) {
-        CoverImage(
-            url = candidate.thumbnailUrl.takeIf { it.isNotBlank() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f),
-            cornerRadius = 12.dp,
-        )
-        Spacer(Modifier.height(Spacing.xs))
-        Text(
-            text = candidate.title,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = candidate.artist,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** 弹层内的错误提示（可选重试）。 */
-@Composable
-private fun CoverPickerError(
-    message: String,
-    onRetry: (() -> Unit)? = null,
-) {
+private fun CoverPickerError(message: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -452,11 +231,6 @@ private fun CoverPickerError(
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f),
             )
-            if (onRetry != null) {
-                TextButton(onClick = onRetry) {
-                    Text("重试", color = MaterialTheme.colorScheme.onErrorContainer)
-                }
-            }
         }
     }
 }

@@ -220,21 +220,6 @@ data class AppSettings(
     val desktopLyricsYFraction: Float? = null,
 )
 
-/**
- * 在线封面候选项（当前来源：网易云音乐专辑）。
- * 只用于 UI 展示与下载，不落库。
- */
-data class CoverCandidate(
-    val source: String = "netease",
-    val id: String,
-    val title: String,
-    val artist: String,
-    /** 列表缩略图（带 param=300y300） */
-    val thumbnailUrl: String,
-    /** 原图（用于下载保存） */
-    val fullUrl: String,
-) {}
-
 /** 用户自建歌单（歌曲通过稳定 trackUid 关联）。 */
 @Immutable
 data class Playlist(

@@ -111,7 +111,6 @@ internal fun ImportReviewScreen(
         CoverPickerSheet(
             visible = true,
             title = "更换专辑封面",
-            defaultQuery = listOf(draft.albumTitle, draft.artist).filter { it.isNotBlank() }.joinToString(" "),
             currentCoverModel = draft.pendingCoverModel,
             allowRestoreBilibili = false,
             onDismiss = { showCoverPicker = false },

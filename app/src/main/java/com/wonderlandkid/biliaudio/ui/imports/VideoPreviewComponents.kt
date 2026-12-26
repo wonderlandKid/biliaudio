@@ -145,7 +145,7 @@ private fun VideoPreviewHeader(
     onChangeCover: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        // 封面可点击更换（相册 / 网易云搜索）；有 pendingCover 时预览选中的封面
+        // 封面可点击更换（相册选图）；有 pendingCover 时预览选中的封面
         Box(
             modifier = Modifier
                 .size(92.dp)
