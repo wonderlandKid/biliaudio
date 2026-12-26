@@ -54,18 +54,12 @@ enum class PlaybackAudioSource(val label: String) {
 @Immutable
 data class PlaybackState(
     val previewOwner: String? = null,
-    val currentTrack: Track? = null,
-    val currentAlbumId: Long? = null,
     val queue: List<QueueEntry> = emptyList(),
     val currentIndex: Int = -1,
     val isPlaying: Boolean = false,
     val isLoading: Boolean = false,
     /** 当前歌曲内进度 */
     val positionMs: Long = 0L,
-    val trackDurationMs: Long = 0L,
-    /** 专辑音频流内的绝对进度（= track.startMs + positionMs） */
-    val albumPositionMs: Long = 0L,
-    val albumDurationMs: Long = 0L,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val shuffle: Boolean = false,
     val error: String? = null,
@@ -78,6 +72,14 @@ data class PlaybackState(
     val queueKey: String? = null,
     val preparingKey: String? = null,
 ) {
+    // 队列切换、恢复和元数据更新后，曲目与时间始终来自同一条目。
+    val currentEntry = queue.getOrNull(currentIndex)
+    val currentTrack = currentEntry?.track
+    val currentAlbumId = currentEntry?.albumId
+    val trackDurationMs: Long get() = currentEntry?.durationMs ?: 0L
+    val albumPositionMs: Long
+        get() = currentTrack?.let { PlaybackMapping.trackPositionToAlbumPosition(it, positionMs) } ?: 0L
+
     val showPause: Boolean get() = isPlaying || (isLoading && playWhenReady && error == null)
 
     /** 由 shuffle/repeat 组合推导的统一播放模式（UI 用）。 */

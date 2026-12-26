@@ -4,6 +4,7 @@ import com.wonderlandkid.biliaudio.data.lyrics.LyricsParser
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.ParsedLyrics
 import com.wonderlandkid.biliaudio.data.model.Track
+import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.player.lyrics.LyricsUiState
 import org.junit.Assert.assertEquals
@@ -161,8 +162,9 @@ class DesktopLyricsLineResolverTest {
         endMs = 10_000L,
     )
 
-    private fun playback(track: Track, trackDurationMs: Long) = PlaybackState(
-        currentTrack = track,
-        trackDurationMs = trackDurationMs,
-    )
+    private fun playback(track: Track, trackDurationMs: Long): PlaybackState {
+        val timed = track.copy(endMs = track.startMs + trackDurationMs)
+        val entry = QueueEntry(timed, track.albumId, "", "", "", albumDurationMs = timed.endMs)
+        return PlaybackState(queue = listOf(entry), currentIndex = 0)
+    }
 }

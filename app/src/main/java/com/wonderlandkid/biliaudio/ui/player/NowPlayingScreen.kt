@@ -243,7 +243,7 @@ private fun NowPlayingScene(
 ) {
     val compact = progress == 0f
     val expanded = progress == 1f
-    val entry = state.queue.getOrNull(state.currentIndex)
+    val entry = state.currentEntry
     val currentPage = PlayerPage.entries[pagerState.currentPage]
     val sideMiniMediaAlpha = 1f - smoothStep(0f, SIDE_MINI_MEDIA_END, progress)
     val rawTitle = state.currentTrack?.title.orEmpty()
@@ -617,7 +617,7 @@ private fun NowPlayingMedia(
         modifier = modifier,
         content = {
             CoverImage(
-                url = state.queue.getOrNull(state.currentIndex)?.coverModel(),
+                url = state.currentEntry?.coverModel(),
                 requestSizePx = viewport.coverRequestPx,
                 cornerRadius = lerp(Spacing.lg, Dimens.heroCorner, progress),
                 modifier = if (expanded) Modifier.clickable {

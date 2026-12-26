@@ -512,7 +512,7 @@ class PlaybackEngine internal constructor(
             }
         }
         _state.update { state ->
-            state.copy(queue = updated, currentTrack = updated.getOrNull(state.currentIndex)?.track)
+            state.copy(queue = updated)
         }
         persistSession()
         Diag.log(TAG, "queue album metadata updated album=$albumId pendingRestore=$pendingRestore")
@@ -781,22 +781,16 @@ class PlaybackEngine internal constructor(
     private fun currentAudioSource() =
         player.currentMediaItem?.localConfiguration?.uri?.let { queueSources[it]?.opened }
 
-    private fun publishProgress(itemChanged: Boolean = false) {
+    private fun publishProgress() {
+        if (replacing || pendingRestore) return
         val index = player.currentMediaItemIndex
         val entry = queue.entries.getOrNull(index) ?: return
         val position = player.currentPosition.coerceIn(0L, entry.durationMs.coerceAtLeast(0L))
         _state.update { state ->
-            val current = if (!itemChanged) state else state.copy(
-                currentTrack = entry.track,
-                currentAlbumId = entry.albumId,
-                currentIndex = index,
+            state.copy(
                 queue = queue.entries,
-            )
-            current.copy(
+                currentIndex = index,
                 positionMs = position,
-                trackDurationMs = entry.durationMs,
-                albumPositionMs = PlaybackMapping.trackPositionToAlbumPosition(entry.track, position),
-                albumDurationMs = entry.albumDurationMs,
                 audioSource = currentAudioSource(),
                 positionDiscontinuitySeq = discontinuityCount,
             )
@@ -957,7 +951,7 @@ class PlaybackEngine internal constructor(
             itemStartedAtMs = System.currentTimeMillis()
             itemReadyLogged = false
             itemBufferingLogged = false
-            publishProgress(itemChanged = true)
+            publishProgress()
             persistSession()
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                 statsTracker.recordPlayed(queue.entries.getOrNull(player.currentMediaItemIndex))

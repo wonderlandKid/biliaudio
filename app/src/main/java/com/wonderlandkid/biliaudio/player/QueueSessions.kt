@@ -93,7 +93,7 @@ internal class QueueSessions(
         if (state.queueKey != key) return
         val previous = staged ?: history[key] ?: return
         val session = state.sessionAt(System.currentTimeMillis()) ?: return
-        val entry = state.queue.getOrNull(state.currentIndex) ?: return
+        val entry = state.currentEntry ?: return
         val cursor = QueueCursor(session, entry.track.uid, seed, completed)
         val name = if (key.startsWith("album:")) entry.albumTitle else previous.title
         val evicted = history.put(previous.copy(entry = entry, title = name, cursor = cursor))

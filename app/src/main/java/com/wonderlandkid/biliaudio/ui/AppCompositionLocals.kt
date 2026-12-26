@@ -58,7 +58,7 @@ fun AppTheme(content: @Composable () -> Unit) {
     // 全局主题种子跟随当前播放封面：只订阅「封面变化」，不会随 250ms 进度 tick 重组整个 App。
     val coverState by produceState<Pair<Boolean, Any?>>(initialValue = false to null) {
         container.playbackController.state
-            .map { state -> (state.currentTrack != null) to state.queue.getOrNull(state.currentIndex)?.coverModel() }
+            .map { state -> (state.currentTrack != null) to state.currentEntry?.coverModel() }
             .distinctUntilChanged()
             .collect { cover -> value = cover }
     }

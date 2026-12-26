@@ -63,9 +63,10 @@ class PlaybackRestorePolicyTest {
 
     @Test
     fun listObserversIgnoreProgressButReceivePauseAndTrackChanges() = runBlocking {
-        val first = PlaybackState(currentTrack = entry(10, 0, 0).track, currentAlbumId = 1, isPlaying = true)
+        val queue = listOf(entry(10, 0, 0), entry(11, 1, 60_000))
+        val first = PlaybackState(queue = queue, currentIndex = 0, isPlaying = true)
         val paused = first.copy(isPlaying = false)
-        val second = paused.copy(currentTrack = entry(11, 1, 60_000).track)
+        val second = paused.copy(currentIndex = 1)
         val states = flowOf(first, first.copy(positionMs = 250), paused, second, PlaybackState())
         assertEquals(
             listOf(

@@ -1,5 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.album
 
+import com.wonderlandkid.biliaudio.data.model.Track
+import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.ui.album.AlbumPlayAction.*
 import org.junit.Assert.assertEquals
@@ -21,7 +23,9 @@ class AlbumPlayActionTest {
 
     @Test
     fun newAlbumChangesOnceEvenWhenBookmarkArrivesDuringBuffering() {
-        val other = playing.copy(queueKey = "playlist:1", currentAlbumId = 42)
+        val track = Track(albumId = 42, index = 0, title = "A", startMs = 0, endMs = 1000)
+        val entry = QueueEntry(track, 42, "Album", "Artist", "", albumDurationMs = 1000)
+        val other = playing.copy(queueKey = "playlist:1", queue = listOf(entry), currentIndex = 0)
         val loading = other.copy(preparingKey = key, isLoading = true)
         val actions = listOf(other, loading, buffering, buffering, playing).mapIndexed { index, state ->
             state.albumSnapshot(key, resumable = index >= 3).action

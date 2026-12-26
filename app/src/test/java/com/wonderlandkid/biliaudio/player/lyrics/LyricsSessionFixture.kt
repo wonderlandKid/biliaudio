@@ -57,15 +57,10 @@ internal abstract class LyricsSessionFixture {
             albumDurationMs = track.durationMs,
         )
         return PlaybackState(
-            currentTrack = track,
-            currentAlbumId = track.albumId,
             queue = listOf(entry),
             currentIndex = 0,
             isPlaying = true,
             positionMs = positionMs,
-            trackDurationMs = track.durationMs,
-            albumPositionMs = track.startMs + positionMs,
-            albumDurationMs = track.durationMs,
         )
     }
 

@@ -24,22 +24,17 @@ internal fun PlaybackQueue.initialState(
     isLoading: Boolean = false,
     playWhenReady: Boolean = false,
 ): PlaybackState {
-    val entry = entries[index]
+    require(index in entries.indices)
     return PlaybackState(
         previewOwner = previewOwner,
         queueKey = contextKey.takeIf { previewOwner == null },
         positionDiscontinuitySeq = discontinuityCount,
-        currentTrack = entry.track,
-        currentAlbumId = entry.albumId,
         queue = entries,
         currentIndex = index,
         isPlaying = isPlaying,
         isLoading = isLoading,
         playWhenReady = playWhenReady,
         positionMs = positionMs,
-        trackDurationMs = entry.durationMs,
-        albumPositionMs = entry.track.startMs + positionMs,
-        albumDurationMs = entry.albumDurationMs,
         repeatMode = repeatMode,
         shuffle = shuffle,
     )

@@ -48,7 +48,7 @@ class PlayerPagerTest {
             )
             QueueEntry(track, 1, "Album", "Artist", "", albumDurationMs = 60000)
         }
-        fun playback(i: Int) = PlaybackState(queueKey = "album:1", queue = queue, currentIndex = i, currentTrack = queue[i].track)
+        fun playback(i: Int) = PlaybackState(queueKey = "album:1", queue = queue, currentIndex = i)
         val playbackState = MutableStateFlow(playback(0))
         val horizontal = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
         val pager = compose.onNode(horizontal and !hasAnyAncestor(horizontal))
