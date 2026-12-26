@@ -286,13 +286,17 @@ private fun NavGraphBuilder.appPage(route: String, content: @Composable () -> Un
     composable(route) { Page { content() } }
 }
 
-private fun NavGraphBuilder.albumIdPage(route: String, content: @Composable (Long) -> Unit) {
+private fun NavGraphBuilder.idPage(
+    route: String,
+    argument: String = Routes.ARG_ALBUM_ID,
+    content: @Composable (Long) -> Unit,
+) {
     composable(
         route = route,
-        arguments = listOf(navArgument(Routes.ARG_ALBUM_ID) { type = NavType.LongType }),
+        arguments = listOf(navArgument(argument) { type = NavType.LongType }),
     ) { entry ->
-        val albumId = entry.arguments?.getLong(Routes.ARG_ALBUM_ID) ?: 0L
-        Page { content(albumId) }
+        val id = entry.arguments?.getLong(argument) ?: 0L
+        Page { content(id) }
     }
 }
 
@@ -374,7 +378,7 @@ private fun NavGraphBuilder.albumRoutes(navController: NavController) {
             )
         }
     }
-    albumIdPage(Routes.ALBUM) { albumId ->
+    idPage(Routes.ALBUM) { albumId ->
         AlbumDetailScreen(
             albumId = albumId,
             onBack = { navController.popBackStack() },
@@ -383,10 +387,10 @@ private fun NavGraphBuilder.albumRoutes(navController: NavController) {
             onOpenTrackNameEditor = { id -> navController.navigate(Routes.multiPageTrackEditor(id)) },
         )
     }
-    albumIdPage(Routes.SPLIT_EDITOR) { albumId ->
+    idPage(Routes.SPLIT_EDITOR) { albumId ->
         SplitEditorScreen(albumId = albumId, onBack = { navController.popBackStack() })
     }
-    albumIdPage(Routes.MULTI_PAGE_TRACK_EDITOR) { albumId ->
+    idPage(Routes.MULTI_PAGE_TRACK_EDITOR) { albumId ->
         MultiPageTrackEditorScreen(albumId = albumId, onBack = { navController.popBackStack() })
     }
 }
@@ -423,7 +427,7 @@ private fun NavGraphBuilder.importRoutes(
     appPage(Routes.IMPORT_ARCHIVE) {
         ArchiveImportScreen(onBack = { navController.popBackStack() })
     }
-    albumIdPage(Routes.ALBUM_LYRICS) { albumId ->
+    idPage(Routes.ALBUM_LYRICS) { albumId ->
         AlbumLyricsImportScreen(albumId, onBack = { navController.popBackStack() })
     }
 }
@@ -465,19 +469,8 @@ private fun NavGraphBuilder.playlistAndStatsRoutes(navController: NavController)
             },
         )
     }
-    composable(
-        route = Routes.PLAYLIST_DETAIL,
-        arguments = listOf(
-            navArgument(Routes.ARG_PLAYLIST_ID) { type = NavType.LongType },
-        ),
-    ) { entry ->
-        val playlistId = entry.arguments?.getLong(Routes.ARG_PLAYLIST_ID) ?: 0L
-        Page {
-            PlaylistDetailScreen(
-                playlistId = playlistId,
-                onBack = { navController.popBackStack() },
-            )
-        }
+    idPage(Routes.PLAYLIST_DETAIL, Routes.ARG_PLAYLIST_ID) { playlistId ->
+        PlaylistDetailScreen(playlistId = playlistId, onBack = { navController.popBackStack() })
     }
     appPage(Routes.STATS) {
         StatsScreen(
