@@ -1,11 +1,13 @@
-# 项目现状与交接（v0.114.5）
+# 项目现状与交接（v0.114.6）
 
-> 最后更新：2026-12-26 · 开发版本 v0.114.5。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-26 · 开发版本 v0.114.6。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
 
-本地验证版精简登录、备份、归档和歌词来源切换，统一响度参数范围。详见 [第一阶段计划与验收](SIMPLIFICATION_B1.md)。
+本地实验版移除网易云封面搜索及旧批量文本解析，简化歌词内部模型，保留已保存的封面和歌词原文。详见 [第二阶段计划与回退](SIMPLIFICATION_B2.md)。
+
+v0.114.5 精简登录、备份、归档和歌词来源切换，统一响度参数范围。详见 [第一阶段计划与验收](SIMPLIFICATION_B1.md)。
 
 v0.114.4 统一队列准备和起播决策，见 [实验对比](PLAYBACK_EXPERIMENT.md) 与 [书签提交与定位](QUEUE_SESSIONS.md#书签提交与定位)。
 
@@ -108,9 +110,9 @@ v0.108.6 修正缓存选线与下载细节：提前收尾从收到首条完整�
 | B 站扫码登录（Cookie 持久化/校验/退出） | ✅ 实现，成功路径待真机扫码确认 | 二维码生成/轮询/过期刷新已实测 |
 | BV 号/链接导入（预览、改专辑名/艺术家） | ✅ | 未分割导入=0 首（不再有占位曲） |
 | 导入时粘贴分曲文本自动生成分曲 | ✅ | 三种格式：编号+歌名+时间 / 时间+歌名 / 歌名+时间，可混用 |
-| 文件/文本批量导入（旧 JSON数组/CSV/文本块） | ✅ 兼容 | 统一归一化为归档模型入库 |
+| 专辑和分割点分享 | ✅ | 接受 v3 分享 JSON，整库请从设置恢复目录 |
 | 归档导入/导出 | ✅ | **v3 分域 bundle**：manifest + library + settings + covers；合并/仅更新分割点/覆盖全库（自动备份）；单专辑/分割点仍可单 JSON；v1/v2 整库不再兼容 |
-| **自定义专辑封面** | ✅ | 导入预览/专辑详情可「换封面」：相册上传、网易云搜索、恢复 B 站封面；本地文件存储优先 |
+| **自定义专辑封面** | ✅ | 导入预览/专辑详情可「换封面」：相册上传、恢复 B 站封面；本地文件存储优先 |
 | 分曲编辑（手动/播放打点/文本导入/排序/保存） | ✅ | 未分割专辑显示「未分割」空态 |
 | 播放（ExoPlayer 分曲裁剪、专辑连续、单曲点播） | ✅ | 点歌/专辑播放=单专辑队列；「播放全部歌曲」=全库；艺术家页「随机播放」为预先洗牌的跨专辑队列 |
 | 播放队列（专辑、歌单、歌手随机、音乐库） | ✅ | 封面右滑或点队列按钮进入左页，选歌后保留列表位置 |
@@ -208,7 +210,7 @@ app/src/main/java/com/wonderlandkid/biliaudio
 │   ├── net/WbiSigner.kt / StreamSelector.kt / CookieStore.kt / LyricsApiClient.kt
 │   ├── lyrics/                         歌词解析（LRC/YRC/AMLL）、格式识别、候选匹配、曲名清洗
 │   ├── db/                             Room（albums/tracks/playlists/track_stats/lyrics，v6）
-│   └── impl/                           仓库实现 + BatchImportParser + SplitTextParser +
+│   └── impl/                           仓库实现 + SplitTextParser +
 │                                       LibraryArchiveCodec / LibraryArchiveRepositoryImpl + AudioCacheLogic + Diag 打点
 ├── player/
 │   ├── PlaybackEngine.kt               单 ExoPlayer + ClippingMediaItem 队列（Diag tag Play）
