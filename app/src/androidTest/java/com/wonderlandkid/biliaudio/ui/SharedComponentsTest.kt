@@ -17,7 +17,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.dp
+import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
+import com.wonderlandkid.biliaudio.ui.settings.LoudnessPage
+import com.wonderlandkid.biliaudio.ui.settings.LoudnessScreen
+import com.wonderlandkid.biliaudio.ui.settings.TreeImportModeDialog
 import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
@@ -30,6 +36,41 @@ import org.junit.Test
 class SharedComponentsTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun backupModeChangesRequireExplicitConfirmationAndExposeOverwriteWarning() {
+        var confirmed: ArchiveImportMode? = null
+        compose.setContent {
+            var mode by remember { mutableStateOf(ArchiveImportMode.MERGE) }
+            MaterialTheme {
+                TreeImportModeDialog(mode, { mode = it }, { confirmed = mode }, {})
+            }
+        }
+        compose.onNodeWithText("覆盖全库").performScrollTo().performClick()
+        compose.onNodeWithText("覆盖会移除", substring = true).performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(null, confirmed) }
+        compose.onNodeWithText("仅更新分割点").performScrollTo().performClick()
+        compose.onNodeWithText("覆盖会移除", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("开始恢复").performClick()
+        compose.runOnIdle { assertEquals(ArchiveImportMode.SEGMENTS_ONLY, confirmed) }
+    }
+
+    @Test
+    fun advancedLoudnessRetainsAllParameterRanges() {
+        compose.setContent {
+            MaterialTheme { LoudnessScreen(LoudnessPage.Advanced, {}, {}, {}) }
+        }
+        fun verify(title: String, range: IntRange, unit: String) {
+            compose.onNodeWithText(title).performScrollTo().performClick()
+            for (n in range) {
+                compose.onAllNodesWithText("$n $unit")[0].assertExists()
+            }
+            compose.onNodeWithText("取消").performClick()
+        }
+        verify("目标响度", -23..-12, "LUFS")
+        verify("最大自动提升", 0..12, "dB")
+        verify("峰值上限", -3..-1, "dBTP")
+    }
 
     @Test
     fun missingPlaylistShowsAReturnAction() {

@@ -2,7 +2,9 @@ package com.wonderlandkid.biliaudio.ui.imports
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,12 +18,8 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import com.wonderlandkid.biliaudio.ui.components.BiliChoiceButtons
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -59,7 +57,7 @@ fun archiveModeLabel(mode: ArchiveImportMode): String = when (mode) {
     ArchiveImportMode.REPLACE -> "覆盖全库"
 }
 
-private fun archiveModeDescription(mode: ArchiveImportMode): String = when (mode) {
+internal fun archiveModeDescription(mode: ArchiveImportMode): String = when (mode) {
     ArchiveImportMode.MERGE ->
         "按 BV 号 + 分 P 匹配：不存在则新建，已存在则更新元信息与分曲（保留播放次数）。"
 
@@ -70,38 +68,42 @@ private fun archiveModeDescription(mode: ArchiveImportMode): String = when (mode
         "先校验备份并自动备份当前音乐库，再替换在线专辑；手机文件夹导入的专辑会保留。"
 }
 
+/** 归档卡片共用容器：统一卡片内边距与内容间距。 */
+@Composable
+private fun ArchiveCard(
+    modifier: Modifier = Modifier,
+    spacing: Dp = Spacing.md,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ImportCard(modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            content = content,
+        )
+    }
+}
+
 /** 导入模式单选（胶囊分段按钮）。 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArchiveModeSelector(
     mode: ArchiveImportMode,
     onSelect: (ArchiveImportMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ImportCard(modifier = modifier) {
-        Column(
-            modifier = Modifier.padding(Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) {
-            Text(text = "导入模式", style = MaterialTheme.typography.titleMedium)
-            val modes = listOf(ArchiveImportMode.MERGE, ArchiveImportMode.SEGMENTS_ONLY)
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                modes.forEachIndexed { index, candidate ->
-                    SegmentedButton(
-                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
-                        selected = candidate == mode,
-                        onClick = { onSelect(candidate) },
-                        label = { Text(archiveModeLabel(candidate)) },
-                    )
-                }
-            }
-            Text(
-                text = archiveModeDescription(mode),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-        }
+    ArchiveCard(modifier = modifier) {
+        Text(text = "导入模式", style = MaterialTheme.typography.titleMedium)
+        val modes = listOf(ArchiveImportMode.MERGE, ArchiveImportMode.SEGMENTS_ONLY)
+        BiliChoiceButtons(
+            labels = modes.map(::archiveModeLabel),
+            selectedIndex = modes.indexOf(mode),
+            onSelect = { onSelect(modes[it]) },
+        )
+        Text(
+            text = archiveModeDescription(mode),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -178,31 +180,26 @@ fun ArchivePreviewCard(
     preview: ArchivePreview,
     modifier: Modifier = Modifier,
 ) {
-    ImportCard(modifier = modifier) {
-        Column(
-            modifier = Modifier.padding(Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            ArchiveCardHeader(
-                icon = Icons.Rounded.Info,
-                iconSize = 20.dp,
-                title = "解析预览",
-                badge = when (preview.recognizedAs) {
-                    "biliaudio-library" -> "归档格式 v1"
-                    "legacy-batch" -> "兼容旧格式"
-                    else -> preview.recognizedAs
-                },
-            )
-            Text(
-                text = "以下为计划动作，尚未写入数据库；确认无误后点「开始导入」。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                InfoPill("专辑 ${preview.albumCount}")
-                InfoPill("分曲 ${preview.trackCount}")
-                InfoPill(if (preview.hasSettings) "含设置" else "无设置")
-            }
+    ArchiveCard(modifier = modifier, spacing = Spacing.sm) {
+        ArchiveCardHeader(
+            icon = Icons.Rounded.Info,
+            iconSize = 20.dp,
+            title = "解析预览",
+            badge = when (preview.recognizedAs) {
+                "biliaudio-library" -> "归档格式 v1"
+                "legacy-batch" -> "兼容旧格式"
+                else -> preview.recognizedAs
+            },
+        )
+        Text(
+            text = "以下为计划动作，尚未写入数据库；确认无误后点「开始导入」。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            InfoPill("专辑 ${preview.albumCount}")
+            InfoPill("分曲 ${preview.trackCount}")
+            InfoPill(if (preview.hasSettings) "含设置" else "无设置")
         }
     }
 }
@@ -213,84 +210,58 @@ fun ArchivePreviewItemRow(
     item: ArchivePreviewItem,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md - 2.dp),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = item.title.ifBlank { item.albumKey.ifBlank { "（未识别条目）" } },
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(Spacing.sm))
-                ArchiveActionBadge(item.plannedAction)
-            }
-            Text(
-                text = buildString {
-                    if (item.albumKey.isNotBlank()) append(item.albumKey)
-                    if (isNotEmpty()) append(" · ")
-                    append("${item.segmentCount} 个分曲")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!item.note.isNullOrBlank()) {
-                Text(
-                    text = item.note,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-            }
-        }
+    val meta = buildString {
+        if (item.albumKey.isNotBlank()) append(item.albumKey)
+        if (isNotEmpty()) append(" · ")
+        append("${item.segmentCount} 个分曲")
     }
+    ArchiveItemRow(
+        action = item.plannedAction,
+        title = item.title.ifBlank { item.albumKey.ifBlank { "（未识别条目）" } },
+        meta = meta,
+        note = item.note,
+        preview = true,
+        modifier = modifier,
+    )
 }
 
-/** 导入结果卡片头：模式 + 统计（新建/更新/分曲更新/跳过/失败）+ 覆盖模式自动备份路径。 */
+/** 导入结果卡片头：模式 + 统计（新建/更新/分曲更新/跳过/失败）。 */
 @Composable
 fun ArchiveImportReportCard(
     report: ArchiveImportReport,
     modifier: Modifier = Modifier,
 ) {
-    ImportCard(modifier = modifier) {
-        Column(
-            modifier = Modifier.padding(Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) {
-            ArchiveCardHeader(
-                icon = Icons.Rounded.CheckCircle,
-                iconSize = 22.dp,
-                title = "导入完成",
-                badge = archiveModeLabel(report.mode),
-            )
-            // 统计
-            Row(modifier = Modifier.fillMaxWidth()) {
-                ArchiveStatColumn("新建", report.createdCount, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                ArchiveStatColumn("更新", report.updatedCount, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-                ArchiveStatColumn(
-                    "分曲更新",
-                    report.segmentsUpdatedCount,
-                    MaterialTheme.colorScheme.secondary,
-                    Modifier.weight(1f),
-                )
-                ArchiveStatColumn(
-                    "跳过",
-                    report.skippedCount,
-                    MaterialTheme.colorScheme.onSurfaceVariant,
-                    Modifier.weight(1f),
-                )
-                ArchiveStatColumn("失败", report.failedCount, MaterialTheme.colorScheme.error, Modifier.weight(1f))
-            }
+    ArchiveCard(modifier = modifier) {
+        ArchiveCardHeader(
+            icon = Icons.Rounded.CheckCircle,
+            iconSize = 22.dp,
+            title = "导入完成",
+            badge = archiveModeLabel(report.mode),
+        )
+        ArchiveReportStats(report)
+    }
+}
 
+/** 导入结果五项统计；归档结果卡片与目录恢复结果弹窗共用。 */
+@Composable
+internal fun ArchiveReportStats(
+    report: ArchiveImportReport,
+    modifier: Modifier = Modifier,
+) {
+    val stats = listOf(
+        Triple("新建", report.createdCount, MaterialTheme.colorScheme.primary),
+        Triple("更新", report.updatedCount, MaterialTheme.colorScheme.tertiary),
+        Triple("分曲更新", report.segmentsUpdatedCount, MaterialTheme.colorScheme.secondary),
+        Triple("跳过", report.skippedCount, MaterialTheme.colorScheme.onSurfaceVariant),
+        Triple("失败", report.failedCount, MaterialTheme.colorScheme.error),
+    )
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        stats.forEach { (label, value, color) ->
+            Text("$label $value", style = MaterialTheme.typography.labelLarge, color = color)
         }
     }
 }
@@ -325,71 +296,119 @@ fun ArchiveItemResultRow(
     result: ArchiveItemResult,
     modifier: Modifier = Modifier,
 ) {
-    val isFailed = result.action == ArchiveItemAction.FAILED
-    val isSkipped = result.action == ArchiveItemAction.SKIPPED
-    val container = when {
-        isFailed -> MaterialTheme.colorScheme.errorContainer
-        isSkipped -> MaterialTheme.colorScheme.surfaceVariant
-        else -> MaterialTheme.colorScheme.primaryContainer
+    ArchiveItemRow(
+        action = result.action,
+        title = result.title.ifBlank { result.albumKey },
+        meta = result.albumKey,
+        note = result.message,
+        preview = false,
+        modifier = modifier,
+    )
+}
+
+/** 预览项与结果项共用行布局：标题、动作徽章、元信息、补充说明。 */
+@Composable
+private fun ArchiveItemRow(
+    action: ArchiveItemAction,
+    title: String,
+    meta: String,
+    note: String?,
+    preview: Boolean,
+    modifier: Modifier,
+) {
+    ArchiveRowSurface(if (preview) null else action, modifier) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            ArchiveActionBadge(action)
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (preview) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+            )
+        }
+        if (!note.isNullOrBlank()) {
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (preview) MaterialTheme.colorScheme.outline else Color.Unspecified,
+            )
+        }
     }
-    val foreground = when {
-        isFailed -> MaterialTheme.colorScheme.onErrorContainer
-        isSkipped -> MaterialTheme.colorScheme.onSurfaceVariant
-        else -> MaterialTheme.colorScheme.onPrimaryContainer
+}
+
+/** 预览没有执行结果，使用中性底色。成功项共用主色，徽章区分具体动作。 */
+@Composable
+private fun ArchiveRowSurface(
+    result: ArchiveItemAction?,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val (containerColor, contentColor) = when (result) {
+        null -> colors.surfaceContainerHigh to colors.onSurface
+        ArchiveItemAction.FAILED, ArchiveItemAction.SKIPPED -> archiveBadgeColors(result)
+        else -> colors.primaryContainer to colors.onPrimaryContainer
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = container,
-        contentColor = foreground,
+        color = containerColor,
+        contentColor = contentColor,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md),
+            modifier = Modifier.padding(Spacing.md),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Icon(
-                imageVector = when {
-                    isFailed -> Icons.Rounded.ErrorOutline
-                    isSkipped -> Icons.Rounded.Info
-                    else -> Icons.Rounded.CheckCircle
-                },
-                contentDescription = null,
-                tint = foreground,
-                modifier = Modifier
-                    .padding(top = 1.dp)
-                    .size(18.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = result.title.ifBlank { result.albumKey },
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            if (result != null) {
+                Icon(
+                    imageVector = archiveActionIcon(result),
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(18.dp),
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                ) {
-                    ArchiveActionBadge(result.action)
-                    Text(
-                        text = result.albumKey,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = foreground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (!result.message.isNullOrBlank()) {
-                    Text(
-                        text = result.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = foreground,
-                    )
-                }
             }
+            Column(modifier = Modifier.weight(1f), content = content)
         }
     }
+}
+
+private fun archiveActionLabel(action: ArchiveItemAction): String = when (action) {
+    ArchiveItemAction.CREATED -> "新建"
+    ArchiveItemAction.UPDATED -> "更新"
+    ArchiveItemAction.SEGMENTS_UPDATED -> "仅更新分曲"
+    ArchiveItemAction.SKIPPED -> "跳过"
+    ArchiveItemAction.FAILED -> "失败"
+}
+
+@Composable
+private fun archiveBadgeColors(action: ArchiveItemAction): Pair<Color, Color> = when (action) {
+    ArchiveItemAction.CREATED ->
+        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    ArchiveItemAction.UPDATED ->
+        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+    ArchiveItemAction.SEGMENTS_UPDATED ->
+        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+    ArchiveItemAction.SKIPPED ->
+        MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    ArchiveItemAction.FAILED ->
+        MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+}
+
+private fun archiveActionIcon(action: ArchiveItemAction): ImageVector = when (action) {
+    ArchiveItemAction.FAILED -> Icons.Rounded.ErrorOutline
+    ArchiveItemAction.SKIPPED -> Icons.Rounded.Info
+    else -> Icons.Rounded.CheckCircle
 }
 
 /** 解析错误行（旧格式中无法识别的单条条目）。 */
@@ -398,117 +417,37 @@ fun ArchiveParseErrorRow(
     error: ArchiveParseError,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.errorContainer,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.ErrorOutline,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier
-                    .padding(top = 1.dp)
-                    .size(16.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = error.source.ifBlank { "未知条目" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = error.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                )
-            }
-        }
+    ArchiveRowSurface(ArchiveItemAction.FAILED, modifier) {
+        Text(
+            text = error.source.ifBlank { "未知条目" },
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = error.message,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
 /** 计划动作 / 导入结果徽章。 */
 @Composable
-fun ArchiveActionBadge(
+private fun ArchiveActionBadge(
     action: ArchiveItemAction,
     modifier: Modifier = Modifier,
 ) {
-    val (label, container, content) = when (action) {
-        ArchiveItemAction.CREATED -> Triple(
-            "新建",
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-
-        ArchiveItemAction.UPDATED -> Triple(
-            "更新",
-            MaterialTheme.colorScheme.tertiaryContainer,
-            MaterialTheme.colorScheme.onTertiaryContainer,
-        )
-
-        ArchiveItemAction.SEGMENTS_UPDATED -> Triple(
-            "仅更新分曲",
-            MaterialTheme.colorScheme.secondaryContainer,
-            MaterialTheme.colorScheme.onSecondaryContainer,
-        )
-
-        ArchiveItemAction.SKIPPED -> Triple(
-            "跳过",
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        ArchiveItemAction.FAILED -> Triple(
-            "失败",
-            MaterialTheme.colorScheme.errorContainer,
-            MaterialTheme.colorScheme.onErrorContainer,
-        )
-    }
+    val (container, content) = archiveBadgeColors(action)
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
         color = container,
     ) {
         Text(
-            text = label,
+            text = archiveActionLabel(action),
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
             color = content,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun ArchiveStatColumn(
-    label: String,
-    value: Int,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = value.toString(),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Black,
-            color = color,
-            maxLines = 1,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
     }

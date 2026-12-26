@@ -31,9 +31,14 @@ internal data class Options(
     }
 
     companion object {
+        val defaults = Options()
+        val targetRange = -23..-12
+        val boostRange = 0..12
+        val peakRange = -3..-1
+
         fun read(prefs: SharedPreferences) = Options(
             enabled = prefs.getBoolean("enabled", true),
-            target = prefs.getInt("target", -16).coerceIn(-23, -12),
+            target = prefs.getInt("target", defaults.target).coerceIn(targetRange),
             album = prefs.mode("album") ?: Mode.GROUP,
             playlist = prefs.mode("playlist") ?: Mode.TRACK,
             other = prefs.mode("other") ?: Mode.TRACK,
@@ -43,9 +48,9 @@ internal data class Options(
             cache = prefs.getBoolean("cache", true),
             chargingOnly = prefs.getBoolean("chargingOnly", false),
             pausePlaying = prefs.getBoolean("pausePlaying", false),
-            fallbackTrack = prefs.getBoolean("fallbackTrack", false),
-            maxBoost = prefs.getInt("maxBoost", 12).coerceIn(0, 12),
-            peakLimit = prefs.getInt("peakLimit", -1).coerceIn(-3, -1),
+            fallbackTrack = prefs.getBoolean("fallbackTrack", defaults.fallbackTrack),
+            maxBoost = prefs.getInt("maxBoost", defaults.maxBoost).coerceIn(boostRange),
+            peakLimit = prefs.getInt("peakLimit", defaults.peakLimit).coerceIn(peakRange),
         )
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,12 +52,12 @@ import com.wonderlandkid.biliaudio.data.repository.AuthState
 import com.wonderlandkid.biliaudio.data.repository.QrLoginState
 import com.wonderlandkid.biliaudio.data.repository.QrPhase
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.wonderlandkid.biliaudio.ui.theme.Dimens
 
 /**
  * B 站扫码登录页。
@@ -125,6 +127,18 @@ fun LoginScreen(
     }
 }
 
+@Composable
+private fun LoginScrollColumn(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        content()
+    }
+}
 
 // ---------------------------------------------------------------------------
 // 扫码内容
@@ -136,13 +150,7 @@ private fun LoginQrContent(
     fallbackError: String?,
     onRefresh: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = Spacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    LoginScrollColumn {
         Spacer(Modifier.height(Spacing.lg))
         Text(
             text = "使用 B 站 App 扫码登录",
@@ -184,13 +192,9 @@ private fun QrCard(
     errorMessage: String?,
     onRefresh: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.cardCorner),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
+    BiliGroup(contentPadding = PaddingValues(Spacing.xl)) {
         Column(
-            modifier = Modifier.padding(Spacing.xl),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (errorMessage != null) {
@@ -205,18 +209,7 @@ private fun QrCard(
                 QrStatusRow(qrState)
                 if (qrState.phase == QrPhase.EXPIRED) {
                     Spacer(Modifier.height(Spacing.md))
-                    Button(
-                        onClick = onRefresh,
-                        shape = RoundedCornerShape(50),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(Spacing.sm))
-                        Text("刷新二维码")
-                    }
+                    RefreshButton(text = "刷新二维码", onClick = onRefresh)
                 }
             }
         }
@@ -231,10 +224,8 @@ private fun QrImageBox(
     onRefresh: () -> Unit,
 ) {
     val bitmap: Bitmap? by produceState<Bitmap?>(initialValue = null, qrUrl) {
-        value = if (qrUrl.isNullOrBlank()) {
-            null
-        } else {
-            withContext(Dispatchers.Default) { QrCodeGenerator.generate(qrUrl, sizePx = 720) }
+        value = qrUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            withContext(Dispatchers.Default) { QrCodeGenerator.generate(url, sizePx = 720) }
         }
     }
     Surface(
@@ -295,73 +286,50 @@ private fun QrImageBox(
     }
 }
 
+private data class QrStatus(
+    val icon: ImageVector?,
+    val text: String,
+    val color: Color,
+    val hint: String? = null,
+)
+
 /** 二维码下方状态行：等待扫码 / 已扫码待确认 / 加载中 / 已过期。 */
 @Composable
 private fun QrStatusRow(qrState: QrLoginState) {
-    val (icon, text, color) = when (qrState.phase) {
-        QrPhase.SCANNED -> Triple(
-            Icons.Rounded.CheckCircle,
-            "已扫码，请在手机上确认登录",
-            MaterialTheme.colorScheme.primary,
-        )
-
-        QrPhase.EXPIRED -> Triple(
-            Icons.Rounded.Refresh,
-            "二维码已失效，请刷新后重新扫码",
-            MaterialTheme.colorScheme.error,
-        )
-
-        QrPhase.WAITING -> Triple(
-            Icons.Rounded.QrCodeScanner,
-            "等待扫码",
-            MaterialTheme.colorScheme.onSurface,
-        )
-
-        QrPhase.SUCCESS -> Triple(
-            Icons.Rounded.CheckCircle,
-            "登录成功",
-            MaterialTheme.colorScheme.primary,
-        )
-
-        QrPhase.LOADING, QrPhase.IDLE -> Triple(
-            null,
-            "正在获取登录二维码…",
-            MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        QrPhase.ERROR -> Triple(
-            Icons.Rounded.ErrorOutline,
-            qrState.message ?: "登录二维码获取失败",
-            MaterialTheme.colorScheme.error,
-        )
+    val colors = MaterialTheme.colorScheme
+    val status = when (qrState.phase) {
+        QrPhase.SCANNED -> QrStatus(Icons.Rounded.CheckCircle, "已扫码，请在手机上确认登录",
+            colors.primary, "在手机上点击「确认登录」即可完成")
+        QrPhase.EXPIRED -> QrStatus(Icons.Rounded.Refresh, "二维码已失效，请刷新后重新扫码",
+            colors.error, "二维码有效期约 3 分钟")
+        QrPhase.WAITING -> QrStatus(Icons.Rounded.QrCodeScanner, "等待扫码",
+            colors.onSurface, "打开 B 站手机客户端 → 我的 → 扫一扫")
+        QrPhase.SUCCESS -> QrStatus(Icons.Rounded.CheckCircle, "登录成功", colors.primary)
+        QrPhase.LOADING, QrPhase.IDLE ->
+            QrStatus(null, "正在获取登录二维码…", colors.onSurfaceVariant)
+        QrPhase.ERROR -> QrStatus(Icons.Rounded.ErrorOutline,
+            qrState.message ?: "登录二维码获取失败", colors.error)
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        if (icon != null) {
+        status.icon?.let { icon ->
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = color,
+                tint = status.color,
                 modifier = Modifier.size(20.dp),
             )
         }
         Text(
-            text = text,
+            text = status.text,
             style = MaterialTheme.typography.bodyMedium,
-            color = color,
+            color = status.color,
             textAlign = TextAlign.Center,
         )
     }
-    // 扫码操作提示
-    val hint = when (qrState.phase) {
-        QrPhase.WAITING -> "打开 B 站手机客户端 → 我的 → 扫一扫"
-        QrPhase.SCANNED -> "在手机上点击「确认登录」即可完成"
-        QrPhase.EXPIRED -> "二维码有效期约 3 分钟"
-        else -> null
-    }
-    if (hint != null) {
+    status.hint?.let { hint ->
         Spacer(Modifier.height(Spacing.xs))
         Text(
             text = hint,
@@ -402,28 +370,32 @@ private fun QrErrorContent(
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(Spacing.lg))
-        Button(onClick = onRetry, shape = RoundedCornerShape(50)) {
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(Spacing.sm))
-            Text("重试")
-        }
+        RefreshButton(text = "重试", onClick = onRetry)
+    }
+}
+
+@Composable
+private fun RefreshButton(text: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Refresh,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(Spacing.sm))
+        Text(text)
     }
 }
 
 /** 扫码步骤与隐私说明。 */
 @Composable
 private fun LoginTipsCard() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.cardCorner),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
+    BiliGroup(contentPadding = PaddingValues(Spacing.lg)) {
         Column(
-            modifier = Modifier.padding(Spacing.lg),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Text(
@@ -480,13 +452,7 @@ private fun LoginSuccessContent(
     profile: UserProfile?,
     onLoggedIn: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = Spacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    LoginScrollColumn {
         Spacer(Modifier.height(Spacing.xxxl))
         if (profile != null) {
             CoverImage(

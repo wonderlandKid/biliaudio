@@ -92,13 +92,13 @@ private fun ManagementLinks(manager: Normalization, options: Options, open: (Lou
     val scan by manager.scan.collectAsStateWithLifecycle()
     val rows by manager.rows.collectAsStateWithLifecycle()
     BiliGroup {
-        BiliNavigationRow("播放策略", { open(LoudnessPage.Policy) }, icon = Icons.Rounded.Tune,
+        BiliNavigationRow(LoudnessPage.Policy.title, { open(LoudnessPage.Policy) }, icon = Icons.Rounded.Tune,
             subtitle = "专辑${options.album.label} · 歌单${options.playlist.label}")
-        BiliNavigationRow("响度资料库", { open(LoudnessPage.Library) }, icon = Icons.Rounded.LibraryMusic,
+        BiliNavigationRow(LoudnessPage.Library.title, { open(LoudnessPage.Library) }, icon = Icons.Rounded.LibraryMusic,
             subtitle = "全库已分析 ${rows.count { it.complete }} / ${rows.size} 首")
-        BiliNavigationRow("分析任务", { open(LoudnessPage.Tasks) }, icon = Icons.Rounded.GraphicEq,
+        BiliNavigationRow(LoudnessPage.Tasks.title, { open(LoudnessPage.Tasks) }, icon = Icons.Rounded.GraphicEq,
             subtitle = "离线可分析 ${scan.total} 首 · 剩余 ${scan.total - scan.done} 首")
-        BiliNavigationRow("高级设置", { open(LoudnessPage.Advanced) }, icon = Icons.Rounded.Settings,
+        BiliNavigationRow(LoudnessPage.Advanced.title, { open(LoudnessPage.Advanced) }, icon = Icons.Rounded.Settings,
             subtitle = "增益上限、峰值保护和未完成时的处理")
     }
 }
@@ -119,16 +119,12 @@ private fun Policy(manager: Normalization, options: Options) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         BiliGroup {
             BiliGroupHeader(Icons.Rounded.Tune, "默认规则", "其他播放包括音乐库、歌手与搜索结果")
-            defaults.forEach { (name, mode) ->
-                BiliGroupItem(name, subtitle = mode.label, onClick = { dialog = name })
-            }
+            defaults.forEach { (name, mode) -> ModeRow(name, mode) { dialog = name } }
         }
         BiliGroup {
             BiliGroupHeader(Icons.Rounded.LibraryMusic, "单独设置", "在专辑或歌单的更多菜单添加，点按可恢复跟随全局")
             if (exceptions.isEmpty()) BiliGroupItem("暂无单独设置")
-            exceptions.forEach { (key, label, mode) ->
-                BiliGroupItem(label, subtitle = mode.label, onClick = { dialog = key })
-            }
+            exceptions.forEach { (key, label, mode) -> ModeRow(label, mode) { dialog = key } }
         }
     }
     val current = defaults[dialog]
@@ -145,16 +141,25 @@ private fun Policy(manager: Normalization, options: Options) {
 private fun Advanced(manager: Normalization, options: Options, logs: () -> Unit) {
     BiliGroup {
         BiliGroupHeader(Icons.Rounded.Tune, "增益与峰值保护", "对已分析的音频生效。峰值限制可能使响度低于目标。")
-        NumberSetting("目标响度", options.target, -23..-12, "LUFS") { manager.update(options.copy(target = it)) }
-        NumberSetting("最大自动提升", options.maxBoost, 0..12, "dB") { manager.update(options.copy(maxBoost = it)) }
-        NumberSetting("峰值上限", options.peakLimit, -3..-1, "dBTP") { manager.update(options.copy(peakLimit = it)) }
+        NumberSetting("目标响度", options.target, Options.targetRange, "LUFS") { manager.update(options.copy(target = it)) }
+        NumberSetting("最大自动提升", options.maxBoost, Options.boostRange, "dB") { manager.update(options.copy(maxBoost = it)) }
+        NumberSetting("峰值上限", options.peakLimit, Options.peakRange, "dBTP") { manager.update(options.copy(peakLimit = it)) }
         Toggle("整组未完成时暂用逐曲归一", options.fallbackTrack,
             "只调整已分析的歌曲，可能改变曲目间强弱关系。未分析的歌曲始终按原始音量播放。") {
             manager.update(options.copy(fallbackTrack = it))
         }
         BiliNavigationRow("诊断日志", logs, subtitle = "查看 [Loudness] 播放增益与输出电平")
-        BiliGroupItem("恢复本页默认值", subtitle = "−16 LUFS · 最多提升 12 dB · 峰值 −1 dBTP · 关闭逐曲回退",
-            onClick = { manager.update(options.copy(target = -16, maxBoost = 12, peakLimit = -1, fallbackTrack = false)) })
+        val defaults = Options.defaults
+        BiliGroupItem(
+            title = "恢复本页默认值",
+            subtitle = "${defaults.target} LUFS · 最多提升 ${defaults.maxBoost} dB · 峰值 ${defaults.peakLimit} dBTP · 关闭逐曲回退",
+            onClick = {
+                manager.update(options.copy(
+                    target = defaults.target, maxBoost = defaults.maxBoost,
+                    peakLimit = defaults.peakLimit, fallbackTrack = defaults.fallbackTrack,
+                ))
+            },
+        )
     }
 }
 
@@ -181,6 +186,12 @@ private fun ScanState.status(o: Options) = when {
 }
 
 @Composable
+private fun ModeRow(title: String, mode: Mode, onClick: () -> Unit) =
+    BiliGroupItem(title, subtitle = mode.label, onClick = onClick)
+
+private fun ScanState.progress() = done.toFloat() / total.coerceAtLeast(1)
+
+@Composable
 internal fun ScanControls(manager: Normalization, o: Options) {
     val scan by manager.scan.collectAsStateWithLifecycle()
     val selected = o.local || o.cache
@@ -190,8 +201,7 @@ internal fun ScanControls(manager: Normalization, o: Options) {
         }
         BiliGroupHeader(Icons.Rounded.GraphicEq, scan.status(o), file ?: "仅统计选定范围内可读取的本地和缓存音频")
         Text("离线已完成 ${scan.done} / ${scan.total} 首", style = MaterialTheme.typography.headlineMedium)
-        LinearProgressIndicator(progress = { scan.done.toFloat() / scan.total.coerceAtLeast(1) },
-            modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.md))
+        LinearProgressIndicator(progress = { scan.progress() }, modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.md))
         if (scan.scanning && scan.waiting == null) {
             Text(scan.minutes?.let { "约剩 $it 分钟" } ?: "整轨文件解码结束后更新首数")
         }
@@ -232,8 +242,7 @@ private fun ManualScanDialog(manager: Normalization) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 } else {
                     Text("已完成 ${scan.done} / ${scan.total} 首")
-                    LinearProgressIndicator(progress = { scan.done.toFloat() / scan.total.coerceAtLeast(1) },
-                        modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(progress = { scan.progress() }, modifier = Modifier.fillMaxWidth())
                     scan.current?.let { Text(it) }
                     scan.filePercent?.let { Text("本轮分析进度 $it% · 按音频时长估算") }
                     scan.waiting?.let { Text(it) }

@@ -1,6 +1,9 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,9 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportMode
 import com.wonderlandkid.biliaudio.data.model.ArchiveImportReport
+import com.wonderlandkid.biliaudio.ui.imports.ArchiveReportStats
+import com.wonderlandkid.biliaudio.ui.imports.archiveModeDescription
+import com.wonderlandkid.biliaudio.ui.imports.archiveModeLabel
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 /** 从备份文件夹恢复：先选恢复方式（合并 / 仅更新分割点 / 覆盖全库）。 */
@@ -30,36 +35,27 @@ internal fun TreeImportModeDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val replacing = mode == ArchiveImportMode.REPLACE
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("从备份恢复") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(
                     text = "读取本应用导出的备份文件夹，请选择恢复方式：",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TreeImportModeOption(
-                    label = "合并导入",
-                    description = "按 BV + 分 P 匹配：不存在新建，已存在更新元信息与分曲",
-                    selected = mode == ArchiveImportMode.MERGE,
-                    onSelect = { onModeChange(ArchiveImportMode.MERGE) },
-                )
-                TreeImportModeOption(
-                    label = "仅更新分割点",
-                    description = "只更新已存在专辑的分曲，不新建专辑、不改元信息",
-                    selected = mode == ArchiveImportMode.SEGMENTS_ONLY,
-                    onSelect = { onModeChange(ArchiveImportMode.SEGMENTS_ONLY) },
-                )
-                TreeImportModeOption(
-                    label = "覆盖全库",
-                    description = "先校验备份并自动备份当前音乐库，再替换在线专辑",
-                    selected = mode == ArchiveImportMode.REPLACE,
-                    onSelect = { onModeChange(ArchiveImportMode.REPLACE) },
-                    isDanger = true,
-                )
-                if (mode == ArchiveImportMode.REPLACE) {
+                ArchiveImportMode.entries.forEach { candidate ->
+                    TreeImportModeOption(
+                        label = archiveModeLabel(candidate),
+                        description = archiveModeDescription(candidate),
+                        selected = mode == candidate,
+                        onSelect = { onModeChange(candidate) },
+                        isDanger = candidate == ArchiveImportMode.REPLACE,
+                    )
+                }
+                if (replacing) {
                     Text(
                         text = "覆盖会移除备份中没有的在线专辑，以及它们关联的歌单条目和听歌统计；" +
                             "手机文件夹导入的专辑会保留。",
@@ -76,7 +72,6 @@ internal fun TreeImportModeDialog(
             }
         },
         confirmButton = {
-            val replacing = mode == ArchiveImportMode.REPLACE
             TextButton(
                 colors = if (replacing) {
                     ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
@@ -103,21 +98,17 @@ private fun TreeImportModeOption(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onSelect)
+            .selectable(selected, role = Role.RadioButton, onClick = onSelect)
             .padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        RadioButton(selected = selected, onClick = onSelect)
+        RadioButton(selected = selected, onClick = null)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isDanger) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                color = if (isDanger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = description,
@@ -134,21 +125,17 @@ internal fun TreeImportResultDialog(
     report: ArchiveImportReport,
     onDismiss: () -> Unit,
 ) {
+    val replacing = report.mode == ArchiveImportMode.REPLACE
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            val canceled = report.mode == ArchiveImportMode.REPLACE && report.backupFilePath == null
+            val canceled = replacing && report.backupFilePath == null
             Text(if (canceled) "覆盖已取消" else "恢复结果")
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text(
-                    text = "新建 ${report.createdCount} · 更新 ${report.updatedCount} · " +
-                        "分曲更新 ${report.segmentsUpdatedCount} · 跳过 ${report.skippedCount} · " +
-                        "失败 ${report.failedCount}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (report.mode == ArchiveImportMode.REPLACE) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                ArchiveReportStats(report)
+                if (replacing) {
                     val backupPath = report.backupFilePath
                     if (backupPath != null) {
                         Text(
@@ -162,8 +149,6 @@ internal fun TreeImportResultDialog(
                                 fontFamily = FontFamily.Monospace,
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     } else {
                         Text(
