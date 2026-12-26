@@ -93,144 +93,87 @@ internal class SettingsViewModel(
         }
     }
 
-    // ------------------------------------------------------------------
-    // 整库 bundle（目录）
-    // ------------------------------------------------------------------
-    /**
-     * 导出整库 bundle 到用户选择的文件夹（SAF OpenDocumentTree）。
-     *
-     * 按 [ArchiveTreeEntry.relativePath] 创建 manifest/library/settings/covers 文件。
-     */
-    fun exportTreeToFolder(treeUri: Uri) {
-        if (_isExportingTree.value) return
-        _isExportingTree.value = true
-        viewModelScope.launch {
-            try {
-                val fileCount = withContext(Dispatchers.IO) {
-                    val root = DocumentFile.fromTreeUri(appContext, treeUri)
-                        ?: throw IOException("无法访问所选文件夹")
-                    val entries = libraryArchiveRepository.exportTreeEntries()
-                    if (entries.isEmpty()) throw IOException("当前音乐库为空，没有可导出的内容")
-                    var written = 0
-                    entries.forEach { entry ->
-                        val segments = entry.relativePath.split('/').filter { it.isNotBlank() }
-                        if (segments.isEmpty()) return@forEach
-                        var dir = root
-                        for (index in 0 until segments.lastIndex) {
-                            dir = ensureDirectory(dir, segments[index])
-                        }
-                        writeTreeEntry(dir, segments.last(), entry)
-                        written++
-                    }
-                    written
-                }
-                _isExportingTree.value = false
-                _messages.tryEmit("已导出音乐库备份：$fileCount 个文件")
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Diag.log("Settings", "export archive FAILED", t)
-                _isExportingTree.value = false
-                _messages.tryEmit("导出音乐库备份失败：${messageOf(t)}")
+    fun exportTreeToFolder(treeUri: Uri) = launchBackup(
+        "export archive", "导出音乐库备份", _isExportingTree,
+    ) {
+        val fileCount = withContext(Dispatchers.IO) {
+            val root = backupDirectory(treeUri)
+            val entries = libraryArchiveRepository.exportTreeEntries()
+            if (entries.isEmpty()) throw IOException("当前音乐库为空，没有可导出的内容")
+            entries.forEach { entry ->
+                val segments = entry.relativePath.split('/').filter { it.isNotBlank() }
+                if (segments.isEmpty()) throw IOException("备份文件路径为空")
+                val dir = segments.dropLast(1).fold(root, ::ensureDirectory)
+                writeTreeEntry(dir, segments.last(), entry)
             }
+            entries.size
         }
+        "已导出音乐库备份：$fileCount 个文件"
     }
 
-    /** 从文件夹导入整库 bundle（递归读取所有文件，限制深度/数量/单文件大小）。 */
-    fun importTreeFromFolder(treeUri: Uri, mode: ArchiveImportMode) {
-        if (_isImportingTree.value) return
-        _isImportingTree.value = true
-        viewModelScope.launch {
-            try {
-                val report = withContext(Dispatchers.IO) {
-                    val root = DocumentFile.fromTreeUri(appContext, treeUri)
-                        ?: throw IOException("无法访问所选文件夹")
-                    val entries = readTreeEntries(root)
-                    if (entries.isEmpty()) {
-                        throw IOException("所选文件夹中没有备份文件，请确认选中了「导出到文件夹」生成的备份文件夹")
-                    }
-                    libraryArchiveRepository.importTreeEntries(entries, mode)
-                }
-                _isImportingTree.value = false
-                _treeImportResult.value = report
-                // 覆盖全库模式会自动备份，刷新「上次自动备份」时间
-                refreshLastAutoBackup()
-                _messages.tryEmit(
-                    "恢复完成：新建 ${report.createdCount} / 更新 ${report.updatedCount} / " +
-                        "分曲更新 ${report.segmentsUpdatedCount} / 跳过 ${report.skippedCount} / " +
-                        "失败 ${report.failedCount}",
-                )
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Diag.log("Settings", "import archive FAILED", t)
-                _isImportingTree.value = false
-                _messages.tryEmit("恢复音乐库失败：${messageOf(t)}")
+    fun importTreeFromFolder(treeUri: Uri, mode: ArchiveImportMode) = launchBackup(
+        "import archive", "恢复音乐库", _isImportingTree,
+    ) {
+        val report = withContext(Dispatchers.IO) {
+            val entries = readTreeEntries(backupDirectory(treeUri))
+            if (entries.isEmpty()) {
+                throw IOException("所选文件夹中没有备份文件，请确认选中了「导出到文件夹」生成的备份文件夹")
             }
+            libraryArchiveRepository.importTreeEntries(entries, mode)
         }
+        _treeImportResult.value = report
+        refreshLastAutoBackup()
+        "恢复完成：新建 ${report.createdCount} / 更新 ${report.updatedCount} / " +
+            "分曲更新 ${report.segmentsUpdatedCount} / 跳过 ${report.skippedCount} / 失败 ${report.failedCount}"
     }
 
-    /** 关闭目录导入结果弹窗。 */
     fun dismissTreeImportResult() {
         _treeImportResult.value = null
     }
 
-    // ------------------------------------------------------------------
-    // 用户数据备份（歌单 + 听歌统计，独立于音乐库归档）
-    // ------------------------------------------------------------------
+    fun exportUserData(uri: Uri) = launchBackup("export user data", "导出用户数据") {
+        withContext(Dispatchers.IO) {
+            val jsonText = userDataBackupRepository.exportJson()
+            val output = appContext.contentResolver.openOutputStream(uri)
+                ?: throw IOException("无法写入所选文件")
+            output.use { it.write(jsonText.toByteArray(Charsets.UTF_8)) }
+        }
+        "已导出歌单与听歌统计"
+    }
 
-    /** 导出歌单 + 听歌统计到 SAF JSON 文件。 */
-    fun exportUserData(uri: Uri) {
+    fun importUserData(uri: Uri) = launchBackup("import user data", "导入用户数据") {
+        val report = withContext(Dispatchers.IO) {
+            val text = readDocumentBytes(uri, MAX_USER_DATA_BYTES).toString(Charsets.UTF_8)
+            userDataBackupRepository.importJson(text)
+        }
+        val warning = report.warnings.firstOrNull()?.let { "；$it" }.orEmpty()
+        "用户数据导入完成：新建歌单 ${report.playlistsCreated} / 合并 ${report.playlistsMerged} / " +
+            "恢复歌曲 ${report.entriesRestored} / 统计 ${report.statsRestored}$warning"
+    }
+
+    private fun launchBackup(
+        logName: String,
+        action: String,
+        busy: MutableStateFlow<Boolean>? = null,
+        operation: suspend () -> String,
+    ) {
+        if (busy != null && !busy.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
-                val jsonText = withContext(Dispatchers.IO) {
-                    userDataBackupRepository.exportJson()
-                }
-                withContext(Dispatchers.IO) {
-                    val output = appContext.contentResolver.openOutputStream(uri)
-                        ?: throw IOException("无法写入所选文件")
-                    output.use { stream ->
-                        stream.write(jsonText.toByteArray(Charsets.UTF_8))
-                        stream.flush()
-                    }
-                }
-                _messages.tryEmit("已导出歌单与听歌统计")
+                _messages.tryEmit(operation())
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                Diag.log("Settings", "export user data FAILED", t)
-                _messages.tryEmit("导出用户数据失败：${messageOf(t)}")
+                Diag.log("Settings", "$logName FAILED", t)
+                _messages.tryEmit("${action}失败：${messageOf(t)}")
+            } finally {
+                busy?.value = false
             }
         }
     }
 
-    /** 从 SAF JSON 文件导入歌单 + 听歌统计。 */
-    fun importUserData(uri: Uri) {
-        viewModelScope.launch {
-            try {
-                val text = withContext(Dispatchers.IO) {
-                    readDocumentBytes(uri, MAX_USER_DATA_BYTES).toString(Charsets.UTF_8)
-                }
-                val report = withContext(Dispatchers.IO) {
-                    userDataBackupRepository.importJson(text)
-                }
-                val warning = report.warnings.firstOrNull()?.let { "；$it" }.orEmpty()
-                _messages.tryEmit(
-                    "用户数据导入完成：新建歌单 ${report.playlistsCreated} / 合并 ${report.playlistsMerged} / " +
-                        "恢复歌曲 ${report.entriesRestored} / 统计 ${report.statsRestored}$warning",
-                )
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Diag.log("Settings", "import user data FAILED", t)
-                _messages.tryEmit("导入用户数据失败：${messageOf(t)}")
-            }
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // SAF 文件 / 目录写入工具（均在 IO 线程被调用）
-    // ------------------------------------------------------------------
+    private fun backupDirectory(uri: Uri): DocumentFile =
+        DocumentFile.fromTreeUri(appContext, uri) ?: throw IOException("无法访问所选文件夹")
 
     /** 在 SAF 目录下确保存在子目录，返回该目录。 */
     private fun ensureDirectory(parent: DocumentFile, name: String): DocumentFile {
