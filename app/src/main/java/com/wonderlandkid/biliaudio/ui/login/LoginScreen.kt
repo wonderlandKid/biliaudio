@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -92,16 +93,14 @@ fun LoginScreen(
     val isLoggedIn = profile != null || qrState.phase == QrPhase.SUCCESS
 
     // 系统返回：先取消轮询再交给导航层
-    BackHandler {
+    val handleBack: () -> Unit = {
         viewModel.cancelLogin()
         onBack()
     }
+    BackHandler(onBack = handleBack)
 
     BiliDetailScaffold(
-        onBack = {
-            viewModel.cancelLogin()
-            onBack()
-        },
+        onBack = handleBack,
         title = "扫码登录",
         modifier = modifier,
     ) { innerPadding ->
@@ -109,13 +108,13 @@ fun LoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .imePadding(),
+                .imePadding()
+                .verticalScroll(key(isLoggedIn) { rememberScrollState() })
+                .padding(horizontal = Spacing.xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (isLoggedIn) {
-                LoginSuccessContent(
-                    profile = profile,
-                    onLoggedIn = onLoggedIn,
-                )
+                LoginSuccessContent(profile, onLoggedIn)
             } else {
                 LoginQrContent(
                     qrState = qrState,
@@ -124,19 +123,6 @@ fun LoginScreen(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun LoginScrollColumn(content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = Spacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        content()
     }
 }
 
@@ -150,39 +136,37 @@ private fun LoginQrContent(
     fallbackError: String?,
     onRefresh: () -> Unit,
 ) {
-    LoginScrollColumn {
-        Spacer(Modifier.height(Spacing.lg))
-        Text(
-            text = "使用 B 站 App 扫码登录",
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(Spacing.sm))
-        Text(
-            text = "登录后可展示头像昵称，并使用账号可用音质播放",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(Spacing.xl))
+    Spacer(Modifier.height(Spacing.lg))
+    Text(
+        text = "使用 B 站 App 扫码登录",
+        style = MaterialTheme.typography.headlineMedium,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(Spacing.sm))
+    Text(
+        text = "登录后可展示头像昵称，并使用账号可用音质播放",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(Spacing.xl))
 
-        // 数据层抛异常时用本地错误兜底；否则按 qrState.phase 展示
-        val errorMessage = fallbackError
-            ?: if (qrState.phase == QrPhase.ERROR) {
-                qrState.message ?: "登录二维码获取失败，请检查网络后重试"
-            } else {
-                null
-            }
-        QrCard(
-            qrState = qrState,
-            errorMessage = errorMessage,
-            onRefresh = onRefresh,
-        )
+    // 数据层抛异常时用本地错误兜底；否则按 qrState.phase 展示
+    val errorMessage = fallbackError
+        ?: if (qrState.phase == QrPhase.ERROR) {
+            qrState.message ?: "登录二维码获取失败，请检查网络后重试"
+        } else {
+            null
+        }
+    QrCard(
+        qrState = qrState,
+        errorMessage = errorMessage,
+        onRefresh = onRefresh,
+    )
 
-        Spacer(Modifier.height(Spacing.xl))
-        LoginTipsCard()
-        Spacer(Modifier.height(Spacing.xxl))
-    }
+    Spacer(Modifier.height(Spacing.xl))
+    LoginTipsCard()
+    Spacer(Modifier.height(Spacing.xxl))
 }
 
 /** 二维码卡片：白色底 + 二维码 + 状态行 / 过期遮罩 / 错误重试。 */
@@ -394,25 +378,23 @@ private fun RefreshButton(text: String, onClick: () -> Unit) {
 @Composable
 private fun LoginTipsCard() {
     BiliGroup(contentPadding = PaddingValues(Spacing.lg)) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            Text(
-                text = "扫码步骤",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            TipLine(index = "1", text = "打开 B 站手机客户端，进入「我的」")
-            TipLine(index = "2", text = "点击右上角「扫一扫」，扫描上方二维码")
-            TipLine(index = "3", text = "在手机上点击「确认登录」即可完成")
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                text = "登录 Cookie 仅保存在本机，用于访问 B 站接口；本应用不会上传账号信息。" +
-                    "二维码过期后，点「刷新二维码」重新扫码。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = "扫码步骤",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(Modifier.height(Spacing.sm))
+        TipLine(index = "1", text = "打开 B 站手机客户端，进入「我的」")
+        Spacer(Modifier.height(Spacing.sm))
+        TipLine(index = "2", text = "点击右上角「扫一扫」，扫描上方二维码")
+        Spacer(Modifier.height(Spacing.sm))
+        TipLine(index = "3", text = "在手机上点击「确认登录」即可完成")
+        Spacer(Modifier.height(Spacing.md + Spacing.sm))
+        Text(
+            text = "登录 Cookie 仅保存在本机，用于访问 B 站接口；本应用不会上传账号信息。" +
+                "二维码过期后，点「刷新二维码」重新扫码。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -452,69 +434,67 @@ private fun LoginSuccessContent(
     profile: UserProfile?,
     onLoggedIn: () -> Unit,
 ) {
-    LoginScrollColumn {
-        Spacer(Modifier.height(Spacing.xxxl))
-        if (profile != null) {
-            CoverImage(
-                url = profile.avatarUrl,
-                modifier = Modifier.size(96.dp),
-                cornerRadius = 48.dp,
-            )
-            Spacer(Modifier.height(Spacing.lg))
-            Text(
-                text = profile.name,
-                style = MaterialTheme.typography.headlineMedium,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                text = "UID ${profile.mid}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            CircularProgressIndicator(
-                modifier = Modifier.size(32.dp),
-                strokeWidth = 3.dp,
-            )
-            Spacer(Modifier.height(Spacing.lg))
-            Text(
-                text = "登录成功，正在获取账号信息…",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(Spacing.lg))
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.primaryContainer,
-        ) {
-            Text(
-                text = "已登录",
-                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
-        Spacer(Modifier.height(Spacing.xxl))
-        Button(
-            onClick = onLoggedIn,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(16.dp),
-        ) {
-            Text("进入应用")
-        }
-        Spacer(Modifier.height(Spacing.md))
-        Text(
-            text = "登录信息已保存，可在设置中管理账号",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+    Spacer(Modifier.height(Spacing.xxxl))
+    if (profile != null) {
+        CoverImage(
+            url = profile.avatarUrl,
+            modifier = Modifier.size(96.dp),
+            cornerRadius = 48.dp,
         )
-        Spacer(Modifier.height(Spacing.xxl))
+        Spacer(Modifier.height(Spacing.lg))
+        Text(
+            text = profile.name,
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            text = "UID ${profile.mid}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        CircularProgressIndicator(
+            modifier = Modifier.size(32.dp),
+            strokeWidth = 3.dp,
+        )
+        Spacer(Modifier.height(Spacing.lg))
+        Text(
+            text = "登录成功，正在获取账号信息…",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
+    Spacer(Modifier.height(Spacing.lg))
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Text(
+            text = "已登录",
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    }
+    Spacer(Modifier.height(Spacing.xxl))
+    Button(
+        onClick = onLoggedIn,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Text("进入应用")
+    }
+    Spacer(Modifier.height(Spacing.md))
+    Text(
+        text = "登录信息已保存，可在设置中管理账号",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(Spacing.xxl))
 }
