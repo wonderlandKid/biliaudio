@@ -72,10 +72,9 @@ fun VideoPreviewCard(
     onOpenVideo: () -> Unit,
     onChangeCover: () -> Unit,
     onImport: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val info = state.info ?: return
-    ImportCard(modifier) {
+    ImportCard {
         VideoPreviewHeader(
             info = info,
             pendingCoverModel = state.pendingCoverModel,

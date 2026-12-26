@@ -72,8 +72,7 @@ internal fun LyricsSourceSheet(
 ) {
     var expanded by remember(state.trackUid, state.candidates) { mutableStateOf(false) }
     val primary = remember(state.candidates, state.selectedCandidateId, state.recommendedCandidateId) {
-        state.candidates.filter { it.id == state.selectedCandidateId || it.id == state.recommendedCandidateId }
-            .ifEmpty { state.candidates.take(1) }
+        state.primaryCandidates()
     }
     BiliBottomSheet(onDismiss) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -359,3 +358,7 @@ private fun OnlineLyricCandidate.details(format: String?): String = listOfNotNul
     id.providerName(),
     format,
 ).joinToString(" · ")
+
+private fun LyricsUiState.primaryCandidates() =
+    candidates.filter { it.id == selectedCandidateId || it.id == recommendedCandidateId }
+        .ifEmpty { candidates.take(1) }

@@ -252,30 +252,33 @@ class LibraryArchiveRepositoryImpl internal constructor(
         )
     }
 
-    private suspend fun importParsed(contents: BundleContents, mode: ArchiveImportMode): ArchiveImportReport =
-        importMutex.withLock { restore(contents, mode) }
-
-    private suspend fun restore(contents: BundleContents, mode: ArchiveImportMode): ArchiveImportReport {
-        val (library, settings, playlists, covers) = contents
-        val replacing = mode == ArchiveImportMode.REPLACE
-        val previous = if (replacing) albumRepository.albums.first() else null
-        val prepared = ArrayList<PreparedAlbum>()
-        val results = ArrayList<ArchiveItemResult>()
+    private fun BundleContents.importWarnings(): MutableList<ArchiveParseError> {
         val warnings = mutableListOf<ArchiveParseError>()
         val count = playlists?.playlists?.size ?: 0
         if (count > 0) {
             warnings += ArchiveParseError("playlists.json", "当前版本还不支持导入歌单，已忽略 ${count} 个歌单")
         }
-        var backupPath: String? = null
+        return warnings
+    }
 
-        suspend fun restoreCover(item: PreparedAlbum, id: Long) {
-            try {
-                applyCover(id, item.archive.cover, covers)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                Diag.log(TAG, "cover restore failed album=$id", error)
-                warnings += ArchiveParseError(displayKey(item.archive), "专辑已写入，封面恢复失败")
+    // 覆盖先校验全部专辑。合并则逐张提交，允许部分失败。
+    private suspend fun importParsed(
+        contents: BundleContents,
+        mode: ArchiveImportMode,
+    ): ArchiveImportReport = importMutex.withLock {
+        val warnings = contents.importWarnings()
+        val (library, settings, _, covers) = contents
+        val replacing = mode == ArchiveImportMode.REPLACE
+        val previous = if (replacing) albumRepository.albums.first() else null
+        val prepared = ArrayList<PreparedAlbum>()
+        val results = ArrayList<ArchiveItemResult>()
+
+        suspend fun record(item: PreparedAlbum, id: Long) {
+            results += item.result()
+            if (mode != ArchiveImportMode.SEGMENTS_ONLY) {
+                warnings.restoreOptional(displayKey(item.archive), "专辑已写入，封面恢复失败") {
+                    applyCover(id, item.archive.cover, covers)
+                }
             }
         }
 
@@ -288,8 +291,7 @@ class LibraryArchiveRepositoryImpl internal constructor(
                     prepared += item
                 } else {
                     val id = commitAlbums(listOf(item.write), null).single()
-                    results += item.result()
-                    if (mode != ArchiveImportMode.SEGMENTS_ONLY) restoreCover(item, id)
+                    record(item, id)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -299,38 +301,50 @@ class LibraryArchiveRepositoryImpl internal constructor(
             }
         }
 
-        if (previous != null) {
-            val uniqueKeys = prepared.map { with(it.write.album) { Triple(source, bvid, page) } }.toSet()
-            when {
-                library.albums.isEmpty() ->
-                    warnings += ArchiveParseError("", "归档没有专辑，已取消覆盖")
-                results.isNotEmpty() || uniqueKeys.size != prepared.size ->
-                    warnings += ArchiveParseError("", "归档存在无效或重复专辑，已取消覆盖")
-                else -> {
-                    // 只有完整备份已提交到磁盘，才会进入 Room 写事务。
-                    backupPath = createAutoBackup()
-                    val ids = commitAlbums(prepared.map { it.write }, previous)
-                    prepared.zip(ids).forEach { (item, id) ->
-                        results += item.result()
-                        restoreCover(item, id)
-                    }
-                    if (settings != null) {
-                        try {
-                            applySettings(settings)
-                        } catch (cancellation: CancellationException) {
-                            throw cancellation
-                        } catch (error: Exception) {
-                            Diag.log(TAG, "settings restore failed", error)
-                            warnings += ArchiveParseError("settings.json", "音乐库已恢复，部分设置写入失败")
-                        }
-                    }
-                }
+        val backupPath = if (previous != null && canReplace(library, prepared, warnings)) {
+            // 只有完整备份已提交到磁盘，才会进入 Room 写事务。
+            val path = createAutoBackup()
+            val ids = commitAlbums(prepared.map { it.write }, previous)
+            prepared.zip(ids).forEach { (item, id) -> record(item, id) }
+            if (settings != null) {
+                warnings.restoreOptional("settings.json", "音乐库已恢复，部分设置写入失败") { applySettings(settings) }
             }
-        }
+            path
+        } else null
 
-        return ArchiveImportReport(mode, results, warnings, backupPath).also {
+        ArchiveImportReport(mode, results, warnings, backupPath).also {
             Diag.log(TAG, "archive import DONE mode=$mode created=${it.createdCount} " +
                 "updated=${it.updatedCount} failed=${it.failedCount} backup=${backupPath != null}")
+        }
+    }
+
+    private fun canReplace(
+        library: LibraryArchive,
+        prepared: List<PreparedAlbum>,
+        warnings: MutableList<ArchiveParseError>,
+    ): Boolean {
+        val keys = prepared.map { with(it.write.album) { Triple(source, bvid, page) } }.toSet()
+        val reason = when {
+            library.albums.isEmpty() -> "归档没有专辑，已取消覆盖"
+            keys.size != library.albums.size -> "归档存在无效或重复专辑，已取消覆盖"
+            else -> return true
+        }
+        warnings += ArchiveParseError("", reason)
+        return false
+    }
+
+    private suspend fun MutableList<ArchiveParseError>.restoreOptional(
+        key: String,
+        warning: String,
+        restore: suspend () -> Unit,
+    ) {
+        try {
+            restore()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Diag.log(TAG, warning, error)
+            add(ArchiveParseError(key, warning))
         }
     }
 
