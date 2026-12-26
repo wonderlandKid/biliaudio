@@ -91,18 +91,22 @@ fun StatsScreen(
             )
             when {
                 state.isLoading -> LoadingBox(modifier = Modifier.fillMaxSize())
-                selectedTab == 0 -> AlbumStatsList(
-                    stats = state.albumStats,
-                    onOpenAlbum = onOpenAlbum,
+                selectedTab == 0 -> StatsRankingList(
+                    items = state.albumStats,
+                    itemKey = { it.album.id },
+                    emptyDescription = "播放一些专辑后，这里会按累计收听时长排行。",
                     entranceTracker = listEntranceTracker,
-                )
-                else -> TrackStatsList(
-                    stats = state.trackStats,
-                    currentTrackId = state.currentTrackId,
-                    isPlaying = state.isPlaying,
-                    onPlaySong = viewModel::playSong,
+                ) { index, item, modifier ->
+                    AlbumStatRow(item, index, modifier, onOpenAlbum)
+                }
+                else -> StatsRankingList(
+                    items = state.trackStats,
+                    itemKey = { it.song.track.uid },
+                    emptyDescription = "播放一些歌曲后，这里会按播放次数排行。",
                     entranceTracker = listEntranceTracker,
-                )
+                ) { index, item, modifier ->
+                    TrackStatRow(item, index, modifier, state, viewModel::playSong)
+                }
             }
         }
     }
@@ -134,16 +138,19 @@ private fun StatsSummaryCard(
     }
 }
 
+/** 两条榜单共用的空态、列表外壳与错峰入场。 */
 @Composable
-private fun AlbumStatsList(
-    stats: List<AlbumListeningUi>,
-    onOpenAlbum: (Long) -> Unit,
+private fun <T> StatsRankingList(
+    items: List<T>,
+    itemKey: (T) -> Any,
+    emptyDescription: String,
     entranceTracker: EntranceTracker,
+    itemContent: @Composable (index: Int, item: T, modifier: Modifier) -> Unit,
 ) {
-    if (stats.isEmpty()) {
+    if (items.isEmpty()) {
         EmptyState(
             title = "还没有听歌数据",
-            description = "播放一些专辑后，这里会按累计收听时长排行。",
+            description = emptyDescription,
             modifier = Modifier.fillMaxSize(),
         )
         return
@@ -158,99 +165,80 @@ private fun AlbumStatsList(
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        itemsIndexed(stats, key = { _, item -> item.album.id }) { index, item ->
-            TrackRow(
-                title = item.album.title,
-                subtitle = item.album.artist,
-                durationMs = null,
-                onClick = { onOpenAlbum(item.album.id) },
-                modifier = rememberListEntranceModifier(
+        itemsIndexed(items, key = { _, item -> itemKey(item) }) { index, item ->
+            itemContent(
+                index,
+                item,
+                rememberListEntranceModifier(
                     order = index,
                     tracker = entranceTracker,
                     maxItems = STATS_ENTRANCE_MAX_ITEMS,
                 ),
-                index = index,
-                leading = {
-                    CoverImage(
-                        url = item.album.coverModel(),
-                        modifier = Modifier.size(48.dp),
-                        cornerRadius = 12.dp,
-                    )
-                },
-                trailing = {
-                    Text(
-                        text = TimeUtils.formatHumanDuration(item.listenedMs),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                },
             )
         }
     }
 }
 
 @Composable
-private fun TrackStatsList(
-    stats: List<TrackPlayUi>,
-    currentTrackId: Long?,
-    isPlaying: Boolean,
-    onPlaySong: (TrackWithAlbum) -> Unit,
-    entranceTracker: EntranceTracker,
-) {
-    if (stats.isEmpty()) {
-        EmptyState(
-            title = "还没有听歌数据",
-            description = "播放一些歌曲后，这里会按播放次数排行。",
-            modifier = Modifier.fillMaxSize(),
-        )
-        return
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = BiliLayout.pageHorizontal,
-            end = BiliLayout.pageHorizontal,
-            top = Spacing.sm,
-            bottom = BiliLayout.pageBottom,
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-    ) {
-        itemsIndexed(stats, key = { _, item -> item.song.track.uid }) { index, item ->
-            TrackRow(
-                title = item.song.track.title,
-                subtitle = "${item.song.album.artist} · ${item.song.album.title}",
-                durationMs = item.song.track.durationMs,
-                onClick = { onPlaySong(item.song) },
-                modifier = rememberListEntranceModifier(
-                    order = index,
-                    tracker = entranceTracker,
-                    maxItems = STATS_ENTRANCE_MAX_ITEMS,
-                ),
-                index = index,
-                isCurrent = item.song.track.id == currentTrackId,
-                isPlaying = isPlaying,
-                leading = {
-                    CoverImage(
-                        url = item.song.coverModel(),
-                        modifier = Modifier.size(48.dp),
-                        cornerRadius = 12.dp,
-                    )
-                },
-                trailing = {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "${item.playCount} 次",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = TimeUtils.formatHumanDuration(item.listenedMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
+private fun StatsCover(url: Any?) {
+    CoverImage(
+        url = url,
+        modifier = Modifier.size(48.dp),
+        cornerRadius = 12.dp,
+    )
+}
+
+@Composable
+private fun AlbumStatRow(item: AlbumListeningUi, index: Int, modifier: Modifier, onOpenAlbum: (Long) -> Unit) {
+    TrackRow(
+        title = item.album.title,
+        subtitle = item.album.artist,
+        durationMs = null,
+        onClick = { onOpenAlbum(item.album.id) },
+        modifier = modifier,
+        index = index,
+        leading = { StatsCover(item.album.coverModel()) },
+        trailing = {
+            Text(
+                text = TimeUtils.formatHumanDuration(item.listenedMs),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
             )
-        }
-    }
+        },
+    )
+}
+
+@Composable
+private fun TrackStatRow(
+    item: TrackPlayUi,
+    index: Int,
+    modifier: Modifier,
+    state: StatsUiState,
+    onPlaySong: (TrackWithAlbum) -> Unit,
+) {
+    TrackRow(
+        title = item.song.track.title,
+        subtitle = "${item.song.album.artist} · ${item.song.album.title}",
+        durationMs = item.song.track.durationMs,
+        onClick = { onPlaySong(item.song) },
+        modifier = modifier,
+        index = index,
+        isCurrent = item.song.track.id == state.currentTrackId,
+        isPlaying = state.isPlaying,
+        leading = { StatsCover(item.song.coverModel()) },
+        trailing = {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "${item.playCount} 次",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = TimeUtils.formatHumanDuration(item.listenedMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+    )
 }

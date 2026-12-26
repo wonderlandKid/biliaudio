@@ -30,7 +30,9 @@ internal const val UNKNOWN_ARTIST = "未知艺术家"
 internal fun String.normalizedArtistName(): String = trim().ifBlank { UNKNOWN_ARTIST }
 
 /** 音乐库 Tab。 */
-enum class LibraryTab { SONGS, ALBUMS, ARTISTS }
+enum class LibraryTab(val label: String) {
+    SONGS("歌曲"), ALBUMS("专辑"), ARTISTS("艺术家")
+}
 
 /**
  * 音乐库「艺术家」Tab 的聚合条目：从专辑列表聚合，封面默认取该艺术家第一张专辑。

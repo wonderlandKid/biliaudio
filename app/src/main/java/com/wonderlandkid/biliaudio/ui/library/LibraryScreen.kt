@@ -134,13 +134,7 @@ private fun LibraryContent(
             Spacer(Modifier.height(Spacing.sm))
         }
         BiliContentTabs(
-            labels = LibraryTab.entries.map { tab ->
-                when (tab) {
-                    LibraryTab.SONGS -> "歌曲 ${state.songs.size}"
-                    LibraryTab.ALBUMS -> "专辑 ${state.albums.size}"
-                    LibraryTab.ARTISTS -> "艺术家 ${state.artists.size}"
-                }
-            },
+            labels = LibraryTab.entries.map { "${it.label} ${state.countFor(it)}" },
             selectedIndex = state.tab.ordinal,
             onSelect = { onSelectTab(LibraryTab.entries[it]) },
         )
@@ -163,36 +157,55 @@ private fun LibraryContent(
                     onAction = onRetry,
                 )
 
+                state.countFor(state.tab) == 0 -> LibraryEmptyState(state, onClearQuery)
                 state.tab == LibraryTab.SONGS -> SongsTab(
                     songs = state.songs,
                     isSearchActive = state.isSearchActive,
-                    query = state.query,
                     currentTrackId = state.currentTrackId,
                     isPlaying = state.isPlaying,
                     onPlaySong = onPlaySong,
                     onPlayAll = onPlayAll,
-                    onClearSearch = onClearQuery,
                     listState = songsListState,
                 )
 
                 state.tab == LibraryTab.ALBUMS -> AlbumsTab(
                     albums = state.albums,
                     isSearchActive = state.isSearchActive,
-                    query = state.query,
                     onOpenAlbum = onOpenAlbum,
-                    onClearSearch = onClearQuery,
                     gridState = albumsGridState,
                 )
 
                 else -> ArtistsTab(
                     artists = state.artists,
                     isSearchActive = state.isSearchActive,
-                    query = state.query,
                     onOpenArtist = onOpenArtist,
-                    onClearSearch = onClearQuery,
                     listState = artistsListState,
                 )
             }
+        }
+    }
+}
+
+private fun LibraryUiState.countFor(tab: LibraryTab) = when (tab) {
+    LibraryTab.SONGS -> songs.size
+    LibraryTab.ALBUMS -> albums.size
+    LibraryTab.ARTISTS -> artists.size
+}
+
+@Composable
+private fun LibraryEmptyState(state: LibraryUiState, onClearQuery: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        if (state.isSearchActive) {
+            EmptyState(
+                title = "没有找到「${state.query}」相关的${state.tab.label}",
+                description = "换个关键词试试，或清空搜索查看全部${state.tab.label}",
+                actionLabel = "清空搜索",
+                onAction = onClearQuery,
+            )
+        } else when (state.tab) {
+            LibraryTab.SONGS -> EmptyState("音乐库还没有歌曲", "去发现页导入一张专辑，就能按歌曲收听整段音频")
+            LibraryTab.ALBUMS -> EmptyState("音乐库还没有专辑", "去发现页导入一张 B 站专辑吧")
+            LibraryTab.ARTISTS -> EmptyState("还没有艺术家", "导入专辑后，这里会按专辑艺术家自动聚合")
         }
     }
 }
@@ -205,33 +218,12 @@ private fun LibraryContent(
 private fun SongsTab(
     songs: List<TrackWithAlbum>,
     isSearchActive: Boolean,
-    query: String,
     currentTrackId: Long?,
     isPlaying: Boolean,
     onPlaySong: (Int) -> Unit,
     onPlayAll: () -> Unit,
-    onClearSearch: () -> Unit,
     listState: LazyListState,
 ) {
-    if (songs.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            if (isSearchActive) {
-                EmptyState(
-                    title = "没有找到「$query」相关的歌曲",
-                    description = "换个关键词试试，或清空搜索查看全部歌曲",
-                    actionLabel = "清空搜索",
-                    onAction = onClearSearch,
-                )
-            } else {
-                EmptyState(
-                    title = "音乐库还没有歌曲",
-                    description = "去发现页导入一张专辑，就能按歌曲收听整段音频",
-                )
-            }
-        }
-        return
-    }
-
     // 分组会打乱顺序，播放队列仍按 VM 的原始 songs 顺序 → 用 id 映射回原下标
     val indexById = remember(songs) {
         songs.withIndex().associate { (index, song) -> song.track.id to index }
@@ -303,30 +295,9 @@ private fun SongsTab(
 private fun AlbumsTab(
     albums: List<Album>,
     isSearchActive: Boolean,
-    query: String,
     onOpenAlbum: (Long) -> Unit,
-    onClearSearch: () -> Unit,
     gridState: LazyGridState,
 ) {
-    if (albums.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            if (isSearchActive) {
-                EmptyState(
-                    title = "没有找到「$query」相关的专辑",
-                    description = "换个关键词试试，或清空搜索查看全部专辑",
-                    actionLabel = "清空搜索",
-                    onAction = onClearSearch,
-                )
-            } else {
-                EmptyState(
-                    title = "音乐库还没有专辑",
-                    description = "去发现页导入一张 B 站专辑吧",
-                )
-            }
-        }
-        return
-    }
-
     val sections = remember(albums) { LetterIndex.sections(albums) { album -> album.title } }
 
     Row(modifier = Modifier.fillMaxSize()) {
@@ -374,30 +345,9 @@ private fun AlbumsTab(
 private fun ArtistsTab(
     artists: List<ArtistEntry>,
     isSearchActive: Boolean,
-    query: String,
     onOpenArtist: (String) -> Unit,
-    onClearSearch: () -> Unit,
     listState: LazyListState,
 ) {
-    if (artists.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            if (isSearchActive) {
-                EmptyState(
-                    title = "没有找到「$query」相关的艺术家",
-                    description = "换个关键词试试，或清空搜索查看全部艺术家",
-                    actionLabel = "清空搜索",
-                    onAction = onClearSearch,
-                )
-            } else {
-                EmptyState(
-                    title = "还没有艺术家",
-                    description = "导入专辑后，这里会按专辑艺术家自动聚合",
-                )
-            }
-        }
-        return
-    }
-
     val sections = remember(artists) { LetterIndex.sections(artists) { artist -> artist.name } }
 
     Row(modifier = Modifier.fillMaxSize()) {
