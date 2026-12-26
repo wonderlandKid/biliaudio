@@ -278,7 +278,10 @@ class UiArchitectureConsistencyTest {
     @Test
     fun `player queue is a peer page and selection does not navigate`() {
         val screen = source("player/NowPlayingScreen.kt")
-        assertTrue("启动进入中间页", source("navigation/AppNavHost.kt").contains("mutableStateOf(PlayerPage.Cover)"))
+        val layer = source("layers/PlayerSurfaceLayer.kt")
+        assertTrue("启动进入中间页，收起后保留最后一页",
+            layer.substringBefore("if (!visible) return").contains("rememberSaveable { mutableStateOf(PlayerPage.Cover) }") &&
+                layer.contains("initialPage = playerPage") && layer.contains("onPageChanged = { playerPage = it }"))
         assertTrue("队列按钮滑到左页", screen.contains("goToPage(PlayerPage.Queue)"))
         assertTrue("按钮和手势使用相同的吸附动画", screen.contains("animationSpec = BiliMotion.PlayerPageSnap") &&
             screen.contains("snapAnimationSpec = BiliMotion.PlayerPageSnap"))
@@ -290,8 +293,7 @@ class UiArchitectureConsistencyTest {
             page.contains("item.entry.coverModel()"))
         assertFalse("切换队列和歌曲均停留在左页", page.contains("goToPage("))
         assertFalse("播放器分页不拦截返回", screen.contains("BackHandler("))
-        assertTrue("三页共用外层收起逻辑", source("layers/PlayerSurfaceLayer.kt")
-            .contains("BackHandler(enabled = !compact) { onClose() }"))
+        assertTrue("三页共用外层收起逻辑", layer.contains("BackHandler(enabled = !compact) { onClose() }"))
         assertFalse("队列不再使用抽屉", screen.contains("ModalBottomSheet("))
     }
 }
