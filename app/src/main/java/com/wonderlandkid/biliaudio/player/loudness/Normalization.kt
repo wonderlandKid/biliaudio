@@ -202,13 +202,22 @@ internal class Normalization(
         }
     }
 
-    inner class Queue(private val songs: List<Song>, contextKey: String) {
-        init {
-            queued = songs.withIndex().associate { it.value.id to it.index }
+    fun plans(songs: List<Song>, groups: List<String?>, contextKey: String): List<Ticket> {
+        queued = songs.withIndex().associate { it.value.id to it.index }
+        if (groups.all { it == null }) return Queue(songs, contextKey).tickets()
+        val plans = songs.indices.groupBy { groups[it] }.mapValues { (group, indices) ->
+            val members = indices.map(songs::get)
+            val key = if (group == null) "singles" else "album:${members.first().album.id}"
+            Queue(members, key)
         }
+        return songs.mapIndexed { i, song -> plans.getValue(groups[i]).Ticket(song) }
+    }
+
+    inner class Queue(private val songs: List<Song>, contextKey: String) {
 
         private val settings = options.value
         private val mode = if (!settings.enabled) Mode.OFF else overrideFor(contextKey) ?: when {
+            contextKey == "singles" -> Mode.TRACK
             contextKey.startsWith("album:") -> settings.album
             contextKey.startsWith("playlist:") -> settings.playlist
             else -> settings.other

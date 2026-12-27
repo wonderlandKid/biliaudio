@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.player
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -9,6 +10,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,12 +21,13 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.wonderlandkid.biliaudio.player.isDiscography
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
+import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.player.QueueSummary
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.PlayingIndicator
+import com.wonderlandkid.biliaudio.ui.components.QueueTools
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
@@ -39,6 +43,7 @@ internal fun QueuePage(
     val current = sessions.firstOrNull { it.active } ?: return
     val strip = rememberLazyListState()
     var removing by remember { mutableStateOf<String?>(null) }
+    var editing by remember(current.key) { mutableStateOf(false) }
     LaunchedEffect(current.key, sessions.size) {
         positions.keys.retainAll(sessions.map { it.key }.toSet())
         val index = sessions.indexOf(current)
@@ -54,27 +59,67 @@ internal fun QueuePage(
                 SessionCover(item, { controller.switchSession(item.key) }, { removing = item.key })
             }
         }
-        if (!current.isAlbum) Row(
-            modifier = Modifier.padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            PlayingIndicator(state.isPlaying)
-            Text(current.title, style = MaterialTheme.typography.titleMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text("${state.queue.size} 首", style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!current.isAlbum) {
+                PlayingIndicator(state.isPlaying)
+                Text(
+                    text = current.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = Spacing.sm),
+                )
+                Text(
+                    text = "${state.queue.size} 首",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            IconButton(onClick = { editing = !editing }) {
+                Icon(
+                    imageVector = if (editing) Icons.Rounded.Check else Icons.Rounded.Edit,
+                    contentDescription = if (editing) "完成编辑" else "编辑队列",
+                )
+            }
+            QueueTools(controller, state, current)
         }
         key(current.key) {
-            val list = positions.getOrPut(current.key) { LazyListState(if (state.queue.any { it.completeAlbumSize > 0 }) 0 else (state.currentIndex - 1).coerceAtLeast(0)) }
-            PlaylistPanel(list, state.queue, state.currentIndex, state.isPlaying, onSelectQueueIndex = { index ->
-                val live = controller.state.value
-                if (live.queueKey == current.key && state.queueKey == current.key &&
-                    live.queue.getOrNull(index)?.track?.uid == state.queue.getOrNull(index)?.track?.uid
-                ) controller.jumpToQueueIndex(index)
-            }, onMove = if (current.key.isDiscography()) { id, direction ->
-                controller.moveAlbum(state.queue, id, direction)
-            } else null)
+            val list = positions.getOrPut(current.key) {
+                LazyListState(
+                    if (state.queue.any { it.groupId?.isNotBlank() == true }) 0
+                    else (state.currentIndex - 1).coerceAtLeast(0),
+                )
+            }
+            if (editing) {
+                EditableTracks(
+                    entries = state.queue,
+                    onChange = { updated -> controller.editQueue(state.queue, updated) },
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                        .padding(horizontal = BiliLayout.pageHorizontal),
+                )
+            } else {
+                PlaylistPanel(
+                    listState = list,
+                    queue = state.queue,
+                    currentIndex = state.currentIndex,
+                    isPlaying = state.isPlaying,
+                    onSelectQueueIndex = { index ->
+                        val live = controller.state.value
+                        val entry = state.queue.getOrNull(index)
+                        if (live.queueKey == current.key && state.queueKey == current.key &&
+                            entry != null && live.queue.getOrNull(index)?.itemId == entry.itemId
+                        ) controller.jumpToQueueIndex(index)
+                    },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            }
         }
     }
     sessions.firstOrNull { it.key == removing }?.let { item ->
@@ -93,6 +138,30 @@ internal fun QueuePage(
     }
 }
 
+/** 一至四张封面组合，只展示传入的队列内容。 */
+@Composable
+internal fun QueueCover(covers: List<QueueEntry>, modifier: Modifier = Modifier) {
+    val shown = covers.take(4)
+    Box(modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        val columns = when (shown.size) {
+            0 -> return@Box
+            1 -> listOf(shown)
+            2 -> shown.chunked(1)
+            3 -> listOf(shown.take(1), shown.drop(1))
+            else -> listOf(listOf(shown[0], shown[2]), listOf(shown[1], shown[3]))
+        }
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+            columns.forEach { covers ->
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                    covers.forEach {
+                        CoverImage(it.coverModel(), Modifier.fillMaxWidth().weight(1f), cornerRadius = 0.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SessionCover(item: QueueSummary, onSelect: () -> Unit, onRemove: () -> Unit) {
     val shape = MaterialTheme.shapes.medium
@@ -108,7 +177,7 @@ private fun SessionCover(item: QueueSummary, onSelect: () -> Unit, onRemove: () 
             .then(if (item.active) Modifier.border(2.dp, colors.primary, shape) else Modifier)
             .padding(Spacing.xs),
     ) {
-        CoverImage(item.entry.coverModel(), Modifier.fillMaxSize(), cornerRadius = BiliLayout.listCoverCorner)
+        QueueCover(item.covers, Modifier.fillMaxSize())
         if (!item.isAlbum) {
             Surface(Modifier.align(Alignment.BottomEnd), shape = MaterialTheme.shapes.small,
                 color = colors.surfaceContainerHigh) {

@@ -77,6 +77,7 @@ internal fun AlbumDetailContent(
     onOpenSplitEditor: () -> Unit,
     onOpenTrackNameEditor: () -> Unit,
     onOpenCover: () -> Unit,
+    onTrackLongClick: (Track) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isMultiPage = tracks.any { it.hasOwnSource }
@@ -140,6 +141,7 @@ internal fun AlbumDetailContent(
                     index = index,
                     isCurrent = track.id == playback.currentTrackId,
                     isPlaying = playback.isPlaying,
+                    onLongClick = { onTrackLongClick(track) },
                 )
             }
         }

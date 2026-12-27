@@ -289,8 +289,22 @@ class UiArchitectureConsistencyTest {
         assertFalse("队列封面不显示曲内进度", page.contains("LinearProgressIndicator("))
         assertTrue("专辑队列隐藏重复标题", page.contains("if (!current.isAlbum)"))
         assertTrue("选歌只切换曲目", page.contains("controller.jumpToQueueIndex(index)") && page.contains("live.queueKey == current.key"))
+        assertTrue("选歌按队列条目身份校验", page.contains("live.queue.getOrNull(index)?.itemId == entry.itemId"))
         assertTrue("封面按会话身份切换", page.contains("controller.switchSession(item.key)") &&
-            page.contains("item.entry.coverModel()"))
+            page.contains("QueueCover(item.covers"))
+        assertTrue("标题行集成共享队列工具与编辑入口", page.contains("QueueTools(controller, state, current)") &&
+            page.contains("编辑队列"))
+        assertTrue("队列组合封面可复用且支持一至四张", page.contains("internal fun QueueCover(") &&
+            page.contains("covers.take(4)"))
+        val panel = source("player/PlaylistPanel.kt")
+        assertTrue("队列列表按条目身份使用稳定 key", panel.contains("block.entries[it].itemId"))
+        assertTrue("单组队列默认平铺、混合组可折叠", panel.contains("blocks.size > 1") && panel.contains("expanded"))
+        val edit = source("player/EditableTracks.kt")
+        assertTrue("共享编辑列表提供拖动与纯编辑逻辑", edit.contains("internal fun EditableTracks(") &&
+            edit.contains("internal fun moveBlock(") && edit.contains("internal fun moveInGroup(") &&
+            edit.contains("internal fun detachTrack("))
+        assertTrue("共享编辑提供删除、恢复曲序与解散", edit.contains("删除整组") &&
+            edit.contains("恢复曲序") && edit.contains("解散分组"))
         assertFalse("切换队列和歌曲均停留在左页", page.contains("goToPage("))
         assertFalse("播放器分页不拦截返回", screen.contains("BackHandler("))
         assertTrue("三页共用外层收起逻辑", layer.contains("BackHandler(enabled = !compact) { onClose() }"))

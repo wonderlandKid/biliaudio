@@ -1,0 +1,179 @@
+package com.wonderlandkid.biliaudio.ui.components
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wonderlandkid.biliaudio.data.model.*
+import com.wonderlandkid.biliaudio.player.*
+import com.wonderlandkid.biliaudio.ui.player.QueueCover
+import com.wonderlandkid.biliaudio.ui.rememberAppContainer
+import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+private enum class Action { Pick, Queues, Lists, Create, Rename, Save, Add, New }
+
+@Composable
+internal fun MusicActions(song: TrackWithAlbum? = null, album: Album? = null, onDismiss: () -> Unit) {
+    val controller = rememberAppContainer().playbackController
+    MusicSheet(controller, Action.Pick, song, album, onDismiss = onDismiss)
+}
+
+@Composable
+internal fun QueueTools(controller: PlaybackController, state: PlaybackState, current: QueueSummary) {
+    var open by remember(current.key) { mutableStateOf(false) }
+    var action by remember(current.key) { mutableStateOf<Action?>(null) }
+    fun select(value: Action) { open = false; action = value }
+    Box {
+        IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "队列工具") }
+        DropdownMenu(open, { open = false }) {
+            BiliActionMenuItem("添加音乐", Icons.Rounded.Add) { select(Action.Add) }
+            BiliActionMenuItem("命名队列", Icons.Rounded.Edit) { select(Action.Rename) }
+            BiliActionMenuItem("另存为歌单", Icons.Rounded.Save) { select(Action.Save) }
+            BiliActionMenuItem("新建队列", Icons.Rounded.CreateNewFolder) { select(Action.New) }
+        }
+    }
+    action?.let { MusicSheet(controller, it, queue = state.queue, onDismiss = { action = null }) }
+}
+
+@Composable
+private fun MusicSheet(
+    controller: PlaybackController, initial: Action,
+    song: TrackWithAlbum? = null, album: Album? = null,
+    queue: List<QueueEntry> = emptyList(), onDismiss: () -> Unit,
+) {
+    val app = rememberAppContainer()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sessions by controller.sessions.collectAsStateWithLifecycle()
+    val active = sessions.firstOrNull { it.active }
+    var page by remember { mutableStateOf(initial) }
+    var busy by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf(if (initial == Action.Rename) active?.title.orEmpty() else "") }
+    fun submit(block: suspend () -> String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val message = block()
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                onDismiss()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(context, e.message ?: "操作失败，请重试", Toast.LENGTH_SHORT).show()
+            } finally { busy = false }
+        }
+    }
+    suspend fun resolve(track: TrackWithAlbum?, source: Album?): List<TrackWithAlbum> {
+        if (track != null) return listOf(track)
+        val record = checkNotNull(source)
+        return app.albumRepository.getTracks(record.id).ifEmpty { listOf(record.wholeAlbumTrack()) }
+            .map { TrackWithAlbum(it, record) }
+    }
+    fun enqueue(key: String?, next: Boolean = false, track: TrackWithAlbum? = song, source: Album? = album) = submit {
+        val songs = resolve(track, source)
+        check(controller.addMusic(key, name.trim(), songs, track == null, next)) { "队列已变化，请重试" }
+        if (next) "已安排接下来播放" else "已添加 ${songs.size} 首"
+    }
+    fun save(id: Long?) = submit {
+        val songs: List<TrackWithAlbum>
+        val groups: List<String?>
+        if (queue.isEmpty()) {
+            songs = resolve(song, album)
+            val group = if (song == null) newId() else null
+            groups = List(songs.size) { group }
+        } else {
+            val library = app.albumRepository.songs.first().indexWithWholeAlbums(app.albumRepository.albums.first())
+            val kept = queue.filter { it.track.uid in library }.distinctBy { it.track.uid }
+            songs = kept.map { library.getValue(it.track.uid) }
+            groups = kept.map { it.groupId }
+        }
+        require(songs.isNotEmpty()) { "没有可保存的歌曲" }
+        if (id == null) app.playlistRepository.saveGrouped(null, name.trim(), songs, groups)
+        else app.playlistRepository.appendGrouped(id, songs, groups)
+        "已保存到歌单，重复歌曲自动跳过"
+    }
+    val title = when (page) {
+        Action.Pick -> song?.track?.title ?: album?.title.orEmpty()
+        Action.Queues -> "添加到播放队列"
+        Action.Lists -> "添加到歌单"
+        Action.Add -> "添加音乐"
+        Action.Create, Action.New -> "新建队列"
+        Action.Rename -> "命名队列"
+        Action.Save -> if (queue.isEmpty()) "新建歌单" else "另存为歌单"
+    }
+    BiliBottomSheet(onDismiss) {
+        Text(title, Modifier.padding(Spacing.lg), style = MaterialTheme.typography.titleLarge, maxLines = 2)
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        when (page) {
+            Action.Pick -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (active != null) {
+                    BiliNavigationRow(if (song == null) "下一张播放" else "下一首播放", { enqueue(active.key, true) }, icon = Icons.Rounded.SkipNext)
+                    BiliNavigationRow("添加到当前队列", { enqueue(active.key) }, subtitle = active.title, icon = Icons.Rounded.Add)
+                }
+                BiliNavigationRow("选择或新建队列", { page = Action.Queues }, icon = Icons.Rounded.LibraryMusic)
+                BiliNavigationRow("添加到歌单", { page = Action.Lists }, icon = Icons.Rounded.BookmarkAdd)
+            }
+            Action.Queues -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                BiliNavigationRow("新建队列", { page = Action.Create }, icon = Icons.Rounded.Add)
+                sessions.forEach { item ->
+                    BiliNavigationRow(item.title, { enqueue(item.key) }, subtitle = item.entry.track.title,
+                        leading = { QueueCover(item.covers, Modifier.size(48.dp)) })
+                }
+            }
+            Action.Lists -> {
+                val lists by app.playlistRepository.playlists.collectAsStateWithLifecycle(emptyList())
+                BiliNavigationRow("新建歌单", { page = Action.Save }, icon = Icons.Rounded.Add)
+                LazyColumn {
+                    items(lists, key = { it.id }, contentType = { "playlist" }) {
+                        BiliNavigationRow(it.name, { save(it.id) }, detail = "${it.trackCount} 首")
+                    }
+                }
+            }
+            Action.Add -> {
+                val key = if (initial == Action.New) null else active?.key ?: return@BiliBottomSheet
+                var query by remember { mutableStateOf("") }
+                val albums by remember(query) { app.albumRepository.searchAlbums(query) }.collectAsStateWithLifecycle(emptyList())
+                val songs by remember(query) { app.albumRepository.searchSongs(query) }.collectAsStateWithLifecycle(emptyList())
+                var whole by remember { mutableStateOf(false) }
+                SearchField(query, { query = it }, Modifier.padding(horizontal = Spacing.lg))
+                BiliContentTabs(listOf("歌曲", "专辑"), if (whole) 1 else 0, { whole = it == 1 })
+                LazyColumn {
+                    if (whole) items(albums, key = { it.id }, contentType = { "album" }) {
+                        BiliNavigationRow(it.title, { enqueue(key, source = it) }, subtitle = it.artist)
+                    } else items(songs, key = { it.track.uid }, contentType = { "song" }) {
+                        BiliNavigationRow(it.track.title, { enqueue(key, track = it) }, subtitle = "${it.album.artist} · ${it.album.title}")
+                    }
+                    if (if (whole) albums.isEmpty() else songs.isEmpty()) item { Text("暂无匹配内容", Modifier.padding(Spacing.lg)) }
+                }
+            }
+            else -> Column(Modifier.padding(horizontal = Spacing.lg)) {
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("名称") })
+                if (page == Action.Save) Text("重复歌曲只保留第一首，跳过已失效的歌曲。")
+                if (page in listOf(Action.New, Action.Create) && sessions.size >= 10) Text("已满 10 个队列，将替换最久未使用的队列。")
+                Button(enabled = !busy && name.isNotBlank(), onClick = {
+                    when (page) {
+                        Action.New -> page = Action.Add
+                        Action.Create -> enqueue(null)
+                        Action.Save -> save(null)
+                        else -> { active?.let { controller.renameQueue(it.key, name) }; onDismiss() }
+                    }
+                }) { Text(if (page == Action.New) "选择音乐" else "确定") }
+            }
+        }
+        Spacer(Modifier.height(Spacing.md))
+    }
+}

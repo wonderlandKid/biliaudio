@@ -17,7 +17,8 @@ internal class TrackPlaySpec(val entry: QueueEntry, val audioUrl: String) {
         require(audioUrl.isNotBlank()) { "音频流获取失败，请重试" }
     }
 
-    val mediaId = PlaybackMapping.MEDIA_ID_PREFIX + entry.track.id
+    val mediaId = PlaybackMapping.MEDIA_ID_PREFIX + entry.track.id +
+        if (entry.itemId == entry.track.uid) "" else ":${entry.itemId}"
     val clipEnabled = !entry.isLocalAlbum && !entry.track.hasOwnSource
     private val start = entry.track.playbackStartMs
     val clipStartMs = start.coerceAtLeast(0L)

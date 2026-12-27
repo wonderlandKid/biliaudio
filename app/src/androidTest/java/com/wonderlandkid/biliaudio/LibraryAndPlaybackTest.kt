@@ -42,6 +42,8 @@ import com.wonderlandkid.biliaudio.player.QueueDatabase
 import com.wonderlandkid.biliaudio.player.QueueCursor
 import com.wonderlandkid.biliaudio.player.QueueRow
 import com.wonderlandkid.biliaudio.data.impl.PlaylistRepositoryImpl
+import com.wonderlandkid.biliaudio.data.impl.UserDataBackupRepositoryImpl
+import com.wonderlandkid.biliaudio.data.model.wholeAlbumTrack
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
@@ -128,6 +130,17 @@ class LibraryAndPlaybackTest {
             val unsplitSuccess = unsplit as ImportResult.Success
             assertEquals(0, unsplitSuccess.trackCount)
             assertTrue(repo.getTracks(unsplitSuccess.albumId).isEmpty())
+            val album = checkNotNull(repo.getAlbum(unsplitSuccess.albumId))
+            val playlists = PlaylistRepositoryImpl(db, repo)
+            val whole = TrackWithAlbum(album.wholeAlbumTrack(), album)
+            val id = playlists.saveGrouped(null, "整轨", listOf(whole, whole), listOf("g", null))
+            val backups = UserDataBackupRepositoryImpl(db, repo)
+            val json = backups.exportJson()
+            playlists.deletePlaylist(id)
+            assertEquals(1, backups.importJson(json).entriesRestored)
+            val saved = checkNotNull(playlists.playlistWithTracks(playlists.playlists.first().single().id).first())
+            assertEquals(listOf("g"), saved.groupIds)
+            assertEquals(whole.track.uid, saved.tracks.single().track.uid)
 
             val sameName = repo.importAlbum(
                 AlbumImportRequest(
@@ -321,7 +334,7 @@ class LibraryAndPlaybackTest {
                     withTimeout(5000) { engine.state.first { !it.isPlaying } }
                     engine.seekToTrackPosition(1250)
                     val item = engine.exoPlayer.currentMediaItem
-                    engine.moveAlbum(engine.state.value.queue, firstId, 1)
+                    engine.editQueue(engine.state.value.queue, engine.state.value.queue.reversed())
                     assertEquals(item, engine.exoPlayer.currentMediaItem)
                     assertEquals(1, engine.exoPlayer.currentMediaItemIndex)
                     assertEquals(1250L, engine.exoPlayer.currentPosition)
@@ -332,6 +345,33 @@ class LibraryAndPlaybackTest {
                     assertEquals(listOf(laterId, firstId), resumed.queue.map { it.albumId })
                     assertEquals(1, resumed.currentIndex)
                     assertEquals(1250L, resumed.positionMs)
+
+                    val single = songs.take(1)
+                    assertTrue(engine.addMusic(albumsKey, "", single, grouped = false, next = false))
+                    assertTrue(engine.addMusic(albumsKey, "", single, grouped = false, next = true))
+                    val pending = engine.state.value.queue
+                    assertEquals(4, pending.distinctBy { it.itemId }.size)
+                    assertTrue(pending[2].priority)
+                    engine.next()
+                    assertEquals(pending[2].itemId, engine.state.value.currentEntry?.itemId)
+                    engine.next()
+                    val clean = withTimeout(5000) { engine.state.first { it.queue.size == 3 && !it.isLoading } }
+                    assertEquals(pending.last().itemId, clean.currentEntry?.itemId)
+                    assertTrue(!clean.playWhenReady)
+                    engine.renameQueue(albumsKey, "我的顺序")
+                    engine.seekToTrackPosition(2333)
+                    assertTrue(engine.addMusic(null, "收藏", single, grouped = true, next = false))
+                    assertEquals(albumsKey, engine.state.value.queueKey)
+                    val created = engine.sessions.value.single { it.title == "收藏" }
+                    assertTrue(engine.addMusic(created.key, "", single, grouped = false, next = false))
+                    engine.switchSession(created.key)
+                    withTimeout(5000) { engine.state.first { it.queueKey == created.key && !it.isLoading } }
+                    assertEquals(2, engine.state.value.queue.size)
+                    engine.switchSession(albumsKey)
+                    val back = withTimeout(5000) { engine.state.first { it.queueKey == albumsKey && !it.isLoading } }
+                    assertEquals(2333L, back.positionMs)
+                    assertEquals(2, back.currentIndex)
+                    assertEquals("我的顺序", engine.sessions.value.single { it.active }.title)
                     Unit
                 }
             } finally {

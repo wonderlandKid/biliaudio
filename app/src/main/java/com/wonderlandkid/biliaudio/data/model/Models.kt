@@ -115,6 +115,17 @@ data class TrackWithAlbum(
     val album: Album,
 )
 
+/** 队列和歌单允许整轨引用。虚拟曲目不写入曲库，也不替代已分曲专辑的首曲。 */
+internal fun List<TrackWithAlbum>.indexWithWholeAlbums(albums: List<Album>): Map<String, TrackWithAlbum> {
+    val split = mapTo(hashSetOf()) { it.album.id }
+    val index = associateByTo(hashMapOf()) { it.track.uid }
+    for (album in albums) if (album.id !in split) {
+        val track = album.wholeAlbumTrack()
+        index[track.uid] = TrackWithAlbum(track, album)
+    }
+    return index
+}
+
 /** 导入方式：整张一个视频再手动分段，或按 B 站分 P 自动生成曲目。 */
 enum class ImportMode { SINGLE_VIDEO, MULTI_PAGE }
 
@@ -258,6 +269,8 @@ data class Playlist(
 data class PlaylistWithTracks(
     val playlist: Playlist,
     val tracks: List<TrackWithAlbum>,
+    /** 与 [tracks] 对齐的显式分组键；null 为散曲，旧歌单可返回 emptyList()。 */
+    val groupIds: List<String?> = emptyList(),
 )
 
 /** 听歌统计：专辑维度累计收听时长。 */

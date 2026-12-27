@@ -1,6 +1,8 @@
 package com.wonderlandkid.biliaudio.ui.playlist
 
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.Playlist
+import com.wonderlandkid.biliaudio.data.model.PlaylistWithTracks
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import org.junit.Assert.assertEquals
@@ -24,5 +26,21 @@ class PlaylistSelectionTest {
             selectedSongsInOrder(candidates, selected).map { it.track.uid },
         )
         assertTrue(selectedSongsInOrder(candidates, emptySet()).isEmpty())
+    }
+
+    @Test
+    fun `playlist entries mirror persisted order and groups`() {
+        val playlist = PlaylistWithTracks(
+            playlist = Playlist(id = 1L, name = "歌单"),
+            tracks = listOf(song("a"), song("b"), song("c")),
+            groupIds = listOf("g1", "g1", null),
+        )
+        val entries = playlistQueueEntries(playlist)
+        assertEquals(listOf("a", "b", "c"), entries.map { it.track.uid })
+        assertEquals(listOf("g1", "g1", null), entries.map { it.groupId })
+        assertEquals(
+            listOf<String?>(null, null, null),
+            playlistQueueEntries(playlist.copy(groupIds = emptyList())).map { it.groupId },
+        )
     }
 }

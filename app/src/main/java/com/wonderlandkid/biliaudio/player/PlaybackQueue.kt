@@ -9,9 +9,10 @@ internal data class PlaybackQueue(
     val contextKey: String,
     val preShuffled: Boolean = false,
     val title: String = entries.firstOrNull()?.albumTitle.orEmpty(),
+    val edited: Boolean = false,
 ) {
     constructor(album: Album, entries: List<QueueEntry>) :
-        this(entries, mapOf(album.id to album), "album:${album.id}")
+        this(entries.map { it.copy(groupId = "album:${album.id}") }, mapOf(album.id to album), "album:${album.id}")
 
     fun renameAlbum(id: Long, title: String, artist: String): PlaybackQueue {
         val album = albums[id] ?: return this
@@ -25,7 +26,7 @@ internal data class PlaybackQueue(
         }
         if (updated == entries) return this
         return copy(
-            title = if (contextKey == "album:$id") title else this.title,
+            title = if (!edited && contextKey == "album:$id") title else this.title,
             entries = updated,
             albums = albums + (id to album.copy(title = title, artist = artist)),
         )

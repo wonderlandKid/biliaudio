@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.player
 
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
+import com.wonderlandkid.biliaudio.data.model.indexWithWholeAlbums
 import com.wonderlandkid.biliaudio.data.model.wholeAlbumTrack
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.PlaylistRepository
@@ -16,13 +17,14 @@ internal class QueueLoader(private val albums: AlbumRepository, private val play
             val songs = request.albums.flatMap { library[it.id] ?: listOf(TrackWithAlbum(it.wholeAlbumTrack(), it)) }
             mixed(request.key, songs, null, songs)
         }
-        is QueueRequest.Resume -> resolve(request.key, request.saved.order)
+        is QueueRequest.Resume -> resolve(request.key, request.saved.order, request.saved.cursor)
         is QueueRequest.Album -> resolve(request.key, emptyList()) ?: error("专辑不存在或已被删除")
         is QueueRequest.Songs -> withContext(Dispatchers.IO) {
             require(request.songs.isNotEmpty()) { "没有可播放的歌曲" }
             val id = request.key.substringAfter("playlist:", "").toLongOrNull()
-            val name = id?.let { playlistId -> playlists.playlists.first().first { it.id == playlistId }.name }
-            mixed(request.key, request.songs, name)
+            val source = id?.let { playlists.playlistWithTracks(it).first() }
+            val groups = source?.takeIf { it.tracks.map { t -> t.track.uid } == request.songs.map { t -> t.track.uid } }?.groupIds
+            mixed(request.key, request.songs, source?.playlist?.name, groups = groups)
         }
     }
 
@@ -31,36 +33,44 @@ internal class QueueLoader(private val albums: AlbumRepository, private val play
         return PlaybackQueue(album, PlaybackMapping.buildQueueEntries(album, tracks))
     }
 
-    suspend fun resolve(key: String, order: List<String>): PlaybackQueue? = withContext(Dispatchers.IO) {
+    suspend fun resolve(key: String, order: List<StoredItem>, cursor: QueueCursor? = null): PlaybackQueue? = withContext(Dispatchers.IO) {
         val id = key.substringAfter(':').toLongOrNull()
         when {
-            key.startsWith("album:") -> id?.let { albums.getAlbum(it) }?.let { album(it) }
-            key.startsWith("playlist:") -> {
+            order.isEmpty() && key.startsWith("album:") -> id?.let { albums.getAlbum(it) }?.let {
+                val source = album(it)
+                if (cursor?.edited == true) source.copy(title = cursor.name ?: source.title, edited = true) else source
+            }
+            order.isEmpty() && key.startsWith("playlist:") -> {
                 val list = playlists.playlistWithTracks(id ?: return@withContext null).first()
-                list?.takeIf { it.tracks.isNotEmpty() }?.let { mixed(key, it.tracks, it.playlist.name) }
+                list?.takeIf { it.tracks.isNotEmpty() }?.let { mixed(key, it.tracks, it.playlist.name, groups = it.groupIds) }
             }
             else -> {
                 val library = albums.songs.first()
-                val byUid = library.associateBy { it.track.uid }.toMutableMap()
-                if (key.isDiscography()) {
-                    val tracks = library.mapTo(hashSetOf()) { it.album.id }
-                    for (album in albums.albums.first()) if (album.id !in tracks) {
-                        val track = album.wholeAlbumTrack()
-                        byUid[track.uid] = TrackWithAlbum(track, album)
-                    }
+                val byUid = if (order.any { it.uid.startsWith("album:") }) {
+                    library.indexWithWholeAlbums(albums.albums.first())
+                } else library.associateBy { it.track.uid }
+                val kept = order.filter { it.uid in byUid }
+                if (kept.isEmpty()) return@withContext null
+                val songs = kept.map { byUid.getValue(it.uid) }
+                if (cursor?.structured != true) return@withContext mixed(key, songs, null, library)
+                val entries = PlaybackMapping.buildQueueEntries(songs).zip(kept) { entry, item ->
+                    entry.copy(itemId = item.id, groupId = item.group, priority = item.priority)
                 }
-                order.mapNotNull(byUid::get).takeIf { it.isNotEmpty() }?.let { mixed(key, it, null, library) }
+                PlaybackQueue(entries, songs.associate { it.album.id to it.album }, key,
+                    key.startsWith("artist:"), cursor.name ?: entries.first().albumTitle, cursor.edited)
             }
         }
     }
 
     private suspend fun mixed(
         key: String, songs: List<TrackWithAlbum>, name: String?,
-        library: List<TrackWithAlbum>? = null,
+        library: List<TrackWithAlbum>? = null, groups: List<String?>? = null,
     ): PlaybackQueue {
         val entries = PlaybackMapping.buildQueueEntries(songs)
         return PlaybackQueue(
-            markCompleteAlbums(entries, library ?: albums.songs.first()), songs.associate { it.album.id to it.album },
+            if (groups?.size == entries.size) entries.mapIndexed { i, entry -> entry.copy(groupId = groups[i]) }
+            else markCompleteAlbums(entries, library ?: albums.songs.first()),
+            songs.associate { it.album.id to it.album },
             key, key.startsWith("artist:"), name ?: when {
                 key.isDiscography() -> key.substringAfter(':') + " · 全部专辑"
                 else -> key.substringAfter("artist:", "音乐库")

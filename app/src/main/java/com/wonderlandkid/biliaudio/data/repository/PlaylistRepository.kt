@@ -17,5 +17,45 @@ interface PlaylistRepository {
 
     /** 追加歌曲；已存在的 trackUid 会忽略，不产生重复。 */
     suspend fun addSongs(playlistId: Long, songs: List<TrackWithAlbum>)
+
+    /**
+     * 新建或整体替换歌单（保留输入顺序与分组）；重复 trackUid 只保留首次出现。
+     * [id] 为 null 时新建并返回新 id，否则替换该歌单。
+     */
+    suspend fun saveGrouped(
+        id: Long?,
+        name: String,
+        songs: List<TrackWithAlbum>,
+        groupIds: List<String?>,
+    ): Long
+
+    /** 追加歌曲及对齐的分组键；已存在的 trackUid 会忽略，不产生重复。 */
+    suspend fun appendGrouped(
+        id: Long,
+        songs: List<TrackWithAlbum>,
+        groupIds: List<String?>,
+    )
+
     suspend fun removeSong(playlistId: Long, trackUid: String)
+}
+
+internal data class GroupedSong(
+    val song: TrackWithAlbum,
+    val groupId: String?,
+)
+
+/** 按顺序保留每首歌曲首次出现，并与分组键对齐；空 UID 丢弃，空白分组键视为散曲。 */
+internal fun alignGroupedSongs(
+    songs: List<TrackWithAlbum>,
+    groupIds: List<String?>,
+): List<GroupedSong> {
+    val seen = HashSet<String>()
+    return songs.mapIndexedNotNull { index, song ->
+        val uid = song.track.uid
+        if (uid.isBlank() || !seen.add(uid)) {
+            null
+        } else {
+            GroupedSong(song, groupIds.getOrNull(index)?.takeIf { it.isNotBlank() })
+        }
+    }
 }

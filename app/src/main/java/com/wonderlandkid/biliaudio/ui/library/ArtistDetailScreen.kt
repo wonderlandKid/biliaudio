@@ -29,6 +29,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,12 +38,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.AlbumCard
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
+import com.wonderlandkid.biliaudio.ui.components.MusicActions
 import com.wonderlandkid.biliaudio.ui.components.SectionHeader
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
 import com.wonderlandkid.biliaudio.ui.components.coverModel
@@ -80,6 +83,8 @@ fun ArtistDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var songsExpanded by rememberSaveable(artistName) { mutableStateOf(false) }
+    var actionSong by remember { mutableStateOf<TrackWithAlbum?>(null) }
+    var actionAlbum by remember { mutableStateOf<Album?>(null) }
 
     BiliDetailScaffold(
         onBack = onBack,
@@ -103,9 +108,17 @@ fun ArtistDetailScreen(
                 onPlayRandom = viewModel::playRandomSongs,
                 onOpenAlbum = onOpenAlbum,
                 onPlaySong = viewModel::playSong,
+                onSongLongClick = { actionAlbum = null; actionSong = it },
+                onAlbumLongClick = { actionSong = null; actionAlbum = it },
                 modifier = Modifier.padding(innerPadding),
             )
         }
+    }
+    actionSong?.let { song ->
+        MusicActions(song = song, onDismiss = { actionSong = null })
+    }
+    actionAlbum?.let { album ->
+        MusicActions(album = album, onDismiss = { actionAlbum = null })
     }
 }
 
@@ -118,6 +131,8 @@ private fun ArtistDetailContent(
     onPlayRandom: () -> Unit,
     onOpenAlbum: (Long) -> Unit,
     onPlaySong: (TrackWithAlbum) -> Unit,
+    onSongLongClick: (TrackWithAlbum) -> Unit,
+    onAlbumLongClick: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val albumRows = state.albums.chunked(2)
@@ -145,6 +160,7 @@ private fun ArtistDetailContent(
                         album = album,
                         onClick = { onOpenAlbum(album.id) },
                         modifier = Modifier.weight(1f),
+                        onLongClick = { onAlbumLongClick(album) },
                     )
                 }
                 if (row.size < 2) {
@@ -188,6 +204,7 @@ private fun ArtistDetailContent(
                                 cornerRadius = 12.dp,
                             )
                         },
+                        onLongClick = { onSongLongClick(song) },
                     )
                 }
             }

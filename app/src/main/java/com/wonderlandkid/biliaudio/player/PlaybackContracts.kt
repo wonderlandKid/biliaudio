@@ -43,7 +43,9 @@ data class QueueEntry(
     val coverLocalPath: String? = null,
     val albumDurationMs: Long,
     val isLocalAlbum: Boolean = false,
-    val completeAlbumSize: Int = 0,
+    val itemId: String = track.uid,
+    val groupId: String? = null,
+    val priority: Boolean = false,
 ) {
     val durationMs: Long get() = track.durationMs
 }
@@ -115,7 +117,9 @@ interface PlaybackController {
     fun playSongs(songs: List<TrackWithAlbum>, startIndex: Int)
 
     fun playArtistAlbums(name: String, albums: List<Album>)
-    fun moveAlbum(expected: List<QueueEntry>, albumId: Long, direction: Int)
+    fun editQueue(expected: List<QueueEntry>, entries: List<QueueEntry>)
+    suspend fun addMusic(key: String?, name: String, songs: List<TrackWithAlbum>, grouped: Boolean, next: Boolean): Boolean
+    fun renameQueue(key: String, name: String)
 
     fun playPlaylist(playlistId: Long, songs: List<TrackWithAlbum>, startIndex: Int) = playSongs(songs, startIndex)
 

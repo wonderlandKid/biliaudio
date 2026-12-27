@@ -1,4 +1,6 @@
-# 歌单与听歌统计（v0.21.0）
+# 歌单与听歌统计
+
+v0.116.0 起，Room v7 在 playlist_entries 添加可空 groupId。空值表示散曲，同组连续曲目折叠为专辑。歌单仍按曲目 UID 去重，编辑保存后生效。独立用户数据备份增加可选 groupId、wholeAlbum，旧备份按散曲和普通分曲导入。音乐库 ZIP 不变。详见 [混合队列](STRUCTURED_QUEUES.md)。
 
 ## 1. 信息架构
 

@@ -42,6 +42,9 @@ data class BackupPlaylistEntry(
     val startMs: Long,
     /** 仅用于诊断/展示，不参与查找 */
     val trackTitle: String? = null,
+    /** 显式分组键；旧备份无此字段时为 null（散曲）。 */
+    val groupId: String? = null,
+    val wholeAlbum: Boolean = false,
 )
 
 @Serializable

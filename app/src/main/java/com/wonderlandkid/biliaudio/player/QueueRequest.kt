@@ -22,7 +22,7 @@ internal sealed class QueueRequest(val key: String) {
             is Songs -> at(index)
             is Album -> if (trackId == null) at(index)
                 else selected(queue.entries.indexOfFirst { it.track.id == trackId })
-            is Resume -> if (selectedUid != null) selected(queue.entries.indexOfFirst { it.track.uid == selectedUid })
+            is Resume -> if (selectedUid != null) selected(queue.entries.indexOfFirst { it.itemId == selectedUid })
                 else QueuePlan(queue, queue.locate(saved.cursor), restoring = !saved.cursor.completed || !play)
         }
     }

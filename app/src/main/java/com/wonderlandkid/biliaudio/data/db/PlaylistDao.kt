@@ -52,6 +52,9 @@ interface PlaylistDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertEntries(entries: List<PlaylistEntryEntity>)
 
+    @Query("DELETE FROM playlist_entries WHERE playlistId = :playlistId")
+    suspend fun deleteEntries(playlistId: Long)
+
     @Query("DELETE FROM playlist_entries WHERE playlistId = :playlistId AND trackUid = :trackUid")
     suspend fun deleteEntry(playlistId: Long, trackUid: String)
 }

@@ -20,7 +20,6 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.exoplayer.source.ShuffleOrder
 import com.wonderlandkid.biliaudio.data.impl.LocalAudioIndex
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
@@ -260,29 +259,69 @@ class PlaybackEngine internal constructor(
         if (albums.isNotEmpty()) prepare(QueueRequest.Discography(name, albums))
     }
 
-    override fun moveAlbum(expected: List<QueueEntry>, albumId: Long, direction: Int) {
-        if (!queue.contextKey.isDiscography() || queue.entries != expected || preparation.pending != null ||
-            beforePreview != null || replacing || history.active != queue.contextKey) return
-        val move = albumMove(expected, albumId, direction) ?: return
-        val uid = _state.value.currentTrack?.uid ?: return
-        val entries = move.applyTo(expected)
-        val index = entries.indexOfFirst { it.track.uid == uid }
-        if (index < 0) return
-        val completed = history.isCompleted(queue.contextKey)
+    override fun renameQueue(key: String, name: String) {
+        val title = name.trim().takeIf { it.isNotEmpty() } ?: return
+        if (queue.contextKey == key) queue = queue.copy(title = title, edited = true)
+        history.rename(key, title)
+    }
+
+    override suspend fun addMusic(
+        key: String?, name: String, songs: List<TrackWithAlbum>, grouped: Boolean, next: Boolean,
+    ): Boolean {
+        history.ready.await()
+        if (songs.isEmpty() || !canEdit() || (grouped && songs.any { it.album.id != songs.first().album.id })) return false
+        if (key != null && key == history.active) {
+            val after = if (next) _state.value.currentIndex else null
+            applyEdit(queue.added(songs, grouped, after))
+            return true
+        }
+        if (next) return false
+        val saved = key?.let { history[it] ?: return false }
+        val base = if (saved == null) {
+            PlaybackQueue(emptyList(), emptyMap(), "custom:${newId()}", title = name.trim().ifBlank { "我的播放队列" })
+        } else loader.load(QueueRequest.Resume(saved)) ?: return false
+        if (!canEdit() || !history.storeInactive(base.added(songs, grouped, null), saved)) return false
+        if (history.active == null) switchSession(base.contextKey)
+        return true
+    }
+
+    private fun canEdit() = preparation.pending == null && beforePreview == null && !replacing
+
+    override fun editQueue(expected: List<QueueEntry>, entries: List<QueueEntry>) {
+        if (!canEdit() || queue.entries != expected || history.active != queue.contextKey) return
+        if (entries.isEmpty()) return removeSession(queue.contextKey)
+        if (entries == expected) return
+        applyEdit(queue.copy(entries = entries, edited = true))
+    }
+
+    private fun applyEdit(updated: PlaybackQueue) {
+        publishProgress()
+        val state = _state.value
+        val index = updated.entries.indexOfFirst { it.itemId == state.currentEntry?.itemId }
+        if (index < 0) {
+            val wrap = state.repeatMode == RepeatMode.ALL
+            val next = updated.successorOf(state)
+            val target = next ?: if (wrap) 0 else updated.entries.lastIndex
+            startQueue(QueuePlan(updated, QueueTarget(target, 0)), wantsPlayback() && (next != null || wrap))
+            return
+        }
         replacing = true
         try {
             if (!pendingRestore) {
-                player.moveMediaItems(move.start, move.end, move.destination)
-                applyQueueShuffleOrder(entries.size)
+                val built = queueBuilder.build(updated, queueGeneration, null)
+                queueSources = built.sources.mapValues { (uri, source) -> queueSources[uri] ?: source }
+                tickets = built.tickets + tickets.filterKeys { it == player.currentMediaItem?.mediaId }
+                player.reviseAroundCurrent(state.currentIndex, index, built.mediaItems)
             }
-            queue = queue.copy(entries = entries)
-            _state.update { it.copy(queue = entries, currentIndex = index) }
+            queue = updated
+            if (!pendingRestore) applyQueueShuffleOrder()
+            _state.update { it.copy(queue = updated.entries, currentIndex = index) }
         } finally {
             replacing = false
         }
-        history.stage(queue, _state.value, shuffleSeed, completed)
-        persistSession()
-        Diag.log(TAG, "move album=$albumId direction=$direction index=$index")
+        history.stage(updated, _state.value, shuffleSeed, completed = false)
+        history.save(_state.value, completed = false, shuffleSeed)
+        Diag.log(TAG, "queue edited count=${updated.entries.size} index=$index")
     }
 
     override fun playShuffledSongs(songs: List<TrackWithAlbum>, startIndex: Int) {
@@ -467,7 +506,7 @@ class PlaybackEngine internal constructor(
         val selected = queue.entries.getOrNull(index) ?: return
         keepCurrentQueue()
         if (pendingRestore) {
-            resumeRestoredSession(selectedUid = selected.track.uid)
+            resumeRestoredSession(selectedUid = selected.itemId)
             return
         }
         cancelPendingFlacRecovery("jump queue")
@@ -581,7 +620,14 @@ class PlaybackEngine internal constructor(
         Diag.log(TAG, "prepare type=${request.key.substringBefore(':')} play=$autoPlay")
         preparation.submit(request.key, autoPlay, load = {
             history.ready.await()
-            loader.load(request)
+            // 同一专辑入口仍指向已经编辑过的混合队列。显式选择已移除的曲目时重新从原专辑取曲。
+            val saved = history[request.key]
+            val edited = if (request is QueueRequest.Album && saved?.cursor?.edited == true) {
+                loader.load(QueueRequest.Resume(saved))?.takeIf { mixed ->
+                    request.trackId == null || mixed.entries.any { it.track.id == request.trackId }
+                }
+            } else null
+            edited ?: loader.load(request)
         }, after = after) { resolved, play ->
             if (resolved == null) {
                 history.remove(request.key)
@@ -639,7 +685,7 @@ class PlaybackEngine internal constructor(
             } else {
                 beforePreview?.let { restorePlaybackMode(it.state) }
             }
-            if (nextQueue.contextKey.isDiscography() && !restoring) {
+            if (nextQueue.contextKey.isDiscography() && !restoring && !nextQueue.edited) {
                 player.shuffleModeEnabled = false
                 player.repeatMode = Player.REPEAT_MODE_OFF
             }
@@ -657,7 +703,7 @@ class PlaybackEngine internal constructor(
         fader.reset()
         if (!autoPlay) player.pause()
         player.setMediaItems(items, safeIndex, safePosition)
-        applyQueueShuffleOrder(items.size)
+        applyQueueShuffleOrder()
         player.prepare()
         if (autoPlay) {
             player.play()
@@ -689,11 +735,10 @@ class PlaybackEngine internal constructor(
     }
 
     /** 队列替换/模式切换后重建随机遍历顺序：预洗牌队列保持内置顺序，普通队列重建默认随机序。 */
-    private fun applyQueueShuffleOrder(itemCount: Int) {
-        if (!player.shuffleModeEnabled) return
+    private fun applyQueueShuffleOrder() {
+        if (!player.shuffleModeEnabled || player.mediaItemCount != queue.entries.size) return
         player.setShuffleOrder(
-            if (queue.preShuffled) ShuffleOrder.UnshuffledShuffleOrder(itemCount)
-            else ShuffleOrder.DefaultShuffleOrder(itemCount, shuffleSeed),
+            queue.shuffleOrder(player.currentMediaItemIndex, shuffleSeed),
         )
     }
     // ------------------------------------------------------------------ 上次会话恢复
@@ -1070,7 +1115,7 @@ class PlaybackEngine internal constructor(
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             _state.update { it.copy(shuffle = shuffleModeEnabled) }
-            applyQueueShuffleOrder(player.mediaItemCount)
+            applyQueueShuffleOrder()
         }
 
         override fun onPositionDiscontinuity(
@@ -1082,8 +1127,19 @@ class PlaybackEngine internal constructor(
             if (shouldCancelFlacRecoveryOnPositionDiscontinuity(reason)) {
                 cancelPendingFlacRecovery("position discontinuity")
             }
+            val previous = queue.entries.getOrNull(oldPosition.mediaItemIndex)
             discontinuityCount++
             publishProgress()
+            // Media3 正在分派事件，下一轮再移除已播插曲，避免嵌套修改播放列表。
+            if (!replacing && previous?.priority == true && previous.itemId != _state.value.currentEntry?.itemId) {
+                val expected = queue.entries
+                scope.launch {
+                    kotlinx.coroutines.yield()
+                    if (_state.value.currentEntry?.itemId != previous.itemId) {
+                        editQueue(expected, expected.filterNot { it.itemId == previous.itemId })
+                    }
+                }
+            }
         }
     }
 }

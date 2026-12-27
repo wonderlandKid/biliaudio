@@ -2,21 +2,27 @@ package com.wonderlandkid.biliaudio.ui.player
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import com.wonderlandkid.biliaudio.ui.components.CoverImage
-import com.wonderlandkid.biliaudio.ui.components.coverModel
-import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.player.QueueEntry
+import com.wonderlandkid.biliaudio.ui.components.CoverImage
+import com.wonderlandkid.biliaudio.ui.components.PlayingIndicator
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
+import com.wonderlandkid.biliaudio.ui.components.coverModel
+import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 @Composable
@@ -26,7 +32,6 @@ internal fun PlaylistPanel(
     currentIndex: Int,
     isPlaying: Boolean,
     onSelectQueueIndex: (Int) -> Unit,
-    onMove: ((Long, Int) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     if (queue.isEmpty()) {
@@ -38,66 +43,73 @@ internal fun PlaylistPanel(
         )
         return
     }
-    val expanded = remember { mutableStateMapOf<Long, Boolean>() }
-    val blocks = remember(queue, onMove != null) {
-        buildList {
-            var start = 0
-            while (start < queue.size) {
-                val size = queue[start].completeAlbumSize
-                val group = size > 0 && (onMove != null || size > 1)
-                add(start to if (group) size else 0)
-                start += size.coerceAtLeast(1)
-            }
-        }
-    }
+    val blocks = remember(queue) { queue.toBlocks() }
+    val expanded = remember { mutableStateMapOf<String, Boolean>() }
     LazyColumn(state = listState, modifier = modifier) {
-        blocks.forEachIndexed { block, (start, size) ->
-            val first = queue[start]
-            val active = currentIndex in start until start + size
-            if (size > 0) {
-                val open = expanded[first.albumId] ?: active
-                item(key = "album:${first.albumId}", contentType = "album") {
+        blocks.forEach { block ->
+            val groupId = block.groupId
+            val active = currentIndex in block.start until block.start + block.entries.size
+            val open = expanded[block.key] ?: active
+            if (groupId != null && blocks.size > 1) {
+                val first = block.entries.first()
+                item(key = block.key, contentType = "queueGroup") {
                     Row(
-                        Modifier.fillMaxWidth().clickable { expanded[first.albumId] = !open }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expanded[block.key] = !open }
+                            .semantics { stateDescription = if (open) "已展开" else "已收拢" }
                             .padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CoverImage(first.coverModel(), Modifier.size(48.dp), cornerRadius = BiliLayout.listCoverCorner)
+                        CoverImage(
+                            url = first.coverModel(),
+                            modifier = Modifier.size(48.dp),
+                            cornerRadius = BiliLayout.listCoverCorner,
+                        )
                         Column(Modifier.weight(1f).padding(horizontal = Spacing.sm)) {
-                            Text(first.albumTitle, style = MaterialTheme.typography.titleMedium,
+                            Text(
+                                text = first.albumTitle.ifBlank { "专辑" },
+                                style = MaterialTheme.typography.titleMedium,
                                 color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (active) "第 ${currentIndex - start + 1} 首 / 共 $size 首" else "$size 首",
-                                style = MaterialTheme.typography.bodySmall)
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (active && !open) {
+                                    queue[currentIndex].track.title
+                                } else if (active) {
+                                    "第 ${currentIndex - block.start + 1} 首 / 共 ${block.entries.size} 首"
+                                } else {
+                                    "${block.entries.size} 首"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        if (onMove != null && blocks.size > 1) {
-                            IconButton({ onMove(first.albumId, -1) }, enabled = block > 0 && blocks[block - 1].second > 0) {
-                                Icon(Icons.Rounded.ArrowUpward, "上移专辑")
-                            }
-                            IconButton({ onMove(first.albumId, 1) }, enabled = block < blocks.lastIndex && blocks[block + 1].second > 0) {
-                                Icon(Icons.Rounded.ArrowDownward, "下移专辑")
-                            }
-                        }
-                        Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "收起" else "展开")
+                        if (active && !open) PlayingIndicator(isPlaying)
+                        Icon(
+                            imageVector = if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (open) "收起" else "展开",
+                        )
                     }
                 }
-                if (!open) return@forEachIndexed
+                if (!open) return@forEach
             }
-            items(size.coerceAtLeast(1), key = { queue[start + it].track.id }, contentType = { "queueTrack" }) { offset ->
-                val index = start + offset
-                val entry = queue[index]
+            items(block.entries.size, key = { block.entries[it].itemId }, contentType = { "queueTrack" }) { offset ->
+                val entry = block.entries[offset]
+                val index = block.start + offset
                 TrackRow(
                     title = entry.track.title,
                     subtitle = buildString {
                         if (entry.artist.isNotBlank()) append(entry.artist)
-                        if (size == 0 && entry.albumTitle.isNotBlank()) {
+                        if (!block.isGroup && entry.albumTitle.isNotBlank()) {
                             if (isNotEmpty()) append(" · ")
                             append(entry.albumTitle)
                         }
                     },
                     durationMs = entry.durationMs,
                     onClick = { onSelectQueueIndex(index) },
-                    index = if (size > 0) offset else index,
+                    index = if (block.isGroup) offset else index,
                     isCurrent = index == currentIndex,
                     isPlaying = isPlaying,
                 )

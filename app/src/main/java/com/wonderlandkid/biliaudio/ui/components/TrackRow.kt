@@ -6,7 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,13 +55,21 @@ fun TrackRow(
     isPlaying: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val titleColor =
         if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = "播放曲目", onClick = onClick)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = "播放曲目",
+                onLongClickLabel = onLongClickLabel ?: if (onLongClick != null) "更多操作" else null,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
             .then(
                 if (isCurrent) Modifier.semantics {
                     stateDescription = if (isPlaying) "当前曲目，正在播放" else "当前曲目，已暂停"
@@ -204,6 +212,7 @@ fun SongRow(
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     TrackRow(
         title = song.track.title,
@@ -214,6 +223,7 @@ fun SongRow(
         isCurrent = isCurrent,
         isPlaying = isPlaying,
         trailing = trailing,
+        onLongClick = onLongClick,
         leading = {
             CoverImage(
                 url = song.coverModel(),

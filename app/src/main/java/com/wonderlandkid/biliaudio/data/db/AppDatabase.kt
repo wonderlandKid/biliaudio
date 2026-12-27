@@ -19,7 +19,7 @@ import com.wonderlandkid.biliaudio.data.model.Track
  * 表：
  * - `albums`：专辑元信息 + 最近播放/播放次数；
  * - `tracks`：专辑切分出来的曲目（startMs/endMs），外键级联删除；
- * - `playlists` / `playlist_entries` / `track_stats`：歌单与听歌统计（v4）；
+ * - `playlists` / `playlist_entries` / `track_stats`：歌单与听歌统计（v4，v7 增加分组键）；
  * - `lyrics`：歌词本机缓存（v6，按曲目稳定 uid 存原始文本，无外键，不进归档/备份）。
  *
  * 装配：`AppDatabase.getInstance(context)`。
@@ -34,7 +34,7 @@ import com.wonderlandkid.biliaudio.data.model.Track
         TrackStatsEntity::class,
         StoredLyrics::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -148,6 +148,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v6 → v7：歌单条目保存显式分组键（旧条目保持 NULL）。 */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE playlist_entries ADD COLUMN groupId TEXT")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -157,7 +164,14 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     DB_NAME,
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                ).addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                )
                     .build()
                     .also { instance = it }
             }

@@ -8,6 +8,7 @@ import com.wonderlandkid.biliaudio.data.model.BackupPlaylist
 import com.wonderlandkid.biliaudio.data.model.BackupPlaylistEntry
 import com.wonderlandkid.biliaudio.data.model.BackupStat
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
+import com.wonderlandkid.biliaudio.data.model.indexWithWholeAlbums
 import com.wonderlandkid.biliaudio.data.model.UserDataBackup
 import com.wonderlandkid.biliaudio.data.model.UserDataImportReport
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
@@ -26,7 +27,7 @@ class UserDataBackupRepositoryImpl(
     private val albumRepository: AlbumRepository,
 ) : UserDataBackupRepository {
 
-    private val json = Json {
+    private val codec = Json {
         prettyPrint = true
         encodeDefaults = true
         ignoreUnknownKeys = true
@@ -39,7 +40,7 @@ class UserDataBackupRepositoryImpl(
         val albums = albumRepository.albums.first()
         val songs = albumRepository.songs.first()
         val albumsById = albums.associateBy { it.id }
-        val songsByUid = songs.associateBy { it.track.uid }
+        val songsByUid = songs.indexWithWholeAlbums(albums)
 
         val playlists = playlistDao.getAllPlaylists().map { playlist ->
             val entries = playlistDao.getEntries(playlist.id).mapNotNull { entry ->
@@ -51,6 +52,8 @@ class UserDataBackupRepositoryImpl(
                     page = album.page,
                     startMs = song.track.startMs,
                     trackTitle = song.track.title,
+                    groupId = entry.groupId,
+                    wholeAlbum = song.track.id < 0,
                 )
             }
             BackupPlaylist(
@@ -62,7 +65,7 @@ class UserDataBackupRepositoryImpl(
         }
 
         val stats = statsDao.getAll().mapNotNull { stat ->
-            val song = songsByUid[stat.trackUid]
+            val song = songsByUid[stat.trackUid]?.takeIf { it.track.id >= 0 }
             if (song != null) {
                 val album = albumsById[stat.albumId] ?: return@mapNotNull null
                 BackupStat(
@@ -100,11 +103,11 @@ class UserDataBackupRepositoryImpl(
     }
 
     override suspend fun exportJson(): String =
-        json.encodeToString(UserDataBackup.serializer(), exportBackup())
+        codec.encodeToString(UserDataBackup.serializer(), exportBackup())
 
-    override suspend fun importJson(jsonText: String): UserDataImportReport {
+    override suspend fun importJson(json: String): UserDataImportReport {
         val backup = try {
-            json.decodeFromString(UserDataBackup.serializer(), jsonText)
+            codec.decodeFromString(UserDataBackup.serializer(), json)
         } catch (e: Exception) {
             throw IllegalArgumentException("不是有效的用户数据备份：${e.message}")
         }
@@ -117,6 +120,7 @@ class UserDataBackupRepositoryImpl(
         val albums = albumRepository.albums.first()
         val songs = albumRepository.songs.first()
         val albumsByKey = albums.associateBy { albumKey(it.source, it.bvid, it.page) }
+        val byUid = songs.indexWithWholeAlbums(albums)
         val songsByAlbum = songs.groupBy { it.album.id }
         var playlistsCreated = 0
         var playlistsMerged = 0
@@ -145,6 +149,7 @@ class UserDataBackupRepositoryImpl(
                 playlistId = existing.id
                 playlistsMerged++
             }
+            val existingUids = playlistDao.getEntries(playlistId).mapTo(HashSet()) { it.trackUid }
             var nextPosition = (playlistDao.maxPosition(playlistId) ?: -1) + 1
             val entries = backupPlaylist.entries.mapNotNull { entry ->
                 val album = albumsByKey[albumKey(entry.source, entry.bvid, entry.page)]
@@ -152,16 +157,19 @@ class UserDataBackupRepositoryImpl(
                     skipped++
                     return@mapNotNull null
                 }
-                val track = findTrack(songsByAlbum[album.id].orEmpty(), entry.startMs)
+                val track = if (entry.wholeAlbum) byUid["album:${album.id}"]
+                    else findTrack(songsByAlbum[album.id].orEmpty(), entry.startMs)
                 if (track == null) {
                     skipped++
                     return@mapNotNull null
                 }
+                if (!existingUids.add(track.track.uid)) return@mapNotNull null
                 PlaylistEntryEntity(
                     playlistId = playlistId,
                     trackUid = track.track.uid,
                     albumId = album.id,
                     position = nextPosition++,
+                    groupId = entry.groupId?.takeIf { it.isNotBlank() },
                 )
             }
             if (entries.isNotEmpty()) {

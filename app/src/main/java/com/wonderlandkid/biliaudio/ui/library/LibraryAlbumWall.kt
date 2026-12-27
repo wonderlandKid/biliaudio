@@ -14,7 +14,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.ui.components.AlbumCard
+import com.wonderlandkid.biliaudio.ui.components.MusicActions
 import com.wonderlandkid.biliaudio.ui.navigation.LocalMiniPlayerContentInset
 import com.wonderlandkid.biliaudio.ui.theme.BiliMotion
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
@@ -22,6 +24,7 @@ import com.wonderlandkid.biliaudio.util.Diag
 
 @Composable
 internal fun AlbumsTab(state: LibraryUiState, grid: LazyGridState, open: (Long) -> Unit) {
+    var actionAlbum by remember { mutableStateOf<Album?>(null) }
     val prefs = LocalContext.current.getSharedPreferences("album_wall", 0)
     var columns by remember { mutableIntStateOf(prefs.getInt("columns", 3).coerceIn(3, 5)) }
     val sections = remember(state.albums) { LetterIndex.sections(state.albums) { it.title } }
@@ -88,9 +91,13 @@ internal fun AlbumsTab(state: LibraryUiState, grid: LazyGridState, open: (Long) 
                         scaleY = scaleX
                     },
                     isCurrent = state.currentAlbumId == album.id, isPlaying = state.isPlaying, coverOnly = dense,
+                    onLongClick = { actionAlbum = album },
                 )
             }
         }
         if (showIndex) LibraryIndex(sections, { grid.firstVisibleItemIndex }) { grid.animateScrollToItem(it) }
+    }
+    actionAlbum?.let { album ->
+        MusicActions(album = album, onDismiss = { actionAlbum = null })
     }
 }

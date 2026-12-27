@@ -67,15 +67,20 @@ class PlaybackQueueNavigationTest {
         val library = tracks.map { com.wonderlandkid.biliaudio.data.model.TrackWithAlbum(it.track, if (it.albumId == 1L) a else b) }
         fun group(vararg indices: Int) = markCompleteAlbums(indices.map(tracks::get), library)
         val queue = markCompleteAlbums(tracks, library)
-        assertEquals(listOf(2, 0, 3, 0, 0), queue.map { it.completeAlbumSize })
+        assertEquals(listOf(2, 3), queue.groupBy { it.groupId }.values.map { it.size })
         for (partial in listOf(group(0), group(1, 0), group(0, 2, 1), group(0, 2, 3, 1, 4))) {
-            assertEquals(0, partial.sumOf { it.completeAlbumSize })
+            assertEquals(true, partial.all { it.groupId == null })
         }
-        val swapped = checkNotNull(albumMove(queue, 1, 1)).applyTo(queue)
-        assertEquals(listOf(3L, 4L, 5L, 1L, 2L), swapped.map { it.track.id })
-        assertEquals(queue, checkNotNull(albumMove(swapped, 1, -1)).applyTo(swapped))
-        assertEquals(null, albumMove(queue, 2, 1))
-        assertEquals(null, albumMove(queue, 1, -1))
+        val mixed = PlaybackQueue(queue, mapOf(1L to a, 2L to b), "album:1")
+            .added(library.take(1), grouped = false, after = 0)
+        assertEquals(true, mixed.entries[1].priority)
+        assertEquals(null, mixed.entries[1].groupId)
+        assertEquals(6, mixed.entries.distinctBy { it.itemId }.size)
+        val cursor = QueueCursor(PlaybackSession(1, 1, 0, 0, 1234), "t1", itemId = mixed.entries[1].itemId)
+        assertEquals(QueueTarget(1, 1234), mixed.locate(cursor))
+        assertEquals(mixed.order(), decodeOrder(kotlinx.serialization.json.Json.encodeToString(mixed.order())))
+        assertEquals(listOf(StoredItem("t1")), decodeOrder("[\"t1\"]"))
+        assertEquals(listOf(1L, 2L), mixed.covers().map { it.albumId })
     }
 
     private fun next(index: Int, count: Int = 3, repeatAll: Boolean = false, shuffle: Boolean = false) =

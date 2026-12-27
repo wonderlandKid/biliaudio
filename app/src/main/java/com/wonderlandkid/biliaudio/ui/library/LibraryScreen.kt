@@ -28,8 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +45,7 @@ import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
+import com.wonderlandkid.biliaudio.ui.components.MusicActions
 import com.wonderlandkid.biliaudio.ui.components.PageContentTopPadding
 import com.wonderlandkid.biliaudio.ui.components.SearchField
 import com.wonderlandkid.biliaudio.ui.components.SongRow
@@ -212,6 +215,7 @@ private fun SongsTab(
     onPlayAll: () -> Unit,
     listState: LazyListState,
 ) {
+    var actionSong by remember { mutableStateOf<TrackWithAlbum?>(null) }
     // 分组会打乱顺序，播放队列仍按 VM 的原始 songs 顺序 → 用 id 映射回原下标
     val indexById = remember(songs) {
         songs.withIndex().associate { (index, song) -> song.track.id to index }
@@ -263,6 +267,7 @@ private fun SongsTab(
                         onClick = { onPlaySong(indexById[song.track.id] ?: 0) },
                         isCurrent = song.track.id == currentTrackId,
                         isPlaying = isPlaying,
+                        onLongClick = { actionSong = song },
                     )
                 }
             }
@@ -272,6 +277,9 @@ private fun SongsTab(
                 listState.animateScrollToItem(it)
             }
         }
+    }
+    actionSong?.let { song ->
+        MusicActions(song = song, onDismiss = { actionSong = null })
     }
 }
 
