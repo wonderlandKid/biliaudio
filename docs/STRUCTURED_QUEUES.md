@@ -20,3 +20,9 @@
 ## v0.116.0 本地验收
 
 CP01–CP08 实施完成。执行 `./gradlew --offline --max-workers=3 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，497 项单测通过，没有跳过。API 36 临时模拟器从 v0.115.1 升级至新版 Debug，确认数据库版本 7 和 groupId 列，44 项设备测试通过。随后覆盖安装 Release 并冷启动，签名与旧版一致。真机长列表拖动手感和大库升级尚待验证。
+
+## v0.116.1 列表重构
+
+歌单和队列共用 `PlaylistPanel.kt` 的 `groupedTracks`。行点击使用原始条目索引，折叠仅影响展示。歌单编辑草稿为空列表代表移除全部，null 代表未编辑。分组写入由仓储统一转换为带位置的记录。
+
+生产代码相对 v0.116.0 净减 233 行。沿用上面的构建命令，497 项单测通过。第一次模拟器测试启动超时，构建完成后在独立 API 36 模拟器重跑 45 项通过，含收起和展开后点歌索引回归测试。Release 冷启动成功。

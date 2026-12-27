@@ -6,7 +6,7 @@ import com.wonderlandkid.biliaudio.data.model.PlaylistWithTracks
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.PlaylistRepository
-import com.wonderlandkid.biliaudio.data.repository.alignGroupedSongs
+import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.highlights
 import kotlinx.coroutines.CancellationException
@@ -123,33 +123,16 @@ class PlaylistDetailViewModel(
         }
     }
 
-    /** 歌单详情编辑结束保存：整体替换歌曲顺序与分组（重复曲目由仓储去重）。 */
-    fun saveEdited(
-        songs: List<TrackWithAlbum>,
-        groupIds: List<String?>,
-        onSaved: () -> Unit = {},
-    ) {
+    fun saveEdited(entries: List<QueueEntry>, onSaved: () -> Unit) {
         if (extra.value.isSaving) return
         val playlist = uiState.value.playlist ?: return
-        val removed = songs.size - alignGroupedSongs(songs, groupIds).size
         extra.update { it.copy(isSaving = true) }
         viewModelScope.launch {
             try {
-                playlistRepository.saveGrouped(
-                    id = playlistId,
-                    name = playlist.playlist.name,
-                    songs = songs,
-                    groupIds = groupIds,
-                )
-                extra.update {
-                    it.copy(
-                        message = if (removed > 0) {
-                            "已保存，重复歌曲已去除 $removed 首"
-                        } else {
-                            "歌单已保存"
-                        },
-                    )
-                }
+                val byUid = playlist.tracks.associateBy { it.track.uid }
+                val songs = entries.map { checkNotNull(byUid[it.track.uid]) { "歌曲已被移除，请重新编辑" } }
+                playlistRepository.saveGrouped(playlistId, playlist.playlist.name, songs, entries.map { it.groupId })
+                extra.update { it.copy(message = "歌单已保存") }
                 onSaved()
             } catch (cancellation: CancellationException) {
                 throw cancellation

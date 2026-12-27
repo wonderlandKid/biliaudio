@@ -1,5 +1,9 @@
 package com.wonderlandkid.biliaudio.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.wonderlandkid.biliaudio.data.model.Track
+import com.wonderlandkid.biliaudio.player.QueueEntry
+import com.wonderlandkid.biliaudio.ui.player.PlaylistPanel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +39,26 @@ import org.junit.Test
 class SharedComponentsTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun collapsingAlbumKeepsOriginalPlaybackIndices() {
+        val queue = (0..2).map { i ->
+            val track = Track(uid = "uid$i", albumId = 1, index = i, title = "歌曲$i", startMs = 0, endMs = 1000)
+            QueueEntry(track, 1, "测试专辑", "歌手", "", albumDurationMs = 3000, groupId = if (i < 2) "group" else null)
+        }
+        var picked = -1
+        compose.setContent {
+            MaterialTheme { PlaylistPanel(rememberLazyListState(), queue, 0, false, { picked = it }) }
+        }
+        compose.onNodeWithText("歌曲1").assertIsDisplayed()
+        compose.onNodeWithText("测试专辑").performClick()
+        compose.onNodeWithText("歌曲1").assertDoesNotExist()
+        compose.onNodeWithText("歌曲2").performClick()
+        compose.runOnIdle { assertEquals(2, picked) }
+        compose.onNodeWithText("测试专辑").performClick()
+        compose.onNodeWithText("歌曲1").performClick()
+        compose.runOnIdle { assertEquals(1, picked) }
+    }
 
     @Test
     fun overwriteRequiresExplicitConfirmationAndShowsWarning() {

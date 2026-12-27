@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -46,74 +47,77 @@ internal fun PlaylistPanel(
     val blocks = remember(queue) { queue.toBlocks() }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     LazyColumn(state = listState, modifier = modifier) {
-        blocks.forEach { block ->
-            val groupId = block.groupId
-            val active = currentIndex in block.start until block.start + block.entries.size
-            val open = expanded[block.key] ?: active
-            if (groupId != null && blocks.size > 1) {
-                val first = block.entries.first()
-                item(key = block.key, contentType = "queueGroup") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { expanded[block.key] = !open }
-                            .semantics { stateDescription = if (open) "已展开" else "已收拢" }
-                            .padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CoverImage(
-                            url = first.coverModel(),
-                            modifier = Modifier.size(48.dp),
-                            cornerRadius = BiliLayout.listCoverCorner,
-                        )
-                        Column(Modifier.weight(1f).padding(horizontal = Spacing.sm)) {
-                            Text(
-                                text = first.albumTitle.ifBlank { "专辑" },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = if (active && !open) {
-                                    queue[currentIndex].track.title
-                                } else if (active) {
-                                    "第 ${currentIndex - block.start + 1} 首 / 共 ${block.entries.size} 首"
-                                } else {
-                                    "${block.entries.size} 首"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (active && !open) PlayingIndicator(isPlaying)
-                        Icon(
-                            imageVector = if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = if (open) "收起" else "展开",
-                        )
-                    }
-                }
-                if (!open) return@forEach
-            }
-            items(block.entries.size, key = { block.entries[it].itemId }, contentType = { "queueTrack" }) { offset ->
-                val entry = block.entries[offset]
-                val index = block.start + offset
-                TrackRow(
-                    title = entry.track.title,
-                    subtitle = buildString {
-                        if (entry.artist.isNotBlank()) append(entry.artist)
-                        if (!block.isGroup && entry.albumTitle.isNotBlank()) {
-                            if (isNotEmpty()) append(" · ")
-                            append(entry.albumTitle)
-                        }
-                    },
-                    durationMs = entry.durationMs,
-                    onClick = { onSelectQueueIndex(index) },
-                    index = if (block.isGroup) offset else index,
-                    isCurrent = index == currentIndex,
-                    isPlaying = isPlaying,
-                )
-            }
+        groupedTracks(blocks, expanded, currentIndex, isPlaying) { index, number ->
+            val entry = queue[index]
+            val subtitle = listOfNotNull(entry.artist, entry.albumTitle.takeIf { entry.groupId == null })
+                .filter { it.isNotBlank() }.joinToString(" · ")
+            TrackRow(
+                title = entry.track.title,
+                subtitle = subtitle,
+                durationMs = entry.durationMs,
+                onClick = { onSelectQueueIndex(index) },
+                index = number,
+                isCurrent = index == currentIndex,
+                isPlaying = isPlaying,
+            )
         }
+    }
+}
+
+// 歌单默认展开所有专辑。播放队列平铺单专辑，混排时只自动展开正在播放的组。
+internal fun LazyListScope.groupedTracks(
+    blocks: List<QueueBlock>,
+    expanded: MutableMap<String, Boolean>,
+    currentIndex: Int? = null,
+    isPlaying: Boolean = false,
+    track: @Composable (index: Int, number: Int) -> Unit,
+) {
+    for (block in blocks) {
+        if (block.isGroup && (currentIndex == null || blocks.size > 1)) {
+            val activeOffset = currentIndex?.minus(block.start)?.takeIf { it in block.entries.indices }
+            val open = expanded[block.key] ?: (currentIndex == null || activeOffset != null)
+            item(key = block.key, contentType = "albumHeader") {
+                val first = block.entries.first()
+                val count = "${block.entries.size} 首"
+                val subtitle = when {
+                    currentIndex == null -> "${first.artist} · $count"
+                    activeOffset == null -> count
+                    open -> "第 ${activeOffset + 1} 首 / 共 $count"
+                    else -> block.entries[activeOffset].track.title
+                }
+                AlbumHeader(first, subtitle, open, activeOffset != null, isPlaying) { expanded[block.key] = !open }
+            }
+            if (!open) continue
+        }
+        items(block.entries.size, key = { block.entries[it].itemId }, contentType = { "track" }) { offset ->
+            val index = block.start + offset
+            track(index, if (block.isGroup) offset else index)
+        }
+    }
+}
+
+@Composable
+private fun AlbumHeader(
+    album: QueueEntry, subtitle: String, open: Boolean, active: Boolean, playing: Boolean, toggle: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = toggle)
+            .semantics { stateDescription = if (open) "已展开" else "已收拢" }
+            .padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverImage(album.coverModel(), Modifier.size(48.dp), cornerRadius = BiliLayout.listCoverCorner)
+        Column(Modifier.weight(1f).padding(horizontal = Spacing.sm)) {
+            Text(
+                album.albumTitle.ifBlank { "专辑" }, style = MaterialTheme.typography.titleMedium,
+                color = if (active) colors.primary else colors.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (active && !open) PlayingIndicator(playing)
+        Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "收起" else "展开")
     }
 }

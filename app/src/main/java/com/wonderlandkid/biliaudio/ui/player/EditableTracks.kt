@@ -112,22 +112,20 @@ internal fun List<QueueEntry>.replaceBlock(block: QueueBlock, replacement: List<
 
 /** 把组内条目移出为散曲，插入到原顶层块的第 [toBlock] 个位置（在 [0, blocks.size] 之间）。 */
 internal fun detachTrack(entries: List<QueueEntry>, itemId: String, toBlock: Int): List<QueueEntry> {
-    val item = entries.firstOrNull { it.itemId == itemId } ?: return entries
+    val from = entries.indexOfFirst { it.itemId == itemId }
+    val item = entries.getOrNull(from) ?: return entries
     if (item.effectiveGroup() == null) return entries
     val blocks = entries.toBlocks()
-    val target = toBlock.coerceIn(0, blocks.size)
-    val detached = item.copy(groupId = null)
-    val result = mutableListOf<QueueEntry>()
-    blocks.forEachIndexed { index, block ->
-        if (index == target) result += detached
-        result += block.entries.filter { it.itemId != itemId }
+    val target = blocks.getOrNull(toBlock.coerceAtLeast(0))?.start ?: entries.size
+    // 先按原列表的边界插入，再删原条目，避免向下拖动时目标下标偏一位。
+    return entries.toMutableList().apply {
+        add(target, item.copy(groupId = null))
+        removeAt(if (target <= from) from + 1 else from)
     }
-    if (target == blocks.size) result += detached
-    return result
 }
 
 internal fun deleteEntry(entries: List<QueueEntry>, itemId: String): List<QueueEntry> =
-    if (entries.none { it.itemId == itemId }) entries else entries.filterNot { it.itemId == itemId }
+    entries.filterNot { it.itemId == itemId }
 
 private data class EditRow(val block: Int, val offset: Int, val entry: QueueEntry) {
     val header get() = offset < 0

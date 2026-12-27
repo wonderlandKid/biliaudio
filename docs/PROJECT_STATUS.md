@@ -1,11 +1,11 @@
-# 项目现状与交接（v0.116.0）
+# 项目现状与交接（v0.116.1）
 
-> 最后更新：2026-12-27 · 开发版本 v0.116.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-27 · 开发版本 v0.116.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
 
-v0.116.0 本地版见 [混合播放队列](STRUCTURED_QUEUES.md)。音乐库数据库升级到 v7，升级前建议另存歌单备份。
+v0.116.1 本地版见 [混合播放队列](STRUCTURED_QUEUES.md)。音乐库数据库升级到 v7，升级前建议另存歌单备份。
 
 v0.115.1 本地版见 [专辑浏览与歌手整辑播放](ALBUM_DISCOVERY.md)。
 

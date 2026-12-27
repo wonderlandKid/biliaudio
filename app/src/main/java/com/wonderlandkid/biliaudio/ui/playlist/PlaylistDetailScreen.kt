@@ -1,10 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.playlist
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,8 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
@@ -47,7 +41,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +52,7 @@ import com.wonderlandkid.biliaudio.player.PlaybackMapping
 import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliActionMenuItem
+import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.BiliBottomSheet
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
@@ -66,7 +60,8 @@ import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.LoudnessMenuItem
 import com.wonderlandkid.biliaudio.ui.components.MusicActions
-import com.wonderlandkid.biliaudio.ui.components.PlayingIndicator
+import com.wonderlandkid.biliaudio.ui.components.SongRow
+import com.wonderlandkid.biliaudio.ui.player.groupedTracks
 import com.wonderlandkid.biliaudio.ui.components.SearchField
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.player.EditableTracks
@@ -76,6 +71,8 @@ import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
+
+private enum class PlaylistPopup { Menu, Loudness, Rename, Delete, Add }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,108 +91,49 @@ fun PlaylistDetailScreen(
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = rememberMessageHost(state.message, viewModel::consumeMessage)
-    var menuExpanded by remember { mutableStateOf(false) }
-    var showLoudness by remember { mutableStateOf(false) }
-    if (showLoudness) com.wonderlandkid.biliaudio.ui.settings.LoudnessOverride("playlist:$playlistId") { showLoudness = false }
-    var showRenameDialog by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var showAddSheet by remember { mutableStateOf(false) }
-    var renameText by remember { mutableStateOf("") }
-    var editing by remember { mutableStateOf(false) }
-    var draftEntries by remember { mutableStateOf(emptyList<QueueEntry>()) }
+    var popup by remember(playlistId) { mutableStateOf<PlaylistPopup?>(null) }
+    fun dismiss() { popup = null }
+    var draft by remember(playlistId) { mutableStateOf<List<QueueEntry>?>(null) }
+    val editing = draft != null
+    fun cancelEdit() { if (!state.isSaving) draft = null }
     var actionSong by remember { mutableStateOf<TrackWithAlbum?>(null) }
 
     LaunchedEffect(state.deleted) {
         if (state.deleted) onBack()
     }
 
-    val startEditing: () -> Unit = {
-        val playlist = state.playlist
-        if (playlist != null) {
-            draftEntries = playlistQueueEntries(playlist)
-            actionSong = null
-            menuExpanded = false
-            editing = true
-        }
-    }
-    val finishEditing: () -> Unit = {
-        val playlist = state.playlist
-        if (playlist == null) {
-            editing = false
-        } else {
-            val songsByUid = playlist.tracks.associateBy { it.track.uid }
-            val songs = mutableListOf<TrackWithAlbum>()
-            val groupIds = mutableListOf<String?>()
-            draftEntries.forEach { entry ->
-                songsByUid[entry.track.uid]?.let { song ->
-                    songs += song
-                    groupIds += entry.groupId
-                }
-            }
-            viewModel.saveEdited(songs, groupIds) { editing = false }
-        }
-    }
-    BackHandler(enabled = editing) {
-        if (!state.isSaving) editing = false
-    }
-
+    BackHandler(enabled = editing) { cancelEdit() }
     BiliDetailScaffold(
-        onBack = {
-            if (editing) {
-                if (!state.isSaving) editing = false
-            } else {
-                onBack()
-            }
-        },
+        onBack = { if (editing) cancelEdit() else onBack() },
         title = if (editing) "编辑歌单" else "歌单",
         modifier = modifier,
         snackbarHostState = snackbarHostState,
         actions = {
             if (editing) {
                 TextButton(
-                    onClick = { editing = false },
+                    onClick = ::cancelEdit,
                     enabled = !state.isSaving,
                 ) { Text("取消") }
                 TextButton(
-                    onClick = finishEditing,
+                    onClick = { draft?.let { viewModel.saveEdited(it) { draft = null } } },
                     enabled = !state.isSaving && state.playlist != null,
                 ) { Text(if (state.isSaving) "保存中…" else "保存") }
             } else if (state.playlist != null) {
                 IconButton(
-                    onClick = startEditing,
+                    onClick = { draft = state.playlist?.let(::playlistQueueEntries) },
                     enabled = state.playlist?.tracks?.isNotEmpty() == true,
                 ) {
                     Icon(Icons.Rounded.Reorder, contentDescription = "编辑歌曲")
                 }
-                IconButton(onClick = { menuExpanded = true }) {
+                IconButton(onClick = { popup = PlaylistPopup.Menu }) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "更多操作")
                 }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    LoudnessMenuItem {
-                        menuExpanded = false
-                        showLoudness = true
+                DropdownMenu(expanded = popup == PlaylistPopup.Menu, onDismissRequest = ::dismiss) {
+                    LoudnessMenuItem { popup = PlaylistPopup.Loudness }
+                    BiliActionMenuItem("重命名", Icons.Rounded.Edit) { popup = PlaylistPopup.Rename }
+                    BiliActionMenuItem("删除歌单", Icons.Rounded.DeleteOutline, destructive = true) {
+                        popup = PlaylistPopup.Delete
                     }
-                    BiliActionMenuItem(
-                        label = "重命名",
-                        icon = Icons.Rounded.Edit,
-                        onClick = {
-                            menuExpanded = false
-                            renameText = state.playlist?.playlist?.name.orEmpty()
-                            showRenameDialog = true
-                        },
-                    )
-                    BiliActionMenuItem(
-                        label = "删除歌单",
-                        icon = Icons.Rounded.DeleteOutline,
-                        destructive = true,
-                        onClick = {
-                            menuExpanded = false
-                            showDeleteDialog = true
-                        },
-                    )
                 }
             }
         },
@@ -220,8 +158,8 @@ fun PlaylistDetailScreen(
             )
 
             editing -> EditableTracks(
-                entries = draftEntries,
-                onChange = { draftEntries = it },
+                entries = draft.orEmpty(),
+                onChange = { if (!state.isSaving) draft = it },
                 modifier = bodyModifier,
             )
 
@@ -230,7 +168,7 @@ fun PlaylistDetailScreen(
                 currentTrackId = state.currentTrackId,
                 isPlaying = state.isPlaying,
                 onPlayAll = viewModel::playAll,
-                onAddSongs = { showAddSheet = true },
+                onAddSongs = { popup = PlaylistPopup.Add },
                 onPlay = viewModel::playAt,
                 onRemove = viewModel::removeSong,
                 onLongPress = { actionSong = it },
@@ -239,21 +177,25 @@ fun PlaylistDetailScreen(
         }
     }
 
-    if (showAddSheet) {
+    if (popup == PlaylistPopup.Loudness) {
+        com.wonderlandkid.biliaudio.ui.settings.LoudnessOverride("playlist:$playlistId", ::dismiss)
+    }
+    if (popup == PlaylistPopup.Add) {
         AddSongsSheet(
             songs = state.allSongs,
             existingUids = state.playlist?.tracks?.map { it.track.uid }?.toSet().orEmpty(),
-            onDismiss = { showAddSheet = false },
+            onDismiss = ::dismiss,
             onConfirm = { selected ->
-                showAddSheet = false
+                dismiss()
                 viewModel.addSongs(selected)
             },
         )
     }
 
-    if (showRenameDialog) {
+    if (popup == PlaylistPopup.Rename) {
+        var renameText by remember { mutableStateOf(state.playlist?.playlist?.name.orEmpty()) }
         AlertDialog(
-            onDismissRequest = { showRenameDialog = false },
+            onDismissRequest = ::dismiss,
             title = { Text("重命名歌单") },
             text = {
                 OutlinedTextField(
@@ -267,19 +209,19 @@ fun PlaylistDetailScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showRenameDialog = false
+                        dismiss()
                         viewModel.renamePlaylist(renameText)
                     },
                     enabled = renameText.isNotBlank(),
                 ) { Text("保存") }
             },
             dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text("取消") }
+                TextButton(onClick = { dismiss() }) { Text("取消") }
             },
         )
     }
 
-    if (showDeleteDialog && !state.deleted) {
+    if (popup == PlaylistPopup.Delete && !state.deleted) {
         BiliDestructiveConfirmation(
             title = "删除歌单？",
             description = "音乐库里的歌曲会保留。",
@@ -289,7 +231,7 @@ fun PlaylistDetailScreen(
             error = state.deleteError,
             onConfirm = viewModel::deletePlaylist,
             onDismiss = {
-                showDeleteDialog = false
+                dismiss()
                 viewModel.dismissDeleteError()
             },
         )
@@ -315,7 +257,7 @@ private fun PlaylistContentList(
     val blocks = remember(playlist.tracks, playlist.groupIds) {
         playlistQueueEntries(playlist).toBlocks()
     }
-    val collapsedGroups = remember { mutableStateMapOf<String, Boolean>() }
+    val expanded = remember { mutableStateMapOf<String, Boolean>() }
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(bottom = BiliLayout.pageBottom),
@@ -337,7 +279,6 @@ private fun PlaylistContentList(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.width(Spacing.sm))
                 Row(
                     modifier = Modifier.padding(top = Spacing.md),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -368,147 +309,23 @@ private fun PlaylistContentList(
                 )
             }
         } else {
-            blocks.forEachIndexed { blockIndex, block ->
-                val groupId = block.groupId
-                if (groupId != null) {
-                    val isCollapsed = collapsedGroups[groupId] == true
-                    val album = block.entries.first()
-                    item(key = "group:$blockIndex", contentType = "groupHeader") {
-                        PlaylistGroupHeader(
-                            album = album,
-                            title = album.albumTitle,
-                            subtitle = "${album.artist} · ${block.entries.size} 首",
-                            collapsed = isCollapsed,
-                            onToggle = {
-                                collapsedGroups[groupId] = !isCollapsed
-                            },
-                        )
-                    }
-                    if (isCollapsed) return@forEachIndexed
-                }
-                block.entries.forEachIndexed { offset, entry ->
-                    val index = block.start + offset
-                    val song = playlist.tracks[index]
-                    item(
-                        key = "track:${song.track.uid}",
-                        contentType = "playlistTrack",
-                    ) {
-                        PlaylistTrackRow(
-                            song = song,
-                            onClick = { onPlay(index) },
-                            onLongClick = { onLongPress(song) },
-                            onRemove = { onRemove(song.track.uid) },
-                            isCurrent = song.track.id == currentTrackId,
-                            isPlaying = isPlaying,
-                        )
-                    }
-                }
+            groupedTracks(blocks, expanded) { index, _ ->
+                val song = playlist.tracks[index]
+                SongRow(
+                    song = song,
+                    onClick = { onPlay(index) },
+                    onLongClick = { onLongPress(song) },
+                    isCurrent = song.track.id == currentTrackId,
+                    isPlaying = isPlaying,
+                    trailing = {
+                        Text(TimeUtils.formatDuration(song.track.durationMs),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(onClick = { onRemove(song.track.uid) }) {
+                            Icon(Icons.Rounded.RemoveCircleOutline, "从歌单移除")
+                        }
+                    },
+                )
             }
-        }
-    }
-}
-
-@Composable
-private fun PlaylistGroupHeader(
-    album: QueueEntry,
-    title: String,
-    subtitle: String,
-    collapsed: Boolean,
-    onToggle: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        CoverImage(
-            url = album.coverModel(),
-            modifier = Modifier.size(40.dp),
-            cornerRadius = BiliLayout.listCoverCorner,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            imageVector = if (collapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
-            contentDescription = if (collapsed) "展开分组" else "收起分组",
-        )
-    }
-}
-
-@Composable
-private fun PlaylistTrackRow(
-    song: TrackWithAlbum,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onRemove: () -> Unit,
-    isCurrent: Boolean,
-    isPlaying: Boolean,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClickLabel = "播放曲目",
-                onLongClickLabel = "歌曲操作",
-                onLongClick = onLongClick,
-                onClick = onClick,
-            )
-            .heightIn(min = 48.dp)
-            .padding(horizontal = BiliLayout.groupItemHorizontal, vertical = BiliLayout.groupItemVertical),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            CoverImage(
-                url = song.coverModel(),
-                modifier = Modifier.size(BiliLayout.listCoverSize),
-                cornerRadius = BiliLayout.listCoverCorner,
-            )
-            if (isCurrent) PlayingIndicator(isPlaying)
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = song.track.title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = song.album.artist + " · " + song.album.title,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Text(
-            text = TimeUtils.formatDuration(song.track.durationMs),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        IconButton(onClick = onRemove) {
-            Icon(
-                imageVector = Icons.Rounded.RemoveCircleOutline,
-                contentDescription = "从歌单移除",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -566,52 +383,19 @@ private fun AddSongsSheet(
                     .weight(1f),
                 contentPadding = PaddingValues(bottom = Spacing.md),
             ) {
-                items(filtered, key = { it.track.uid }) { song ->
-                    val already = song.track.uid in existingUids
-                    val checked = song.track.uid in selected || already
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !already) {
-                                selected = if (song.track.uid in selected) {
-                                    selected - song.track.uid
-                                } else {
-                                    selected + song.track.uid
-                                }
-                            }
-                            .padding(vertical = Spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = null,
-                            enabled = !already,
-                        )
-                        CoverImage(
-                            url = song.coverModel(),
-                            modifier = Modifier.size(40.dp),
-                            cornerRadius = 10.dp,
-                        )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = Spacing.sm),
-                        ) {
-                            Text(
-                                text = song.track.title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = if (already) "已在歌单中" else "${song.album.artist} · ${song.album.title}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                items(filtered, key = { it.track.uid }, contentType = { "candidate" }) { song ->
+                    val uid = song.track.uid
+                    val already = uid in existingUids
+                    BiliGroupItem(
+                        title = song.track.title,
+                        subtitle = if (already) "已在歌单中" else "${song.album.artist} · ${song.album.title}",
+                        enabled = !already,
+                        onClick = { selected = if (uid in selected) selected - uid else selected + uid },
+                        leading = {
+                            Checkbox(checked = already || uid in selected, onCheckedChange = null, enabled = !already)
+                            CoverImage(song.coverModel(), Modifier.size(40.dp), cornerRadius = BiliLayout.listCoverCorner)
+                        },
+                    )
                 }
             }
             Button(

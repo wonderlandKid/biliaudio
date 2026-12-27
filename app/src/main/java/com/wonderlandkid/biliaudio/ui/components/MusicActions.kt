@@ -146,18 +146,19 @@ private fun MusicSheet(
             Action.Add -> {
                 val key = if (initial == Action.New) null else active?.key ?: return@BiliBottomSheet
                 var query by remember { mutableStateOf("") }
-                val albums by remember(query) { app.albumRepository.searchAlbums(query) }.collectAsStateWithLifecycle(emptyList())
-                val songs by remember(query) { app.albumRepository.searchSongs(query) }.collectAsStateWithLifecycle(emptyList())
                 var whole by remember { mutableStateOf(false) }
                 SearchField(query, { query = it }, Modifier.padding(horizontal = Spacing.lg))
                 BiliContentTabs(listOf("歌曲", "专辑"), if (whole) 1 else 0, { whole = it == 1 })
-                LazyColumn {
-                    if (whole) items(albums, key = { it.id }, contentType = { "album" }) {
+                if (whole) {
+                    val albums by remember(query) { app.albumRepository.searchAlbums(query) }.collectAsStateWithLifecycle(emptyList())
+                    SearchResults(albums, { it.id }) {
                         BiliNavigationRow(it.title, { enqueue(key, source = it) }, subtitle = it.artist)
-                    } else items(songs, key = { it.track.uid }, contentType = { "song" }) {
+                    }
+                } else {
+                    val songs by remember(query) { app.albumRepository.searchSongs(query) }.collectAsStateWithLifecycle(emptyList())
+                    SearchResults(songs, { it.track.uid }) {
                         BiliNavigationRow(it.track.title, { enqueue(key, track = it) }, subtitle = "${it.album.artist} · ${it.album.title}")
                     }
-                    if (if (whole) albums.isEmpty() else songs.isEmpty()) item { Text("暂无匹配内容", Modifier.padding(Spacing.lg)) }
                 }
             }
             else -> Column(Modifier.padding(horizontal = Spacing.lg)) {
@@ -176,4 +177,10 @@ private fun MusicSheet(
         }
         Spacer(Modifier.height(Spacing.md))
     }
+}
+
+@Composable
+private fun <T> SearchResults(results: List<T>, key: (T) -> Any, row: @Composable (T) -> Unit) {
+    if (results.isEmpty()) Text("暂无匹配内容", Modifier.padding(Spacing.lg))
+    else LazyColumn { items(results, key = key, contentType = { "result" }) { row(it) } }
 }
