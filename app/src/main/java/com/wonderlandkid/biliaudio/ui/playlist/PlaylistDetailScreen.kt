@@ -59,7 +59,9 @@ import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.LoudnessMenuItem
-import com.wonderlandkid.biliaudio.ui.components.MusicActions
+import com.wonderlandkid.biliaudio.ui.components.ClearOtherQueues
+import com.wonderlandkid.biliaudio.ui.rememberAppContainer
+import com.wonderlandkid.biliaudio.ui.components.SongSelection
 import com.wonderlandkid.biliaudio.ui.components.SongRow
 import com.wonderlandkid.biliaudio.ui.player.groupedTracks
 import com.wonderlandkid.biliaudio.ui.components.SearchField
@@ -72,7 +74,7 @@ import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.util.TimeUtils
 
-private enum class PlaylistPopup { Menu, Loudness, Rename, Delete, Add }
+private enum class PlaylistPopup { Menu, Loudness, Rename, Delete, Add, Clear }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,7 +98,8 @@ fun PlaylistDetailScreen(
     var draft by remember(playlistId) { mutableStateOf<List<QueueEntry>?>(null) }
     val editing = draft != null
     fun cancelEdit() { if (!state.isSaving) draft = null }
-    var actionSong by remember { mutableStateOf<TrackWithAlbum?>(null) }
+    val selection = remember(playlistId) { SongSelection() }
+    val controller = rememberAppContainer().playbackController
 
     LaunchedEffect(state.deleted) {
         if (state.deleted) onBack()
@@ -120,7 +123,7 @@ fun PlaylistDetailScreen(
                 ) { Text(if (state.isSaving) "保存中…" else "保存") }
             } else if (state.playlist != null) {
                 IconButton(
-                    onClick = { draft = state.playlist?.let(::playlistQueueEntries) },
+                    onClick = { selection.clear(); draft = state.playlist?.let(::playlistQueueEntries) },
                     enabled = state.playlist?.tracks?.isNotEmpty() == true,
                 ) {
                     Icon(Icons.Rounded.Reorder, contentDescription = "编辑歌曲")
@@ -131,6 +134,9 @@ fun PlaylistDetailScreen(
                 DropdownMenu(expanded = popup == PlaylistPopup.Menu, onDismissRequest = ::dismiss) {
                     LoudnessMenuItem { popup = PlaylistPopup.Loudness }
                     BiliActionMenuItem("重命名", Icons.Rounded.Edit) { popup = PlaylistPopup.Rename }
+                    val sessions by controller.sessions.collectAsStateWithLifecycle()
+                    BiliActionMenuItem("清除其他播放队列", Icons.Rounded.DeleteOutline,
+                        enabled = sessions.size > 1 && sessions.any { it.active }) { popup = PlaylistPopup.Clear }
                     BiliActionMenuItem("删除歌单", Icons.Rounded.DeleteOutline, destructive = true) {
                         popup = PlaylistPopup.Delete
                     }
@@ -159,6 +165,8 @@ fun PlaylistDetailScreen(
 
             editing -> EditableTracks(
                 entries = draft.orEmpty(),
+                currentIndex = draft.orEmpty().indexOfFirst { it.track.id == state.currentTrackId },
+                isPlaying = state.isPlaying,
                 onChange = { if (!state.isSaving) draft = it },
                 modifier = bodyModifier,
             )
@@ -171,12 +179,13 @@ fun PlaylistDetailScreen(
                 onAddSongs = { popup = PlaylistPopup.Add },
                 onPlay = viewModel::playAt,
                 onRemove = viewModel::removeSong,
-                onLongPress = { actionSong = it },
+                selection = selection,
                 modifier = bodyModifier,
             )
         }
     }
 
+    if (popup == PlaylistPopup.Clear) ClearOtherQueues(controller, ::dismiss)
     if (popup == PlaylistPopup.Loudness) {
         com.wonderlandkid.biliaudio.ui.settings.LoudnessOverride("playlist:$playlistId", ::dismiss)
     }
@@ -237,9 +246,6 @@ fun PlaylistDetailScreen(
         )
     }
 
-    actionSong?.let { song ->
-        MusicActions(song = song, onDismiss = { actionSong = null })
-    }
 }
 
 @Composable
@@ -251,80 +257,83 @@ private fun PlaylistContentList(
     onAddSongs: () -> Unit,
     onPlay: (Int) -> Unit,
     onRemove: (String) -> Unit,
-    onLongPress: (TrackWithAlbum) -> Unit,
+    selection: SongSelection,
     modifier: Modifier = Modifier,
 ) {
     val blocks = remember(playlist.tracks, playlist.groupIds) {
         playlistQueueEntries(playlist).toBlocks()
     }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(bottom = BiliLayout.pageBottom),
-    ) {
-        item(key = "header", contentType = "header") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.lg, vertical = Spacing.md),
-            ) {
-                Text(
-                    text = playlist.playlist.name,
-                    style = MaterialTheme.typography.headlineMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${playlist.tracks.size} 首歌曲",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    modifier = Modifier.padding(top = Spacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    Column(modifier) {
+        selection.Toolbar()
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = BiliLayout.pageBottom),
+        ) {
+            item(key = "header", contentType = "header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.md),
                 ) {
-                    Button(
-                        onClick = onPlayAll,
-                        enabled = playlist.tracks.isNotEmpty(),
+                    Text(
+                        text = playlist.playlist.name,
+                        style = MaterialTheme.typography.headlineMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${playlist.tracks.size} 首歌曲",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.padding(top = Spacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text("播放全部")
-                    }
-                    OutlinedButton(onClick = onAddSongs) {
-                        Icon(Icons.Rounded.Add, contentDescription = null)
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text("添加歌曲")
+                        Button(
+                            onClick = onPlayAll,
+                            enabled = playlist.tracks.isNotEmpty(),
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text("播放全部")
+                        }
+                        OutlinedButton(onClick = onAddSongs) {
+                            Icon(Icons.Rounded.Add, contentDescription = null)
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text("添加歌曲")
+                        }
                     }
                 }
             }
-        }
-        if (playlist.tracks.isEmpty()) {
-            item(key = "empty", contentType = "empty") {
-                EmptyState(
-                    title = "歌单还是空的",
-                    description = "从音乐库里添加喜欢的歌曲。",
-                    actionLabel = "添加歌曲",
-                    onAction = onAddSongs,
-                )
-            }
-        } else {
-            groupedTracks(blocks, expanded) { index, _ ->
-                val song = playlist.tracks[index]
-                SongRow(
-                    song = song,
-                    onClick = { onPlay(index) },
-                    onLongClick = { onLongPress(song) },
-                    isCurrent = song.track.id == currentTrackId,
-                    isPlaying = isPlaying,
-                    trailing = {
-                        Text(TimeUtils.formatDuration(song.track.durationMs),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        IconButton(onClick = { onRemove(song.track.uid) }) {
-                            Icon(Icons.Rounded.RemoveCircleOutline, "从歌单移除")
-                        }
-                    },
-                )
+            if (playlist.tracks.isEmpty()) {
+                item(key = "empty", contentType = "empty") {
+                    EmptyState(
+                        title = "歌单还是空的",
+                        description = "从音乐库里添加喜欢的歌曲。",
+                        actionLabel = "添加歌曲",
+                        onAction = onAddSongs,
+                    )
+                }
+            } else {
+                groupedTracks(blocks, expanded) { index, _ ->
+                    val song = playlist.tracks[index]
+                    SongRow(
+                        song = song,
+                        onClick = { if (selection.active) selection.toggle(song) else onPlay(index) },
+                        onLongClick = { selection.toggle(song) },
+                        selected = selection.checked(song.track.uid),
+                        isCurrent = song.track.id == currentTrackId,
+                        isPlaying = isPlaying,
+                        trailing = {
+                            Text(TimeUtils.formatDuration(song.track.durationMs),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (playlist.groupIds.getOrNull(index).isNullOrBlank()) IconButton(onClick = { onRemove(song.track.uid) }) {
+                                Icon(Icons.Rounded.RemoveCircleOutline, "从歌单移除")
+                            }
+                        },
+                    )
+                }
             }
         }
     }

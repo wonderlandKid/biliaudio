@@ -45,7 +45,7 @@ import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
-import com.wonderlandkid.biliaudio.ui.components.MusicActions
+import com.wonderlandkid.biliaudio.ui.components.SongSelection
 import com.wonderlandkid.biliaudio.ui.components.PageContentTopPadding
 import com.wonderlandkid.biliaudio.ui.components.SearchField
 import com.wonderlandkid.biliaudio.ui.components.SongRow
@@ -215,71 +215,72 @@ private fun SongsTab(
     onPlayAll: () -> Unit,
     listState: LazyListState,
 ) {
-    var actionSong by remember { mutableStateOf<TrackWithAlbum?>(null) }
+    val selection = remember { SongSelection() }
     // 分组会打乱顺序，播放队列仍按 VM 的原始 songs 顺序 → 用 id 映射回原下标
     val indexById = remember(songs) {
         songs.withIndex().associate { (index, song) -> song.track.id to index }
     }
     val sections = remember(songs) { LetterIndex.sections(songs) { song -> song.track.title } }
 
-    Row(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            contentPadding = PaddingValues(bottom = Spacing.lg + LocalMiniPlayerContentInset.current),
-        ) {
-            item(key = "songsHeader") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.lg),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (isSearchActive) "搜索结果 ${songs.size} 首" else "全部歌曲 ${songs.size} 首",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onPlayAll) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+    Column {
+        selection.Toolbar()
+        Row(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                contentPadding = PaddingValues(bottom = Spacing.lg + LocalMiniPlayerContentInset.current),
+            ) {
+                item(key = "songsHeader") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.lg),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (isSearchActive) "搜索结果 ${songs.size} 首" else "全部歌曲 ${songs.size} 首",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text("播放全部歌曲")
+                        TextButton(onClick = onPlayAll) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text("播放全部歌曲")
+                        }
+                    }
+                }
+                sections.forEach { section ->
+                    items(
+                        items = section.items,
+                        key = { song -> song.track.id },
+                        contentType = { "song" },
+                    ) { song ->
+                        SongRow(
+                            song = song,
+                            onClick = { if (selection.active) selection.toggle(song) else onPlaySong(indexById[song.track.id] ?: 0) },
+                            isCurrent = song.track.id == currentTrackId,
+                            isPlaying = isPlaying,
+                            onLongClick = { selection.toggle(song) },
+                            selected = selection.checked(song.track.uid),
+                        )
                     }
                 }
             }
-            sections.forEach { section ->
-                items(
-                    items = section.items,
-                    key = { song -> song.track.id },
-                    contentType = { "song" },
-                ) { song ->
-                    SongRow(
-                        song = song,
-                        onClick = { onPlaySong(indexById[song.track.id] ?: 0) },
-                        isCurrent = song.track.id == currentTrackId,
-                        isPlaying = isPlaying,
-                        onLongClick = { actionSong = song },
-                    )
+            if (!isSearchActive) {
+                LibraryIndex(sections, { listState.firstVisibleItemIndex }, prefixItems = 1) {
+                    listState.animateScrollToItem(it)
                 }
             }
         }
-        if (!isSearchActive) {
-            LibraryIndex(sections, { listState.firstVisibleItemIndex }, prefixItems = 1) {
-                listState.animateScrollToItem(it)
-            }
-        }
-    }
-    actionSong?.let { song ->
-        MusicActions(song = song, onDismiss = { actionSong = null })
     }
 }
 

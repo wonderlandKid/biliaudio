@@ -372,6 +372,12 @@ class LibraryAndPlaybackTest {
                     assertEquals(2333L, back.positionMs)
                     assertEquals(2, back.currentIndex)
                     assertEquals("我的顺序", engine.sessions.value.single { it.active }.title)
+                    engine.clearOtherSessions(created.key)
+                    assertTrue(engine.sessions.value.size > 1)
+                    engine.clearOtherSessions(albumsKey)
+                    assertEquals(albumsKey, engine.sessions.value.single().key)
+                    assertEquals(back.queue, engine.state.value.queue)
+                    assertEquals(2333L, engine.state.value.positionMs)
                     Unit
                 }
             } finally {

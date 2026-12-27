@@ -20,7 +20,11 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
+import com.wonderlandkid.biliaudio.ui.player.EditableTracks
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.dp
@@ -40,12 +44,36 @@ class SharedComponentsTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private fun testQueue() = (0..2).map { i ->
+        val track = Track(uid = "uid$i", albumId = 1, index = i, title = "歌曲$i", startMs = 0, endMs = 1000)
+        QueueEntry(track, 1, "测试专辑", "歌手", "", albumDurationMs = 3000, groupId = if (i < 2) "group" else null)
+    }
+
+    @Test
+    fun editorExposesOnlyAlbumAndStandaloneHandles() {
+        val queue = testQueue()
+        var result = queue
+        compose.setContent { MaterialTheme { EditableTracks(queue, { result = it }) } }
+        compose.onNodeWithText("歌曲1").assertDoesNotExist()
+        compose.onNodeWithText("测试专辑").performClick()
+        compose.onNodeWithText("歌曲1").assertIsDisplayed()
+        val handles = compose.onAllNodesWithContentDescription("长按拖动排序", useUnmergedTree = true)
+        handles.assertCountEquals(2)
+        compose.onAllNodesWithContentDescription("移除散曲").assertCountEquals(1)
+        compose.onNodeWithText("测试专辑").performClick()
+        val distance = handles[1].fetchSemanticsNode().boundsInRoot.top - handles[0].fetchSemanticsNode().boundsInRoot.top
+        handles[0].performTouchInput {
+            down(center)
+            advanceEventTime(800)
+            moveTo(center + androidx.compose.ui.geometry.Offset(0f, distance))
+            up()
+        }
+        compose.runOnIdle { assertEquals(listOf("uid2", "uid0", "uid1"), result.map { it.track.uid }) }
+    }
+
     @Test
     fun collapsingAlbumKeepsOriginalPlaybackIndices() {
-        val queue = (0..2).map { i ->
-            val track = Track(uid = "uid$i", albumId = 1, index = i, title = "歌曲$i", startMs = 0, endMs = 1000)
-            QueueEntry(track, 1, "测试专辑", "歌手", "", albumDurationMs = 3000, groupId = if (i < 2) "group" else null)
-        }
+        val queue = testQueue()
         var picked = -1
         compose.setContent {
             MaterialTheme { PlaylistPanel(rememberLazyListState(), queue, 0, false, { picked = it }) }

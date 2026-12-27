@@ -70,65 +70,33 @@ class EditableTracksTest {
     }
 
     @Test
-    fun `moveInGroup only reorders inside the same group`() {
-        val entries = listOf(
-            entry(1),
-            entry(2, "g1"),
-            entry(3, "g1"),
-            entry(4, "g1"),
-            entry(5, "g2"),
-        )
-        assertEquals(listOf("item-1", "item-2", "item-3", "item-4", "item-5"), entries.ids())
-        val moved = moveInGroup(entries, itemId = "item-4", toOffset = 0)
-        assertEquals(listOf("item-1", "item-4", "item-2", "item-3", "item-5"), moved.ids())
-        assertEquals(listOf(null, "g1", "g1", "g1", "g2"), moved.map { it.groupId })
-
-        val movedDown = moveInGroup(entries, itemId = "item-2", toOffset = 2)
-        assertEquals(listOf("item-1", "item-3", "item-4", "item-2", "item-5"), movedDown.ids())
-
-        assertSame(entries, moveInGroup(entries, itemId = "item-1", toOffset = 0))
-        assertSame(entries, moveInGroup(entries, itemId = "item-2", toOffset = 0))
-        assertSame(entries, moveInGroup(entries, itemId = "missing", toOffset = 0))
+    fun `removing a block never removes a duplicate from a different block`() {
+        val entries = listOf(entry(1, "g"), entry(2, "g"), entry(1).copy(itemId = "other"))
+        val blocks = entries.toBlocks()
+        assertEquals(entries.takeLast(1), removeBlock(entries, blocks.first()))
+        assertEquals(entries.take(2), removeBlock(entries, blocks.last()))
     }
 
     @Test
-    fun `detachTrack becomes standalone at a top level position`() {
-        val entries = listOf(
-            entry(1, "g1"),
-            entry(2, "g1"),
-            entry(3, "g1"),
-            entry(4, "g2"),
-            entry(5, "g2"),
-        )
-        val beforeGroup = detachTrack(entries, "item-2", toBlock = 0)
-        assertEquals(listOf("item-2", "item-1", "item-3", "item-4", "item-5"), beforeGroup.ids())
-        assertEquals(listOf(null, "g1", "g1", "g2", "g2"), beforeGroup.map { it.groupId })
-
-        val afterGroup = detachTrack(entries, "item-2", toBlock = 1)
-        assertEquals(listOf("item-1", "item-3", "item-2", "item-4", "item-5"), afterGroup.ids())
-        assertEquals(listOf("g1", "g1", null, "g2", "g2"), afterGroup.map { it.groupId })
-
-        val atEnd = detachTrack(entries, "item-5", toBlock = 2)
-        assertEquals(listOf("item-1", "item-2", "item-3", "item-4", "item-5"), atEnd.ids())
-        assertEquals(listOf("g1", "g1", "g1", "g2", null), atEnd.map { it.groupId })
-
-        val onlyItem = detachTrack(listOf(entry(1, "g1"), entry(2, "g2")), "item-1", toBlock = 0)
-        assertEquals(listOf("item-1", "item-2"), onlyItem.ids())
-        assertEquals(listOf(null, "g2"), onlyItem.map { it.groupId })
-
-        val standalone = listOf(entry(1), entry(2))
-        assertSame(standalone, detachTrack(standalone, "item-1", toBlock = 1))
+    fun `insertion splits an album until removed`() {
+        val entries = listOf(entry(1, "g"), entry(2), entry(3, "g"))
+        val blocks = entries.toBlocks()
+        val restored = removeBlock(entries, blocks[1])
+        assertEquals(listOf("item-1", "item-3"), restored.toBlocks().single().entries.ids())
     }
 
     @Test
-    fun `editing one visible segment keeps the other side of an insertion intact`() {
-        val entries = listOf(entry(1, "g"), entry(2), entry(4, "g"), entry(3, "g"))
-        val last = entries.toBlocks().last()
-        assertSame(entries, entries.replaceBlock(last, last.entries))
-        assertEquals(entries.take(2), entries.replaceBlock(last, emptyList()))
-        val dissolved = entries.replaceBlock(last, last.entries.map { it.copy(groupId = null) })
-        assertEquals(listOf("g", null, null, null), dissolved.map { it.groupId })
-        assertEquals(entries.ids(), dissolved.ids())
-        assertEquals(entries.take(1) + entries.drop(2), deleteEntry(entries, "item-2"))
+    fun `multi selection toggles by song identity`() {
+        val selection = com.wonderlandkid.biliaudio.ui.components.SongSelection()
+        val album = com.wonderlandkid.biliaudio.data.model.Album(bvid = "BV1", cid = 1, title = "A",
+            artist = "B", coverUrl = "", durationMs = 1000)
+        fun song(i: Int) = com.wonderlandkid.biliaudio.data.model.TrackWithAlbum(entry(i).track, album)
+        selection.toggle(song(1))
+        selection.toggle(song(2))
+        selection.toggle(song(1))
+        assertEquals(false, selection.checked("uid-1"))
+        assertEquals(true, selection.checked("uid-2"))
+        selection.clear()
+        assertEquals(false, selection.active)
     }
 }

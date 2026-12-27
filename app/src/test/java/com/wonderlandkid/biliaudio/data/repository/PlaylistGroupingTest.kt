@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.data.repository
 
 import com.wonderlandkid.biliaudio.data.impl.ArchiveBundleCodec
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.completeGroupIds
 import com.wonderlandkid.biliaudio.data.model.BackupPlaylist
 import com.wonderlandkid.biliaudio.data.model.BackupPlaylistEntry
 import com.wonderlandkid.biliaudio.data.model.Track
@@ -30,6 +31,17 @@ class PlaylistGroupingTest {
     fun `align treats missing group ids as ungrouped`() {
         val aligned = alignGroupedSongs(listOf(song("a"), song("b")), emptyList())
         assertEquals(listOf<String?>(null, null), aligned.map { it.groupId })
+    }
+
+    @Test
+    fun `only complete explicit groups survive deduplication and legacy edits`() {
+        val album = listOf(song("a"), song("b"))
+        val group = listOf("g", "g")
+        val singles = listOf(null, null)
+        assertEquals(group, completeGroupIds(album, group, album))
+        assertEquals(singles, completeGroupIds(album, singles, album))
+        assertEquals(singles, completeGroupIds(album.reversed(), group, album))
+        assertEquals(listOf(null), completeGroupIds(album.take(1), group.take(1), album))
     }
 
     @Test

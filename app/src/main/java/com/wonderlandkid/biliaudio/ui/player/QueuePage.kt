@@ -101,8 +101,9 @@ internal fun QueuePage(
                 EditableTracks(
                     entries = state.queue,
                     onChange = { updated -> controller.editQueue(state.queue, updated) },
-                    modifier = Modifier.fillMaxWidth().weight(1f)
-                        .padding(horizontal = BiliLayout.pageHorizontal),
+                    currentIndex = state.currentIndex,
+                    isPlaying = state.isPlaying,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                 )
             } else {
                 PlaylistPanel(

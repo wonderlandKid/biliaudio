@@ -46,6 +46,7 @@ import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.MusicActions
+import com.wonderlandkid.biliaudio.ui.components.SongSelection
 import com.wonderlandkid.biliaudio.ui.components.SectionHeader
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
 import com.wonderlandkid.biliaudio.ui.components.coverModel
@@ -83,7 +84,7 @@ fun ArtistDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var songsExpanded by rememberSaveable(artistName) { mutableStateOf(false) }
-    var actionSong by remember { mutableStateOf<TrackWithAlbum?>(null) }
+    val selection = remember { SongSelection() }
     var actionAlbum by remember { mutableStateOf<Album?>(null) }
 
     BiliDetailScaffold(
@@ -100,22 +101,21 @@ fun ArtistDetailScreen(
                 onAction = onBack,
             )
 
-            else -> ArtistDetailContent(
-                state = state,
-                songsExpanded = songsExpanded,
-                onToggleSongs = { songsExpanded = !songsExpanded },
-                onPlayAlbums = viewModel::playAlbums,
-                onPlayRandom = viewModel::playRandomSongs,
-                onOpenAlbum = onOpenAlbum,
-                onPlaySong = viewModel::playSong,
-                onSongLongClick = { actionAlbum = null; actionSong = it },
-                onAlbumLongClick = { actionSong = null; actionAlbum = it },
-                modifier = Modifier.padding(innerPadding),
-            )
+            else -> Column(Modifier.padding(innerPadding)) {
+                selection.Toolbar()
+                ArtistDetailContent(
+                    state = state,
+                    songsExpanded = songsExpanded,
+                    onToggleSongs = { songsExpanded = !songsExpanded },
+                    onPlayAlbums = viewModel::playAlbums,
+                    onPlayRandom = viewModel::playRandomSongs,
+                    onOpenAlbum = onOpenAlbum,
+                    onPlaySong = viewModel::playSong,
+                    selection = selection,
+                    onAlbumLongClick = { selection.clear(); actionAlbum = it },
+                )
+            }
         }
-    }
-    actionSong?.let { song ->
-        MusicActions(song = song, onDismiss = { actionSong = null })
     }
     actionAlbum?.let { album ->
         MusicActions(album = album, onDismiss = { actionAlbum = null })
@@ -131,7 +131,7 @@ private fun ArtistDetailContent(
     onPlayRandom: () -> Unit,
     onOpenAlbum: (Long) -> Unit,
     onPlaySong: (TrackWithAlbum) -> Unit,
-    onSongLongClick: (TrackWithAlbum) -> Unit,
+    selection: SongSelection,
     onAlbumLongClick: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -194,7 +194,7 @@ private fun ArtistDetailContent(
                         title = song.track.title,
                         subtitle = "${song.album.title} · ${TimeUtils.formatDuration(song.track.durationMs)}",
                         durationMs = null,
-                        onClick = { onPlaySong(song) },
+                        onClick = { if (selection.active) selection.toggle(song) else onPlaySong(song) },
                         isCurrent = song.track.id == state.currentTrackId,
                         isPlaying = state.isPlaying,
                         leading = {
@@ -204,7 +204,8 @@ private fun ArtistDetailContent(
                                 cornerRadius = 12.dp,
                             )
                         },
-                        onLongClick = { onSongLongClick(song) },
+                        onLongClick = { selection.toggle(song) },
+                        selected = selection.checked(song.track.uid),
                     )
                 }
             }

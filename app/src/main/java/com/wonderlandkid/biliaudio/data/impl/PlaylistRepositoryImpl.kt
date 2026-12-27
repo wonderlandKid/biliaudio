@@ -8,6 +8,7 @@ import com.wonderlandkid.biliaudio.data.model.Playlist
 import com.wonderlandkid.biliaudio.data.model.PlaylistWithTracks
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.model.indexWithWholeAlbums
+import com.wonderlandkid.biliaudio.data.model.completeGroupIds
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.GroupedSong
 import com.wonderlandkid.biliaudio.data.repository.PlaylistRepository
@@ -61,7 +62,7 @@ class PlaylistRepositoryImpl(
                     trackCount = tracks.size,
                 ),
                 tracks = tracks,
-                groupIds = groupIds,
+                groupIds = completeGroupIds(tracks, groupIds, songs),
             )
         }
 

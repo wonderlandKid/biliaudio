@@ -300,11 +300,11 @@ class UiArchitectureConsistencyTest {
         assertTrue("队列列表按条目身份使用稳定 key", panel.contains("block.entries[it].itemId"))
         assertTrue("单组队列默认平铺、混合组可折叠", panel.contains("blocks.size > 1") && panel.contains("expanded"))
         val edit = source("player/EditableTracks.kt")
-        assertTrue("共享编辑列表提供拖动与纯编辑逻辑", edit.contains("internal fun EditableTracks(") &&
-            edit.contains("internal fun moveBlock(") && edit.contains("internal fun moveInGroup(") &&
-            edit.contains("internal fun detachTrack("))
-        assertTrue("共享编辑提供删除、恢复曲序与解散", edit.contains("删除整组") &&
-            edit.contains("恢复曲序") && edit.contains("解散分组"))
+        assertTrue("只允许顶层长按拖动和整组移除", edit.contains("awaitLongPressOrCancellation") &&
+            edit.contains("moveBlock(") && edit.contains("removeBlock("))
+        assertFalse("组内曲目只读", edit.contains("moveInGroup") || edit.contains("detachTrack"))
+        assertTrue("编辑和浏览复用专辑头，编辑默认收拢", edit.contains("AlbumHeader(") &&
+            edit.contains("expanded[block.key] == true"))
         assertFalse("切换队列和歌曲均停留在左页", page.contains("goToPage("))
         assertFalse("播放器分页不拦截返回", screen.contains("BackHandler("))
         assertTrue("三页共用外层收起逻辑", layer.contains("BackHandler(enabled = !compact) { onClose() }"))

@@ -3,6 +3,7 @@ package com.wonderlandkid.biliaudio.player
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.model.indexWithWholeAlbums
+import com.wonderlandkid.biliaudio.data.model.completeGroupIds
 import com.wonderlandkid.biliaudio.data.model.wholeAlbumTrack
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.PlaylistRepository
@@ -53,8 +54,10 @@ internal class QueueLoader(private val albums: AlbumRepository, private val play
                 if (kept.isEmpty()) return@withContext null
                 val songs = kept.map { byUid.getValue(it.uid) }
                 if (cursor?.structured != true) return@withContext mixed(key, songs, null, library)
-                val entries = PlaybackMapping.buildQueueEntries(songs).zip(kept) { entry, item ->
-                    entry.copy(itemId = item.id, groupId = item.group, priority = item.priority)
+                val groups = completeGroupIds(songs, kept.map { it.group }, library)
+                val entries = PlaybackMapping.buildQueueEntries(songs).mapIndexed { index, entry ->
+                    val item = kept[index]
+                    entry.copy(itemId = item.id, groupId = groups[index], priority = item.priority)
                 }
                 PlaybackQueue(entries, songs.associate { it.album.id to it.album }, key,
                     key.startsWith("artist:"), cursor.name ?: entries.first().albumTitle, cursor.edited)

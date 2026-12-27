@@ -48,7 +48,7 @@ fun TrackRow(
     title: String,
     subtitle: String?,
     durationMs: Long?,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     index: Int? = null,
     isCurrent: Boolean = false,
@@ -57,19 +57,20 @@ fun TrackRow(
     trailing: (@Composable () -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
+    selected: Boolean? = null,
 ) {
     val titleColor =
         if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .combinedClickable(
+            .then(if (onClick == null) Modifier else Modifier.combinedClickable(
                 role = Role.Button,
-                onClickLabel = "播放曲目",
+                onClickLabel = if (selected == null) "播放曲目" else "切换选择",
                 onLongClickLabel = onLongClickLabel ?: if (onLongClick != null) "更多操作" else null,
                 onLongClick = onLongClick,
                 onClick = onClick,
-            )
+            ))
             .then(
                 if (isCurrent) Modifier.semantics {
                     stateDescription = if (isPlaying) "当前曲目，正在播放" else "当前曲目，已暂停"
@@ -123,7 +124,9 @@ fun TrackRow(
                 )
             }
         }
-        if (trailing != null) {
+        if (selected != null) {
+            androidx.compose.material3.Checkbox(selected, onCheckedChange = null)
+        } else if (trailing != null) {
             trailing()
         } else if (durationMs != null) {
             Text(
@@ -213,6 +216,7 @@ fun SongRow(
     isPlaying: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    selected: Boolean? = null,
 ) {
     TrackRow(
         title = song.track.title,
@@ -223,6 +227,7 @@ fun SongRow(
         isCurrent = isCurrent,
         isPlaying = isPlaying,
         trailing = trailing,
+        selected = selected,
         onLongClick = onLongClick,
         leading = {
             CoverImage(

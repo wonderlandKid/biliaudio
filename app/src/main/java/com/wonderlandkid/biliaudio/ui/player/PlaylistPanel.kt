@@ -97,12 +97,12 @@ internal fun LazyListScope.groupedTracks(
 }
 
 @Composable
-private fun AlbumHeader(
-    album: QueueEntry, subtitle: String, open: Boolean, active: Boolean, playing: Boolean, toggle: () -> Unit,
+internal fun AlbumHeader(
+    album: QueueEntry, subtitle: String, open: Boolean, active: Boolean, playing: Boolean, toggle: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = toggle)
+        Modifier.fillMaxWidth().then(if (toggle != null) Modifier.clickable(onClick = toggle) else Modifier)
             .semantics { stateDescription = if (open) "已展开" else "已收拢" }
             .padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,

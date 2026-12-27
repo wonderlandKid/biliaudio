@@ -59,6 +59,8 @@ import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.SectionHeader
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
+import com.wonderlandkid.biliaudio.ui.components.SongSelection
+import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.layers.CoverGlowBackground
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
@@ -77,7 +79,7 @@ internal fun AlbumDetailContent(
     onOpenSplitEditor: () -> Unit,
     onOpenTrackNameEditor: () -> Unit,
     onOpenCover: () -> Unit,
-    onTrackLongClick: (Track) -> Unit,
+    selection: SongSelection,
     modifier: Modifier = Modifier,
 ) {
     val isMultiPage = tracks.any { it.hasOwnSource }
@@ -137,11 +139,12 @@ internal fun AlbumDetailContent(
                     title = track.title,
                     subtitle = null,
                     durationMs = track.durationMs,
-                    onClick = { onPlayTrack(track.id) },
+                    onClick = { if (selection.active) selection.toggle(TrackWithAlbum(track, album)) else onPlayTrack(track.id) },
                     index = index,
                     isCurrent = track.id == playback.currentTrackId,
                     isPlaying = playback.isPlaying,
-                    onLongClick = { onTrackLongClick(track) },
+                    onLongClick = { selection.toggle(TrackWithAlbum(track, album)) },
+                    selected = selection.checked(track.uid),
                 )
             }
         }

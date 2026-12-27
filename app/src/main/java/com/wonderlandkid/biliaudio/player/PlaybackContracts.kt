@@ -105,6 +105,13 @@ interface PlaybackController {
     fun resumeSession(key: String)
     fun removeSession(key: String)
 
+    /** 确认框打开期间若切换过队列，不执行过期的清理请求。 */
+    fun clearOtherSessions(keep: String) {
+        val snapshot = sessions.value
+        if (snapshot.none { it.active && it.key == keep }) return
+        snapshot.filterNot { it.active }.forEach { removeSession(it.key) }
+    }
+
     val state: StateFlow<PlaybackState>
 
     /** 播放整张专辑（队列 = 该专辑全部分曲）。 */

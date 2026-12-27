@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.isLocal
-import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliActionMenuItem
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
@@ -42,6 +41,7 @@ import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.LoudnessMenuItem
 import com.wonderlandkid.biliaudio.ui.components.MusicActions
+import com.wonderlandkid.biliaudio.ui.components.SongSelection
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
@@ -87,7 +87,7 @@ fun AlbumDetailScreen(
     var showEditInfo by rememberSaveable { mutableStateOf(false) }
     var showLoudness by rememberSaveable { mutableStateOf(false) }
     var showMusicActions by remember { mutableStateOf(false) }
-    var actionSong by remember { mutableStateOf<TrackWithAlbum?>(null) }
+    val selection = remember { SongSelection() }
     if (showLoudness) com.wonderlandkid.biliaudio.ui.settings.LoudnessOverride("album:$albumId") { showLoudness = false }
     // 「换封面」共享组件（相册 / 网易云 / 恢复 B 站）
     var showCoverPicker by remember { mutableStateOf(false) }
@@ -138,7 +138,7 @@ fun AlbumDetailScreen(
                         showEditInfo = true
                     },
                     onAddTo = menuAction {
-                        actionSong = null
+                        selection.clear()
                         showMusicActions = true
                     },
                     onLoudness = menuAction { showLoudness = true },
@@ -174,6 +174,7 @@ fun AlbumDetailScreen(
                 if (state.isCaching) {
                     AlbumCacheProgress(state, onCancel = viewModel::cancelAudioCache)
                 }
+                selection.Toolbar()
                 AlbumDetailContent(
                     album = album,
                     tracks = state.tracks,
@@ -183,12 +184,7 @@ fun AlbumDetailScreen(
                     onOpenSplitEditor = { onOpenSplitEditor(album.id) },
                     onOpenTrackNameEditor = { onOpenTrackNameEditor(album.id) },
                     onOpenCover = { showCoverViewer = true },
-                    onTrackLongClick = { track ->
-                        state.album?.let { album ->
-                            showMusicActions = false
-                            actionSong = TrackWithAlbum(track, album)
-                        }
-                    },
+                    selection = selection,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -211,9 +207,6 @@ fun AlbumDetailScreen(
     val albumForDialog = state.album
     if (showMusicActions && albumForDialog != null) {
         MusicActions(album = albumForDialog, onDismiss = { showMusicActions = false })
-    }
-    actionSong?.let { song ->
-        MusicActions(song = song, onDismiss = { actionSong = null })
     }
     if (showEditInfo && albumForDialog != null) {
         EditAlbumInfoDialog(
@@ -324,7 +317,7 @@ private fun RowScope.AlbumDetailActions(
             onClick = actions.onEditInfo,
         )
         BiliActionMenuItem(
-            label = "添加到队列或歌单",
+            label = "整张专辑加入队列或歌单",
             icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
             enabled = menuEnabled,
             onClick = actions.onAddTo,
