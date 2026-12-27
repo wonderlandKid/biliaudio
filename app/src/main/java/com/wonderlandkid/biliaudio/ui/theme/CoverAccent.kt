@@ -81,6 +81,11 @@ internal fun rememberAlbumCoverAppearance(cover: Any?): CoverAppearance? {
     return appearance
 }
 
+internal suspend fun coverSeed(context: Context, model: Any): Int? {
+    val key = CoverKey(model, (model as? File)?.lastModified() ?: 0L)
+    return cachedCoverAppearance(context, key)?.seed?.toArgb()
+}
+
 private suspend fun cachedCoverAppearance(context: Context, key: CoverKey): CoverAppearance? =
     assetsByCover.get(key) ?: try {
         loadCoverAppearance(context, key)?.also { assetsByCover.put(key, it) }

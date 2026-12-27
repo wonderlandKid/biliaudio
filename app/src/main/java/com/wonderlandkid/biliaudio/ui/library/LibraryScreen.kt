@@ -1,9 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.library
-import androidx.compose.runtime.getValue
-import androidx.compose.foundation.lazy.grid.items as gridItems
 
+import androidx.compose.runtime.getValue
 import com.wonderlandkid.biliaudio.ui.navigation.LocalMiniPlayerContentInset
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,9 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,12 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliContentTabs
 import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
-import com.wonderlandkid.biliaudio.ui.components.AlbumCard
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
@@ -61,7 +55,8 @@ import kotlinx.coroutines.launch
 /**
  * 音乐库页（v0.6.0 改版）：
  * - 三分类 Tab：歌曲 / 专辑 / 艺术家；
- * - 每个分类按「# / A..Z」字母排序（中文按拼音），右侧快速索引栏支持点击/拖动定位；
+ * - 歌曲 / 艺术家按「# / A..Z」字母排序（中文按拼音），右侧快速索引栏支持点击/拖动定位；
+ * - 专辑默认三列标准墙，可切换列表 / 沉浸墙（4~5 列）并按标题、艺术家、最近播放、最近添加、随机、颜色排序；
  *   列表不再渲染字母分隔标题，索引栏下标按「纯条目」计算；
  * - 页头与发现/设置统一用 [BiliPageHeader]；
  * - 搜索时三个 Tab 都按仓库搜索结果展示，并隐藏索引栏。
@@ -93,11 +88,10 @@ fun LibraryScreen(
             onSelectTab = viewModel::selectTab,
             onPlaySong = viewModel::playSong,
             onPlayAll = viewModel::playAllSongs,
-            onOpenAlbum = onOpenAlbum,
             onOpenArtist = onOpenArtist,
             songsListState = songsListState,
-            albumsGridState = albumsGridState,
             artistsListState = artistsListState,
+            albumContent = { AlbumsTab(state, albumsGridState, viewModel, onOpenAlbum) },
         )
     }
 }
@@ -111,11 +105,10 @@ private fun LibraryContent(
     onSelectTab: (LibraryTab) -> Unit,
     onPlaySong: (Int) -> Unit,
     onPlayAll: () -> Unit,
-    onOpenAlbum: (Long) -> Unit,
     onOpenArtist: (String) -> Unit,
     songsListState: LazyListState,
-    albumsGridState: LazyGridState,
     artistsListState: LazyListState,
+    albumContent: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -168,12 +161,7 @@ private fun LibraryContent(
                     listState = songsListState,
                 )
 
-                state.tab == LibraryTab.ALBUMS -> AlbumsTab(
-                    albums = state.albums,
-                    isSearchActive = state.isSearchActive,
-                    onOpenAlbum = onOpenAlbum,
-                    gridState = albumsGridState,
-                )
+                state.tab == LibraryTab.ALBUMS -> albumContent()
 
                 else -> ArtistsTab(
                     artists = state.artists,
@@ -288,56 +276,6 @@ private fun SongsTab(
 }
 
 // ---------------------------------------------------------------------------
-// 专辑 Tab
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun AlbumsTab(
-    albums: List<Album>,
-    isSearchActive: Boolean,
-    onOpenAlbum: (Long) -> Unit,
-    gridState: LazyGridState,
-) {
-    val sections = remember(albums) { LetterIndex.sections(albums) { album -> album.title } }
-
-    Row(modifier = Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            state = gridState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            contentPadding = PaddingValues(
-                start = Spacing.lg,
-                end = Spacing.sm,
-                top = Spacing.md,
-                bottom = Spacing.lg + LocalMiniPlayerContentInset.current,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.lg),
-        ) {
-            sections.forEach { section ->
-                gridItems(
-                    items = section.items,
-                    key = { album -> album.id },
-                    contentType = { "album" },
-                ) { album ->
-                    AlbumCard(
-                        album = album,
-                        onClick = { onOpenAlbum(album.id) },
-                    )
-                }
-            }
-        }
-        if (!isSearchActive) {
-            LibraryIndex(sections, { gridState.firstVisibleItemIndex }) {
-                gridState.animateScrollToItem(it)
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
 // 艺术家 Tab
 // ---------------------------------------------------------------------------
 
@@ -382,7 +320,7 @@ private fun ArtistsTab(
 
 /** 歌曲页多一行播放全部，点击目标与高亮必须使用同一个偏移。 */
 @Composable
-private fun <T> LibraryIndex(
+internal fun <T> LibraryIndex(
     sections: List<LetterSection<T>>,
     firstVisible: () -> Int,
     prefixItems: Int = 0,
