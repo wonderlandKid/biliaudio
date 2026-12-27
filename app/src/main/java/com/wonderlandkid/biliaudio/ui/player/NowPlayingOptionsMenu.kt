@@ -30,6 +30,8 @@ internal fun NowPlayingOptionsMenu(
     onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    var relay by remember(enabled) { mutableStateOf(false) }
+    if (relay) com.wonderlandkid.biliaudio.ui.settings.AlbumRelaySheet { relay = false }
     var details by remember(enabled) { mutableStateOf(false) }
     LaunchedEffect(enabled) {
         if (!enabled) open = false
@@ -56,6 +58,7 @@ internal fun NowPlayingOptionsMenu(
                 text = { Text("本曲响度") },
                 onClick = { open = false; details = true },
             )
+            DropdownMenuItem(text = { Text("专辑接力") }, onClick = { open = false; relay = true })
             if (isLocalAlbum) {
                 PlaybackOption(label = "本地文件", active = true) { open = false }
             } else {

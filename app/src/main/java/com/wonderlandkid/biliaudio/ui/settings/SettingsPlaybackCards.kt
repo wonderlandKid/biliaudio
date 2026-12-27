@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
@@ -71,6 +72,15 @@ internal fun LazyListScope.settingsPlaybackSection(
     }
     item(key = "seek_visualization", contentType = "seek_visualization") {
         SettingsPadded { SeekVisualizationCard() }
+    }
+    item(key = "album_relay", contentType = "album_relay") {
+        val settings by rememberAppContainer().playbackEngine.relay.settings.collectAsStateWithLifecycle()
+        var open by remember { mutableStateOf(false) }
+        SettingsPadded {
+            SettingsNavigationCard(icon = Icons.AutoMirrored.Rounded.QueueMusic, title = "专辑接力",
+                subtitle = settings.mode.label, onClick = { open = true })
+        }
+        if (open) AlbumRelaySheet { open = false }
     }
 }
 

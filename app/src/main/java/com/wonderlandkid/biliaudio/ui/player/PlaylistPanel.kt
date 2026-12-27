@@ -20,6 +20,7 @@ internal fun PlaylistPanel(
     isPlaying: Boolean,
     onSelectQueueIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     if (queue.isEmpty()) {
         Text(
@@ -52,5 +53,6 @@ internal fun PlaylistPanel(
                 isPlaying = isPlaying,
             )
         }
+        if (footer != null) item(key = "album_relay", contentType = "relay") { footer() }
     }
 }

@@ -18,6 +18,9 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wonderlandkid.biliaudio.player.RelayMode
+import com.wonderlandkid.biliaudio.ui.rememberAppContainer
+import com.wonderlandkid.biliaudio.util.TimeUtils
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.player.QueueSummary
@@ -71,7 +74,7 @@ internal fun QueuePage(
                 if (live.queueKey == current.key && state.queueKey == current.key &&
                     live.queue.getOrNull(index)?.track?.uid == state.queue.getOrNull(index)?.track?.uid
                 ) controller.jumpToQueueIndex(index)
-            })
+            }, footer = { RelayPreview() })
         }
     }
     sessions.firstOrNull { it.key == removing }?.let { item ->
@@ -110,6 +113,28 @@ private fun SessionCover(item: QueueSummary, onSelect: () -> Unit, onRemove: () 
             Surface(Modifier.align(Alignment.BottomEnd), shape = MaterialTheme.shapes.small,
                 color = colors.surfaceContainerHigh) {
                 Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.size(20.dp).padding(2.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RelayPreview() {
+    val relay = rememberAppContainer().playbackEngine.relay
+    val next by relay.next.collectAsStateWithLifecycle()
+    val options by relay.settings.collectAsStateWithLifecycle()
+    val album = next ?: return
+    Column(Modifier.padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.md)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("接下来播放", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (options.mode != RelayMode.OFF) TextButton(onClick = relay::change) { Text("更换") }
+            TextButton(onClick = relay::cancel) { Text("取消接力") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            CoverImage(album.coverModel(), Modifier.size(56.dp), cornerRadius = BiliLayout.listCoverCorner)
+            Column(Modifier.weight(1f)) {
+                Text(album.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${album.artist} · ${TimeUtils.formatHumanDuration(album.durationMs)}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

@@ -156,7 +156,9 @@ class AppContainer(context: Context) {
         com.wonderlandkid.biliaudio.player.loudness.Normalization(appContext, appScope, albumRepository, seekVisualization)
     }
 
-    /** 进程内唯一播放引擎（持有 ExoPlayer），懒加载避免启动即初始化音频栈。 */
+    val discovery = com.wonderlandkid.biliaudio.player.AlbumDiscovery(appContext, albumRepository, playbackStatsRepository, audioCacheRepository)
+
+    /** 进程内唯一播放引擎，懒加载避免启动即初始化音频栈。 */
     internal val playbackEngine: PlaybackEngine by lazy {
         PlaybackEngine(
             playlistRepository = playlistRepository,
@@ -166,6 +168,7 @@ class AppContainer(context: Context) {
             streamResolver = streamResolver,
             audioCacheRepository = audioCacheRepository,
             statsRepository = playbackStatsRepository,
+            discovery = discovery,
             normalization = normalization,
             preferOnlinePlayback = { com.wonderlandkid.biliaudio.player.PlaybackSourcePreference.isOnlineFirst(appContext) },
         )

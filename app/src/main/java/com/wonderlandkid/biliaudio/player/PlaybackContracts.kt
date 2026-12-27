@@ -105,6 +105,7 @@ interface PlaybackController {
 
     /** 播放整张专辑（队列 = 该专辑全部分曲）。 */
     fun playAlbum(albumId: Long, startTrackIndex: Int = 0)
+    fun enqueueNextAlbum(albumId: Long, result: (Boolean) -> Unit) = result(false)
 
     /** 播放专辑内某一首（队列 = 该专辑，定位到该曲）。 */
     fun playTrack(albumId: Long, trackId: Long)

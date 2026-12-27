@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** 音频来源（专辑或分 P）在解析线程与主线程之间共享的可变状态。 */
 internal class AudioSource(val album: Album, val localTrackUid: String? = null) {
     val refresh = AtomicBoolean()
+    @Volatile var offlineOnly = false
     @Volatile var requested: PlaybackAudioSource? = null
     @Volatile var retrySource: PlaybackAudioSource? = null
     @Volatile var opened: PlaybackAudioSource? = null
