@@ -80,6 +80,8 @@ class UiArchitectureConsistencyTest {
     fun `home sections use shared templates`() {
         // v0.31.1：回退发现页大胆版式，恢复严格 Material 3 标准页头 + 区块/行模板
         val home = source("home/HomeScreen.kt")
+        assertTrue("音乐库已有专辑时仍保留导入入口", home.contains("HomeHeader(onOpenImport)") &&
+            home.substringAfter("private fun HomeHeader(").substringBefore("\n}").contains("onClick = onImport"))
         assertTrue("发现页页头必须使用 BiliPageHeader", home.contains("BiliPageHeader("))
         assertTrue("发现页区块必须使用 BiliSection", home.contains("BiliSection("))
         assertTrue("发现页专辑行必须使用 BiliAlbumRow", home.contains("BiliAlbumRow("))
