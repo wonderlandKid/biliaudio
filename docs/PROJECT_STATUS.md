@@ -1,11 +1,11 @@
-# 项目现状与交接（v0.115.0）
+# 项目现状与交接（v0.115.1）
 
-> 最后更新：2026-12-27 · 本地版本 v0.115.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-27 · 开发版本 v0.115.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
 
-v0.115.0 在本地分支 `codex/album-discovery` 验收。新增[专辑墙、今日推荐与接力](ALBUM_DISCOVERY.md)。Room、分享与备份格式不变。
+v0.115.1 本地版见 [专辑浏览与歌手整辑播放](ALBUM_DISCOVERY.md)。
 
 v0.114.11 合入第四轮精简，修复 ZIP 在校验前打开并截断目标文件的问题。
 

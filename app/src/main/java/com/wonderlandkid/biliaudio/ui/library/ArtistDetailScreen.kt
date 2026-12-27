@@ -99,6 +99,7 @@ fun ArtistDetailScreen(
                 state = state,
                 songsExpanded = songsExpanded,
                 onToggleSongs = { songsExpanded = !songsExpanded },
+                onPlayAlbums = viewModel::playAlbums,
                 onPlayRandom = viewModel::playRandomSongs,
                 onOpenAlbum = onOpenAlbum,
                 onPlaySong = viewModel::playSong,
@@ -110,6 +111,7 @@ fun ArtistDetailScreen(
 
 @Composable
 private fun ArtistDetailContent(
+    onPlayAlbums: () -> Unit,
     state: ArtistDetailUiState,
     songsExpanded: Boolean,
     onToggleSongs: () -> Unit,
@@ -125,7 +127,7 @@ private fun ArtistDetailContent(
     ) {
         item(key = "hero") { ArtistHero(state = state) }
         item(key = "albumsHeader") {
-            SectionHeader(title = "专辑", subtitle = "${state.albums.size} 张")
+            SectionHeader(title = "专辑", subtitle = "${state.albums.size} 张", actionLabel = "播放全部专辑", onAction = onPlayAlbums)
         }
         items(
             items = albumRows,

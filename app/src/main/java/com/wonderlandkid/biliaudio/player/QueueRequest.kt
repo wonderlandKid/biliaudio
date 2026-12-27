@@ -5,6 +5,8 @@ import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 /** 输入只描述用户选了什么。加载期间可改变播放意图，因此在提交前才计算是否续记统计。 */
 internal sealed class QueueRequest(val key: String) {
     class Album(val id: Long, val index: Int = 0, val trackId: Long? = null) : QueueRequest("album:$id")
+    class Discography(name: String, val albums: List<com.wonderlandkid.biliaudio.data.model.Album>) :
+        QueueRequest("discography:$name")
     class Songs(key: String, val songs: List<TrackWithAlbum>, val index: Int) : QueueRequest(key)
     class Resume(val saved: Bookmark, val selectedUid: String? = null) : QueueRequest(saved.key)
 
@@ -16,6 +18,7 @@ internal sealed class QueueRequest(val key: String) {
             return at(index)
         }
         return when (this) {
+            is Discography -> at(0)
             is Songs -> at(index)
             is Album -> if (trackId == null) at(index)
                 else selected(queue.entries.indexOfFirst { it.track.id == trackId })

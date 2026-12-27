@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.115.0**（专辑墙、今日推荐与专辑接力，本地验收）
+- **版本：v0.115.1**（专辑墙与歌手整辑播放）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**495 个**（v0.115.0；含 18 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
+- 单元测试：**487 个**（v0.115.1；含 18 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.115.0: 495 个，检查点单测由审查方执行）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.115.1: 487 个，检查点单测由审查方执行）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -69,12 +69,12 @@ scripts/release.sh --dry-run      # 只打印命令
    单曲不设独立实体，直接继承专辑艺术家；[播放队列](docs/QUEUE_SESSIONS.md)按来源保留最多十组独立进度；追求「点一下就能听」的轻量体验。
    **普通内容列表（v0.109.1）**：行直接落在页面底色上，不逐行套卡片背景；折叠分组用缩进/箭头表达层级，
    保留选中反馈、操作与 ≥48dp 触控范围；设置卡、汇总卡、表单/导入预览卡和分曲编辑行保留卡片。
-4. **信息架构（v0.31.0）**：音乐库提供搜索与专辑墙；发现页不放搜索栏，四个预览区块按
-   今日推荐（最多三张）→ 最近播放 → 听歌统计 → 我的歌单排列（详情从右上角进入；最近播放详情 10 张）；
+4. **信息架构（v0.31.0）**：音乐库只做搜索；发现页不放搜索栏，四个 4 条预览区块按
+   最近播放 → 听歌统计 → 我的歌单 → 随机专辑排列（详情从右上角进入；最近播放详情 10 张）；
    听歌统计预览卡与详情页均支持左右滑动切换专辑时长/歌曲次数，预览选择持久化到
    `AppSettings.homeStatsMode`；保留按钮/Tab 点击、纵向滚动与原持久化行为；
    设置卡片首行用 `BiliGroupHeader` 统一图标/标题/副标题；缓存管理属于设备维护，放设置。
-   设置首页（v0.109.3）分区顺序：页头/账号 → 播放（音质、在线播放优先、响度管理、播放进度条、专辑接力）→
+   设置首页（v0.109.3）分区顺序：页头/账号 → 播放（音质、在线播放优先、响度管理、播放进度条）→
    桌面歌词（API 26+ 独立分区，保留开启后的位置选项）→ 外观（深色模式）→ 存储（缓存管理、歌词管理）→
    备份与恢复（音乐库备份、歌单与听歌统计备份同区）→ 诊断与维护；每项保留/补齐稳定 key 与 contentType，
    页头/账号静止，仅首屏顶部播放区按 0..3 轻微错峰，其余直接显示且滚动返回不重播。歌单用 Room v4 的 playlists/playlist_entries
@@ -222,7 +222,7 @@ scripts/release.sh --dry-run      # 只打印命令
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | 当前版本、功能矩阵、验证状态、待办、交接说明 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 关键设计决策与原因（虚拟歌曲、队列语义、归档格式、缓存/歌词等） |
 | [docs/DEBUGGING.md](docs/DEBUGGING.md) | 诊断日志、常见故障排查（转圈、导入、Studio、网络） |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.115.0 版本记录 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | v0.1.0 → v0.114.11 版本记录 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 初版架构设计（含当前状态更新说明） |
 | [docs/API_NOTES.md](docs/API_NOTES.md) | B 站接口实测笔记（wbi、登录、播放流、选流策略） |
 | [docs/LIBRARY_ARCHIVE.md](docs/LIBRARY_ARCHIVE.md) | **归档 v3 格式规范（整库和专辑 ZIP）** |

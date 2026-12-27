@@ -17,9 +17,8 @@ import com.wonderlandkid.biliaudio.data.repository.AuthState
 import com.wonderlandkid.biliaudio.data.repository.PlaybackStatsRepository
 import com.wonderlandkid.biliaudio.data.repository.PlaylistRepository
 import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
-import com.wonderlandkid.biliaudio.player.AlbumDiscovery
-import com.wonderlandkid.biliaudio.player.AlbumPick
-import com.wonderlandkid.biliaudio.player.PlaybackController
+import kotlin.random.Random
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -27,12 +26,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * 发现页 UI 状态。
+ *
+ * 结构：头图 + 未登录提示 + 四个“只露前四”的听歌区块：
+ * 随机专辑 / 我的歌单 / 听歌统计 / 最近播放。
+ */
 @Immutable
 data class HomeUiState(
     val isLoading: Boolean = true,
-    val recommendations: List<AlbumPick> = emptyList(),
+    /** 随机专辑（最多 4 张） */
+    val randomAlbums: List<Album> = emptyList(),
     /** 我的歌单预览（最多 4 个） */
     val playlists: List<Playlist> = emptyList(),
     val playlistCount: Int = 0,
@@ -55,9 +62,19 @@ class HomeViewModel(
     playlistRepository: PlaylistRepository,
     statsRepository: PlaybackStatsRepository,
     private val settingsRepository: SettingsRepository,
-    private val discovery: AlbumDiscovery,
-    private val playback: PlaybackController,
 ) : ViewModel() {
+
+    private val shuffleTick = MutableStateFlow(0)
+
+    /** 每次换一批或专辑列表变化时，用稳定随机序抽样 4 张。 */
+    private val randomAlbumsFlow = combine(albumRepository.albums, shuffleTick) { albums, tick ->
+        if (albums.size <= HOME_SECTION_LIMIT) {
+            albums
+        } else {
+            val seed = tick.toLong() * 1_000_003L + albums.size.toLong() * 31L
+            albums.shuffled(Random(seed)).take(HOME_SECTION_LIMIT)
+        }
+    }
 
     private val statsAlbumsFlow = combine(
         statsRepository.observeAlbumListening(HOME_SECTION_LIMIT),
@@ -84,13 +101,13 @@ class HomeViewModel(
     val uiState: StateFlow<HomeUiState> = run {
         val baseFlow = combine(
             albumRepository.recentAlbums,
-            discovery.daily,
+            randomAlbumsFlow,
             authRepository.authState,
             playlistRepository.playlists,
-        ) { recentAlbums, recommendations, authState, playlists ->
+        ) { recentAlbums, randomAlbums, authState, playlists ->
             HomeUiState(
                 recentAlbums = recentAlbums.take(HOME_SECTION_LIMIT),
-                recommendations = recommendations,
+                randomAlbums = randomAlbums,
                 playlistCount = playlists.size,
                 isLoggedIn = authState is AuthState.LoggedIn,
                 playlists = playlists.take(HOME_SECTION_LIMIT),
@@ -125,8 +142,10 @@ class HomeViewModel(
             )
     }
 
-    fun refreshPicks() = discovery.refresh()
-    fun playPick(albumId: Long) = playback.playAlbum(albumId)
+    /** 随机专辑：换一批。 */
+    fun shuffleRandomAlbums() {
+        shuffleTick.update { it + 1 }
+    }
 
     /** 发现页听歌统计预览：切换专辑时长 / 歌曲次数，并持久化。 */
     fun setHomeStatsMode(mode: HomeStatsMode) {

@@ -212,6 +212,8 @@ internal abstract class LyricsSessionFixture {
 
         override fun playAlbum(albumId: Long, startTrackIndex: Int) = Unit
         override fun playTrack(albumId: Long, trackId: Long) = Unit
+        override fun playArtistAlbums(name: String, albums: List<com.wonderlandkid.biliaudio.data.model.Album>) = Unit
+        override fun moveAlbum(expected: List<com.wonderlandkid.biliaudio.player.QueueEntry>, albumId: Long, direction: Int) = Unit
         override fun playSongs(songs: List<TrackWithAlbum>, startIndex: Int) = Unit
         override fun updateQueuedAlbumInfo(albumId: Long, title: String, artist: String) = Unit
         override fun switchAudioSource(source: PlaybackAudioSource) = Unit

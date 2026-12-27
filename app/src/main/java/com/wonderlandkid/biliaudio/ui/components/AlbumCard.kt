@@ -1,6 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.components
 
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -26,17 +26,14 @@ fun AlbumCard(
     album: Album,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
     coverOnly: Boolean = false,
 ) {
     Column(
         modifier = modifier
-            .combinedClickable(
+            .clickable(
                 onClickLabel = "打开专辑",
-                onLongClickLabel = if (onLongClick != null) "专辑操作" else null,
-                onLongClick = onLongClick,
                 onClick = onClick,
             )
             .then(if (coverOnly) Modifier.semantics { contentDescription = "${album.title}，${album.artist}" }

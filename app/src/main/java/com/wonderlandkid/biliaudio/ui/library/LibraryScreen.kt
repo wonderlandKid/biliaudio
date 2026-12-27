@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
  * 音乐库页（v0.6.0 改版）：
  * - 三分类 Tab：歌曲 / 专辑 / 艺术家；
  * - 歌曲 / 艺术家按「# / A..Z」字母排序（中文按拼音），右侧快速索引栏支持点击/拖动定位；
- * - 专辑默认三列标准墙，可切换列表 / 沉浸墙（4~5 列）并按标题、艺术家、最近播放、最近添加、随机、颜色排序；
+ * - 专辑按标题拼音排列，双指缩放切换三至五列；
  *   列表不再渲染字母分隔标题，索引栏下标按「纯条目」计算；
  * - 页头与发现/设置统一用 [BiliPageHeader]；
  * - 搜索时三个 Tab 都按仓库搜索结果展示，并隐藏索引栏。
@@ -91,7 +91,7 @@ fun LibraryScreen(
             onOpenArtist = onOpenArtist,
             songsListState = songsListState,
             artistsListState = artistsListState,
-            albumContent = { AlbumsTab(state, albumsGridState, viewModel, onOpenAlbum) },
+            albumContent = { AlbumsTab(state, albumsGridState, onOpenAlbum) },
         )
     }
 }

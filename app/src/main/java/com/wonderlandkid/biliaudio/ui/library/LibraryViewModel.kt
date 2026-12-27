@@ -8,8 +8,6 @@ import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.highlights
-import com.wonderlandkid.biliaudio.player.relayOrigin
-import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -18,7 +16,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -62,21 +59,12 @@ data class LibraryUiState(
     val artists: List<ArtistEntry> = emptyList(),
     /** 当前播放歌曲 id（用于列表高亮） */
     val currentTrackId: Long? = null,
-    /** 当前播放专辑 id（用于专辑墙高亮） */
     val currentAlbumId: Long? = null,
     val isPlaying: Boolean = false,
-    /** 当前专辑队列的专辑 id；非专辑队列为 null（仅此时允许指定下一张接力） */
-    val albumQueueId: Long? = null,
-    /** 存在未播完书签、可以继续的专辑 id */
-    val resumableAlbumIds: Set<Long> = emptySet(),
     val errorMessage: String? = null,
 ) {
     val isSearchActive: Boolean get() = query.isNotBlank()
 
-    fun canResumeAlbum(albumId: Long): Boolean = albumId in resumableAlbumIds
-
-    fun canEnqueueNextAlbum(albumId: Long): Boolean =
-        albumQueueId != null && albumQueueId != albumId
 }
 
 /**
@@ -161,27 +149,12 @@ class LibraryViewModel(
     /** 播放状态 → 列表高亮（每 250ms 的位置 tick 被 distinctUntilChanged 过滤掉）。 */
     private val playbackHighlight = playbackController.state.highlights()
 
-    private data class AlbumMenuState(
-        val albumQueueId: Long?,
-        val resumableAlbumIds: Set<Long>,
-    )
-
-    private val albumMenuState: Flow<AlbumMenuState> = combine(
-        playbackController.state.map { it.relayOrigin() }.distinctUntilChanged(),
-        playbackController.sessions.map { sessions ->
-            sessions.filter { it.isAlbum && !it.completed }.map { it.entry.albumId }.toSet()
-        }.distinctUntilChanged(),
-    ) { queueAlbumId, resumableAlbumIds ->
-        AlbumMenuState(queueAlbumId, resumableAlbumIds)
-    }
-
     val uiState: StateFlow<LibraryUiState> = combine(
         queryFlow,
         tabFlow,
         libraryData,
         playbackHighlight,
-        albumMenuState,
-    ) { query, tab, data, highlight, menu ->
+    ) { query, tab, data, highlight ->
         LibraryUiState(
             query = query,
             tab = tab,
@@ -192,8 +165,6 @@ class LibraryViewModel(
             currentTrackId = highlight.trackId,
             currentAlbumId = highlight.albumId,
             isPlaying = highlight.isPlaying,
-            albumQueueId = menu.albumQueueId,
-            resumableAlbumIds = menu.resumableAlbumIds,
             errorMessage = data?.errorMessage,
         )
     }.stateIn(
@@ -238,28 +209,6 @@ class LibraryViewModel(
         }
     }
 
-    /** 专辑长按菜单：从头播放整张专辑。 */
-    fun playAlbum(albumId: Long) {
-        Diag.log("Library", "play album=$albumId")
-        playbackController.playAlbum(albumId)
-    }
-
-    /** 专辑长按菜单：继续该专辑未播完的书签进度。 */
-    fun resumeAlbum(albumId: Long) {
-        if (uiState.value.canResumeAlbum(albumId)) {
-            Diag.log("Library", "resume album=$albumId")
-            playbackController.resumeSession("$ALBUM_QUEUE_PREFIX$albumId")
-        }
-    }
-
-    /** 专辑长按菜单：指定下一张接力（仅当前专辑队列且目标不同）。 */
-    fun enqueueNextAlbum(albumId: Long, result: (Boolean) -> Unit) {
-        if (uiState.value.canEnqueueNextAlbum(albumId)) {
-            Diag.log("Library", "enqueue next album=$albumId")
-            playbackController.enqueueNextAlbum(albumId, result)
-        }
-    }
-
     /**
      * 从专辑聚合艺术家：
      * - 艺术家名去空白，空 → [UNKNOWN_ARTIST]；
@@ -286,7 +235,6 @@ class LibraryViewModel(
     }
 
     private companion object {
-        const val ALBUM_QUEUE_PREFIX = "album:"
         const val SEARCH_DEBOUNCE_MS = 280L
         const val STOP_TIMEOUT_MS = 5_000L
     }

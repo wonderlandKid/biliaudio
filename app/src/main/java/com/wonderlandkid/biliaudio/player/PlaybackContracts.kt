@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.player
 
 import androidx.compose.runtime.Immutable
+import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,7 @@ data class QueueEntry(
     val coverLocalPath: String? = null,
     val albumDurationMs: Long,
     val isLocalAlbum: Boolean = false,
+    val completeAlbumSize: Int = 0,
 ) {
     val durationMs: Long get() = track.durationMs
 }
@@ -105,13 +107,15 @@ interface PlaybackController {
 
     /** 播放整张专辑（队列 = 该专辑全部分曲）。 */
     fun playAlbum(albumId: Long, startTrackIndex: Int = 0)
-    fun enqueueNextAlbum(albumId: Long, result: (Boolean) -> Unit) = result(false)
 
     /** 播放专辑内某一首（队列 = 该专辑，定位到该曲）。 */
     fun playTrack(albumId: Long, trackId: Long)
 
     /** 播放任意歌曲列表（如搜索结果），跨专辑时会逐张解析。 */
     fun playSongs(songs: List<TrackWithAlbum>, startIndex: Int)
+
+    fun playArtistAlbums(name: String, albums: List<Album>)
+    fun moveAlbum(expected: List<QueueEntry>, albumId: Long, direction: Int)
 
     fun playPlaylist(playlistId: Long, songs: List<TrackWithAlbum>, startIndex: Int) = playSongs(songs, startIndex)
 

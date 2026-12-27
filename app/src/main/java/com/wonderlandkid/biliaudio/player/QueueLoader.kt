@@ -11,6 +11,11 @@ import kotlinx.coroutines.withContext
 
 internal class QueueLoader(private val albums: AlbumRepository, private val playlists: PlaylistRepository) {
     suspend fun load(request: QueueRequest): PlaybackQueue? = when (request) {
+        is QueueRequest.Discography -> withContext(Dispatchers.IO) {
+            val library = albums.songs.first().groupBy { it.album.id }
+            val songs = request.albums.flatMap { library[it.id] ?: listOf(TrackWithAlbum(it.wholeAlbumTrack(), it)) }
+            mixed(request.key, songs, null, songs)
+        }
         is QueueRequest.Resume -> resolve(request.key, request.saved.order)
         is QueueRequest.Album -> resolve(request.key, emptyList()) ?: error("专辑不存在或已被删除")
         is QueueRequest.Songs -> withContext(Dispatchers.IO) {
@@ -35,14 +40,31 @@ internal class QueueLoader(private val albums: AlbumRepository, private val play
                 list?.takeIf { it.tracks.isNotEmpty() }?.let { mixed(key, it.tracks, it.playlist.name) }
             }
             else -> {
-                val byUid = albums.songs.first().associateBy { it.track.uid }
-                order.mapNotNull(byUid::get).takeIf { it.isNotEmpty() }?.let { mixed(key, it, null) }
+                val library = albums.songs.first()
+                val byUid = library.associateBy { it.track.uid }.toMutableMap()
+                if (key.isDiscography()) {
+                    val tracks = library.mapTo(hashSetOf()) { it.album.id }
+                    for (album in albums.albums.first()) if (album.id !in tracks) {
+                        val track = album.wholeAlbumTrack()
+                        byUid[track.uid] = TrackWithAlbum(track, album)
+                    }
+                }
+                order.mapNotNull(byUid::get).takeIf { it.isNotEmpty() }?.let { mixed(key, it, null, library) }
             }
         }
     }
 
-    private fun mixed(key: String, songs: List<TrackWithAlbum>, name: String?) = PlaybackQueue(
-        PlaybackMapping.buildQueueEntries(songs), songs.associate { it.album.id to it.album },
-        key, key.startsWith("artist:"), name ?: key.substringAfter("artist:", "音乐库"),
-    )
+    private suspend fun mixed(
+        key: String, songs: List<TrackWithAlbum>, name: String?,
+        library: List<TrackWithAlbum>? = null,
+    ): PlaybackQueue {
+        val entries = PlaybackMapping.buildQueueEntries(songs)
+        return PlaybackQueue(
+            markCompleteAlbums(entries, library ?: albums.songs.first()), songs.associate { it.album.id to it.album },
+            key, key.startsWith("artist:"), name ?: when {
+                key.isDiscography() -> key.substringAfter(':') + " · 全部专辑"
+                else -> key.substringAfter("artist:", "音乐库")
+            },
+        )
+    }
 }

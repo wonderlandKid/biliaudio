@@ -22,6 +22,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder
 import com.wonderlandkid.biliaudio.data.impl.LocalAudioIndex
+import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
@@ -60,7 +61,6 @@ class PlaybackEngine internal constructor(
     private val statsRepository: PlaybackStatsRepository,
     private val preferOnlinePlayback: () -> Boolean = { false },
     private val normalization: Normalization?,
-    discovery: AlbumDiscovery = AlbumDiscovery(context, albumRepository, statsRepository, audioCacheRepository),
     sessionDatabase: QueueDatabase? = null,
     private val startService: (Context) -> Unit = { PlaybackService.ensureStarted(it) },
 ) : PlaybackController {
@@ -77,12 +77,6 @@ class PlaybackEngine internal constructor(
     private val loader = QueueLoader(albumRepository, playlistRepository)
     private val history = QueueSessions(appContext, scope, loader, sessionDatabase)
     override val sessions = history.sessions
-    internal val relay = AlbumRelay(context, scope, discovery, loader, sessions) { target, offline ->
-        startQueue(QueuePlan(target, QueueTarget(0, 0)), autoPlay = true, relayOffline = offline)
-    }
-
-    override fun enqueueNextAlbum(albumId: Long, result: (Boolean) -> Unit) = relay.enqueue(albumId, result)
-
     private var shuffleSeed = kotlin.random.Random.nextLong()
     private var replacing = false
     /** 已恢复但尚未真正 prepare 的会话；用户播放/跳转/seek 时才解析音频流。 */
@@ -137,7 +131,6 @@ class PlaybackEngine internal constructor(
                     // toMediaItem 把 mediaId 写入 customCacheKey，Media3 会把它传给 DataSpec.key。
                     val override = itemAudioOverride?.takeIf { it.mediaId == dataSpec.key }
                     val preferred = when {
-                        source.offlineOnly -> PlaybackAudioSource.LOCAL
                         override?.forceOnline == true -> PlaybackAudioSource.ONLINE
                         else -> source.retrySource ?: source.requested
                             ?: if (preferOnlinePlayback()) PlaybackAudioSource.ONLINE else PlaybackAudioSource.LOCAL
@@ -151,7 +144,6 @@ class PlaybackEngine internal constructor(
                             return dataSpec.withUri(Uri.fromFile(File(cached.filePath)))
                         }
                     }
-                    if (source.offlineOnly) throw IOException("接力缓存已不可用")
                     val stream = runBlocking {
                         streamResolver.resolve(
                             source.album,
@@ -264,6 +256,35 @@ class PlaybackEngine internal constructor(
     override fun playSongs(songs: List<TrackWithAlbum>, startIndex: Int) =
         prepare(QueueRequest.Songs("library", songs, startIndex))
 
+    override fun playArtistAlbums(name: String, albums: List<Album>) {
+        if (albums.isNotEmpty()) prepare(QueueRequest.Discography(name, albums))
+    }
+
+    override fun moveAlbum(expected: List<QueueEntry>, albumId: Long, direction: Int) {
+        if (!queue.contextKey.isDiscography() || queue.entries != expected || preparation.pending != null ||
+            beforePreview != null || replacing || history.active != queue.contextKey) return
+        val move = albumMove(expected, albumId, direction) ?: return
+        val uid = _state.value.currentTrack?.uid ?: return
+        val entries = move.applyTo(expected)
+        val index = entries.indexOfFirst { it.track.uid == uid }
+        if (index < 0) return
+        val completed = history.isCompleted(queue.contextKey)
+        replacing = true
+        try {
+            if (!pendingRestore) {
+                player.moveMediaItems(move.start, move.end, move.destination)
+                applyQueueShuffleOrder(entries.size)
+            }
+            queue = queue.copy(entries = entries)
+            _state.update { it.copy(queue = entries, currentIndex = index) }
+        } finally {
+            replacing = false
+        }
+        history.stage(queue, _state.value, shuffleSeed, completed)
+        persistSession()
+        Diag.log(TAG, "move album=$albumId direction=$direction index=$index")
+    }
+
     override fun playShuffledSongs(songs: List<TrackWithAlbum>, startIndex: Int) {
         val artist = songs.firstOrNull()?.album?.artist?.trim().orEmpty().ifBlank { "未知艺术家" }
         prepare(QueueRequest.Songs("artist:$artist", songs, startIndex))
@@ -289,7 +310,6 @@ class PlaybackEngine internal constructor(
     }
 
     override fun play() {
-        relay.interrupt()
         if (switching != null) return setPendingIntent(true)
         if (pendingRestore) {
             resumeRestoredSession()
@@ -318,7 +338,6 @@ class PlaybackEngine internal constructor(
     }
 
     override fun pause() {
-        relay.interrupt()
         setPendingIntent(false)
         if (pendingRestore) return
         if (fader.pauseRequested) return
@@ -335,7 +354,6 @@ class PlaybackEngine internal constructor(
     }
 
     internal fun pauseImmediately() {
-        relay.interrupt()
         setPendingIntent(false)
         fader.reset()
         player.pause()
@@ -438,7 +456,6 @@ class PlaybackEngine internal constructor(
         pendingRestore = old.pending
         _state.value = old.state.copy(isLoading = false)
         beforePreview = null
-        relay.reset(state.value.relayOrigin())
     }
 
     private fun restorePlaybackMode(state: PlaybackState) {
@@ -469,7 +486,6 @@ class PlaybackEngine internal constructor(
     }
 
     override fun switchAudioSource(source: PlaybackAudioSource) {
-        relay.interrupt()
         if (pendingRestore) {
             resumeRestoredSession(autoPlay = false) { switchAudioSource(source) }
             return
@@ -490,7 +506,6 @@ class PlaybackEngine internal constructor(
         if (fader.pauseRequested) pauseImmediately()
         val wasPlaying = player.playWhenReady
         resetSourceRecovery()
-        audio.offlineOnly = false
         audio.requested = source
         audio.retrySource = null
         audio.opened = null
@@ -534,14 +549,12 @@ class PlaybackEngine internal constructor(
     }
     // ------------------------------------------------------------------ 队列准备
     private fun cancelPreparation() {
-        relay.interrupt()
         preparation.cancel()
         _state.update { it.copy(preparingKey = null) }
     }
 
     /** 仍可见的旧队列收到点歌或定位操作时，以这次操作为准。 */
     private fun keepCurrentQueue() {
-        relay.interrupt()
         if (switching == null) return
         cancelPreparation()
         _state.update { it.copy(isLoading = player.playbackState == Player.STATE_BUFFERING,
@@ -565,7 +578,6 @@ class PlaybackEngine internal constructor(
     }
 
     private fun prepare(request: QueueRequest, autoPlay: Boolean = true, after: (() -> Unit)? = null) {
-        relay.interrupt()
         Diag.log(TAG, "prepare type=${request.key.substringBefore(':')} play=$autoPlay")
         preparation.submit(request.key, autoPlay, load = {
             history.ready.await()
@@ -584,13 +596,9 @@ class PlaybackEngine internal constructor(
         }
     }
 
-    private fun startQueue(
-        plan: QueuePlan, autoPlay: Boolean, preview: DraftPlayback? = null, relayOffline: Boolean? = null,
-    ) {
-        val resuming = pendingRestore && plan.restoring && queue.contextKey == plan.queue.contextKey
+    private fun startQueue(plan: QueuePlan, autoPlay: Boolean, preview: DraftPlayback? = null) {
         val nextQueue = plan.queue
         val built = queueBuilder.build(nextQueue, ++queueGeneration, preview)
-        if (relayOffline == true) built.sources.values.forEach { it.offlineOnly = true }
         // setMediaItems 会同步回调旧/新媒体状态，提交完成前不能拿它覆盖任一书签。
         if (preview == null && beforePreview == null && !pendingRestore) {
             publishProgress()
@@ -598,11 +606,10 @@ class PlaybackEngine internal constructor(
         }
         replacing = true
         try {
-            installQueue(plan, autoPlay, preview, built, relayOffline != null)
+            installQueue(plan, autoPlay, preview, built)
         } finally {
             replacing = false
         }
-        if (relayOffline == null && !resuming) relay.reset(state.value.relayOrigin())
         if (preview == null) {
             val completed = !autoPlay && history[nextQueue.contextKey]?.cursor?.completed == true
             history.stage(nextQueue, _state.value, shuffleSeed, completed)
@@ -611,7 +618,7 @@ class PlaybackEngine internal constructor(
         }
     }
 
-    private fun installQueue(plan: QueuePlan, autoPlay: Boolean, preview: DraftPlayback?, built: QueueBuild, relayed: Boolean) {
+    private fun installQueue(plan: QueuePlan, autoPlay: Boolean, preview: DraftPlayback?, built: QueueBuild) {
         val (nextQueue, target, restoring) = plan
         val entries = nextQueue.entries
         val items = built.mediaItems
@@ -626,14 +633,15 @@ class PlaybackEngine internal constructor(
             val saved = history[nextQueue.contextKey]?.cursor
             shuffleSeed = saved?.seed ?: kotlin.random.Random.nextLong()
             val mode = saved?.session
-            if (relayed) {
-                player.repeatMode = Player.REPEAT_MODE_OFF
-                player.shuffleModeEnabled = false
-            } else if (mode != null) {
+            if (mode != null) {
                 player.repeatMode = mode.repeatMode.toPlayerRepeatMode()
                 player.shuffleModeEnabled = mode.shuffle
             } else {
                 beforePreview?.let { restorePlaybackMode(it.state) }
+            }
+            if (nextQueue.contextKey.isDiscography() && !restoring) {
+                player.shuffleModeEnabled = false
+                player.repeatMode = Player.REPEAT_MODE_OFF
             }
             beforePreview = null
         }
@@ -707,7 +715,6 @@ class PlaybackEngine internal constructor(
                 restorePlaybackMode(restored)
                 pendingRestore = true
                 _state.value = restored
-                relay.reset(restored.relayOrigin())
                 Diag.log(TAG, "session restored count=${sessions.value.size} index=${target.index}")
             } catch (e: CancellationException) {
                 throw e
@@ -751,7 +758,6 @@ class PlaybackEngine internal constructor(
         queueSources = emptyMap()
         tickets = emptyMap()
         _state.value = PlaybackState()
-        relay.reset(null)
         history.latest?.let { selectSession(it.key, forcePlay = keepPlaying) }
     }
 
@@ -850,7 +856,6 @@ class PlaybackEngine internal constructor(
     }
 
     internal fun stopFromSession() {
-        relay.interrupt()
         cancelQueuePreparation()
         recovery.cancel()
         player.stop()
@@ -864,7 +869,6 @@ class PlaybackEngine internal constructor(
         val mediaId = mediaItem.mediaId
         if (itemAudioOverride?.mediaId == mediaId) return
         val source = mediaItem.localConfiguration?.uri?.let(queueSources::get) ?: return
-        if (source.offlineOnly) return
         val currentInputIsFlac = source.openedIsFlac ||
             player.audioFormat?.sampleMimeType == MimeTypes.AUDIO_FLAC
         val recover = shouldRecoverFromFlacCodecError(
@@ -909,7 +913,7 @@ class PlaybackEngine internal constructor(
             publishPlaybackError(error.errorCode)
             return
         }
-        if (!retriedForCurrentItem && source != null && !source.offlineOnly) {
+        if (!retriedForCurrentItem && source != null) {
             retryPlayback(error.errorCode, source, failedSource)
             return
         }
@@ -996,7 +1000,6 @@ class PlaybackEngine internal constructor(
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (!playWhenReady && !replacing) relay.interrupt()
             syncTransport()
             // 事件驱动、频率极低，是「它自己暂停了」的唯一线索（用户/焦点/耳机/远程/结束）。
             Diag.log(TAG, "playWhenReady=$playWhenReady reason=$reason " +
@@ -1008,7 +1011,6 @@ class PlaybackEngine internal constructor(
             normalization?.isPlaying = isPlaying
             syncTransport()
             if (isPlaying) {
-                relay.playing()
                 if (history.isCompleted(queue.contextKey)) persistSession()
                 if (!fader.pauseRequested) fader.fadeTo(1f, PlaybackVolumeFader.PLAY_FADE_MS)
                 ensureServiceStarted()
@@ -1038,9 +1040,6 @@ class PlaybackEngine internal constructor(
                     Diag.log(TAG, "queue ENDED index=${player.currentMediaItemIndex} size=${player.mediaItemCount}")
                     publishProgress()
                     persistSession()
-                    if (!replacing && switching == null && player.playWhenReady && !fader.pauseRequested &&
-                        state.value.relayOrigin() != null && player.mediaItemCount > 0
-                    ) relay.ended()
                 }
                 Player.STATE_READY -> {
                     publishProgress()
@@ -1063,12 +1062,10 @@ class PlaybackEngine internal constructor(
 
         override fun onPlayerError(error: PlaybackException) {
             onPlaybackError(error)
-            if (state.value.error != null && switching == null && player.playWhenReady) relay.failed()
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
             _state.update { it.copy(repeatMode = repeatMode.toAppRepeatMode()) }
-            if (!replacing) relay.reset(state.value.relayOrigin())
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -1083,7 +1080,6 @@ class PlaybackEngine internal constructor(
         ) {
             // 系统媒体会话或其它宿主的 Seek 也会走到这里：同一曲内跳转也要让待执行恢复失效。
             if (shouldCancelFlacRecoveryOnPositionDiscontinuity(reason)) {
-                if (!replacing) relay.interrupt()
                 cancelPendingFlacRecovery("position discontinuity")
             }
             discontinuityCount++

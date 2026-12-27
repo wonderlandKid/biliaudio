@@ -59,6 +59,25 @@ class PlaybackQueueNavigationTest {
         assertSame(queue, queue.renameAlbum(99, "新名", "乙"))
     }
 
+    @Test
+    fun albumBlocksRequireCompleteUninterruptedOriginalOrder() {
+        val a = Album(id = 1, bvid = "BV1", cid = 2, title = "A", artist = "甲", coverUrl = "", durationMs = 60_000)
+        val b = a.copy(id = 2)
+        val tracks = listOf(entry(a, 1), entry(a, 2), entry(b, 3), entry(b, 4), entry(b, 5))
+        val library = tracks.map { com.wonderlandkid.biliaudio.data.model.TrackWithAlbum(it.track, if (it.albumId == 1L) a else b) }
+        fun group(vararg indices: Int) = markCompleteAlbums(indices.map(tracks::get), library)
+        val queue = markCompleteAlbums(tracks, library)
+        assertEquals(listOf(2, 0, 3, 0, 0), queue.map { it.completeAlbumSize })
+        for (partial in listOf(group(0), group(1, 0), group(0, 2, 1), group(0, 2, 3, 1, 4))) {
+            assertEquals(0, partial.sumOf { it.completeAlbumSize })
+        }
+        val swapped = checkNotNull(albumMove(queue, 1, 1)).applyTo(queue)
+        assertEquals(listOf(3L, 4L, 5L, 1L, 2L), swapped.map { it.track.id })
+        assertEquals(queue, checkNotNull(albumMove(swapped, 1, -1)).applyTo(swapped))
+        assertEquals(null, albumMove(queue, 2, 1))
+        assertEquals(null, albumMove(queue, 1, -1))
+    }
+
     private fun next(index: Int, count: Int = 3, repeatAll: Boolean = false, shuffle: Boolean = false) =
         skipTarget(index, count, forward = true, positionMs = 5_000, shuffle = shuffle, repeatAll = repeatAll)
 

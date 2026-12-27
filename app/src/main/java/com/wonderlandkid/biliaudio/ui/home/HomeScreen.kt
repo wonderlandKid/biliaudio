@@ -38,7 +38,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
 import com.wonderlandkid.biliaudio.data.model.Playlist
-import com.wonderlandkid.biliaudio.player.AlbumPick
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.AlbumHeroCarousel
@@ -51,7 +50,6 @@ import com.wonderlandkid.biliaudio.ui.components.BiliSectionContainer
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
-import com.wonderlandkid.biliaudio.ui.components.RecommendationCarousel
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.components.horizontalSwipeSwitch
 import com.wonderlandkid.biliaudio.ui.components.BiliChoiceButtons
@@ -66,8 +64,8 @@ import com.wonderlandkid.biliaudio.util.TimeUtils
 /**
  * 发现页。
  *
- * 结构：标题 + 未登录提示 + 四个预览区块：
- * 今日推荐 / 最近播放 / 听歌统计 / 我的歌单；详情统一从区块右上角进入。
+ * 结构：标题 + 未登录提示 + 四个只露前四的听歌区块：
+ * 随机专辑 / 我的歌单 / 听歌统计 / 最近播放；详情统一从区块右上角进入。
  * 搜索只保留在音乐库，发现页不再重复放搜索栏。
  */
 @Composable
@@ -89,8 +87,6 @@ fun HomeScreen(
             playlistRepository = container.playlistRepository,
             statsRepository = container.playbackStatsRepository,
             settingsRepository = container.settingsRepository,
-            discovery = container.discovery,
-            playback = container.playbackController,
         )
     },
 ) {
@@ -104,8 +100,7 @@ fun HomeScreen(
         onOpenPlaylist = onOpenPlaylist,
         onOpenStats = onOpenStats,
         onOpenRecentAlbums = onOpenRecentAlbums,
-        onRefreshPicks = viewModel::refreshPicks,
-        onPlayPick = viewModel::playPick,
+        onShuffleAlbums = viewModel::shuffleRandomAlbums,
         onStatsModeChange = viewModel::setHomeStatsMode,
         listState = listState,
         modifier = modifier,
@@ -122,8 +117,7 @@ private fun HomeContent(
     onOpenPlaylist: (Long) -> Unit,
     onOpenStats: () -> Unit,
     onOpenRecentAlbums: () -> Unit,
-    onRefreshPicks: () -> Unit,
-    onPlayPick: (Long) -> Unit,
+    onShuffleAlbums: () -> Unit,
     onStatsModeChange: (HomeStatsMode) -> Unit,
     listState: LazyListState,
     modifier: Modifier = Modifier,
@@ -138,7 +132,7 @@ private fun HomeContent(
         contentPadding = PaddingValues(top = Spacing.md, bottom = Spacing.lg + miniPlayerInset),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        item(key = "header") { HomeHeader(onOpenImport) }
+        item(key = "header") { HomeHeader() }
         if (!state.isLoggedIn) {
             item(key = "loginBanner") { LoginBanner(onOpenLogin = onOpenLogin) }
         }
@@ -156,19 +150,8 @@ private fun HomeContent(
             }
 
             else -> {
-                item(key = "recommendations") {
-                    Box(modifier = homeEntranceModifier(0, firstScreenEntrance)) {
-                        RecommendationsSection(
-                            recommendations = state.recommendations,
-                            onOpenAlbum = onOpenAlbum,
-                            onPlayPick = onPlayPick,
-                            onRefresh = onRefreshPicks,
-                            onImport = onOpenImport,
-                        )
-                    }
-                }
                 item(key = "recent") {
-                    Box(modifier = homeEntranceModifier(1, firstScreenEntrance)) {
+                    Box(modifier = homeEntranceModifier(0, firstScreenEntrance)) {
                         RecentPreviewSection(
                             albums = state.recentAlbums,
                             onOpenAlbum = onOpenAlbum,
@@ -177,7 +160,7 @@ private fun HomeContent(
                     }
                 }
                 item(key = "stats") {
-                    Box(modifier = homeEntranceModifier(2, firstScreenEntrance)) {
+                    Box(modifier = homeEntranceModifier(1, firstScreenEntrance)) {
                         StatsPreviewSection(
                             mode = state.statsMode,
                             albums = state.statsAlbums,
@@ -190,12 +173,22 @@ private fun HomeContent(
                     }
                 }
                 item(key = "playlists") {
-                    Box(modifier = homeEntranceModifier(3, firstScreenEntrance)) {
+                    Box(modifier = homeEntranceModifier(2, firstScreenEntrance)) {
                         PlaylistsPreviewSection(
                             playlists = state.playlists,
                             totalCount = state.playlistCount,
                             onOpenPlaylist = onOpenPlaylist,
                             onOpenAll = onOpenPlaylists,
+                        )
+                    }
+                }
+                item(key = "random") {
+                    Box(modifier = homeEntranceModifier(3, firstScreenEntrance)) {
+                        RandomAlbumsSection(
+                            albums = state.randomAlbums,
+                            onOpenAlbum = onOpenAlbum,
+                            onShuffle = onShuffleAlbums,
+                            onImport = onOpenImport,
                         )
                     }
                 }
@@ -212,52 +205,39 @@ private fun homeEntranceModifier(order: Int, played: MutableSet<Int>): Modifier 
     if (remember { played.add(order) }) Modifier.entrance(order = order) else Modifier
 
 @Composable
-private fun HomeHeader(onImport: () -> Unit) {
-    BiliPageHeader(title = "发现") {
-        TextButton(onClick = onImport) {
-            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-            Text("导入专辑")
-        }
-    }
+private fun HomeHeader() {
+    BiliPageHeader(title = "发现")
 }
 
 @Composable
-private fun RecommendationsSection(
-    recommendations: List<AlbumPick>,
+private fun RandomAlbumsSection(
+    albums: List<Album>,
     onOpenAlbum: (Long) -> Unit,
-    onPlayPick: (Long) -> Unit,
-    onRefresh: () -> Unit,
+    onShuffle: () -> Unit,
     onImport: () -> Unit,
 ) {
-    val picks = recommendations.take(3)
     BiliSection(
-        title = "今日推荐",
-        subtitle = if (picks.isEmpty()) {
-            "根据最近播放和听歌偏好挑选"
-        } else {
-            "根据最近播放和听歌偏好挑选 ${picks.size} 张"
-        },
-        container = BiliSectionContainer.Plain,
+        title = "随机专辑",
+        subtitle = if (albums.isEmpty()) "从音乐库随机挑选 4 张" else "从音乐库随机挑选 ${albums.size} 张",
         actions = {
-            TextButton(onClick = onRefresh, enabled = picks.size > 1) {
+            TextButton(onClick = onShuffle, enabled = albums.isNotEmpty()) {
                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(Spacing.xxs))
                 Text("换一批")
             }
+            TextButton(onClick = onImport) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(Spacing.xxs))
+                Text("导入")
+            }
         },
     ) {
-        if (picks.isEmpty()) {
-            SectionEmptyRow(
-                text = "暂无可推荐的专辑，离线时请使用本地或完整缓存的专辑。",
-                actionLabel = "导入专辑",
-                onAction = onImport,
-            )
+        if (albums.isEmpty()) {
+            SectionEmptyRow("还没有专辑，导入一张开始随机推荐。", actionLabel = "导入专辑", onAction = onImport)
         } else {
-            RecommendationCarousel(
-                items = picks,
-                onOpenAlbum = onOpenAlbum,
-                onPlayAlbum = onPlayPick,
-            )
+            albums.take(4).forEach { album ->
+                BiliAlbumRow(album = album, onClick = { onOpenAlbum(album.id) })
+            }
         }
     }
 }

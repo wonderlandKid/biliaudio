@@ -36,8 +36,6 @@ import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
 import com.wonderlandkid.biliaudio.player.DraftPlayback
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackEngine
-import com.wonderlandkid.biliaudio.player.RelayMode
-import com.wonderlandkid.biliaudio.player.RelaySettings
 import com.wonderlandkid.biliaudio.player.PlaybackMode
 import com.wonderlandkid.biliaudio.player.PlaybackSession
 import com.wonderlandkid.biliaudio.player.QueueDatabase
@@ -187,24 +185,17 @@ class LibraryAndPlaybackTest {
             val playlists = PlaylistRepositoryImpl(db, repository)
             // 冷恢复正常读取。只挂起首次播放的读取，确保第二次点击发生在准备阶段。
             var resumeGate = CompletableDeferred<Unit>()
-            val relayRead = CompletableDeferred<Unit>()
             val controlledRepository = object : AlbumRepository by repository {
                 var holdResume = false
 
                 override suspend fun getAlbum(albumId: Long): Album? {
-                    if (holdResume) {
-                        if (albumId != first.id && !resumeGate.isCompleted) relayRead.complete(Unit)
-                        resumeGate.await()
-                    }
+                    if (holdResume) resumeGate.await()
                     return repository.getAlbum(albumId)
                 }
             }
             val engine = withContext(Dispatchers.Main) {
                 PlaybackEngine(
-                    object : ContextWrapper(context) {
-                        override fun getSharedPreferences(name: String, mode: Int) =
-                            super.getSharedPreferences("fixture_$name", mode)
-                    }, scope, controlledRepository, playlists, resolver,
+                    context, scope, controlledRepository, playlists, resolver,
                     AudioCacheRepositoryImpl(cacheContext(directory), resolver), PlaybackStatsRepositoryImpl(db),
                     sessionDatabase = sessions,
                     normalization = (context.applicationContext as BiliAudioApp).container.normalization,
@@ -322,41 +313,25 @@ class LibraryAndPlaybackTest {
                     assertTrue(engine.sessions.value.single { it.active }.completed)
                     engine.play()
                     withTimeout(5000) { engine.sessions.first { rows -> rows.any { it.active && !it.completed } } }
-                    // 只有缓存可用。第二张没有在线音源，能播放即证明未走在线解析。
-                    file.copyTo(File(dir, "${later.bvid}_${later.cid}.m4a"))
-                    File(dir, "${later.bvid}_${later.cid}.properties").writeText("albumId=$laterId")
-                    val old = engine.relay.settings.value
-                    try {
-                        // 手动指定只接力一次。读取目标期间按暂停，迟到的队列不得自行开播。
-                        engine.relay.configure(RelaySettings())
-                        val accepted = CompletableDeferred<Boolean>()
-                        engine.enqueueNextAlbum(laterId) { accepted.complete(it) }
-                        assertTrue(withTimeout(5000) { accepted.await() })
-                        resumeGate = CompletableDeferred()
-                        engine.seekToTrackPosition(9600)
-                        withTimeout(5000) { relayRead.await() }
-                        engine.pauseImmediately()
-                        resumeGate.complete(Unit)
-                        delay(250)
-                        assertEquals(first.id, engine.state.value.currentAlbumId)
-                        assertTrue(!engine.exoPlayer.playWhenReady)
-                        engine.relay.configure(RelaySettings(RelayMode.ARTIST, offlineOnly = true, avoidRecent = false, limit = 1))
-                        withTimeout(5000) { engine.relay.next.first { it?.id == laterId } }
-                        engine.pauseImmediately()
-                        engine.seekToTrackPosition(9600)
-                        delay(600)
-                        assertEquals(first.id, engine.state.value.currentAlbumId)
-                        engine.play()
-                        withTimeout(8000) { engine.state.first { it.currentAlbumId == laterId && it.isPlaying } }
-                        assertEquals(PlaybackAudioSource.LOCAL, engine.state.value.audioSource)
-                        assertNull(engine.relay.next.value)
-                        assertTrue(engine.sessions.value.single { it.key == key }.completed)
-                        engine.seekToTrackPosition(9600)
-                        withTimeout(5000) { engine.sessions.first { rows -> rows.any { it.active && it.completed } } }
-                        assertEquals(laterId, engine.state.value.currentAlbumId)
-                    } finally {
-                        engine.relay.configure(old)
-                    }
+                    // 整辑调序保留媒体项、暂停位置和书签顺序。
+                    engine.playArtistAlbums("测试", songs.map { it.album })
+                    val albumsKey = "discography:测试"
+                    withTimeout(5000) { engine.state.first { it.queueKey == albumsKey && it.isPlaying } }
+                    engine.pause()
+                    withTimeout(5000) { engine.state.first { !it.isPlaying } }
+                    engine.seekToTrackPosition(1250)
+                    val item = engine.exoPlayer.currentMediaItem
+                    engine.moveAlbum(engine.state.value.queue, firstId, 1)
+                    assertEquals(item, engine.exoPlayer.currentMediaItem)
+                    assertEquals(1, engine.exoPlayer.currentMediaItemIndex)
+                    assertEquals(1250L, engine.exoPlayer.currentPosition)
+                    engine.switchSession(key)
+                    withTimeout(5000) { engine.state.first { it.queueKey == key && !it.isLoading } }
+                    engine.switchSession(albumsKey)
+                    val resumed = withTimeout(5000) { engine.state.first { it.queueKey == albumsKey && !it.isLoading } }
+                    assertEquals(listOf(laterId, firstId), resumed.queue.map { it.albumId })
+                    assertEquals(1, resumed.currentIndex)
+                    assertEquals(1250L, resumed.positionMs)
                     Unit
                 }
             } finally {

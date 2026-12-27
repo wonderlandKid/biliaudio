@@ -78,7 +78,7 @@ internal class QueueSessions(
         val key = queue.contextKey
         val entry = queue.entries[state.currentIndex]
         val cursor = QueueCursor(checkNotNull(state.sessionAt(System.currentTimeMillis())), entry.track.uid, seed, completed)
-        val order = if (queue.preShuffled || key == "library") queue.entries.map { it.track.uid } else emptyList()
+        val order = if (queue.preShuffled || key == "library" || key.isDiscography()) queue.entries.map { it.track.uid } else emptyList()
         val recent = ++serial
         val slot = history[key]?.slot ?: recent
         staged = Bookmark(key, queue.title, entry, cursor, slot, recent, order)

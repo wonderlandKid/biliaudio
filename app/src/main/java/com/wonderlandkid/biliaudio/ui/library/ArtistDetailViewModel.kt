@@ -111,6 +111,11 @@ class ArtistDetailViewModel(
         playbackController.playTrack(albumId = song.album.id, trackId = song.track.id)
     }
 
+    fun playAlbums() {
+        val state = _uiState.value
+        if (state.albums.isNotEmpty()) playbackController.playArtistAlbums(state.artistName, state.albums)
+    }
+
     /** 随机播放当前艺术家的全部歌曲：去重后一次性洗牌，从第一首开播。 */
     fun playRandomSongs() {
         val queue = randomArtistQueue(_uiState.value.songs)
