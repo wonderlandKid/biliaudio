@@ -1,6 +1,6 @@
 # 页面 / 组件设计系统清单（v0.24.0）
 
-带强调底色的入口、选中行和状态卡片使用与容器配对的前景角色。发现页登录入口通过 `BiliNavigationRow.foregroundColor` 将图标、副标题、辅助文本和箭头统一到 `onPrimaryContainer`，标题继承外层 Surface。全局主题换色按实际容器颜色维持文本对比度。
+带强调底色的入口、选中行和状态卡片使用与容器配对的前景角色。发现页登录入口通过 `optionIcon` 和 `BiliNavigationRow.foregroundColor` 将图标、副标题、辅助文本和箭头统一到 `onPrimaryContainer`，标题继承外层 Surface。全局主题换色按实际容器颜色维持文本对比度。
 
 > 目标：先选“页面种类”，再选“组件种类”，最后只填内容；不再每个页面自己决定卡片/留白/字号。
 > 本文是 UI 的**唯一组件目录**；新增页面先查这里，找不到合适组件再新增，不能页面内手写同类实现。
@@ -80,7 +80,7 @@
 | --- | --- | --- |
 | `BiliSection` | **页面区块**：统一左右留白 + 区块标题/操作 + 分组卡片 | 发现页四区块；不要再 `BiliGroup(modifier=Modifier.padding(horizontal=...))` |
 | `BiliGroup` | 整组设置/表单/汇总卡片背景、圆角、内边距、整卡点击 | 纯容器；不作为普通内容列表的逐行背景 |
-| `BiliGroupHeader` | 卡片首行：22dp 图标 + bodyLarge 标题 + bodySmall 副标题 + 可选 trailing | 设置卡片、歌单与听歌统计备份、统计汇总 |
+| `BiliGroupHeader` | 卡片首行：24dp 图标 + bodyLarge 标题 + bodySmall 副标题 + 可选 trailing | 设置卡片、歌单与听歌统计备份、统计汇总 |
 | `BiliGroupSectionTitle` | 组外小节标题（设置页等统一） | 不要自写 titleMedium/primary 文本 |
 | `BiliGroupDivider` | 组内分割线 | 不要逐条猜间距 |
 
@@ -89,6 +89,7 @@
 | 组件 | 用途 | 点击行为 |
 | --- | --- | --- |
 | `BiliGroupItem` | 分组内标准条目（leading/title/subtitle/trailing） | `onClick=null` = 纯展示；有回调 = 整行可点击 |
+| `BiliOptionRow` | 带功能图标的操作、单选、开关 | 纯展示和内容列表沿用 BiliGroupItem |
 | `BiliNavigationRow` | 打开子页面的整行入口 | 共用最小行高、间距与右箭头。展开同页内容用展开箭头，文件选择和开关保留对应控件 |
 | `BiliFolderRow` | 同页可展开分组，透明行，提供展开箭头和 TalkBack 状态 | 歌词管理与缓存管理；子项缩进，列表间距 4dp，不包 `BiliGroup` 卡片 |
 | `BiliAlbumRow` | 专辑行（封面 48dp + 标题/艺术家 + trailing） | 打开专辑详情 |
@@ -126,7 +127,7 @@
 | `BiliLayout.listContentPadding` | 标准列表内容留白：左右 `pageHorizontal`、顶部 `Spacing.sm`、底部 `pageBottom` | 已用于 `LyricsManagementScreen`、`PlaylistsScreen`、`CacheManagementScreen` 三处；`RecentAlbumsScreen` 与 `StatsScreen` 双榜受架构守卫约束保留现有字面量 |
 | `BiliLayout.sectionHeaderVertical` | 区块间距 | `BiliSection` 内部使用 |
 | `BiliLayout.groupItemHorizontal/vertical` | 组内条目 padding | `BiliGroupItem` 内部使用 |
-| `BiliLayout.leadingIconSize` | 22dp | 组头图标 |
+| `BiliLayout.leadingIconSize` | 24dp | 组头及功能图标 |
 | `BiliLayout.listCoverSize/Corner` | 48dp / 12dp | 专辑行封面 |
 | `BiliLayout.contentBottomWithMiniPlayer` | 96dp | 有迷你条的列表底部 |
 | `Spacing` / `Dimens` | 基础间距 / `cardCorner` 28dp / `heroCorner` 32dp | 不要散写魔法数字 |

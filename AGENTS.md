@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.117.0**（[混合播放队列](docs/STRUCTURED_QUEUES.md)）
+- **版本：v0.117.1**（[功能行图标](docs/UI_ARCHITECTURE.md)）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**498 个**（v0.117.0；含 18 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
+- 单元测试：**498 个**（v0.117.1；含 18 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.117.0: 498 个，检查点单测由审查方执行）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.117.1: 498 个，检查点单测由审查方执行）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -121,6 +121,7 @@ scripts/release.sh --dry-run      # 只打印命令
    - 共享组件是工具箱：`CoverImage`/`AlbumCard`/`TrackRow`/`BiliGroup`/`BiliSection`/`SearchField`/`EmptyState` 等按需使用；
      设置卡片首行仍用 `BiliGroupHeader`；
    - 发现页保持标准 M3 模板（`BiliPageHeader` + `BiliSection` + `BiliAlbumRow`），由守卫保证；不要擅自改字体/版式；
+   - 功能行用 BiliOptionRow，跳转用带前导标识的 BiliNavigationRow，操作菜单用 BiliActionMenuItem。内容和纯数值无需重复图标。
    - 平级子页面使用下划线标签 `BiliContentTabs`，卡片内切换、筛选和参数单选使用连体按钮 `BiliChoiceButtons`。
    - 新增规则要同步 `UiArchitectureConsistencyTest` 与 PAGE_INVENTORY；详见
      [docs/UI_ARCHITECTURE.md](docs/UI_ARCHITECTURE.md) / [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)。

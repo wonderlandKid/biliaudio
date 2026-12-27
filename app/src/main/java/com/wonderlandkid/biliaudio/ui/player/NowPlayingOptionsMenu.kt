@@ -1,36 +1,31 @@
 package com.wonderlandkid.biliaudio.ui.player
 import android.widget.Toast
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.ui.components.BiliActionMenuItem
 import com.wonderlandkid.biliaudio.ui.components.MusicActions
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun NowPlayingOptionsMenu(
@@ -69,15 +64,20 @@ internal fun NowPlayingOptionsMenu(
             expanded = open && enabled,
             onDismissRequest = { open = false },
         ) {
-            DropdownMenuItem(
-                text = { Text("本曲响度") },
+            BiliActionMenuItem(
+                label = "本曲响度",
+                icon = Icons.Rounded.GraphicEq,
                 onClick = { open = false; details = true },
             )
             if (isLocalAlbum) {
-                PlaybackOption(label = "本地文件", active = true) { open = false }
+                BiliActionMenuItem("本地文件", Icons.Rounded.Folder, active = true) { open = false }
             } else {
                 for (source in PlaybackAudioSource.entries) {
-                    PlaybackOption(source.label, source == audioSource) {
+                    val icon = when (source) {
+                        PlaybackAudioSource.LOCAL -> Icons.Rounded.OfflinePin
+                        PlaybackAudioSource.ONLINE -> Icons.Rounded.CloudQueue
+                    }
+                    BiliActionMenuItem(source.label, icon, active = source == audioSource) {
                         open = false
                         onSwitchAudioSource(source)
                     }
@@ -100,16 +100,4 @@ internal fun NowPlayingOptionsMenu(
             )
         }
     }
-}
-
-@Composable
-private fun PlaybackOption(label: String, active: Boolean, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        modifier = Modifier.semantics { selected = active },
-        trailingIcon = if (active) {
-            { Icon(Icons.Rounded.Check, contentDescription = null) }
-        } else null,
-        onClick = onClick,
-    )
 }

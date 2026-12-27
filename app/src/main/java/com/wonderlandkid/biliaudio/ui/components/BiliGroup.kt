@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +28,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.model.Album
@@ -89,6 +94,8 @@ fun BiliGroupItem(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    titleMaxLines: Int = 1,
+    titleColor: Color = Color.Unspecified,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val rowModifier = modifier
@@ -113,8 +120,9 @@ fun BiliGroupItem(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
+                color = titleColor,
                 style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
+                maxLines = titleMaxLines,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
@@ -134,6 +142,40 @@ fun BiliGroupItem(
     }
 }
 
+/** 功能选项共用图标和文本布局，内容列表仍可直接使用 BiliGroupItem。 */
+@Composable
+fun BiliOptionRow(
+    title: String,
+    icon: ImageVector,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    selected: Boolean? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
+    BiliGroupItem(
+        title = title,
+        subtitle = subtitle,
+        titleMaxLines = 2,
+        titleColor = if (selected == true) MaterialTheme.colorScheme.primary else Color.Unspecified,
+        leading = optionIcon(icon),
+        modifier = Modifier.heightIn(min = 48.dp).semantics {
+            if (selected != null) {
+                this.selected = selected
+                role = Role.RadioButton
+            }
+        },
+        onClick = onClick,
+        enabled = enabled,
+        trailing = if (selected == null) trailing else { { RadioButton(selected, onClick = null) } },
+    )
+}
+
+fun optionIcon(icon: ImageVector, color: Color = Color.Unspecified): @Composable RowScope.() -> Unit = {
+    Icon(icon, null, Modifier.size(BiliLayout.leadingIconSize),
+        tint = color.takeOrElse { MaterialTheme.colorScheme.primary })
+}
+
 /** 打开子页面的整行入口。用于设置、功能卡片及带箭头的列表入口。 */
 @Composable
 fun BiliNavigationRow(
@@ -141,8 +183,7 @@ fun BiliNavigationRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    icon: ImageVector? = null,
-    leading: (@Composable RowScope.() -> Unit)? = null,
+    leading: @Composable RowScope.() -> Unit,
     detail: String? = null,
     foregroundColor: Color = Color.Unspecified,
 ) {
@@ -153,16 +194,7 @@ fun BiliNavigationRow(
         subtitle = subtitle,
         modifier = modifier.heightIn(min = BiliLayout.navigationRowMinHeight),
         onClick = onClick,
-        leading = leading ?: if (icon != null) {
-            {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = foregroundColor.takeOrElse { MaterialTheme.colorScheme.primary },
-                    modifier = Modifier.size(BiliLayout.leadingIconSize),
-                )
-            }
-        } else null,
+        leading = leading,
         trailing = {
             detail?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = secondaryColor)

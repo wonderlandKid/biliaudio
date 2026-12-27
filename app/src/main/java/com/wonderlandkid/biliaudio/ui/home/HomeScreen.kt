@@ -1,7 +1,5 @@
 package com.wonderlandkid.biliaudio.ui.home
 
-import com.wonderlandkid.biliaudio.ui.stats.AlbumListeningUi
-import com.wonderlandkid.biliaudio.ui.stats.TrackPlayUi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +40,7 @@ import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.AlbumHeroCarousel
 import com.wonderlandkid.biliaudio.ui.components.BiliAlbumRow
+import com.wonderlandkid.biliaudio.ui.components.BiliChoiceButtons
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
@@ -52,7 +51,9 @@ import com.wonderlandkid.biliaudio.ui.components.EmptyState
 import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.components.horizontalSwipeSwitch
-import com.wonderlandkid.biliaudio.ui.components.BiliChoiceButtons
+import com.wonderlandkid.biliaudio.ui.components.optionIcon
+import com.wonderlandkid.biliaudio.ui.stats.AlbumListeningUi
+import com.wonderlandkid.biliaudio.ui.stats.TrackPlayUi
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.EntranceTracker
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
@@ -462,7 +463,7 @@ private fun LoginBanner(onOpenLogin: () -> Unit) {
         BiliNavigationRow(
             title = "去登录",
             subtitle = "登录 B 站账号可使用更高音质",
-            icon = Icons.AutoMirrored.Rounded.Login,
+            leading = optionIcon(Icons.AutoMirrored.Rounded.Login, MaterialTheme.colorScheme.onPrimaryContainer),
             foregroundColor = MaterialTheme.colorScheme.onPrimaryContainer,
             onClick = onOpenLogin,
         )

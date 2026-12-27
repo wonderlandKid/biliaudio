@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -22,8 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
@@ -43,10 +40,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
-import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupSectionTitle
 import com.wonderlandkid.biliaudio.ui.components.BiliNavigationRow
+import com.wonderlandkid.biliaudio.ui.components.BiliOptionRow
 import com.wonderlandkid.biliaudio.ui.components.BiliPageHeader
+import com.wonderlandkid.biliaudio.ui.components.optionIcon
 import com.wonderlandkid.biliaudio.ui.navigation.LocalMiniPlayerContentInset
 import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
@@ -362,7 +360,7 @@ private fun DiagnosticsToggleCard(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     BiliGroup(contentPadding = PaddingValues(0.dp)) {
-        BiliGroupItem(
+        BiliOptionRow(
             title = "记录诊断日志",
             subtitle = if (enabled) {
                 "记录播放、网络和导入等诊断信息"
@@ -370,14 +368,7 @@ private fun DiagnosticsToggleCard(
                 "已关闭，历史日志仍可查看和导出"
             },
             onClick = { onCheckedChange(!enabled) },
-            leading = {
-                Icon(
-                    imageVector = Icons.Rounded.BugReport,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(BiliLayout.leadingIconSize),
-                )
-            },
+            icon = Icons.Rounded.BugReport,
             trailing = {
                 Switch(
                     checked = enabled,
@@ -398,7 +389,7 @@ internal fun SettingsNavigationCard(
 ) {
     BiliGroup(contentPadding = PaddingValues(0.dp)) {
         BiliNavigationRow(
-            icon = icon,
+            leading = optionIcon(icon),
             title = title,
             subtitle = subtitle,
             detail = detail,

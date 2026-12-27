@@ -1,8 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,11 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupDivider
-import com.wonderlandkid.biliaudio.ui.components.BiliGroupHeader
-import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupSectionTitle
+import com.wonderlandkid.biliaudio.ui.components.BiliOptionRow
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import java.text.SimpleDateFormat
@@ -64,24 +60,6 @@ internal fun LazyListScope.settingsBackupSection(
     }
 }
 
-/** 两类备份卡共用骨架：统一首行与动作区排版。 */
-@Composable
-private fun BackupCard(
-    title: String,
-    subtitle: String,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    BiliGroup(contentPadding = PaddingValues(vertical = Spacing.sm)) {
-        BiliGroupHeader(
-            icon = Icons.Rounded.Backup,
-            modifier = Modifier.padding(horizontal = BiliLayout.groupItemHorizontal),
-            title = title,
-            subtitle = subtitle,
-        )
-        content()
-    }
-}
-
 /** 音乐库备份卡片：整库导出/恢复 + 单分享文件导入，动作行整行可点。 */
 @Composable
 internal fun BackupRestoreCard(
@@ -90,7 +68,8 @@ internal fun BackupRestoreCard(
     onExportZipClick: () -> Unit,
     onImportZipClick: () -> Unit,
 ) {
-    BackupCard(
+    SettingsOptionsCard(
+        icon = Icons.Rounded.Backup,
         title = "音乐库备份",
         subtitle = "导出专辑、分曲、封面和设置，或从备份恢复",
     ) {
@@ -112,17 +91,10 @@ internal fun BackupRestoreCard(
             onClick = onImportZipClick,
         )
         BiliGroupDivider()
-        BiliGroupItem(
+        BiliOptionRow(
             title = "上次自动备份",
             subtitle = lastAutoBackupAt?.let { formatBackupTime(it) } ?: "暂无自动备份",
-            leading = {
-                Icon(
-                    imageVector = Icons.Rounded.History,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
+            icon = Icons.Rounded.History,
         )
         Text(
             text = "覆盖恢复前自动备份当前音乐库，保留最近 10 份；覆盖时会应用备份中的音质、深色模式和诊断日志设置。",
@@ -144,19 +116,12 @@ private fun SettingsActionRow(
     busy: Boolean = false,
     busyText: String = "处理中…",
 ) {
-    BiliGroupItem(
+    BiliOptionRow(
         title = title,
         subtitle = description,
         onClick = onClick,
         enabled = enabled && !busy,
-        leading = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(BiliLayout.leadingIconSize),
-            )
-        },
+        icon = icon,
         trailing = {
             if (busy) {
                 Row(
@@ -191,7 +156,8 @@ internal fun UserDataBackupCard(
     onExport: () -> Unit,
     onImport: () -> Unit,
 ) {
-    BackupCard(
+    SettingsOptionsCard(
+        icon = Icons.Rounded.Backup,
         title = "歌单与听歌统计备份",
         subtitle = "独立 JSON，不含音乐库专辑/分曲/封面/缓存",
     ) {

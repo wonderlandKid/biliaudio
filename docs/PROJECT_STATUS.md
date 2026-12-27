@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.117.0）
+# 项目现状与交接（v0.117.1）
 
-> 最后更新：2026-12-27 · 开发版本 v0.117.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-28 · 开发版本 v0.117.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.117.1 统一功能选项与操作菜单的前导图标，保留内容列表与数值选择器原有标识。
 
 v0.117.0 本地版见 [混合播放队列](STRUCTURED_QUEUES.md)。沿用 Room v7，旧版手动拆分或调序的专辑按散曲显示，保留原播放顺序。
 

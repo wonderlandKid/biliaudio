@@ -2,7 +2,6 @@ package com.wonderlandkid.biliaudio.ui.lyrics
 
 import android.content.Context
 import android.net.Uri
-import com.wonderlandkid.biliaudio.util.writeDocument
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -12,17 +11,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +34,7 @@ import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.LyricsRepository
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.BiliActionMenuItem
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
 import com.wonderlandkid.biliaudio.ui.components.BiliFolderRow
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
@@ -46,6 +43,7 @@ import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import com.wonderlandkid.biliaudio.util.writeDocument
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -310,15 +308,18 @@ private fun ManagedLyricRow(
                     Icon(Icons.Rounded.MoreVert, contentDescription = "管理${song.title}的歌词")
                 }
                 DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
-                    DropdownMenuItem(
-                        text = { Text("导出歌词") },
+                    BiliActionMenuItem(
+                        label = "导出歌词",
+                        icon = Icons.Rounded.Save,
                         onClick = {
                             showActions = false
                             onExport()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text("移除歌词") },
+                    BiliActionMenuItem(
+                        label = "移除歌词",
+                        icon = Icons.Rounded.DeleteOutline,
+                        destructive = true,
                         onClick = {
                             showActions = false
                             onRemove()

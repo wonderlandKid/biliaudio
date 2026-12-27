@@ -127,7 +127,7 @@ fun BiliDetailScaffold(
 
 ### 设置卡片首行模板
 
-设置卡片统一用 `BiliGroupHeader`：22dp 图标 + `bodyLarge` 标题 + `bodySmall` 副标题，
+设置卡片统一用 `BiliGroupHeader`：24dp 图标 + `bodyLarge` 标题 + `bodySmall` 副标题，
 右侧可放 Switch/操作；账号头像属于身份例外。分组容器仍用 `BiliGroup`。
 
 ### 同类 Group/Item 的行为规则（v0.22.1 审计）
@@ -191,3 +191,9 @@ fun BiliDetailScaffold(
 - 键盘弹出时：改用 `imePadding()`，并且迷你条 inset 归零，避免“迷你条 + IME”重复叠加；
 - 详情页的迷你条避让由导航容器负责。列表只添加常规末尾间距。根 Tab 将迷你条高度计入列表的 contentPadding。
 - 详情页的反馈条随 `BiliDetailScaffold` 布局。设置页和播放页共用 `BiliSnackbarHost`，由各自页面传入底部安全区。
+
+## 功能行前导图标
+
+- 设置、详情和弹层里的独立开关、功能单选和操作行使用 BiliOptionRow。跳转行使用 BiliNavigationRow，传入 optionIcon 或已有封面。常规图标使用 Rounded、24dp 和主题色，强调底色用对应前景色。
+- 操作菜单使用 BiliActionMenuItem，左侧表达用途，右侧勾选表达当前状态，危险操作使用 error。图标与文本同义时不重复朗读。
+- 纯说明、连续数值、分页标签、连体按钮及其溢出列表不加功能图标。内容行保留封面、勾选框或编号，避免叠加标识。

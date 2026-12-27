@@ -132,14 +132,14 @@ internal fun MusicSheet(
         when (page) {
             MusicAction.Pick -> Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (active != null) {
-                    BiliNavigationRow(if (album != null) "下一张播放" else "接下来播放", { enqueue(active.key, true) }, icon = Icons.Rounded.SkipNext)
-                    BiliNavigationRow("添加到当前队列", { enqueue(active.key) }, subtitle = active.title, icon = Icons.Rounded.Add)
+                    BiliNavigationRow(if (album != null) "下一张播放" else "接下来播放", { enqueue(active.key, true) }, leading = optionIcon(Icons.Rounded.SkipNext))
+                    BiliNavigationRow("添加到当前队列", { enqueue(active.key) }, subtitle = active.title, leading = optionIcon(Icons.Rounded.Add))
                 }
-                BiliNavigationRow("选择或新建队列", { page = MusicAction.Queues }, icon = Icons.Rounded.LibraryMusic)
-                if (selected.isEmpty()) BiliNavigationRow("添加到歌单", { page = MusicAction.Lists }, icon = Icons.Rounded.BookmarkAdd)
+                BiliNavigationRow("选择或新建队列", { page = MusicAction.Queues }, leading = optionIcon(Icons.Rounded.LibraryMusic))
+                if (selected.isEmpty()) BiliNavigationRow("添加到歌单", { page = MusicAction.Lists }, leading = optionIcon(Icons.Rounded.BookmarkAdd))
             }
             MusicAction.Queues -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                BiliNavigationRow("新建队列", { page = MusicAction.Create }, icon = Icons.Rounded.Add)
+                BiliNavigationRow("新建队列", { page = MusicAction.Create }, leading = optionIcon(Icons.Rounded.Add))
                 sessions.forEach { item ->
                     BiliNavigationRow(item.title, { enqueue(item.key) }, subtitle = item.entry.track.title,
                         leading = { QueueCover(item.covers, Modifier.size(48.dp)) })
@@ -147,10 +147,10 @@ internal fun MusicSheet(
             }
             MusicAction.Lists -> {
                 val lists by app.playlistRepository.playlists.collectAsStateWithLifecycle(emptyList())
-                BiliNavigationRow("新建歌单", { page = MusicAction.Save }, icon = Icons.Rounded.Add)
+                BiliNavigationRow("新建歌单", { page = MusicAction.Save }, leading = optionIcon(Icons.Rounded.Add))
                 LazyColumn {
                     items(lists, key = { it.id }, contentType = { "playlist" }) {
-                        BiliNavigationRow(it.name, { save(it.id) }, detail = "${it.trackCount} 首")
+                        BiliNavigationRow(it.name, { save(it.id) }, detail = "${it.trackCount} 首", leading = optionIcon(Icons.Rounded.LibraryMusic))
                     }
                 }
             }
@@ -163,12 +163,12 @@ internal fun MusicSheet(
                 if (whole) {
                     val albums by remember(query) { app.albumRepository.searchAlbums(query) }.collectAsStateWithLifecycle(emptyList())
                     SearchResults(albums, { it.id }) {
-                        BiliNavigationRow(it.title, { enqueue(key, source = it) }, subtitle = it.artist)
+                        BiliNavigationRow(it.title, { enqueue(key, source = it) }, subtitle = it.artist, leading = optionIcon(Icons.Rounded.Album))
                     }
                 } else {
                     val songs by remember(query) { app.albumRepository.searchSongs(query) }.collectAsStateWithLifecycle(emptyList())
                     SearchResults(songs, { it.track.uid }) {
-                        BiliNavigationRow(it.track.title, { enqueue(key, track = it) }, subtitle = "${it.album.artist} · ${it.album.title}")
+                        BiliNavigationRow(it.track.title, { enqueue(key, track = it) }, subtitle = "${it.album.artist} · ${it.album.title}", leading = optionIcon(Icons.Rounded.MusicNote))
                     }
                 }
             }

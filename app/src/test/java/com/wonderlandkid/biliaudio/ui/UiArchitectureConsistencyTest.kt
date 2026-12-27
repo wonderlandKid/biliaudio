@@ -180,7 +180,18 @@ class UiArchitectureConsistencyTest {
     }
 
     @Test
-    fun `album and playlist actions require leading icons`() {
+    fun `functional rows and action menus require leading visuals`() {
+        val settings = settingsSource()
+        assertFalse("设置首页功能行复用 BiliOptionRow 或 BiliNavigationRow", "BiliGroupItem(" in settings)
+        val group = source("components/BiliGroup.kt")
+        assertTrue(group.substringAfter("fun BiliOptionRow(").substringBefore(") {").contains("icon: ImageVector,"))
+        assertTrue(group.substringAfter("fun BiliNavigationRow(").substringBefore(") {").contains("leading: @Composable RowScope.() -> Unit,"))
+        val menuOwners = allKotlin().filter { "DropdownMenuItem(" in it.readText() }
+            .map { it.relativeTo(uiRoot).path }
+        // 连体按钮溢出项是原有标签的替代展示。
+        assertTrue("操作菜单必须使用 BiliActionMenuItem：$menuOwners", menuOwners.all {
+            it == "components/BiliActionMenuItem.kt" || it == "components/BiliChoiceButtons.kt"
+        })
         for (path in listOf("album/AlbumDetailScreen.kt", "playlist/PlaylistDetailScreen.kt")) {
             val page = source(path)
             assertFalse("$path 操作菜单应使用带图标的共享组件", page.contains("DropdownMenuItem"))

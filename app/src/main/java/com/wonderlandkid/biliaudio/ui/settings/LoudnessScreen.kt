@@ -1,20 +1,22 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
 import android.text.format.Formatter
-import com.wonderlandkid.biliaudio.data.model.isLocal
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.player.loudness.*
 import com.wonderlandkid.biliaudio.ui.components.*
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
@@ -63,11 +65,11 @@ internal fun LoudnessScreen(page: LoudnessPage, onBack: () -> Unit, open: (Loudn
 private fun MainControls(manager: Normalization, options: Options) {
     BiliGroup {
         BiliGroupHeader(Icons.Rounded.GraphicEq, "自动响度归一化", "播放策略和增益参数在下次开始队列时生效")
-        Toggle("启用归一化", options.enabled, "关闭后按原始音量播放") {
+        Toggle(Icons.Rounded.PowerSettingsNew, "启用归一化", options.enabled, "关闭后按原始音量播放") {
             manager.update(options.copy(enabled = it))
         }
         BiliGroupDivider()
-        BiliGroupItem("目标响度", subtitle = "${options.target} LUFS · 可在高级设置自定义")
+        BiliOptionRow("目标响度", Icons.Rounded.Adjust, subtitle = "${options.target} LUFS · 可在高级设置自定义")
         TargetLoudnessButtons(options.target) { db ->
             manager.update(options.copy(target = db))
         }
@@ -92,13 +94,13 @@ private fun ManagementLinks(manager: Normalization, options: Options, open: (Lou
     val scan by manager.scan.collectAsStateWithLifecycle()
     val rows by manager.rows.collectAsStateWithLifecycle()
     BiliGroup {
-        BiliNavigationRow(LoudnessPage.Policy.title, { open(LoudnessPage.Policy) }, icon = Icons.Rounded.Tune,
+        BiliNavigationRow(LoudnessPage.Policy.title, { open(LoudnessPage.Policy) }, leading = optionIcon(Icons.Rounded.Tune),
             subtitle = "专辑${options.album.label} · 歌单${options.playlist.label}")
-        BiliNavigationRow(LoudnessPage.Library.title, { open(LoudnessPage.Library) }, icon = Icons.Rounded.LibraryMusic,
+        BiliNavigationRow(LoudnessPage.Library.title, { open(LoudnessPage.Library) }, leading = optionIcon(Icons.Rounded.LibraryMusic),
             subtitle = "全库已分析 ${rows.count { it.complete }} / ${rows.size} 首")
-        BiliNavigationRow(LoudnessPage.Tasks.title, { open(LoudnessPage.Tasks) }, icon = Icons.Rounded.GraphicEq,
+        BiliNavigationRow(LoudnessPage.Tasks.title, { open(LoudnessPage.Tasks) }, leading = optionIcon(Icons.Rounded.GraphicEq),
             subtitle = "离线可分析 ${scan.total} 首 · 剩余 ${scan.total - scan.done} 首")
-        BiliNavigationRow(LoudnessPage.Advanced.title, { open(LoudnessPage.Advanced) }, icon = Icons.Rounded.Settings,
+        BiliNavigationRow(LoudnessPage.Advanced.title, { open(LoudnessPage.Advanced) }, leading = optionIcon(Icons.Rounded.Settings),
             subtitle = "增益上限、峰值保护和未完成时的处理")
     }
 }
@@ -115,19 +117,29 @@ private fun Policy(manager: Normalization, options: Options) {
             .mapNotNull { (key, label) -> manager.overrideFor(key)?.let { Triple(key, label, it) } }
     }
     var dialog by rememberSaveable { mutableStateOf("") }
-    val defaults = mapOf("专辑播放" to options.album, "歌单播放" to options.playlist, "其他播放" to options.other)
+    val defaults = mapOf(
+        "专辑播放" to (options.album to Icons.Rounded.Album),
+        "歌单播放" to (options.playlist to Icons.Rounded.LibraryMusic),
+        "其他播放" to (options.other to Icons.Rounded.MusicNote),
+    )
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         BiliGroup {
             BiliGroupHeader(Icons.Rounded.Tune, "默认规则", "其他播放包括音乐库、歌手与搜索结果")
-            defaults.forEach { (name, mode) -> ModeRow(name, mode) { dialog = name } }
+            defaults.forEach { (name, rule) ->
+                val (mode, icon) = rule
+                BiliOptionRow(name, icon, mode.label, onClick = { dialog = name })
+            }
         }
         BiliGroup {
             BiliGroupHeader(Icons.Rounded.LibraryMusic, "单独设置", "在专辑或歌单的更多菜单添加，点按可恢复跟随全局")
             if (exceptions.isEmpty()) BiliGroupItem("暂无单独设置")
-            exceptions.forEach { (key, label, mode) -> ModeRow(label, mode) { dialog = key } }
+            exceptions.forEach { (key, label, mode) ->
+                val icon = if (key.startsWith("album:")) Icons.Rounded.Album else Icons.Rounded.LibraryMusic
+                BiliOptionRow(label, icon, mode.label, onClick = { dialog = key })
+            }
         }
     }
-    val current = defaults[dialog]
+    val current = defaults[dialog]?.first
     if (current != null) ModeDialog(dialog, current, false, { dialog = "" }) { mode ->
         if (mode != null) manager.update(when (dialog) {
             "专辑播放" -> options.copy(album = mode)
@@ -141,17 +153,18 @@ private fun Policy(manager: Normalization, options: Options) {
 private fun Advanced(manager: Normalization, options: Options, logs: () -> Unit) {
     BiliGroup {
         BiliGroupHeader(Icons.Rounded.Tune, "增益与峰值保护", "对已分析的音频生效。峰值限制可能使响度低于目标。")
-        NumberSetting("目标响度", options.target, Options.targetRange, "LUFS") { manager.update(options.copy(target = it)) }
-        NumberSetting("最大自动提升", options.maxBoost, Options.boostRange, "dB") { manager.update(options.copy(maxBoost = it)) }
-        NumberSetting("峰值上限", options.peakLimit, Options.peakRange, "dBTP") { manager.update(options.copy(peakLimit = it)) }
-        Toggle("整组未完成时暂用逐曲归一", options.fallbackTrack,
+        NumberSetting(Icons.Rounded.Adjust, "目标响度", options.target, Options.targetRange, "LUFS") { manager.update(options.copy(target = it)) }
+        NumberSetting(Icons.AutoMirrored.Rounded.TrendingUp, "最大自动提升", options.maxBoost, Options.boostRange, "dB") { manager.update(options.copy(maxBoost = it)) }
+        NumberSetting(Icons.Rounded.Shield, "峰值上限", options.peakLimit, Options.peakRange, "dBTP") { manager.update(options.copy(peakLimit = it)) }
+        Toggle(Icons.Rounded.MusicNote, "整组未完成时暂用逐曲归一", options.fallbackTrack,
             "只调整已分析的歌曲，可能改变曲目间强弱关系。未分析的歌曲始终按原始音量播放。") {
             manager.update(options.copy(fallbackTrack = it))
         }
-        BiliNavigationRow("诊断日志", logs, subtitle = "查看 [Loudness] 播放增益与输出电平")
+        BiliNavigationRow("诊断日志", logs, leading = optionIcon(Icons.Rounded.BugReport), subtitle = "查看 [Loudness] 播放增益与输出电平")
         val defaults = Options.defaults
-        BiliGroupItem(
+        BiliOptionRow(
             title = "恢复本页默认值",
+            icon = Icons.Rounded.RestartAlt,
             subtitle = "${defaults.target} LUFS · 最多提升 ${defaults.maxBoost} dB · 峰值 ${defaults.peakLimit} dBTP · 关闭逐曲回退",
             onClick = {
                 manager.update(options.copy(
@@ -164,9 +177,9 @@ private fun Advanced(manager: Normalization, options: Options, logs: () -> Unit)
 }
 
 @Composable
-private fun NumberSetting(title: String, value: Int, range: IntRange, unit: String, apply: (Int) -> Unit) {
+private fun NumberSetting(icon: ImageVector, title: String, value: Int, range: IntRange, unit: String, apply: (Int) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    BiliGroupItem(title, subtitle = "$value $unit", onClick = { open = true })
+    BiliOptionRow(title, icon, subtitle = "$value $unit", onClick = { open = true })
     if (open) Choices(title, { open = false }) {
         for (n in range) Choice("$n $unit", n == value) { apply(n); open = false }
     }
@@ -184,10 +197,6 @@ private fun ScanState.status(o: Options) = when {
     done < total -> "待分析"
     else -> "已完成"
 }
-
-@Composable
-private fun ModeRow(title: String, mode: Mode, onClick: () -> Unit) =
-    BiliGroupItem(title, subtitle = mode.label, onClick = onClick)
 
 private fun ScanState.progress() = done.toFloat() / total.coerceAtLeast(1)
 
@@ -207,14 +216,14 @@ internal fun ScanControls(manager: Normalization, o: Options) {
         }
         if (scan.failed > 0) Text("${scan.failed} 首失败或不完整，可在资料库查看")
         val playback = rememberAppContainer().playbackController
-        BiliGroupItem("立即分析",
+        BiliOptionRow("立即分析", Icons.Rounded.PlayCircle,
             subtitle = if (selected) "暂停音乐，补扫本地和缓存，可锁屏，允许使用电池"
                 else "请在分析任务中选择本地或缓存音频",
             enabled = selected, onClick = {
                 if (playback.state.value.showPause) playback.pause()
                 manager.scanOnce()
             })
-        if (scan.scanning) BiliGroupItem("暂停分析",
+        if (scan.scanning) BiliOptionRow("暂停分析", Icons.Rounded.PauseCircle,
             subtitle = "保留已完成项，关闭自动分析", onClick = manager::pause)
     }
 }
@@ -277,17 +286,17 @@ private fun Tasks(manager: Normalization, o: Options) {
         }
         BiliGroup {
             BiliGroupHeader(Icons.Rounded.Tune, "分析范围与条件")
-            Toggle("自动分析", o.auto, "归一化开启时，应用启动、曲库或缓存变化会触发补扫。无需播放，退出进程后停止。") { manager.update(o.copy(auto = it)) }
-            Toggle("本地音乐", o.local, "已授权的本地文件") { manager.update(o.copy(local = it)) }
-            Toggle("已缓存音乐", o.cache, "完整下载的分 P 音频") { manager.update(o.copy(cache = it)) }
-            Toggle("仅充电时自动扫描", o.chargingOnly, "拔掉电源后等待") { manager.update(o.copy(chargingOnly = it)) }
-            Toggle("播放时暂停自动扫描", o.pausePlaying, "优先保障播放") { manager.update(o.copy(pausePlaying = it)) }
-            Toggle("在线播放时积累", o.online, "独立于离线扫描，不额外下载") { manager.update(o.copy(online = it)) }
+            Toggle(Icons.Rounded.AutoAwesome, "自动分析", o.auto, "归一化开启时，应用启动、曲库或缓存变化会触发补扫。无需播放，退出进程后停止。") { manager.update(o.copy(auto = it)) }
+            Toggle(Icons.Rounded.Folder, "本地音乐", o.local, "已授权的本地文件") { manager.update(o.copy(local = it)) }
+            Toggle(Icons.Rounded.OfflinePin, "已缓存音乐", o.cache, "完整下载的分 P 音频") { manager.update(o.copy(cache = it)) }
+            Toggle(Icons.Rounded.BatteryChargingFull, "仅充电时自动扫描", o.chargingOnly, "拔掉电源后等待") { manager.update(o.copy(chargingOnly = it)) }
+            Toggle(Icons.Rounded.PauseCircle, "播放时暂停自动扫描", o.pausePlaying, "优先保障播放") { manager.update(o.copy(pausePlaying = it)) }
+            Toggle(Icons.Rounded.CloudQueue, "在线播放时积累", o.online, "独立于离线扫描，不额外下载") { manager.update(o.copy(online = it)) }
         }
         BiliGroup {
             BiliGroupHeader(Icons.Rounded.Storage, "分析文件", Formatter.formatFileSize(LocalContext.current, scan.bytes))
-            BiliGroupItem("重新分析", subtitle = "清空全部结果，重新扫描选定范围", onClick = { action = "重新分析" })
-            BiliGroupItem("清理响度数据", subtitle = "保留音乐文件和缓存", onClick = { action = "清理响度数据" })
+            BiliOptionRow("重新分析", Icons.Rounded.Refresh, subtitle = "清空全部结果，重新扫描选定范围", onClick = { action = "重新分析" })
+            BiliOptionRow("清理响度数据", Icons.Rounded.DeleteOutline, subtitle = "保留音乐文件和缓存", onClick = { action = "清理响度数据" })
         }
     }
     if (action.isNotEmpty()) {

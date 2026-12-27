@@ -1,26 +1,26 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
-import com.wonderlandkid.biliaudio.data.model.isLocal
 import androidx.compose.foundation.layout.*
-import com.wonderlandkid.biliaudio.ui.theme.EntranceTracker
-import com.wonderlandkid.biliaudio.ui.theme.rememberListEntranceModifier
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.player.loudness.*
 import com.wonderlandkid.biliaudio.ui.components.*
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
+import com.wonderlandkid.biliaudio.ui.theme.EntranceTracker
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
-import kotlinx.coroutines.flow.*
+import com.wonderlandkid.biliaudio.ui.theme.rememberListEntranceModifier
 import kotlin.math.log10
+import kotlinx.coroutines.flow.*
 
 private fun Double?.lufs() = this?.takeIf { it.isFinite() }?.let { "${it.dbText()} LUFS" } ?: "暂无有效响度"
 private fun Double.db() = (if (this > 0) "+" else "") + dbText() + " dB"
@@ -51,7 +51,7 @@ internal fun CurrentCard() {
     BiliGroup {
         BiliGroupHeader(Icons.Rounded.GraphicEq, "当前播放", current?.title ?: "暂无播放曲目")
         if (info != null) {
-            BiliNavigationRow(info.status(), { details = true },
+            BiliNavigationRow(info.status(), { details = true }, leading = optionIcon(Icons.Rounded.Equalizer),
                 subtitle = "实际增益 ${info.applied.db()} · ${info.source.sourceLabel()}")
         } else if (current != null) BiliGroupItem("等待音频开始播放")
     }
@@ -169,7 +169,7 @@ internal fun LoudnessLibrary(manager: Normalization, o: Options, modifier: Modif
             val artistOrder = order++
             val expanded = artist == name || query.isNotBlank()
             item("artist:$name", contentType = "artist") {
-                BiliGroupItem(name.ifBlank { "未知艺术家" }, subtitle = "${tracks.size} 首",
+                BiliGroupItem(name.ifBlank { "未知艺术家" }, leading = optionIcon(Icons.Rounded.Person), subtitle = "${tracks.size} 首",
                     modifier = rememberListEntranceModifier(artistOrder, tracker, 8),
                     trailing = { if (query.isBlank()) Text(if (expanded) "收起" else "展开") },
                     onClick = if (query.isBlank()) ({ artist = if (expanded) null else name; album = null }) else null)
@@ -184,7 +184,7 @@ internal fun LoudnessLibrary(manager: Normalization, o: Options, modifier: Modif
                         value = if (keys.isEmpty()) null else manager.albumMeasurement(keys)
                     }
                     val extra = reference?.let { " · 专辑 ${it.lufs.lufs()}" }.orEmpty()
-                    BiliGroupItem(songs.first().song.album.title, subtitle = "完成 ${songs.count { it.complete }}/${songs.size}$extra",
+                    BiliGroupItem(songs.first().song.album.title, leading = optionIcon(Icons.Rounded.Album), subtitle = "完成 ${songs.count { it.complete }}/${songs.size}$extra",
                         modifier = rememberListEntranceModifier(albumOrder, tracker, 8),
                         trailing = { if (query.isBlank()) Text(if (visible) "收起" else "展开") },
                         onClick = if (query.isBlank()) ({ album = if (visible) null else id }) else null)
@@ -193,7 +193,7 @@ internal fun LoudnessLibrary(manager: Normalization, o: Options, modifier: Modif
                 val songOrder = order
                 order += songs.size
                 itemsIndexed(songs.sortedBy { it.song.track.index }, key = { _, row -> row.song.id }, contentType = { _, _ -> "song" }) { index, row ->
-                    BiliNavigationRow(row.song.track.title, { selected = row.song.id },
+                    BiliNavigationRow(row.song.track.title, { selected = row.song.id }, leading = optionIcon(Icons.Rounded.MusicNote),
                         subtitle = row.summary(), modifier = rememberListEntranceModifier(songOrder + index, tracker, 8).padding(start = Spacing.lg))
                 }
             }
@@ -230,8 +230,8 @@ private fun AnalysisSheet(row: AnalysisRow, o: Options, close: () -> Unit, clear
                 Text("逐曲归一预览 · 实际播放按队列策略计算", style = MaterialTheme.typography.labelLarge)
                 GainDetails(o, row.measurement, row.measurement)
             }
-            if (row.eligible(o)) BiliGroupItem("重新分析本曲", onClick = { action = "重新分析本曲" })
-            if (row.percent > 0) BiliGroupItem("清除本曲分析", onClick = { action = "清除本曲分析" })
+            if (row.eligible(o)) BiliOptionRow("重新分析本曲", Icons.Rounded.Refresh, onClick = { action = "重新分析本曲" })
+            if (row.percent > 0) BiliOptionRow("清除本曲分析", Icons.Rounded.DeleteOutline, onClick = { action = "清除本曲分析" })
         }
     }
     if (action.isNotEmpty()) {
