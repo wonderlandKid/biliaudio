@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -163,6 +164,23 @@ internal fun NowPlayingScreen(
                 viewport = viewport,
                 controller = controller,
             )
+            // 锚在迷你条原有高度，展开时不随卡片底边扫过屏幕。
+            if (progress < SIDE_MINI_MEDIA_END && state.trackDurationMs > 0L) {
+                val colors = MaterialTheme.colorScheme
+                LinearProgressIndicator(
+                    progress = { playbackFraction(state.positionMs, state.trackDurationMs) },
+                    modifier = Modifier
+                        .offset(y = viewport.compactContentSize.height - Spacing.xs - 2.dp)
+                        .padding(horizontal = Dimens.cardCorner)
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .graphicsLayer { alpha = 1f - smoothStep(0f, SIDE_MINI_MEDIA_END, progress) },
+                    color = colors.primary,
+                    trackColor = colors.onSurface.copy(alpha = 0.12f),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                )
+            }
         }
         if (expanded) {
             if (showLoading) {

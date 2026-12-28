@@ -49,7 +49,12 @@ class PlaybackSeekBarTest {
     }
 
     @Test
-    fun dragClampsAtLogicalEnds() {
+    fun playbackAndDragClampAtLogicalEnds() {
+        assertEquals(0f, playbackFraction(100L, 0L), 0f)
+        assertEquals(0f, playbackFraction(-10L, 100L), 0f)
+        assertEquals(0.25f, playbackFraction(25L, 100L), 0f)
+        assertEquals(1f, playbackFraction(110L, 100L), 0f)
+
         assertEquals(1f, seekFraction(-5f, 100, true), 0f)
         assertEquals(0f, seekFraction(105f, 100, true), 0f)
         assertEquals(0f, seekFraction(-5f, 100, false), 0f)

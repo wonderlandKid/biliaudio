@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.117.7）
+# 项目现状与交接（v0.117.8）
 
-> 最后更新：2026-12-28 · 开发版本 v0.117.7。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-28 · 开发版本 v0.117.8。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.117.8 统一迷你播放器播放键并显示曲目进度。详见 [变更记录](CHANGELOG.md)。
 
 v0.117.7 统一弹层与列表细节。详见 [变更记录](CHANGELOG.md)。
 

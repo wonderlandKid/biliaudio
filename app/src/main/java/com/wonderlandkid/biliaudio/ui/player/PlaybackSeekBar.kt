@@ -166,8 +166,7 @@ internal fun PlaybackSeekBar(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val safeDuration = durationMs.coerceAtLeast(1L)
-    val fraction = (positionMs.toFloat() / safeDuration).coerceIn(0f, 1f)
+    val fraction = playbackFraction(positionMs, durationMs)
     val progress = rememberUpdatedState(fraction)
 
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -273,6 +272,9 @@ internal fun PlaybackSeekBar(
             },
     )
 }
+
+internal fun playbackFraction(positionMs: Long, durationMs: Long): Float =
+    if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 
 internal fun seekFraction(x: Float, width: Int, rtl: Boolean): Float {
     if (width <= 0) return 0f

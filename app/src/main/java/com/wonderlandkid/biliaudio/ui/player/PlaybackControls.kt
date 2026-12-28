@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -81,7 +80,7 @@ internal fun ControlsRow(
     val skipIconSize = lerp(24.dp, 34.dp, reflow)
     val playSize = lerp(40.dp, ExpandedPlayControlSize, reflow)
     val playTouchSize = maxOf(CompactControlSize, playSize)
-    val playShape = if (reflow == 0f) CircleShape else playButtonShape(morphProgress * reflow)
+    val playShape = playButtonShape(morphProgress)
     val playLabel = if (state.showPause) "暂停" else "播放"
     val playIndication = rememberBiliPressIndication(colors.onPrimary)
     val skipTint = colors.onSurface.copy(alpha = lerp(0.86f, 1f, reflow))
@@ -134,7 +133,7 @@ internal fun ControlsRow(
                         imageVector = if (state.showPause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = null,
                         tint = colors.onPrimary,
-                        modifier = Modifier.size(lerp(24.dp, if (state.showPause) 40.dp else 44.dp, reflow)),
+                        modifier = Modifier.size(playSize * if (state.showPause) 0.50f else 0.55f),
                     )
                 }
             }
