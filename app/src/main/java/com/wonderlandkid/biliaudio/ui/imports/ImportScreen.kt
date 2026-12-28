@@ -225,13 +225,13 @@ private fun BvImportTab(
     ) {
         // ---- 输入区 ----
         item {
-            ImportCard(shape = MaterialTheme.shapes.large) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 OutlinedTextField(
                     value = state.input,
                     onValueChange = onInputChange,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("BV 号 / 视频链接") },
-                    placeholder = { Text("BV1GJ411x7h7 或视频链接") },
+                    placeholder = { Text("例如 BV1GJ411x7h7") },
                     singleLine = true,
                     shape = MaterialTheme.shapes.large,
                     leadingIcon = {
@@ -250,8 +250,7 @@ private fun BvImportTab(
                     keyboardActions = KeyboardActions(onSearch = { onParse() }),
                 )
                 Text(
-                    text = "支持 BV 号（如 BV1GJ411x7h7）或完整视频链接" +
-                        "（bilibili.com/video/BV...）；短链 b23.tv 暂不支持。",
+                    text = "请粘贴 BV 号或完整链接，暂不支持 b23.tv 短链。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -451,15 +450,6 @@ private fun SearchImportTab(
                 onSearch = onSearch,
             )
         }
-        item {
-            Text(
-                text = "在 B 站搜索完整专辑视频，点击结果先预览、再导入。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Spacing.xs),
-            )
-        }
-
         val searchError = state.searchError
         when {
             state.isSearching -> item { ImportLoadingCard("正在搜索 B 站视频…") }
@@ -514,7 +504,7 @@ private fun LocalAlbumImportTab(
     onOpenAlbum: (Long) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.md),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         Text("选择专辑文件夹，或选择包含多张专辑的艺术家文件夹。播放时直接读取原文件。")

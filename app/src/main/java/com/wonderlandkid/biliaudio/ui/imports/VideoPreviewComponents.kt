@@ -85,7 +85,7 @@ fun VideoPreviewCard(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
         Text(
-            text = "专辑信息（可修改）",
+            text = "专辑信息",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -130,7 +130,7 @@ private fun VideoPreviewHeader(
         // 封面可点击更换（相册选图）；有 pendingCover 时预览选中的封面
         Box(
             modifier = Modifier
-                .size(92.dp)
+                .size(108.dp)
                 .clip(MaterialTheme.shapes.large)
                 .clickable(onClickLabel = "更换专辑封面", role = Role.Button, onClick = onChangeCover),
         ) {
@@ -188,7 +188,7 @@ private fun VideoPreviewHeader(
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("在 B 站打开（看分段/时间点）", style = MaterialTheme.typography.labelMedium)
+                Text("在 B 站打开", style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -227,7 +227,7 @@ private fun MultiPageModeSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         Text(
-            text = "该视频包含 $pageCount 个分 P，选择导入方式：",
+            text = "$pageCount 个分 P · 选择导入方式",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

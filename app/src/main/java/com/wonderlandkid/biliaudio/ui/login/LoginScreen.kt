@@ -144,7 +144,7 @@ private fun LoginQrContent(
     )
     Spacer(Modifier.height(Spacing.sm))
     Text(
-        text = "登录后可展示头像昵称，并使用账号可用音质播放",
+        text = "登录后可使用账号支持的音质",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
@@ -176,7 +176,7 @@ private fun QrCard(
     errorMessage: String?,
     onRefresh: () -> Unit,
 ) {
-    BiliGroup(contentPadding = PaddingValues(Spacing.xl)) {
+    BiliGroup(contentPadding = PaddingValues(Spacing.lg)) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -214,13 +214,13 @@ private fun QrImageBox(
     }
     Surface(
         modifier = Modifier.size(252.dp),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         color = Color.White,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp),
+                .padding(Spacing.lg),
             contentAlignment = Alignment.Center,
         ) {
             val bmp = bitmap

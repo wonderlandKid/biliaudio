@@ -196,8 +196,8 @@ private fun CacheSummaryCard(
     BiliGroup {
         BiliGroupHeader(
             icon = Icons.Rounded.Storage,
-            title = "已缓存 $count 张专辑",
-            subtitle = "占用 ${formatBytes(context, totalBytes)}",
+            title = "已用 ${formatBytes(context, totalBytes)}",
+            subtitle = "$count 张专辑",
             trailing = {
                 TextButton(onClick = onClearAll, enabled = !isClearing) {
                     Text(if (isClearing) "正在清空…" else "清空全部")
@@ -244,12 +244,12 @@ private fun CachedAlbumRow(
             },
         )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = BiliLayout.groupItemHorizontal),
+            modifier = Modifier.fillMaxWidth().padding(start = BiliLayout.groupItemHorizontal + BiliLayout.listCoverSize + Spacing.md, end = Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Text(
-                text = "更新于 ${formatDate(summary.updatedAtMs)}",
+                text = formatDate(summary.updatedAtMs),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

@@ -51,8 +51,8 @@ internal fun CurrentCard() {
     BiliGroup {
         BiliGroupHeader(Icons.Rounded.GraphicEq, "当前播放", current?.title ?: "暂无播放曲目")
         if (info != null) {
-            BiliNavigationRow(info.status(), { details = true }, leading = optionIcon(Icons.Rounded.Equalizer),
-                subtitle = "实际增益 ${info.applied.db()} · ${info.source.sourceLabel()}")
+            BiliNavigationRow("实际增益 ${info.applied.db()}", { details = true }, leading = optionIcon(Icons.Rounded.Equalizer),
+                subtitle = "${info.status()} · ${info.source.sourceLabel()}")
         } else if (current != null) BiliGroupItem("等待音频开始播放")
     }
     if (details) CurrentLoudnessSheet { details = false }

@@ -31,7 +31,7 @@ internal fun BiliFolderRow(
             .semantics { stateDescription = if (expanded) "已展开" else "已收拢" },
         onClick = onClick,
         leading = {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null, tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         },
         trailing = {
             Icon(

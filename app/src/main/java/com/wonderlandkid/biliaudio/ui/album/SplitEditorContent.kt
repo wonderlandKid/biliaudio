@@ -343,14 +343,14 @@ private fun SegmentRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.lg),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         color = containerColor,
         contentColor = contentColor,
     ) {
         Column {
             var edge by remember(draft.key) { mutableStateOf<PreviewEdge?>(null) }
             Row(
-                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm + 2.dp),
+                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
@@ -364,8 +364,8 @@ private fun SegmentRow(
                     )
                     Text(
                         text = "${formatSplitTime(draft.startMs)} → ${formatSplitTime(endMs)}" +
-                            "   ·   ${TimeUtils.formatDuration(endMs - draft.startMs)}",
-                        style = MaterialTheme.typography.bodySmall,
+                            " · ${TimeUtils.formatDuration(endMs - draft.startMs)}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = if (isCurrent) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
