@@ -9,7 +9,7 @@ internal fun coverGlowPalette(colors: CoverColors, dark: Boolean): CoverGlowPale
     val neutral = colors.seed == NEUTRAL_COVER_SEED
     val chroma = if (neutral) 0.0 else (seed.chroma * 0.42).coerceAtMost(29.0)
     val tone = if (dark) 19.0 else 91.0
-    val spread = (2.0 + colors.toneSpread / 7.0).coerceAtMost(6.0)
+    val spread = (3.0 + colors.toneSpread / 7.0).coerceAtMost(6.0)
     val base = Hct.from(seed.hue, chroma * 0.70, tone).toInt()
     val accents = colors.accents.map { argb ->
         val color = Hct.fromInt(argb)
@@ -70,9 +70,11 @@ internal fun sampleGlowGrid(pixels: IntArray, side: Int, fallback: Int): List<In
 internal fun meshColors(grid: List<Int>, dark: Boolean): IntArray {
     val samples = grid.map(Hct::fromInt)
     val mean = samples.map { it.tone }.average()
+    // 弱彩色封面靠明暗分层，保留原有亮度边界，不给灰阶补色。
+    val contrast = 0.25 + 0.18 * (1.0 - samples.map { it.chroma }.average() / 20.0).coerceIn(0.0, 1.0)
     return IntArray(grid.size) { i ->
         val sample = samples[i]
-        val delta = ((sample.tone - mean) * 0.25).coerceIn(-6.0, 6.0)
+        val delta = ((sample.tone - mean) * contrast).coerceIn(-6.0, 6.0)
         Hct.from(sample.hue, (sample.chroma * 0.75).coerceAtMost(39.0), (if (dark) 19 else 91) + delta).toInt()
     }
 }

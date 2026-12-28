@@ -121,7 +121,7 @@ internal fun CoverGlowBackground(
     Crossfade(
         targetState = cover to renderer,
         modifier = modifier,
-        animationSpec = tween(BiliMotion.PaletteTransitionMs, easing = BiliMotion.EmphasizedDecelerate),
+        animationSpec = tween(BiliMotion.PaletteTransitionMs, easing = BiliMotion.Emphasized),
         label = "cover glow",
     ) { (appearance, mesh) ->
         val palette = if (dark) appearance?.darkGlow else appearance?.lightGlow

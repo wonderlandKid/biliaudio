@@ -64,6 +64,12 @@ class CoverGlowTextureTest {
         assertTrue(colors.accents.isEmpty())
         val tones = coverGlowPalette(colors, false).fields.map { Hct.fromInt(it).tone }
         assertTrue(tones.max() - tones.min() > 9.0)
+        val muted = listOf(0xff707070.toInt(), 0xff909090.toInt())
+        for (dark in listOf(false, true)) {
+            val mesh = meshColors(muted, dark).map(Hct::fromInt)
+            assertTrue(mesh.last().tone - mesh.first().tone > 4.0)
+            assertTrue(mesh.all { it.chroma < 5.0 })
+        }
     }
 
     @Test

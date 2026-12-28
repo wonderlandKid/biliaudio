@@ -31,6 +31,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +64,7 @@ internal fun LyricLineRow(
     val zeroBrowse = remember { mutableStateOf(0f) }
     val browse = browseProgress ?: zeroBrowse
     // 字重固定：切行只变透明度/扫光，不触发重新换行。
-    val mainStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
+    val mainStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium, lineBreak = LineBreak.Heading)
     val translationStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Normal)
     val highlight = if (isActive) {
         Modifier.semantics { stateDescription = "当前歌词" }
@@ -106,7 +107,7 @@ internal fun LyricLineRow(
             time = if (hasWordTiming) currentTimeState else null,
         )
         line.preferredTranslation()?.let { translation ->
-            Spacer(Modifier.height(Spacing.xxs))
+            Spacer(Modifier.height(Spacing.xs))
             LyricTextBlock(
                 text = translation,
                 style = translationStyle,

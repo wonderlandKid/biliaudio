@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.117.5）
+# 项目现状与交接（v0.117.6）
 
-> 最后更新：2026-12-28 · 开发版本 v0.117.5。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-28 · 开发版本 v0.117.6。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.117.6 优化歌词排版和封面流光。详见 [变更记录](CHANGELOG.md)。
 
 v0.117.5 精简导入与管理页面。详见 [变更记录](CHANGELOG.md)。
 

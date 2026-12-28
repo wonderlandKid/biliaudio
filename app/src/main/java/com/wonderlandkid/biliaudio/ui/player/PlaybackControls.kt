@@ -78,7 +78,7 @@ internal fun ControlsRow(
     )
     val modeButtonSize = 48.dp
     val skipSize = lerp(CompactControlSize, 52.dp, reflow)
-    val skipIconSize = lerp(24.dp, 36.dp, reflow)
+    val skipIconSize = lerp(24.dp, 34.dp, reflow)
     val playSize = lerp(40.dp, ExpandedPlayControlSize, reflow)
     val playTouchSize = maxOf(CompactControlSize, playSize)
     val playShape = if (reflow == 0f) CircleShape else playButtonShape(morphProgress * reflow)
@@ -134,7 +134,7 @@ internal fun ControlsRow(
                         imageVector = if (state.showPause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = null,
                         tint = colors.onPrimary,
-                        modifier = Modifier.size(lerp(24.dp, 40.dp, reflow)),
+                        modifier = Modifier.size(lerp(24.dp, if (state.showPause) 40.dp else 44.dp, reflow)),
                     )
                 }
             }

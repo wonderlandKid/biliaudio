@@ -54,7 +54,7 @@ fun BiliAudioTheme(
         fromScheme = lerpColorScheme(fromScheme, toScheme, transition.value)
         toScheme = target
         transition.snapTo(0f)
-        transition.animateTo(1f, tween(BiliMotion.PaletteTransitionMs, easing = BiliMotion.EmphasizedDecelerate))
+        transition.animateTo(1f, tween(BiliMotion.PaletteTransitionMs, easing = BiliMotion.Emphasized))
     }
 
     val scheme =

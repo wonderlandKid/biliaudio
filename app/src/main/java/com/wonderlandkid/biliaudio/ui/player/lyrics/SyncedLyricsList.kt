@@ -32,7 +32,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -318,7 +318,7 @@ private fun SyncedLyricsListBody(
                     .testTag(LYRIC_LIST_TEST_TAG)
                     .lyricsEdgeFade(),
                 horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 contentPadding = PaddingValues(
                     start = Spacing.lg,
                     end = Spacing.lg,
@@ -429,15 +429,14 @@ private fun LazyListState.centerDistance(item: LazyListItemInfo): Float {
  */
 private fun Modifier.lyricsEdgeFade(): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        drawRect(
-            brush = Brush.verticalGradient(
-                0.0f to Color.Transparent,
-                0.12f to Color.Black,
-                0.88f to Color.Black,
-                1.0f to Color.Transparent,
-            ),
-            blendMode = BlendMode.DstIn,
+    .drawWithCache {
+        val soft = Color.Black.copy(alpha = 0.25f)
+        val mask = Brush.verticalGradient(
+            0f to Color.Transparent, 0.04f to soft, 0.12f to Color.Black,
+            0.86f to Color.Black, 0.96f to soft, 1f to Color.Transparent,
         )
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush = mask, blendMode = BlendMode.DstIn)
+        }
     }
