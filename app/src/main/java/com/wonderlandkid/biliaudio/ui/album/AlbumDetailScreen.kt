@@ -1,5 +1,9 @@
 package com.wonderlandkid.biliaudio.ui.album
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -8,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
@@ -20,7 +26,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.isLocal
@@ -44,10 +50,11 @@ import com.wonderlandkid.biliaudio.ui.components.MusicActions
 import com.wonderlandkid.biliaudio.ui.components.SongSelection
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
+import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 /**
- * 专辑详情页：大封面 + 标题/艺术家/BVID 胶囊 + 总时长/曲目数 + 操作按钮 + 分曲列表。
+ * 专辑详情页：大封面 + 标题/艺术家 + 总时长/曲目数 + 操作按钮 + 分曲列表。
  *
  * 系统栏：与 AppNavHost 约定一致 —— 由外层 Scaffold 的 `innerPadding` 统一处理，
  * 页面内 TopAppBar / 列表都不重复添加系统栏 inset。
@@ -133,6 +140,11 @@ fun AlbumDetailScreen(
                 actions = AlbumDetailMenuActions(
                     onRefresh = menuAction(viewModel::refreshVideoInfo),
                     onRestoreLocalAccess = menuAction { localFolderLauncher.launch(null) },
+                    onEditTracks = menuAction {
+                        if (state.album?.isLocal == true || state.isMultiPage) {
+                            onOpenTrackNameEditor(albumId)
+                        } else onOpenSplitEditor(albumId)
+                    },
                     onEditInfo = menuAction {
                         viewModel.dismissSaveInfoError()
                         showEditInfo = true
@@ -181,8 +193,6 @@ fun AlbumDetailScreen(
                     playback = state.playback,
                     onPlayAlbum = viewModel::playAlbum,
                     onPlayTrack = viewModel::playTrack,
-                    onOpenSplitEditor = { onOpenSplitEditor(album.id) },
-                    onOpenTrackNameEditor = { onOpenTrackNameEditor(album.id) },
                     onOpenCover = { showCoverViewer = true },
                     selection = selection,
                     modifier = Modifier.weight(1f),
@@ -272,10 +282,12 @@ fun AlbumDetailScreen(
     }
 }
 
-/** 专辑操作菜单回调集合，避免顶栏动作参数列表膨胀。 */
+private val AlbumDetailUiState.isMultiPage get() = tracks.any { it.hasOwnSource }
+
 private class AlbumDetailMenuActions(
     val onRefresh: () -> Unit,
     val onRestoreLocalAccess: () -> Unit,
+    val onEditTracks: () -> Unit,
     val onEditInfo: () -> Unit,
     val onAddTo: () -> Unit,
     val onLoudness: () -> Unit,
@@ -317,6 +329,16 @@ private fun RowScope.AlbumDetailActions(
             onClick = actions.onEditInfo,
         )
         BiliActionMenuItem(
+            label = when {
+                isLocalAlbum -> "编辑曲目名"
+                state.isMultiPage -> "编辑分 P 标题"
+                else -> "编辑分割点"
+            },
+            icon = Icons.AutoMirrored.Rounded.List,
+            enabled = menuEnabled && (!isLocalAlbum || state.tracks.isNotEmpty()),
+            onClick = actions.onEditTracks,
+        )
+        BiliActionMenuItem(
             label = "整张专辑加入队列或歌单",
             icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
             enabled = menuEnabled,
@@ -332,6 +354,20 @@ private fun RowScope.AlbumDetailActions(
                 onClick = actions.onRestoreLocalAccess,
             )
         } else {
+            state.album?.let { album ->
+                val context = LocalContext.current
+                val page = when {
+                    state.isMultiPage -> " · ${album.pageCount} 个分 P"
+                    album.pageCount > 1 -> " · P${album.page}/${album.pageCount}"
+                    else -> ""
+                }
+                BiliActionMenuItem("复制 ${album.bvid}$page", Icons.Rounded.ContentCopy) {
+                    onMenuDismiss()
+                    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@BiliActionMenuItem
+                    clipboard.setPrimaryClip(ClipData.newPlainText("BV 号", album.bvid))
+                    if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "已复制 BV 号", Toast.LENGTH_SHORT).show()
+                }
+            }
             BiliActionMenuItem(
                 label = "刷新视频信息",
                 icon = Icons.Rounded.Refresh,

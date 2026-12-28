@@ -64,7 +64,7 @@ internal fun LyricLineRow(
     val browse = browseProgress ?: zeroBrowse
     // 字重固定：切行只变透明度/扫光，不触发重新换行。
     val mainStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
-    val translationStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Normal)
+    val translationStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Normal)
     val highlight = if (isActive) {
         Modifier.semantics { stateDescription = "当前歌词" }
     } else {

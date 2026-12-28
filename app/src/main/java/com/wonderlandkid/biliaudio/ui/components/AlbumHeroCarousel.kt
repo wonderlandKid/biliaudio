@@ -31,7 +31,7 @@ fun AlbumHeroCarousel(
     if (albums.isEmpty()) return
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val itemWidth = maxWidth * 0.72f
+        val itemWidth = (maxWidth * 0.58f).coerceAtMost(280.dp)
         // 尾部留白让最后一张也能停在同一条左基准线上。
         val endPadding = (maxWidth - itemWidth - BiliLayout.pageHorizontal).coerceAtLeast(0.dp)
         val listState = rememberLazyListState()
@@ -54,7 +54,7 @@ fun AlbumHeroCarousel(
                 start = BiliLayout.pageHorizontal,
                 end = endPadding,
             ),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             flingBehavior = fling,
         ) {
             items(albums, key = { it.id }) { album ->

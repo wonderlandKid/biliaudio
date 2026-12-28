@@ -1,14 +1,8 @@
 package com.wonderlandkid.biliaudio.ui.album
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.os.Build
-import android.widget.Toast
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +19,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Button
@@ -33,7 +26,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,7 +39,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.produceState
 import androidx.compose.material3.CircularProgressIndicator
 import kotlinx.coroutines.delay
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,7 +48,6 @@ import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
-import com.wonderlandkid.biliaudio.ui.components.SectionHeader
 import com.wonderlandkid.biliaudio.ui.components.TrackRow
 import com.wonderlandkid.biliaudio.ui.components.SongSelection
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
@@ -76,8 +66,6 @@ internal fun AlbumDetailContent(
     playback: AlbumPlaybackSnapshot,
     onPlayAlbum: () -> Unit,
     onPlayTrack: (Long) -> Unit,
-    onOpenSplitEditor: () -> Unit,
-    onOpenTrackNameEditor: () -> Unit,
     onOpenCover: () -> Unit,
     selection: SongSelection,
     modifier: Modifier = Modifier,
@@ -100,7 +88,6 @@ internal fun AlbumDetailContent(
             AlbumHero(
                 album = album,
                 trackCount = tracks.size,
-                isMultiPage = isMultiPage,
                 onOpenCover = onOpenCover,
                 parallax = parallax,
             )
@@ -111,15 +98,6 @@ internal fun AlbumDetailContent(
                 preparing = playback.preparing,
                 enabled = tracks.isNotEmpty() || !album.isLocal,
                 onClick = onPlayAlbum,
-            )
-        }
-        item(key = "tracksHeader") {
-            AlbumTracksHeader(
-                album = album,
-                tracks = tracks,
-                isMultiPage = isMultiPage,
-                onOpenSplitEditor = onOpenSplitEditor,
-                onOpenTrackNameEditor = onOpenTrackNameEditor,
             )
         }
         if (tracks.isEmpty()) {
@@ -149,32 +127,6 @@ internal fun AlbumDetailContent(
             }
         }
     }
-}
-
-@Composable
-private fun AlbumTracksHeader(
-    album: Album,
-    tracks: List<Track>,
-    isMultiPage: Boolean,
-    onOpenSplitEditor: () -> Unit,
-    onOpenTrackNameEditor: () -> Unit,
-) {
-    val editNames = album.isLocal || isMultiPage
-    SectionHeader(
-        title = "曲目",
-        actionLabel = when {
-            editNames && tracks.isEmpty() -> null
-            album.isLocal -> "编辑曲目名"
-            isMultiPage -> "编辑分 P 标题"
-            else -> "编辑分割点"
-        },
-        onAction = if (editNames) onOpenTrackNameEditor else onOpenSplitEditor,
-        subtitle = when {
-            editNames && tracks.isEmpty() -> "0 首"
-            tracks.isEmpty() -> "未分割 · 共 ${TimeUtils.formatDuration(album.durationMs)}"
-            else -> "${tracks.size} 首 · 共 ${TimeUtils.formatDuration(album.durationMs)}"
-        },
-    )
 }
 
 @Composable
@@ -225,7 +177,6 @@ internal fun AlbumCacheProgress(state: AlbumDetailUiState, onCancel: () -> Unit)
 private fun AlbumHero(
     album: Album,
     trackCount: Int,
-    isMultiPage: Boolean,
     onOpenCover: () -> Unit,
     parallax: Float,
 ) {
@@ -238,7 +189,7 @@ private fun AlbumHero(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.82f)
+                    .fillMaxWidth(0.76f)
                     .aspectRatio(1f)
                     // 视差时封面会放大并下移，必须裁在圆角容器内，否则会溢出压到标题。
                     .clip(RoundedCornerShape(Dimens.heroCorner))
@@ -259,7 +210,7 @@ private fun AlbumHero(
                     cornerRadius = Dimens.heroCorner,
                 )
             }
-            Spacer(Modifier.height(Spacing.xl))
+            Spacer(Modifier.height(Spacing.lg))
             Text(
                 text = album.title,
                 style = MaterialTheme.typography.headlineMedium,
@@ -277,75 +228,14 @@ private fun AlbumHero(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(Spacing.md))
-            AlbumMetadataChips(album, trackCount, isMultiPage)
+            Spacer(Modifier.height(Spacing.xs))
+            val count = if (trackCount == 0 && !album.isLocal) "未分割" else "$trackCount 首"
+            Text(
+                text = "$count · ${TimeUtils.formatDuration(album.durationMs)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-    }
-}
-
-@Composable
-private fun AlbumMetadataChips(
-    album: Album,
-    trackCount: Int,
-    isMultiPage: Boolean,
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (album.isLocal) {
-            MetadataChip(text = "本地专辑")
-        } else {
-            BvidChip(album.bvid)
-        }
-        if (isMultiPage) {
-            MetadataChip(text = "${album.pageCount} 个分 P")
-        } else if (album.pageCount > 1) {
-            MetadataChip(text = "P${album.page}/${album.pageCount}")
-        }
-        MetadataChip(
-            text = if (trackCount == 0) {
-                "未分割 · ${TimeUtils.formatDuration(album.durationMs)}"
-            } else {
-                "$trackCount 首 · ${TimeUtils.formatDuration(album.durationMs)}"
-            },
-        )
-    }
-}
-
-@Composable
-private fun BvidChip(bvid: String) {
-    val context = LocalContext.current
-    TextButton(onClick = {
-        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@TextButton
-        clipboard.setPrimaryClip(ClipData.newPlainText("BV 号", bvid))
-        // Android 13 起系统会显示复制预览。
-        if (Build.VERSION.SDK_INT < 33) {
-            Toast.makeText(context, "已复制 BV 号", Toast.LENGTH_SHORT).show()
-        }
-    }) {
-        Text(bvid, style = MaterialTheme.typography.labelMedium)
-        Icon(
-            Icons.Rounded.ContentCopy,
-            contentDescription = "复制 BV 号",
-            modifier = Modifier.padding(start = Spacing.xs).size(16.dp),
-        )
-    }
-}
-
-@Composable
-private fun MetadataChip(text: String) {
-    Surface(
-        shape = RoundedCornerShape(percent = 50),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs + 2.dp),
-            maxLines = 1,
-        )
     }
 }
 

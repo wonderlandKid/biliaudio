@@ -40,6 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -95,7 +96,7 @@ class PlaybackService : MediaSessionService() {
     private var appOpsManager: AppOpsManager? = null
     private var lastMediaButtonAction: DesktopLyricsMediaAction? = null
     private val appOpsListener = AppOpsManager.OnOpChangedListener { _, _ ->
-        serviceScope.launch { refreshDesktopLyricsButton() }
+        serviceScope.launch { recheckLyricsPermission() }
     }
     private val notificationListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -255,7 +256,7 @@ class PlaybackService : MediaSessionService() {
         settingsRepository = appContainer.settingsRepository
         // 必须在 addSession 触发媒体通知控制器连接前设置好按钮偏好，
         // 否则 onConnect 时平台自定义布局为空，后续不会再重新生成 custom action。
-        startDesktopLyricsMediaButton()
+        startDesktopLyricsMediaButton(app)
         mediaSession?.let { addSession(it) }
         runCatching {
             DesktopLyricsController(
@@ -316,7 +317,7 @@ class PlaybackService : MediaSessionService() {
      * 媒体卡片按钮随开关/锁定/授权变化刷新。自定义命令只在系统媒体控制器连接时可用，
      * 普通第三方客户端不会收到这个按钮。
      */
-    private fun startDesktopLyricsMediaButton() {
+    private fun startDesktopLyricsMediaButton(app: BiliAudioApp) {
         if (!desktopLyricsMediaSupported(Build.VERSION.SDK_INT)) return
         val repo = settingsRepository ?: return
         appOpsManager = getSystemService(AppOpsManager::class.java)
@@ -333,6 +334,15 @@ class PlaybackService : MediaSessionService() {
                 .distinctUntilChanged()
                 .collect { refreshDesktopLyricsButton() }
         }
+        refreshDesktopLyricsButton()
+        serviceScope.launch {
+            app.appVisibility.isForeground.collect { recheckLyricsPermission() }
+        }
+    }
+
+    private suspend fun recheckLyricsPermission() {
+        // 只延后图标变化，点击时始终按当下权限处理。
+        if (!Settings.canDrawOverlays(this)) delay(500)
         refreshDesktopLyricsButton()
     }
 

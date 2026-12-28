@@ -38,6 +38,7 @@ import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
 import com.wonderlandkid.biliaudio.data.model.Playlist
 import com.wonderlandkid.biliaudio.ui.DiagTag
 import com.wonderlandkid.biliaudio.ui.appViewModel
+import com.wonderlandkid.biliaudio.ui.components.AlbumCard
 import com.wonderlandkid.biliaudio.ui.components.AlbumHeroCarousel
 import com.wonderlandkid.biliaudio.ui.components.BiliAlbumRow
 import com.wonderlandkid.biliaudio.ui.components.BiliChoiceButtons
@@ -62,13 +63,6 @@ import com.wonderlandkid.biliaudio.ui.theme.rememberListEntranceModifier
 import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.util.TimeUtils
 
-/**
- * 发现页。
- *
- * 结构：标题 + 未登录提示 + 四个只露前四的听歌区块：
- * 随机专辑 / 我的歌单 / 听歌统计 / 最近播放；详情统一从区块右上角进入。
- * 搜索只保留在音乐库，发现页不再重复放搜索栏。
- */
 @Composable
 fun HomeScreen(
     onOpenAlbum: (Long) -> Unit,
@@ -219,7 +213,7 @@ private fun RandomAlbumsSection(
 ) {
     BiliSection(
         title = "随机专辑",
-        subtitle = if (albums.isEmpty()) "从音乐库随机挑选 4 张" else "从音乐库随机挑选 ${albums.size} 张",
+        container = BiliSectionContainer.Plain,
         actions = {
             TextButton(onClick = onShuffle, enabled = albums.isNotEmpty()) {
                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -236,8 +230,13 @@ private fun RandomAlbumsSection(
         if (albums.isEmpty()) {
             SectionEmptyRow("还没有专辑，导入一张开始随机推荐。", actionLabel = "导入专辑", onAction = onImport)
         } else {
-            albums.take(4).forEach { album ->
-                BiliAlbumRow(album = album, onClick = { onOpenAlbum(album.id) })
+            albums.take(4).chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth().padding(bottom = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    pair.forEach { album ->
+                        AlbumCard(album, { onOpenAlbum(album.id) }, Modifier.weight(1f))
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
@@ -295,7 +294,7 @@ private fun StatsModeButtons(mode: HomeStatsMode, onModeChange: (HomeStatsMode) 
         selectedIndex = mode.ordinal,
         onSelect = { onModeChange(HomeStatsMode.entries[it]) },
         modifier = Modifier.padding(horizontal = BiliLayout.groupItemHorizontal)
-            .padding(top = 20.dp, bottom = Spacing.sm),
+            .padding(top = Spacing.md, bottom = Spacing.sm),
     )
 }
 
@@ -311,10 +310,6 @@ private fun StatsPreviewSection(
 ) {
     BiliSection(
         title = "听歌统计",
-        subtitle = when (mode) {
-            HomeStatsMode.ALBUM_LISTEN_TIME -> "按专辑累计收听时长"
-            HomeStatsMode.TRACK_PLAY_COUNT -> "按歌曲播放次数"
-        },
         actions = {
             TextButton(onClick = onOpenAll) { Text("查看全部") }
         },
@@ -338,7 +333,7 @@ private fun StatsPreviewSection(
                     HomeStatsMode.ALBUM_LISTEN_TIME -> {
                         if (albums.isEmpty()) {
                             Box(modifier = rememberListEntranceModifier(0, entranceTracker)) {
-                                SectionEmptyRow("播放一些音乐后，这里会显示 Top 专辑。")
+                                SectionEmptyRow("播放一些音乐后，这里会显示最常听的专辑。")
                             }
                         } else {
                             albums.take(4).forEachIndexed { index, stat ->
@@ -355,7 +350,7 @@ private fun StatsPreviewSection(
                     HomeStatsMode.TRACK_PLAY_COUNT -> {
                         if (tracks.isEmpty()) {
                             Box(modifier = rememberListEntranceModifier(0, entranceTracker)) {
-                                SectionEmptyRow("播放一些歌曲后，这里会显示 Top 歌曲。")
+                                SectionEmptyRow("播放一些歌曲后，这里会显示最常听的歌曲。")
                             }
                         } else {
                             tracks.take(4).forEachIndexed { index, stat ->
@@ -404,14 +399,7 @@ private fun RecentPreviewSection(
                 .padding(vertical = BiliLayout.sectionHeaderVertical),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = "最近播放", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    text = "最近听过的专辑",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text("最近播放", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = onOpenAll) { Text("查看全部") }
         }
         if (albums.isEmpty()) {
