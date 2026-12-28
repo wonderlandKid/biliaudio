@@ -19,6 +19,7 @@ import com.wonderlandkid.biliaudio.player.spectrum.SeekStyle
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupSectionTitle
 import com.wonderlandkid.biliaudio.ui.components.BiliOptionRow
+import com.wonderlandkid.biliaudio.ui.player.miniProgressOptions
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 
 internal fun LazyListScope.settingsPlaybackSection(
@@ -64,6 +65,7 @@ internal fun LazyListScope.settingsPlaybackSection(
     item(key = "seek_visualization", contentType = "seek_visualization") {
         SettingsPadded { SeekVisualizationCard() }
     }
+    miniProgressOptions()
 }
 
 /** 在线播放优先开关：读取/写入本地持久化偏好。 */

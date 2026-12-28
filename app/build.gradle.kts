@@ -17,13 +17,14 @@ android {
         applicationId = "com.wonderlandkid.biliaudio"
         minSdk = 24
         targetSdk = 37
-        versionCode = 236
-        versionName = "0.117.8"
+        versionCode = 237
+        versionName = "0.117.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug { versionNameSuffix = "-debug" }
         release {
             // 参考 SPICaMusic_Android：release 开启 R8（debug 包在真机上滚动明显偏慢）
             isMinifyEnabled = true
