@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.117.9）
+# 项目现状与交接（v0.117.10）
 
-> 最后更新：2026-12-29 · 开发版本 v0.117.9。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-29 · 开发版本 v0.117.10。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.117.10 移除迷你条进度设置中的测试预览控件。详见 [变更记录](CHANGELOG.md)。
 
 v0.117.9 设置 → 播放新增迷你条进度样式。详见 [变更记录](CHANGELOG.md)。
 

@@ -3,7 +3,6 @@ package com.wonderlandkid.biliaudio.ui.player
 import android.content.Context
 import android.graphics.PathMeasure
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.material.icons.Icons
@@ -11,7 +10,6 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +27,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.wonderlandkid.biliaudio.ui.components.BiliChoiceButtons
 import com.wonderlandkid.biliaudio.ui.components.BiliOptionRow
 import com.wonderlandkid.biliaudio.ui.settings.SettingsOptionsCard
 import com.wonderlandkid.biliaudio.ui.settings.SettingsPadded
@@ -47,7 +44,6 @@ private enum class MiniStyle(val label: String) {
 }
 
 private var choice by mutableStateOf<MiniStyle?>(null)
-private var preview by mutableStateOf<Float?>(null)
 
 @Composable
 private fun currentStyle(): MiniStyle {
@@ -62,12 +58,8 @@ internal fun LazyListScope.miniProgressOptions() {
     item(key = "mini_progress", contentType = "mini_progress") {
         val context = LocalContext.current
         val selected = currentStyle()
-        DisposableEffect(Unit) { onDispose { preview = null } }
         SettingsPadded {
-            SettingsOptionsCard(Icons.Rounded.LinearScale, "迷你条进度", "先选一首歌。固定预览只改变显示，不跳转播放。") {
-                val samples = listOf(null, 0.25f, 0.5f, 1f)
-                BiliChoiceButtons(listOf("实时", "25%", "50%", "100%"), samples.indexOf(preview),
-                    { preview = samples[it] }, Modifier.padding(horizontal = Spacing.lg))
+            SettingsOptionsCard(Icons.Rounded.LinearScale, "迷你条进度", "迷你播放器上的播放进度样式") {
                 MiniStyle.entries.forEach { style ->
                     BiliOptionRow(style.label, Icons.Rounded.GraphicEq, selected = selected == style, onClick = {
                         choice = style
@@ -83,11 +75,10 @@ internal fun LazyListScope.miniProgressOptions() {
 internal fun MiniProgress(fraction: Float, modifier: Modifier) {
     val style = currentStyle()
     if (style == MiniStyle.NONE) return
-    val value = preview ?: fraction
-    if (style == MiniStyle.LINE) return MiniProgressLine(value, modifier)
+    if (style == MiniStyle.LINE) return MiniProgressLine(fraction, modifier)
     val color = MaterialTheme.colorScheme.primary
     val glass = MaterialTheme.colorScheme.surface
-    val progress = rememberUpdatedState(value)
+    val progress = rememberUpdatedState(fraction)
     val paint = remember(style, color, glass) {
         Modifier.drawWithCache {
             val w = size.width
@@ -151,5 +142,5 @@ internal fun MiniProgress(fraction: Float, modifier: Modifier) {
             }
         }
     }
-    Spacer(modifier.progressSemantics(value).then(paint))
+    Spacer(modifier.progressSemantics(fraction).then(paint))
 }
