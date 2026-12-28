@@ -229,7 +229,7 @@ class UiArchitectureConsistencyTest {
             assertFalse("$path 顶部不使用连体按钮", page.contains("BiliChoiceButtons("))
         }
         for (path in listOf("home/HomeScreen.kt", "settings/LoudnessLibrary.kt",
-            "settings/LoudnessScreen.kt", "components/ImportUi.kt")) {
+            "settings/LoudnessScreen.kt", "settings/SettingsPreferenceCards.kt", "components/ImportUi.kt")) {
             assertTrue("$path 局部单选使用连体按钮", source(path).contains("BiliChoiceButtons("))
         }
         val library = source("settings/LoudnessLibrary.kt")

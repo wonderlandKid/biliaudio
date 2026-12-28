@@ -158,7 +158,7 @@ fun BiliOptionRow(
         subtitle = subtitle,
         titleMaxLines = 2,
         titleColor = if (selected == true) MaterialTheme.colorScheme.primary else Color.Unspecified,
-        leading = optionIcon(icon),
+        leading = optionIcon(icon, if (selected == false) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified),
         modifier = Modifier.heightIn(min = 48.dp).semantics {
             if (selected != null) {
                 this.selected = selected
@@ -233,7 +233,7 @@ fun BiliGroupHeader(
             modifier = Modifier.size(BiliLayout.leadingIconSize),
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,

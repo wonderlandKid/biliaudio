@@ -116,7 +116,10 @@ internal fun AlbumHeader(
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (active && !open) PlayingIndicator(playing)
+        if (active && !open) {
+            PlayingIndicator(playing)
+            Spacer(Modifier.width(Spacing.sm))
+        }
         Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "收起" else "展开")
     }
 }

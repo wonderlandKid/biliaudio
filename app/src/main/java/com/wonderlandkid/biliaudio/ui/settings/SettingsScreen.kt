@@ -178,7 +178,7 @@ fun SettingsScreen(
                 top = Spacing.md,
                 bottom = Spacing.xxxl + LocalMiniPlayerContentInset.current,
             ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             item(key = "header", contentType = "header") {
                 BiliPageHeader(title = "设置")

@@ -6,12 +6,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
+import com.wonderlandkid.biliaudio.ui.components.BiliChoiceButtons
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupHeader
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupSectionTitle
@@ -40,7 +39,7 @@ internal fun LazyListScope.settingsAppearanceSection(
 internal fun SettingsOptionsCard(
     icon: ImageVector,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BiliGroup(contentPadding = PaddingValues(vertical = Spacing.sm)) {
@@ -60,8 +59,8 @@ internal fun AudioQualityCard(
     selected: AudioQualityPreference,
     onSelect: (AudioQualityPreference) -> Unit,
 ) {
-    SettingsOptionsCard(Icons.Rounded.GraphicEq, "音质", "在线播放和缓存使用的音频档位") {
-        AudioQualityPreference.entries.forEachIndexed { index, preference ->
+    SettingsOptionsCard(Icons.Rounded.GraphicEq, "音质", "用于在线播放和缓存") {
+        AudioQualityPreference.entries.forEach { preference ->
             BiliOptionRow(
                 title = preference.label,
                 icon = when (preference) {
@@ -75,19 +74,16 @@ internal fun AudioQualityCard(
                 selected = preference == selected,
                 onClick = { onSelect(preference) },
             )
-            if (index != AudioQualityPreference.entries.lastIndex) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            }
         }
     }
 }
 
 private fun qualityDescription(preference: AudioQualityPreference): String = when (preference) {
-    AudioQualityPreference.AUTO -> "优先使用最高可用的普通音质"
-    AudioQualityPreference.HI_RES -> "视频和账号支持时使用无损音轨，流量较大"
-    AudioQualityPreference.HIGH -> "192K，普通音质中最高，流量较大"
-    AudioQualityPreference.MEDIUM -> "132K，音质与流量平衡"
-    AudioQualityPreference.LOW -> "64K，流量最小，适合移动网络"
+    AudioQualityPreference.AUTO -> "自动选择最高可用的普通音质"
+    AudioQualityPreference.HI_RES -> "视频和账号支持时优先无损，流量较大"
+    AudioQualityPreference.HIGH -> "最高普通音质，流量较大"
+    AudioQualityPreference.MEDIUM -> "兼顾音质与流量"
+    AudioQualityPreference.LOW -> "最省流量，适合移动网络"
 }
 
 /** 深色模式单选：跟随系统 / 浅色 / 深色。 */
@@ -96,28 +92,13 @@ internal fun DarkThemeCard(
     darkTheme: Boolean?,
     onSelect: (Boolean?) -> Unit,
 ) {
-    val options = listOf(
-        Triple("跟随系统", null, "与手机系统的深色模式保持一致"),
-        Triple("浅色", false, "始终使用浅色主题"),
-        Triple("深色", true, "始终使用深色主题"),
-    )
-    SettingsOptionsCard(Icons.Rounded.DarkMode, "深色模式", "跟随系统或固定主题") {
-        options.forEachIndexed { index, option ->
-            val (label, value, description) = option
-            BiliOptionRow(
-                title = label,
-                icon = when (value) {
-                    null -> Icons.Rounded.BrightnessAuto
-                    false -> Icons.Rounded.LightMode
-                    true -> Icons.Rounded.DarkMode
-                },
-                subtitle = description,
-                selected = darkTheme == value,
-                onClick = { onSelect(value) },
-            )
-            if (index != options.lastIndex) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            }
-        }
+    val modes = listOf(null, false, true)
+    SettingsOptionsCard(Icons.Rounded.DarkMode, "深色模式") {
+        BiliChoiceButtons(
+            labels = listOf("跟随系统", "浅色", "深色"),
+            selectedIndex = modes.indexOf(darkTheme),
+            onSelect = { onSelect(modes[it]) },
+            modifier = Modifier.padding(horizontal = BiliLayout.groupItemHorizontal, vertical = Spacing.xs),
+        )
     }
 }

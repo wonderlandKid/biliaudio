@@ -103,9 +103,9 @@ internal fun SeekVisualizationCard() {
     SettingsOptionsCard(Icons.Rounded.LinearScale, "播放进度条", "均可点按或拖动跳转") {
         SeekStyle.entries.forEach { style ->
             val (icon, label, description) = when (style) {
-                SeekStyle.LOUDNESS -> Triple(Icons.Rounded.BarChart, "整曲响度", "按时间显示本地和已缓存歌曲的响度，未缓存时显示装饰波形")
-                SeekStyle.LIVE -> Triple(Icons.Rounded.GraphicEq, "实时频谱", "随当前声音变化，从低频到高频排列")
-                SeekStyle.WAVE -> Triple(Icons.Rounded.Waves, "波浪进度条", "已播放部分随播放起伏，暂停时变为直线")
+                SeekStyle.LOUDNESS -> Triple(Icons.Rounded.BarChart, "整曲响度", "本地和已缓存歌曲显示实际响度，其余使用装饰波形")
+                SeekStyle.LIVE -> Triple(Icons.Rounded.GraphicEq, "实时频谱", "从低频到高频，随音乐起伏")
+                SeekStyle.WAVE -> Triple(Icons.Rounded.Waves, "波浪进度条", "已播放部分呈波浪，暂停时变直")
             }
             BiliOptionRow(
                 title = label,

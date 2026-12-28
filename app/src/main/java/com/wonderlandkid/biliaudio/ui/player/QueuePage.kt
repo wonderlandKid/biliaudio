@@ -165,7 +165,7 @@ internal fun QueueCover(covers: List<QueueEntry>, modifier: Modifier = Modifier)
 
 @Composable
 private fun SessionCover(item: QueueSummary, onSelect: () -> Unit, onRemove: () -> Unit) {
-    val shape = MaterialTheme.shapes.medium
+    val shape = MaterialTheme.shapes.large
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier.size(64.dp).clip(shape)
@@ -181,7 +181,7 @@ private fun SessionCover(item: QueueSummary, onSelect: () -> Unit, onRemove: () 
         QueueCover(item.covers, Modifier.fillMaxSize())
         if (!item.isAlbum) {
             Surface(Modifier.align(Alignment.BottomEnd), shape = MaterialTheme.shapes.small,
-                color = colors.surfaceContainerHigh) {
+                color = colors.surfaceContainerHigh, contentColor = colors.onSurface) {
                 Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.size(20.dp).padding(2.dp))
             }
         }

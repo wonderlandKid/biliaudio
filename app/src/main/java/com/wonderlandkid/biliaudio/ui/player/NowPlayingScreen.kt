@@ -451,7 +451,7 @@ private fun SubcomposeMeasureScope.measureHeading(
         )
     }.single().measure(Constraints.fixed(headingConstraints.maxWidth + 2 * fullPadding, headingSlotHeight))
     val compactStart = (Spacing.sm + BiliLayout.listCoverSize + Spacing.md).roundToPx()
-    val compactEnd = Spacing.sm.roundToPx() + 3 * CompactControlSize.roundToPx() + Spacing.md.roundToPx()
+    val compactEnd = Spacing.sm.roundToPx() + 3 * CompactControlSize.roundToPx() + Spacing.xs.roundToPx()
     val heading = if (useExpandedHeading) fullHeading else {
         subcompose(PlayerSlot.CompactHeading) {
             NowPlayingHeading(title, artist, album, expanded = false)
@@ -581,8 +581,8 @@ private fun NowPlayingHeading(
                 if (both) Text(" · ", style = typography.bodyMedium, color = colors.onSurfaceVariant)
                 if (album.isNotBlank()) HeadingLink(album, onAlbum)
             }
-        } else {
-            Text(artist, style = typography.bodySmall, color = colors.onSurface.copy(alpha = 0.66f),
+        } else if (artist.isNotBlank()) {
+            Text(artist, style = typography.bodySmall, color = colors.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -619,7 +619,7 @@ private fun NowPlayingMedia(
             CoverImage(
                 url = state.currentEntry?.coverModel(),
                 requestSizePx = viewport.coverRequestPx,
-                cornerRadius = lerp(Spacing.lg, Dimens.heroCorner, progress),
+                cornerRadius = lerp(BiliLayout.listCoverCorner, Dimens.heroCorner, progress),
                 modifier = if (expanded) Modifier.clickable {
                     onOpenLyrics()
                 } else Modifier,

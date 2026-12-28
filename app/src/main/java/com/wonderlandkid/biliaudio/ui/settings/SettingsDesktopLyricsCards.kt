@@ -96,8 +96,9 @@ internal fun DesktopLyricsCard(
             subtitle = when {
                 awaitingPermission -> "正在等待系统悬浮窗授权…"
                 enabled && !permissionGranted -> "悬浮窗权限不可用，点此重新授权"
-                enabled -> "播放时在桌面显示当前歌词，回到应用自动隐藏"
-                else -> "默认关闭；开启需授予「显示在其他应用上层」权限"
+                enabled -> "播放时显示，回到应用自动隐藏"
+                permissionGranted -> "开启后在其他应用上方显示歌词"
+                else -> "开启需允许「显示在其他应用上层」"
             },
             onClick = rowClick,
             icon = Icons.Rounded.Lyrics,
@@ -117,7 +118,7 @@ internal fun DesktopLyricsCard(
         )
         BiliOptionRow(
             title = "黑色背景遮罩",
-            subtitle = "提高桌面歌词在浅色背景上的对比度",
+            subtitle = "让浅色背景上的歌词更清晰",
             onClick = { onBackgroundChange(!appearance.backgroundEnabled) },
             icon = Icons.Rounded.Layers,
             trailing = {
@@ -170,9 +171,9 @@ internal fun DesktopLyricsOptionsCard(
         BiliOptionRow(
             title = "锁定位置",
             subtitle = if (locked) {
-                "已锁定：触摸穿透到下方应用，在设置里解锁"
+                "触摸会穿透歌词，关闭此项可解锁"
             } else {
-                "拖动歌词调整位置；锁定后点击可穿透到下方应用"
+                "可拖动歌词，锁定后触摸会穿透"
             },
             onClick = { onLockChange(!locked) },
             icon = if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,

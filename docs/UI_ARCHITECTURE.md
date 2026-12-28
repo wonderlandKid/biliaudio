@@ -197,4 +197,5 @@ fun BiliDetailScaffold(
 
 - 设置、详情和弹层里的独立开关、功能单选和操作行使用 BiliOptionRow。跳转行使用 BiliNavigationRow，传入 optionIcon 或已有封面。常规图标使用 Rounded、24dp 和主题色，强调底色用对应前景色。
 - 操作菜单使用 BiliActionMenuItem，左侧表达用途，右侧勾选表达当前状态，危险操作使用 error。图标与文本同义时不重复朗读。
+- 深色模式等短参数用连体按钮；需要比较说明文字的音质和进度条使用单选行。未选中项的图标使用 `onSurfaceVariant`。
 - 纯说明、连续数值、分页标签、连体按钮及其溢出列表不加功能图标。内容行保留封面、勾选框或编号，避免叠加标识。
