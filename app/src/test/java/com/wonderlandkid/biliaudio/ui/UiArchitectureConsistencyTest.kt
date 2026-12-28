@@ -302,6 +302,7 @@ class UiArchitectureConsistencyTest {
         assertTrue("按钮和手势使用相同的吸附动画", screen.contains("animationSpec = BiliMotion.PlayerPageSnap") &&
             screen.contains("snapAnimationSpec = BiliMotion.PlayerPageSnap"))
         val page = source("player/QueuePage.kt")
+        assertTrue("队列移除复用危险操作确认框", page.contains("BiliDestructiveConfirmation("))
         assertFalse("队列封面不显示曲内进度", page.contains("LinearProgressIndicator("))
         assertTrue("专辑队列隐藏重复标题", page.contains("if (!current.isAlbum)"))
         assertTrue("选歌只切换曲目", page.contains("controller.jumpToQueueIndex(index)") && page.contains("live.queueKey == current.key"))

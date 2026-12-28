@@ -376,7 +376,7 @@ private fun AddSongsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.9f)
-                .padding(top = Spacing.md)
+                .padding(top = Spacing.lg)
                 .padding(horizontal = Spacing.lg),
         ) {
             Text(text = "添加歌曲", style = MaterialTheme.typography.titleLarge)

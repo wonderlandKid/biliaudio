@@ -25,6 +25,7 @@ import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.player.QueueSummary
+import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.PlayingIndicator
 import com.wonderlandkid.biliaudio.ui.components.QueueTools
@@ -124,17 +125,15 @@ internal fun QueuePage(
         }
     }
     sessions.firstOrNull { it.key == removing }?.let { item ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text("移除播放队列？") },
-            text = { Text("将移除「${item.title}」及其播放进度，保留原有专辑、歌单和歌曲。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    removing = null
-                    controller.removeSession(item.key)
-                }) { Text("移除") }
+        BiliDestructiveConfirmation(
+            title = "移除播放队列？",
+            description = "将移除「${item.title}」及其播放进度，保留原有专辑、歌单和歌曲。",
+            confirmLabel = "移除",
+            onConfirm = {
+                removing = null
+                controller.removeSession(item.key)
             },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("取消") } },
+            onDismiss = { removing = null },
         )
     }
 }

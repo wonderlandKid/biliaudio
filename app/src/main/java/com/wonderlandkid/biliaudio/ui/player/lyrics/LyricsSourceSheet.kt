@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -185,7 +184,7 @@ private fun LyricsSourceHeader(state: LyricsUiState) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.xl, vertical = Spacing.md),
+            .padding(Spacing.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -193,7 +192,7 @@ private fun LyricsSourceHeader(state: LyricsUiState) {
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
         )
-        Spacer(Modifier.width(Spacing.xs))
+        Spacer(Modifier.width(Spacing.md))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "歌词来源",
@@ -204,7 +203,7 @@ private fun LyricsSourceHeader(state: LyricsUiState) {
                 text = state.currentSourceDescription(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -219,8 +218,8 @@ private fun SourceSectionTitle(text: String) {
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(
-            start = Spacing.xl,
-            end = Spacing.xl,
+            start = Spacing.lg,
+            end = Spacing.lg,
             top = Spacing.lg,
             bottom = Spacing.xs,
         ),
@@ -248,7 +247,7 @@ private fun SourceRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.md, vertical = Spacing.xxs)
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(MaterialTheme.shapes.large)
             .background(
                 if (selected) {
                     MaterialTheme.colorScheme.primaryContainer
@@ -263,7 +262,7 @@ private fun SourceRow(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
@@ -333,7 +332,7 @@ private fun SourceHintRow(text: String) {
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.sm),
+        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
     )
 }
 

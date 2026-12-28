@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 
@@ -28,7 +29,7 @@ fun BiliActionMenuItem(
         MenuDefaults.itemColors(textColor = error, leadingIconColor = error)
     } else MenuDefaults.itemColors(leadingIconColor = MaterialTheme.colorScheme.primary)
     DropdownMenuItem(
-        text = { Text(label) },
+        text = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(icon, contentDescription = null) },
         modifier = if (active == null) Modifier else Modifier.semantics { selected = active },
         trailingIcon = if (active == true) {

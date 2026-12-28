@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -94,7 +95,7 @@ fun SearchField(
             imageVector = Icons.Rounded.Search,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(24.dp),
         )
         Spacer(Modifier.width(Spacing.md))
         BasicTextField(
@@ -154,7 +155,7 @@ private fun SearchBarContainer(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(SEARCH_BAR_HEIGHT),
+            .heightIn(min = SEARCH_BAR_HEIGHT),
         shape = RoundedCornerShape(percent = 50),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -182,7 +183,7 @@ fun EmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.xxl, vertical = Spacing.xxl),
+            .padding(Spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -195,8 +196,8 @@ fun EmptyState(
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
-        if (description != null) {
-            Spacer(Modifier.height(Spacing.xs))
+        if (!description.isNullOrBlank()) {
+            Spacer(Modifier.height(Spacing.sm))
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
@@ -215,8 +216,8 @@ fun EmptyState(
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoadingBox(modifier: Modifier = Modifier) {
-    androidx.compose.foundation.layout.Box(
-        modifier = modifier.fillMaxWidth().height(160.dp),
+    Box(
+        modifier = modifier.fillMaxWidth().heightIn(min = 160.dp),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.LoadingIndicator(modifier = Modifier.size(48.dp))

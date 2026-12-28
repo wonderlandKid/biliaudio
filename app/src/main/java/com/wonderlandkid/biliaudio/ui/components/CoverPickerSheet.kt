@@ -130,7 +130,7 @@ fun CoverPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(top = Spacing.md)
+                .padding(top = Spacing.lg)
                 .padding(horizontal = Spacing.lg)
                 .padding(bottom = Spacing.xxxl),
         ) {
@@ -238,7 +238,7 @@ private fun CoverPickerIntro(title: String, currentCoverModel: Any?, onDismiss: 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
-        CoverImage(url = currentCoverModel, modifier = Modifier.size(84.dp), cornerRadius = 18.dp)
+        CoverImage(url = currentCoverModel, modifier = Modifier.size(84.dp), cornerRadius = Spacing.lg)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 "当前封面",

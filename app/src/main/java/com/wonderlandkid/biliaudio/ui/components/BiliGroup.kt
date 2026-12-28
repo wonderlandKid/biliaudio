@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
@@ -100,10 +99,10 @@ fun BiliGroupItem(
 ) {
     val rowModifier = modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(14.dp))
+        .clip(MaterialTheme.shapes.medium)
         .let { base ->
             if (onClick != null) {
-                base.clickable(enabled = enabled, onClick = onClick)
+                base.clickable(enabled = enabled, onClick = onClick).heightIn(min = 48.dp)
             } else {
                 base
             }

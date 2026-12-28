@@ -41,7 +41,7 @@ internal fun LyricsOffsetSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.xl, vertical = Spacing.md),
+                .padding(Spacing.lg),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -49,7 +49,7 @@ internal fun LyricsOffsetSheet(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                 )
-                Spacer(Modifier.width(Spacing.xs))
+                Spacer(Modifier.width(Spacing.md))
                 Text(
                     text = "歌词偏移",
                     style = MaterialTheme.typography.titleLarge,
@@ -57,14 +57,14 @@ internal fun LyricsOffsetSheet(
             }
             Spacer(Modifier.height(Spacing.xxs))
             Text(
-                text = "正数 = 歌词提前显示；每档微调 0.1s，快速校正 0.5s",
+                text = "正值提前，负值延后。微调 0.1 秒，快调 0.5 秒。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(Spacing.lg))
             Text(
                 text = formatLyricOffset(delayMs),
-                style = MaterialTheme.typography.displayMedium,
+                style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
