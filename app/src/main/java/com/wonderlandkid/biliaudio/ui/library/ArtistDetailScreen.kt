@@ -53,7 +53,6 @@ import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
-import com.wonderlandkid.biliaudio.util.TimeUtils
 
 /**
  * 艺术家详情页：头部封面（第一张专辑）+ 名称 + 统计；内容为该艺术家的专辑与歌曲。
@@ -192,16 +191,16 @@ private fun ArtistDetailContent(
                 ) { _, song ->
                     TrackRow(
                         title = song.track.title,
-                        subtitle = "${song.album.title} · ${TimeUtils.formatDuration(song.track.durationMs)}",
-                        durationMs = null,
+                        subtitle = song.album.title,
+                        durationMs = song.track.durationMs,
                         onClick = { if (selection.active) selection.toggle(song) else onPlaySong(song) },
                         isCurrent = song.track.id == state.currentTrackId,
                         isPlaying = state.isPlaying,
                         leading = {
                             CoverImage(
                                 url = song.album.coverModel(),
-                                modifier = Modifier.size(48.dp),
-                                cornerRadius = 12.dp,
+                                modifier = Modifier.size(BiliLayout.listCoverSize),
+                                cornerRadius = BiliLayout.listCoverCorner,
                             )
                         },
                         onLongClick = { selection.toggle(song) },

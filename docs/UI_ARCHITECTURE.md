@@ -135,6 +135,7 @@ fun BiliDetailScaffold(
 - **卡片容器**：整组设置/表单/汇总使用 `BiliGroup`；需要整卡点击时用 `BiliGroup(onClick=...)`，不要给内部 Row 再加一个不同命中区域；
 - **普通内容列表**：透明行直接放进列表（`TrackRow`/`SongRow`/`BiliGroupItem`/`BiliNavigationRow`），不逐行套卡片背景；
 - **组内普通行**：一律 `BiliGroupItem`；`onClick=null` 表示纯展示，右侧按钮承担明确动作；
+- **曲目编号**：编号与播放动条共用居中列，切换播放状态不得改变标题起点。有封面时保留排名，动条居中叠于封面。
 - **音乐内容行**：一律 `TrackRow`/`SongRow`，点击必须真的播放（不能 `onClick={}` 空实现）；
   - 音乐库/统计歌曲行 → 播放所属专辑并从该曲开始；
   - 歌单详情 → 从歌单队列中该曲开始播放；

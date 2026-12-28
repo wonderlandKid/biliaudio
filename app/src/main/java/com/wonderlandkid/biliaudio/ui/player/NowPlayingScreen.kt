@@ -726,16 +726,10 @@ private fun NowPlayingSeekArea(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xxs),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = TimeUtils.formatDuration(displayed),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = TimeUtils.formatDuration(state.trackDurationMs),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val timeStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+            val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(TimeUtils.formatDuration(displayed), style = timeStyle, color = timeColor)
+            Text(TimeUtils.formatDuration(state.trackDurationMs), style = timeStyle, color = timeColor)
         }
         Spacer(Modifier.height(Spacing.sm))
     }

@@ -27,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.Playlist
 import com.wonderlandkid.biliaudio.ui.appViewModel
@@ -123,7 +122,7 @@ fun PlaylistsScreen(
 }
 
 @Composable
-private fun PlaylistRow(
+internal fun PlaylistRow(
     playlist: Playlist,
     onClick: () -> Unit,
 ) {
@@ -133,10 +132,10 @@ private fun PlaylistRow(
         onClick = onClick,
         leading = {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(BiliLayout.listCoverCorner),
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
-                Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(BiliLayout.listCoverSize), contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                         contentDescription = null,

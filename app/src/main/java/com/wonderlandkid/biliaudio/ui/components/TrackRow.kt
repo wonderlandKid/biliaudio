@@ -17,7 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
@@ -82,21 +83,26 @@ fun TrackRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        // 有封面时播放指示叠在封面上，否则占用序号的位置。
-        if (index != null && (leading != null || !isCurrent)) {
-            Text(
-                text = (index + 1).toString(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.widthIn(min = 24.dp),
-            )
+        // 编号与动条共用同一列。榜单有封面时始终保留排名。
+        if (index != null) {
+            val number = (index + 1).toString()
+            val width = with(LocalDensity.current) { maxOf(24, number.length * 8).sp.toDp().coerceAtLeast(24.dp) }
+            Box(Modifier.width(width), contentAlignment = Alignment.Center) {
+                if (isCurrent && leading == null) PlayingIndicator(isPlaying)
+                else Text(
+                    text = number,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
         if (leading != null) {
             Box(contentAlignment = Alignment.Center) {
                 leading()
                 if (isCurrent) PlayingIndicator(isPlaying)
             }
-        } else if (isCurrent) {
+        } else if (index == null && isCurrent) {
             PlayingIndicator(isPlaying)
         } else if (index == null) {
             Icon(
@@ -131,8 +137,9 @@ fun TrackRow(
         } else if (durationMs != null) {
             Text(
                 text = TimeUtils.formatDuration(durationMs),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = if (isCurrent) titleColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
             )
         }
     }

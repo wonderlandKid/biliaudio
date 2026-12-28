@@ -158,8 +158,6 @@ private fun <T> StatsRankingList(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = BiliLayout.pageHorizontal,
-            end = BiliLayout.pageHorizontal,
             top = Spacing.sm,
             bottom = BiliLayout.pageBottom,
         ),
@@ -183,8 +181,8 @@ private fun <T> StatsRankingList(
 private fun StatsCover(url: Any?) {
     CoverImage(
         url = url,
-        modifier = Modifier.size(48.dp),
-        cornerRadius = 12.dp,
+        modifier = Modifier.size(BiliLayout.listCoverSize),
+        cornerRadius = BiliLayout.listCoverCorner,
     )
 }
 

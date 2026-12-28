@@ -279,6 +279,11 @@ class UiArchitectureConsistencyTest {
         val row = source("components/TrackRow.kt")
         assertFalse("有封面当前曲目不应再叠主题色圆形遮罩", row.contains("colorScheme.primary, CircleShape"))
         assertFalse("保留实心柱，不叠加描边", row.contains(".border("))
+        val numberSlot = row.substringAfter("Box(Modifier.width(width), contentAlignment = Alignment.Center)")
+            .substringBefore("if (leading != null)")
+        assertTrue("播放动条与编号共用居中列，有封面时保留排名",
+            numberSlot.contains("if (isCurrent && leading == null) PlayingIndicator(isPlaying)") &&
+                numberSlot.contains("text = number"))
         val indicator = row.substringAfter("fun PlayingIndicator(").substringBefore("/**")
         assertTrue("播放指示统一使用主题色", indicator.contains("val color = MaterialTheme.colorScheme.primary"))
         assertTrue("三柱在封面中央对齐", row.contains("Box(contentAlignment = Alignment.Center)") &&

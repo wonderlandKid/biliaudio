@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.player.QueueEntry
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.PlayingIndicator
@@ -107,7 +106,7 @@ internal fun AlbumHeader(
             .padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverImage(album.coverModel(), Modifier.size(48.dp), cornerRadius = BiliLayout.listCoverCorner)
+        CoverImage(album.coverModel(), Modifier.size(BiliLayout.listCoverSize), cornerRadius = BiliLayout.listCoverCorner)
         Column(Modifier.weight(1f).padding(horizontal = Spacing.sm)) {
             Text(
                 album.albumTitle.ifBlank { "专辑" }, style = MaterialTheme.typography.titleMedium,

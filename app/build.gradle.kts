@@ -17,8 +17,8 @@ android {
         applicationId = "com.wonderlandkid.biliaudio"
         minSdk = 24
         targetSdk = 37
-        versionCode = 230
-        versionName = "0.117.2"
+        versionCode = 231
+        versionName = "0.117.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

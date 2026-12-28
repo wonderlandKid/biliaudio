@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
@@ -53,6 +51,7 @@ import com.wonderlandkid.biliaudio.ui.components.LoadingBox
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.components.horizontalSwipeSwitch
 import com.wonderlandkid.biliaudio.ui.components.optionIcon
+import com.wonderlandkid.biliaudio.ui.playlist.PlaylistRow
 import com.wonderlandkid.biliaudio.ui.stats.AlbumListeningUi
 import com.wonderlandkid.biliaudio.ui.stats.TrackPlayUi
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
@@ -260,28 +259,7 @@ private fun PlaylistsPreviewSection(
             SectionEmptyRow("还没有歌单，点「查看全部」新建。")
         } else {
             playlists.take(4).forEach { playlist ->
-                BiliGroupItem(
-                    title = playlist.name,
-                    subtitle = "${playlist.trackCount} 首歌曲",
-                    onClick = { onOpenPlaylist(playlist.id) },
-                    leading = {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                        ) {
-                            Box(
-                                modifier = Modifier.size(48.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                        }
-                    },
-                )
+                PlaylistRow(playlist) { onOpenPlaylist(playlist.id) }
             }
         }
     }
@@ -362,8 +340,8 @@ private fun StatsPreviewSection(
                                     leading = {
                                         CoverImage(
                                             url = stat.song.coverModel(),
-                                            modifier = Modifier.size(48.dp),
-                                            cornerRadius = 12.dp,
+                                            modifier = Modifier.size(BiliLayout.listCoverSize),
+                                            cornerRadius = BiliLayout.listCoverCorner,
                                         )
                                     },
                                     trailing = {

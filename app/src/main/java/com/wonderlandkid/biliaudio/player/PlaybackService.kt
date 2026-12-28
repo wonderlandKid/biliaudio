@@ -40,7 +40,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -96,7 +95,7 @@ class PlaybackService : MediaSessionService() {
     private var appOpsManager: AppOpsManager? = null
     private var lastMediaButtonAction: DesktopLyricsMediaAction? = null
     private val appOpsListener = AppOpsManager.OnOpChangedListener { _, _ ->
-        serviceScope.launch { recheckLyricsPermission() }
+        serviceScope.launch { refreshDesktopLyricsButton() }
     }
     private val notificationListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -334,15 +333,10 @@ class PlaybackService : MediaSessionService() {
                 .distinctUntilChanged()
                 .collect { refreshDesktopLyricsButton() }
         }
-        refreshDesktopLyricsButton()
+        // 从系统设置返回时复核权限，兼容缺少 AppOps 回调的设备。
         serviceScope.launch {
-            app.appVisibility.isForeground.collect { recheckLyricsPermission() }
+            app.appVisibility.isForeground.collect { if (it) refreshDesktopLyricsButton() }
         }
-    }
-
-    private suspend fun recheckLyricsPermission() {
-        // 只延后图标变化，点击时始终按当下权限处理。
-        if (!Settings.canDrawOverlays(this)) delay(500)
         refreshDesktopLyricsButton()
     }
 
