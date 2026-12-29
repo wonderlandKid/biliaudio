@@ -334,6 +334,8 @@ class LibraryAndPlaybackTest {
                         com.wonderlandkid.biliaudio.player.loudness.Ticket
                     assertEquals(false, ticket.plan?.collect)
                     engine.pause()
+                    engine.exoPlayer.shuffleModeEnabled = true
+                    val traversal = engine.exoPlayer.shuffleOrder
                     val position = engine.exoPlayer.currentPosition
                     engine.switchAudioSource(PlaybackAudioSource.ONLINE)
                     withTimeout(15_000) {
@@ -342,6 +344,8 @@ class LibraryAndPlaybackTest {
                     assertEquals(0, engine.exoPlayer.currentMediaItemIndex)
                     assertTrue(kotlin.math.abs(engine.exoPlayer.currentPosition - position) < 400)
                     assertTrue(!engine.exoPlayer.playWhenReady)
+                    assertTrue(engine.exoPlayer.shuffleModeEnabled)
+                    assertEquals(traversal, engine.exoPlayer.shuffleOrder)
                     assertEquals(true, ticket.plan?.collect)
                     engine.switchAudioSource(PlaybackAudioSource.LOCAL)
                     withTimeout(15_000) {

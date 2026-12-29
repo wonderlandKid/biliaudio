@@ -101,8 +101,11 @@ class PlaybackEngine internal constructor(
     )
 
     // Media3 加载线程只读已提交的队列来源；实际流地址在打开媒体时解析。
-    @Volatile private var queueSources: Map<Uri, AudioSource> = emptyMap()
-    @Volatile private var tickets = emptyMap<String, Ticket>()
+    private class QueueInputs(
+        val sources: Map<Uri, AudioSource> = emptyMap(),
+        val tickets: Map<String, Ticket> = emptyMap(),
+    )
+    @Volatile private var inputs = QueueInputs()
     private var queueGeneration = 0L
     private val recovery = PlaybackRecovery(scope)
     private val progressTicker = LatestTask(scope)
@@ -112,8 +115,10 @@ class PlaybackEngine internal constructor(
         DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory(httpClient)),
         object : ResolvingDataSource.Resolver {
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
-                val source = queueSources[dataSpec.uri] ?: throw IOException("播放队列已变化")
-                val ticket = tickets[dataSpec.key]
+                // 快速切换时媒体 ID 可能相同，来源和响度票据必须来自同一次提交。
+                val snapshot = inputs
+                val source = snapshot.sources[dataSpec.uri] ?: throw IOException("播放队列已变化")
+                val ticket = snapshot.tickets[dataSpec.key]
                 source.localTrackUid?.let { uid ->
                     val url = try {
                         localAudioIndex.read(source.album.bvid)[uid]
@@ -303,11 +308,11 @@ class PlaybackEngine internal constructor(
         try {
             if (!pendingRestore) {
                 val built = queueBuilder.build(updated, queueGeneration, null)
-                queueSources = built.sources.mapValues { (uri, source) -> queueSources[uri] ?: source }
+                val sources = built.sources.mapValues { (uri, source) -> inputs.sources[uri] ?: source }
                 player.currentMediaItem?.let { current ->
                     (current.localConfiguration?.tag as? Ticket)?.replay = built.tickets[current.mediaId]
                 }
-                tickets = built.tickets
+                inputs = QueueInputs(sources, built.tickets)
                 player.reviseAroundCurrent(state.currentIndex, index, built.mediaItems)
             }
             queue = updated
@@ -488,7 +493,7 @@ class PlaybackEngine internal constructor(
         player.clearMediaItems()
         restorePlaybackMode(old.state)
         queue = old.queue
-        queueSources = emptyMap()
+        inputs = QueueInputs()
         pendingRestore = old.pending
         _state.value = old.state.copy(isLoading = false)
         beforePreview = null
@@ -527,25 +532,30 @@ class PlaybackEngine internal constructor(
             return
         }
         if (queue.entries.getOrNull(player.currentMediaItemIndex)?.isLocalAlbum == true) return
-        val index = player.currentMediaItemIndex
-        val shuffleOrder = player.shuffleOrder
-        val audio = player.currentMediaItem?.localConfiguration?.uri?.let(queueSources::get) ?: return
+        val audio = player.currentMediaItem?.localConfiguration?.uri?.let(inputs.sources::get) ?: return
         if (source == PlaybackAudioSource.LOCAL && audioCacheRepository.getCached(audio.album) == null) {
             _state.update { it.copy(error = "当前分 P 还没有本地缓存") }
             return
         }
         if (audio.opened == source && player.playbackState == Player.STATE_READY) return
 
+        resetSourceRecovery()
+        audio.requested = source
+        audio.retrySource = null
+        audio.opened = null
+        Diag.log(TAG, "audio source requested index=${player.currentMediaItemIndex} source=$source")
+        reloadCurrentSource()
+    }
+
+    // 手动换源和 FLAC 降级都要保留当前进度、暂停意图及已经生成的随机顺序。
+    private fun reloadCurrentSource() {
+        val index = player.currentMediaItemIndex
+        val shuffleOrder = player.shuffleOrder
         val items = List(player.mediaItemCount) { player.getMediaItemAt(it) }
         val position = player.currentPosition
         // 淡出期间 playWhenReady 仍为 true，切源前先兑现用户的暂停请求。
         if (fader.pauseRequested) pauseImmediately()
         val wasPlaying = player.playWhenReady
-        resetSourceRecovery()
-        audio.requested = source
-        audio.retrySource = null
-        audio.opened = null
-        Diag.log(TAG, "audio source requested index=$index source=$source")
         player.stop()
         player.setMediaItems(items, index, position)
         player.setShuffleOrder(shuffleOrder)
@@ -689,8 +699,7 @@ class PlaybackEngine internal constructor(
             beforePreview = null
         }
         queue = nextQueue
-        tickets = built.tickets
-        queueSources = built.sources
+        inputs = QueueInputs(built.sources, built.tickets)
         pendingRestore = false
         resetSourceRecovery()
         statsTracker.resetRecordedTrack(if (restoring) entries[safeIndex].track.id else null)
@@ -787,8 +796,7 @@ class PlaybackEngine internal constructor(
         player.pause()
         queue = PlaybackQueue.Empty
         player.clearMediaItems()
-        queueSources = emptyMap()
-        tickets = emptyMap()
+        inputs = QueueInputs()
         _state.value = PlaybackState()
         history.latest?.let { selectSession(it.key, forcePlay = keepPlaying) }
     }
@@ -841,7 +849,7 @@ class PlaybackEngine internal constructor(
     }
 
     private fun currentAudioSource() =
-        player.currentMediaItem?.localConfiguration?.uri?.let { queueSources[it]?.opened }
+        player.currentMediaItem?.localConfiguration?.uri?.let { inputs.sources[it]?.opened }
 
     private fun publishProgress() {
         if (replacing || pendingRestore) return
@@ -896,7 +904,7 @@ class PlaybackEngine internal constructor(
         val mediaItem = player.getMediaItemAt(index)
         val mediaId = mediaItem.mediaId
         if (itemAudioOverride?.mediaId == mediaId) return
-        val source = mediaItem.localConfiguration?.uri?.let(queueSources::get) ?: return
+        val source = mediaItem.localConfiguration?.uri?.let(inputs.sources::get) ?: return
         val currentInputIsFlac = source.openedIsFlac ||
             player.audioFormat?.sampleMimeType == MimeTypes.AUDIO_FLAC
         val recover = shouldRecoverFromFlacCodecError(
@@ -910,22 +918,14 @@ class PlaybackEngine internal constructor(
         recovery.schedule(flac = true) {
             if (player.currentMediaItemIndex != index || player.currentMediaItem?.mediaId != mediaId) return@schedule
             recoveredFromFlacBufferForCurrentItem = true
-            // 以真正执行恢复时的位置和播放意图为准（错误回调后可能又播放/暂停了几百毫秒）。
-            val position = player.currentPosition
-            val wasPlaying = player.playWhenReady
-            val items = List(player.mediaItemCount) { player.getMediaItemAt(it) }
             itemAudioOverride = ItemAudioOverride(mediaId = mediaId, forceOnline = true, forceStandardQuality = true)
-            player.stop()
-            player.setMediaItems(items, index, position)
-            player.playWhenReady = wasPlaying
-            _state.update { it.copy(isLoading = true, error = null) }
-            player.prepare()
+            reloadCurrentSource()
             Diag.log(TAG, "codec recovery prepare standard quality index=$index mediaId=$mediaId")
         }
     }
 
     private fun onPlaybackError(error: PlaybackException) {
-        val source = player.currentMediaItem?.localConfiguration?.uri?.let { queueSources[it] }
+        val source = player.currentMediaItem?.localConfiguration?.uri?.let { inputs.sources[it] }
         if (source?.localTrackUid != null) {
             handleLocalPlaybackError(error, source)
             return
