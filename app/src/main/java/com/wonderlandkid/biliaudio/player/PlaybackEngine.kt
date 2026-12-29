@@ -111,7 +111,7 @@ class PlaybackEngine internal constructor(
     private val progressTicker = LatestTask(scope)
     @Volatile private var itemAudioOverride: ItemAudioOverride? = null
 
-    private val audioDataSourceFactory: DataSource.Factory = ResolvingDataSource.Factory(
+    private val resolvingFactory: DataSource.Factory = ResolvingDataSource.Factory(
         DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory(httpClient)),
         object : ResolvingDataSource.Resolver {
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
@@ -172,7 +172,19 @@ class PlaybackEngine internal constructor(
     )
 
     private val mediaSourceFactory = DefaultMediaSourceFactory(appContext)
-        .setDataSourceFactory(audioDataSourceFactory)
+        .setDataSourceFactory {
+            val upstream = resolvingFactory.createDataSource()
+            object : DataSource by upstream {
+                override fun open(dataSpec: DataSpec): Long {
+                    val source = inputs.sources[dataSpec.uri]
+                    val remaining = upstream.open(dataSpec)
+                    // 复用本次打开返回的剩余长度。限定范围的请求不能推算文件总长。
+                    source?.contentBytes = if (dataSpec.length == C.LENGTH_UNSET.toLong() && remaining > 0)
+                        dataSpec.position + remaining else 0
+                    return remaining
+                }
+            }
+        }
 
     private val player: ExoPlayer = ExoPlayer.Builder(appContext)
         .setRenderersFactory(FlacInputBufferRenderersFactory(appContext, normalization))
@@ -560,7 +572,7 @@ class PlaybackEngine internal constructor(
         player.setMediaItems(items, index, position)
         player.setShuffleOrder(shuffleOrder)
         player.playWhenReady = wasPlaying
-        _state.update { it.copy(audioSource = null, isLoading = true, error = null) }
+        _state.update { it.copy(audioSource = null, audioLabel = null, isLoading = true, error = null) }
         player.prepare()
     }
 
@@ -862,6 +874,7 @@ class PlaybackEngine internal constructor(
                 currentIndex = index,
                 positionMs = position,
                 audioSource = currentAudioSource(),
+                audioLabel = state.audioLabel.takeIf { state.currentIndex == index },
                 positionDiscontinuitySeq = discontinuityCount,
             )
         }
@@ -1003,6 +1016,22 @@ class PlaybackEngine internal constructor(
     }
 
     private inner class PlayerEvents : Player.Listener {
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (!events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_PLAYBACK_STATE_CHANGED)) return
+            val entry = queue.entries.getOrNull(player.currentMediaItemIndex) ?: return
+            val source = player.currentMediaItem?.localConfiguration?.uri?.let(inputs.sources::get) ?: return
+            // 只读当前窗口选中的音轨，解码器可能已开始处理下一首。
+            val audio = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+            val format = audio?.let { group ->
+                (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat)
+            }
+            val label = if (player.playbackState == Player.STATE_READY && format != null)
+                entry.audioLabel(source.opened, format.sampleMimeType, format.averageBitrate, source.contentBytes)
+            else null
+            _state.update { it.copy(audioLabel = label) }
+        }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             recovery.cancel()

@@ -1,9 +1,12 @@
-# 项目现状与交接（v0.118.2）
+# 项目现状与交接（v0.118.3）
 
-> 最后更新：2026-12-29 · 开发版本 v0.118.2。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-30 · 开发版本 v0.118.3。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.118.3 播放页显示当前音轨格式、平均码率估值和播放来源。计算口径见 [播放页音轨标识](OFFLINE_CACHE.md#播放页音轨标识)。保留 Media3 自动预读，无独立下载任务。
+验证记录：497 项单测通过，Release 构建和冷启动通过。模拟器首次启动时多个系统进程及测试进程响应超时，系统就绪后重跑全量 49 项设备测试通过。API 36 模拟器使用两段 10 秒静音 WAV，首曲从缓存播放，下一曲由模拟在线解析返回本机文件。首曲播放期间已触发下一曲解析，自动切歌未进入重新缓冲，标识由缓存切到在线。未验证真实 CDN、弱网或采样级连续性。
 
 v0.118.2 优化队列冷恢复、暂停计时、换源和响度扫描。见 [播放队列](QUEUE_SESSIONS.md) 和 [响度归一化](LOUDNESS.md)。
 验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，496 项单测通过，无跳过。API 36 临时模拟器与 R8 并行时首次测试进程启动超时，分开运行后全量 49 项设备测试通过。关闭通知权限弹窗后，Release 连续三次冷启动进入 MainActivity。未进行真机功耗或线上 CDN 测试。

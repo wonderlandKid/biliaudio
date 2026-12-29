@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -240,6 +241,8 @@ class LibraryAndPlaybackTest {
             val first = checkNotNull(repository.getAlbum(firstId))
             val later = album("BV17x411w7KC", 8878).copy(id = 222)
             val directory = isolatedDirectory()
+            val nextSource = CompletableDeferred<Unit>()
+            val third = album("BV1Test00003", 8879).copy(id = 333)
             val onlineFixture = File(directory, "online.wav").apply { writeBytes(silentWave()) }
             val resolver = object : MediaStreamResolver {
                 override suspend fun resolve(
@@ -247,7 +250,8 @@ class LibraryAndPlaybackTest {
                     forceRefresh: Boolean,
                     forceStandardQuality: Boolean,
                 ): ResolvedStreams {
-                    if (album.cid != first.cid) throw IOException("fixture: later source is offline")
+                    if (album.cid == third.cid) nextSource.complete(Unit)
+                    else if (album.cid != first.cid) throw IOException("fixture: later source is offline")
                     return ResolvedStreams(Uri.fromFile(onlineFixture).toString(), 30280, "192K", Long.MAX_VALUE, emptyMap())
                 }
                 override fun invalidate(albumId: Long) = Unit
@@ -454,6 +458,24 @@ class LibraryAndPlaybackTest {
                     assertEquals(albumsKey, engine.sessions.value.single().key)
                     assertEquals(back.queue, engine.state.value.queue)
                     assertEquals(2333L, engine.state.value.positionMs)
+
+                    // 缓存曲目自然结束前应已解析下一来源，预读不能提前切换标识。
+                    engine.playSongs(listOf(songs.first(), TrackWithAlbum(track("third").copy(id = 333, albumId = third.id), third)), 0)
+                    withTimeout(5000) {
+                        engine.state.first { it.isPlaying && it.currentIndex == 0 && it.audioLabel == "PCM · 约 128 kbps · 缓存" }
+                        nextSource.await()
+                    }
+                    assertEquals(0, engine.exoPlayer.currentMediaItemIndex)
+                    var rebuffered = false
+                    engine.exoPlayer.addListener(object : Player.Listener {
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            if (playbackState == Player.STATE_BUFFERING) rebuffered = true
+                        }
+                    })
+                    withTimeout(15000) {
+                        engine.state.first { it.isPlaying && it.currentIndex == 1 && it.audioLabel == "PCM · 约 128 kbps · 在线" }
+                    }
+                    assertTrue(!rebuffered)
                     Unit
                 }
             } finally {

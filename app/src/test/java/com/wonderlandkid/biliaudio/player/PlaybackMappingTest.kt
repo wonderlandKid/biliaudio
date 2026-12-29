@@ -20,6 +20,17 @@ import org.junit.Test
  * 这里验证其纯数据前驱 [TrackPlaySpec]，可在 JVM 上稳定运行）。
  */
 class PlaybackMappingTest {
+    @Test fun audioLabelUsesSelectedFormatAndWholeSourceDuration() {
+        val entry = PlaybackMapping.buildQueueEntries(album(), listOf(track(1, 0, 0, 60_000))).single()
+        val online = PlaybackAudioSource.ONLINE
+        assertEquals("AAC · 约 192 kbps · 在线", entry.audioLabel(online, "audio/mp4a-latm", 192000, 1))
+        assertEquals("FLAC · 约 800 kbps · 缓存", entry.audioLabel(PlaybackAudioSource.LOCAL, "audio/flac", -1, 18000000))
+        assertEquals("MP3 · 约 240 kbps · 本地", entry.copy(isLocalAlbum = true).audioLabel(null, "audio/mpeg", -1, 1800000))
+        assertEquals("约 240 kbps · 在线", entry.copy(track = entry.track.copy(sourceCid = 1)).audioLabel(online, null, -1, 1800000))
+        assertEquals("在线", entry.audioLabel(online, null, -1, 0))
+        assertEquals(null, entry.audioLabel(null, null, -1, 0))
+    }
+
 
     @Test fun draftEdgesFollowTheNextUnsavedStartAndStopExactlyAtIt() {
         val tracks = listOf(SegmentDraft(1, 0, "A"), SegmentDraft(2, 60_100, "B")).toTracks(album())

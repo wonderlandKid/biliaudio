@@ -85,7 +85,8 @@ class PlayerPagerTest {
                 }
             }
         }
-        compose.runOnIdle { playbackState.value = playbackState.value.copy(positionMs = 17000) }
+        compose.runOnIdle { playbackState.value = playbackState.value.copy(positionMs = 17000, audioLabel = "FLAC · 约 1200 kbps · 缓存") }
+        compose.onNodeWithText("FLAC · 约 1200 kbps · 缓存").assertIsDisplayed()
         compose.onNodeWithText("00:17").assertIsDisplayed()
         compose.onNodeWithContentDescription("当前队列").performClick()
         compose.onNodeWithText("当前队列").assertDoesNotExist()
