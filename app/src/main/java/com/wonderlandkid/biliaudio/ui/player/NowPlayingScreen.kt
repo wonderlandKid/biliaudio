@@ -47,7 +47,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -743,8 +747,18 @@ private fun NowPlayingSeekArea(
             val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
             Text(TimeUtils.formatDuration(displayed), style = timeStyle, color = timeColor)
             state.audioLabel?.let { label ->
-                Text(label, Modifier.weight(1f).padding(horizontal = Spacing.sm),
-                    style = timeStyle, color = timeColor.copy(alpha = 0.82f), textAlign = TextAlign.Center,
+                val text = remember(label) {
+                    buildAnnotatedString {
+                        label.codec?.let { withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(it) } }
+                        label.kbps?.let {
+                            if (length > 0) append(" · ")
+                            append("$it kbps")
+                        }
+                    }
+                }
+                Text(text, Modifier.weight(1f).padding(horizontal = Spacing.sm),
+                    style = timeStyle, fontWeight = FontWeight.Normal,
+                    color = timeColor.copy(alpha = 0.82f), textAlign = TextAlign.Center,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(TimeUtils.formatDuration(state.trackDurationMs), style = timeStyle, color = timeColor)

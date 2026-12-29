@@ -34,6 +34,7 @@ import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
 import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
+import com.wonderlandkid.biliaudio.player.AudioLabel
 import com.wonderlandkid.biliaudio.player.DraftPlayback
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
 import com.wonderlandkid.biliaudio.player.PlaybackEngine
@@ -462,7 +463,7 @@ class LibraryAndPlaybackTest {
                     // 缓存曲目自然结束前应已解析下一来源，预读不能提前切换标识。
                     engine.playSongs(listOf(songs.first(), TrackWithAlbum(track("third").copy(id = 333, albumId = third.id), third)), 0)
                     withTimeout(5000) {
-                        engine.state.first { it.isPlaying && it.currentIndex == 0 && it.audioLabel == "PCM · 约 128 kbps · 缓存" }
+                        engine.state.first { it.isPlaying && it.currentIndex == 0 && it.audioSource == PlaybackAudioSource.LOCAL && it.audioLabel == AudioLabel("PCM", 128) }
                         nextSource.await()
                     }
                     assertEquals(0, engine.exoPlayer.currentMediaItemIndex)
@@ -473,7 +474,7 @@ class LibraryAndPlaybackTest {
                         }
                     })
                     withTimeout(15000) {
-                        engine.state.first { it.isPlaying && it.currentIndex == 1 && it.audioLabel == "PCM · 约 128 kbps · 在线" }
+                        engine.state.first { it.isPlaying && it.currentIndex == 1 && it.audioSource == PlaybackAudioSource.ONLINE && it.audioLabel == AudioLabel("PCM", 128) }
                     }
                     assertTrue(!rebuffered)
                     Unit

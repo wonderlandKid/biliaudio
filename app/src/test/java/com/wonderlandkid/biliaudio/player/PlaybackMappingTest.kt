@@ -22,13 +22,12 @@ import org.junit.Test
 class PlaybackMappingTest {
     @Test fun audioLabelUsesSelectedFormatAndWholeSourceDuration() {
         val entry = PlaybackMapping.buildQueueEntries(album(), listOf(track(1, 0, 0, 60_000))).single()
-        val online = PlaybackAudioSource.ONLINE
-        assertEquals("AAC · 约 192 kbps · 在线", entry.audioLabel(online, "audio/mp4a-latm", 192000, 1))
-        assertEquals("FLAC · 约 800 kbps · 缓存", entry.audioLabel(PlaybackAudioSource.LOCAL, "audio/flac", -1, 18000000))
-        assertEquals("MP3 · 约 240 kbps · 本地", entry.copy(isLocalAlbum = true).audioLabel(null, "audio/mpeg", -1, 1800000))
-        assertEquals("约 240 kbps · 在线", entry.copy(track = entry.track.copy(sourceCid = 1)).audioLabel(online, null, -1, 1800000))
-        assertEquals("在线", entry.audioLabel(online, null, -1, 0))
-        assertEquals(null, entry.audioLabel(null, null, -1, 0))
+        assertEquals(AudioLabel("AAC", 192), entry.audioLabel("audio/mp4a-latm", 192000, 1))
+        assertEquals(AudioLabel("FLAC", 800), entry.audioLabel("audio/flac", -1, 18000000))
+        assertEquals(AudioLabel("MP3", 240), entry.copy(isLocalAlbum = true).audioLabel("audio/mpeg", -1, 1800000))
+        assertEquals(AudioLabel(null, 240), entry.copy(track = entry.track.copy(sourceCid = 1)).audioLabel(null, -1, 1800000))
+        assertEquals(AudioLabel("FLAC", null), entry.audioLabel("audio/flac", -1, 0))
+        assertEquals(null, entry.audioLabel(null, -1, 0))
     }
 
 

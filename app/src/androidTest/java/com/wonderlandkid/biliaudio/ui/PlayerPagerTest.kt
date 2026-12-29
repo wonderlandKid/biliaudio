@@ -23,6 +23,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.model.Track
+import com.wonderlandkid.biliaudio.player.AudioLabel
 import com.wonderlandkid.biliaudio.player.PlaybackController
 import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.player.QueueEntry
@@ -85,8 +86,8 @@ class PlayerPagerTest {
                 }
             }
         }
-        compose.runOnIdle { playbackState.value = playbackState.value.copy(positionMs = 17000, audioLabel = "FLAC · 约 1200 kbps · 缓存") }
-        compose.onNodeWithText("FLAC · 约 1200 kbps · 缓存").assertIsDisplayed()
+        compose.runOnIdle { playbackState.value = playbackState.value.copy(positionMs = 17000, audioLabel = AudioLabel("FLAC", 1200)) }
+        compose.onNodeWithText("FLAC · 1200 kbps").assertIsDisplayed()
         compose.onNodeWithText("00:17").assertIsDisplayed()
         compose.onNodeWithContentDescription("当前队列").performClick()
         compose.onNodeWithText("当前队列").assertDoesNotExist()

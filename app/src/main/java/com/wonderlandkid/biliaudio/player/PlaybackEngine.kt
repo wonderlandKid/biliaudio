@@ -1028,7 +1028,7 @@ class PlaybackEngine internal constructor(
                 (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat)
             }
             val label = if (player.playbackState == Player.STATE_READY && format != null)
-                entry.audioLabel(source.opened, format.sampleMimeType, format.averageBitrate, source.contentBytes)
+                entry.audioLabel(format.sampleMimeType, format.averageBitrate, source.contentBytes)
             else null
             _state.update { it.copy(audioLabel = label) }
         }

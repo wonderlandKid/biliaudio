@@ -55,6 +55,9 @@ enum class PlaybackAudioSource(val label: String) {
 }
 
 @Immutable
+data class AudioLabel(val codec: String?, val kbps: Int?)
+
+@Immutable
 data class PlaybackState(
     val previewOwner: String? = null,
     val queue: List<QueueEntry> = emptyList(),
@@ -74,7 +77,7 @@ data class PlaybackState(
     /** 队列身份与播放意图同时发布，避免用歌单内当前曲目的专辑推断来源。 */
     val queueKey: String? = null,
     val preparingKey: String? = null,
-    val audioLabel: String? = null,
+    val audioLabel: AudioLabel? = null,
 ) {
     // 队列切换、恢复和元数据更新后，曲目与时间始终来自同一条目。
     val currentEntry = queue.getOrNull(currentIndex)

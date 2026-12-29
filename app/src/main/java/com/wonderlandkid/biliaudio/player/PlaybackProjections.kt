@@ -42,12 +42,7 @@ internal fun PlaybackQueue.initialState(
 }
 
 /** 同一分 P 的分曲共享整段文件，估算码率时分子和分母必须覆盖相同范围。 */
-internal fun QueueEntry.audioLabel(source: PlaybackAudioSource?, mime: String?, averageBps: Int, bytes: Long): String? {
-    val origin = if (isLocalAlbum) "本地" else when (source) {
-        PlaybackAudioSource.LOCAL -> "缓存"
-        PlaybackAudioSource.ONLINE -> "在线"
-        null -> return null
-    }
+internal fun QueueEntry.audioLabel(mime: String?, averageBps: Int, bytes: Long): AudioLabel? {
     val codec = when (mime) {
         "audio/flac" -> "FLAC"
         "audio/mp4a-latm", "audio/aac" -> "AAC"
@@ -64,5 +59,5 @@ internal fun QueueEntry.audioLabel(source: PlaybackAudioSource?, mime: String?, 
         bytes > 0 && lengthMs > 0 -> bytes * 8.0 / lengthMs
         else -> null
     }
-    return listOfNotNull(codec, kbps?.let { "约 ${it.roundToInt()} kbps" }, origin).joinToString(" · ")
+    return if (codec == null && kbps == null) null else AudioLabel(codec, kbps?.roundToInt())
 }
