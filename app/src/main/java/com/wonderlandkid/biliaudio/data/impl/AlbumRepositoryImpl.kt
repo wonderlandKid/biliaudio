@@ -66,6 +66,11 @@ class AlbumRepositoryImpl(
     override suspend fun getTracks(albumId: Long): List<Track> =
         trackDao.getByAlbum(albumId)
 
+    override suspend fun trackOrders(albumIds: Set<Long>): Map<Long, List<String>> = buildMap {
+        // 兼容 SQLite 最多绑定 999 个参数的设备。
+        for (ids in albumIds.chunked(999)) putAll(trackDao.trackOrders(ids))
+    }
+
     override suspend fun getTrack(trackId: Long): Track? = trackDao.getById(trackId)
 
     override suspend fun saveAlbumWithTracks(album: Album, tracks: List<Track>): Long =

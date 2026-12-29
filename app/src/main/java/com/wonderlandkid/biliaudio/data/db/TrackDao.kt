@@ -2,6 +2,7 @@ package com.wonderlandkid.biliaudio.data.db
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.MapColumn
 import androidx.room.Query
 import com.wonderlandkid.biliaudio.data.model.Track
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +19,9 @@ interface TrackDao {
 
     @Query("SELECT * FROM tracks WHERE albumId = :albumId ORDER BY `index` ASC")
     suspend fun getByAlbum(albumId: Long): List<Track>
+
+    @Query("SELECT albumId, uid FROM tracks WHERE albumId IN (:ids) ORDER BY albumId, `index`")
+    suspend fun trackOrders(ids: List<Long>): Map<@MapColumn(columnName = "albumId") Long, List<@MapColumn(columnName = "uid") String>>
 
     @Query("SELECT * FROM tracks WHERE id = :trackId")
     suspend fun getById(trackId: Long): Track?

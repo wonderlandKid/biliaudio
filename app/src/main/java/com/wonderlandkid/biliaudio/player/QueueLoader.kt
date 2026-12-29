@@ -69,9 +69,7 @@ internal class QueueLoader(private val albums: AlbumRepository, private val play
     }
 
     suspend fun ordersFor(songs: List<TrackWithAlbum>) = withContext(Dispatchers.IO) {
-        val id = songs.first().album.id
-        if (songs.all { it.album.id == id }) mapOf(id to albums.getTracks(id).map { it.uid })
-        else albums.songs.first().ordersFor(songs)
+        albums.trackOrders(songs.mapTo(hashSetOf()) { it.album.id })
     }
 
     private suspend fun mixed(

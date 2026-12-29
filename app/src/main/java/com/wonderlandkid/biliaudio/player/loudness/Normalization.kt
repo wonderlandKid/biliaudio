@@ -212,7 +212,7 @@ internal class Normalization(
     }
 
     inner class Queue(private val songs: List<Song>, private val mode: Mode, private val settings: Options) {
-        private val keys = mutableMapOf<Long, Key>()
+        private val keys = mutableMapOf<Song, Key>()
         private var initialized = false
         private var common: Measurement? = null
 
@@ -223,16 +223,22 @@ internal class Normalization(
         }
 
         // 在首次打开音源的加载线程冻结整组增益，播放过程中新增的统计不改变本轮响度。
-        @Synchronized private fun group(song: Song, key: Key): Measurement? {
+        @Synchronized private fun group(song: Song, key: Key, data: Slices?): Measurement? {
             if (!initialized) {
                 initialized = true
+                if (data == null || !data.complete) return null
+                // 重复条目保留播放次数的权重，原始切片只在本次计算中复用。
+                val parts = mutableMapOf(song to data)
+                keys[song] = key
                 common = measure(songs.map { member ->
-                    val k = if (member == song) key else member.key(quality(member) ?: return null)
-                    keys[member.track.id] = k
-                    store.read(k)?.takeIf { it.complete } ?: return null
+                    parts.getOrPut(member) {
+                        val k = member.key(quality(member) ?: return null)
+                        keys[member] = k
+                        store.read(k)?.takeIf { it.complete } ?: return null
+                    }
                 })
             }
-            return common.takeIf { keys[song.track.id] == key }
+            return common.takeIf { keys[song] == key }
         }
 
         inner class Ticket(val song: Song) {
@@ -264,7 +270,7 @@ internal class Normalization(
                     prefs.edit().putString("last:${song.id}", version).apply()
                     val data = store.read(key)
                     val track = data?.let { measure(listOf(it)) }
-                    val reference = if (mode == Mode.GROUP) group(song, key) else track
+                    val reference = if (mode == Mode.GROUP) group(song, key, data) else track
                     val fallback = mode == Mode.GROUP && reference == null && settings.fallbackTrack
                     val measured = if (fallback) track else reference
                     plan = GainPlan(key, measured, settings, online && data?.complete != true, track, fallback)

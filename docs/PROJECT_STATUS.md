@@ -1,9 +1,12 @@
-# 项目现状与交接（v0.118.0）
+# 项目现状与交接（v0.118.1）
 
-> 最后更新：2026-12-29 · 开发版本 v0.118.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-29 · 开发版本 v0.118.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.118.1 混合队列按相关专辑批量读取曲序，整体归一在一次计算内复用相同歌曲的响度切片。不改数据库结构、归一策略或持久化格式。
+验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，495 项单测通过，无跳过。API 36 模拟器 LoudnessDeviceTest 和 LibraryAndPlaybackTest 共 9 项通过，覆盖分批查询、缺曲恢复、混合队列和重复曲目权重。Release 冷启动通过。
 
 v0.118.0 新增[智能响度归一](LOUDNESS.md)。队列和歌单保持平铺，按曲库原序识别完整专辑。
 验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，495 项单测通过，无跳过。API 36 模拟器 LoudnessDeviceTest 和 LibraryAndPlaybackTest 共 9 项通过，覆盖测试信号增益、升级偏好、缺曲书签和重排。Release 冷启动通过。

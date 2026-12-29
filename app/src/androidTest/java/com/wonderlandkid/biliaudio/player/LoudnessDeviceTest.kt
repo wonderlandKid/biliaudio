@@ -99,6 +99,12 @@ class LoudnessDeviceTest {
                 assertEquals(mixed.first().plan?.measurement, mixed[1].plan?.measurement)
                 assertEquals(values.last(), mixed.last().plan?.measurement?.lufs)
             }
+            val repeated = manager.Queue(songs + songs.last(), Mode.GROUP, Options()).tickets()
+            repeated.forEach { it.open(30280, true) }
+            val weighted = repeated.first().plan!!.measurement!!
+            assertTrue(weighted.lufs > group.first().plan!!.measurement!!.lufs)
+            assertTrue(repeated.all { it.plan?.measurement == weighted })
+
             val folder = File(app.cacheDir, file.name + ".profiles")
             try {
                 val store = LoudnessStore(folder)

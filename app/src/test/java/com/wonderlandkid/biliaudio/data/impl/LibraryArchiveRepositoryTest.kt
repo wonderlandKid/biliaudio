@@ -496,6 +496,7 @@ class LibraryArchiveRepositoryTest {
         override suspend fun getAlbum(albumId: Long): Album? = albumsFlow.value.firstOrNull { it.id == albumId }
         override suspend fun getAlbumBySourceKey(source: String, bvid: String, page: Int): Album? =
             albumsFlow.value.firstOrNull { it.source == source && it.bvid == bvid && it.page == page }
+        override suspend fun trackOrders(albumIds: Set<Long>): Map<Long, List<String>> = error("unexpected queue lookup")
         override suspend fun getTracks(albumId: Long): List<Track> = tracksFlow.value[albumId].orEmpty()
         override suspend fun getTrack(trackId: Long): Track? = tracksFlow.value.values.flatten().firstOrNull { it.id == trackId }
 

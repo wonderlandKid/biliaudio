@@ -137,6 +137,7 @@ class PendingCoverApplierTest {
         override fun albumWithTracks(albumId: Long): Flow<AlbumWithTracks?> = flowOf(null)
         override suspend fun getAlbum(albumId: Long): Album? = null
         override suspend fun getAlbumBySourceKey(source: String, bvid: String, page: Int): Album? = null
+        override suspend fun trackOrders(albumIds: Set<Long>): Map<Long, List<String>> = error("unexpected queue lookup")
         override suspend fun getTracks(albumId: Long): List<Track> = emptyList()
         override suspend fun getTrack(trackId: Long): Track? = null
         override suspend fun saveAlbumWithTracks(album: Album, tracks: List<Track>): Long = 0L

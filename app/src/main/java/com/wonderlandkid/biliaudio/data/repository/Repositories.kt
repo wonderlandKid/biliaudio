@@ -32,6 +32,7 @@ interface AlbumRepository {
     /** 跨设备稳定键：source + bvid + page。 */
     suspend fun getAlbumBySourceKey(source: String, bvid: String, page: Int): Album?
     suspend fun getTracks(albumId: Long): List<Track>
+    suspend fun trackOrders(albumIds: Set<Long>): Map<Long, List<String>>
     suspend fun getTrack(trackId: Long): Track?
 
     suspend fun saveAlbumWithTracks(album: Album, tracks: List<Track>): Long
