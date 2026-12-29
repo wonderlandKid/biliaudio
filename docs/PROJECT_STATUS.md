@@ -1,9 +1,12 @@
-# 项目现状与交接（v0.118.1）
+# 项目现状与交接（v0.118.2）
 
-> 最后更新：2026-12-29 · 开发版本 v0.118.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-29 · 开发版本 v0.118.2。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.118.2 优化队列冷恢复、暂停计时、换源和响度扫描。见 [播放队列](QUEUE_SESSIONS.md) 和 [响度归一化](LOUDNESS.md)。
+验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，496 项单测通过，无跳过。API 36 临时模拟器与 R8 并行时首次测试进程启动超时，分开运行后全量 49 项设备测试通过。关闭通知权限弹窗后，Release 连续三次冷启动进入 MainActivity。未进行真机功耗或线上 CDN 测试。
 
 v0.118.1 混合队列按相关专辑批量读取曲序，整体归一在一次计算内复用相同歌曲的响度切片。不改数据库结构、归一策略或持久化格式。
 验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，495 项单测通过，无跳过。API 36 模拟器 LoudnessDeviceTest 和 LibraryAndPlaybackTest 共 9 项通过，覆盖分批查询、缺曲恢复、混合队列和重复曲目权重。Release 冷启动通过。
