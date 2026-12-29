@@ -85,6 +85,8 @@ class PlayerPagerTest {
                 }
             }
         }
+        compose.runOnIdle { playbackState.value = playbackState.value.copy(positionMs = 17000) }
+        compose.onNodeWithText("00:17").assertIsDisplayed()
         compose.onNodeWithContentDescription("当前队列").performClick()
         compose.onNodeWithText("当前队列").assertDoesNotExist()
         list.performScrollToIndex(20)

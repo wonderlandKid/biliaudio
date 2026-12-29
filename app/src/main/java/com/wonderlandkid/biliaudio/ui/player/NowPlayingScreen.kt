@@ -28,6 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,7 +121,11 @@ internal fun NowPlayingScreen(
     modifier: Modifier = Modifier,
     controller: PlaybackController = rememberAppContainer().playbackController,
 ) {
-    val state by controller.state.collectAsStateWithLifecycle()
+    val playback = controller.state.collectAsStateWithLifecycle()
+    // 进度只由迷你条和拖动区读取，避免每 250ms 重排标题、封面和队列。
+    val state by remember(playback) {
+        derivedStateOf(structuralEqualityPolicy()) { playback.value.copy(positionMs = 0L) }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val expanded = progress == 1f
     val showLoading = rememberLoadingHint(state, expanded)
@@ -157,7 +163,7 @@ internal fun NowPlayingScreen(
         } else {
             if (progress < SIDE_MINI_MEDIA_END && state.trackDurationMs > 0L) {
                 MiniProgress(
-                    fraction = playbackFraction(state.positionMs, state.trackDurationMs),
+                    playback = playback,
                     modifier = Modifier.size(viewport.compactContentSize)
                         .graphicsLayer { alpha = 1f - smoothStep(0f, SIDE_MINI_MEDIA_END, progress) },
                 )
@@ -527,7 +533,7 @@ private fun NowPlayingPages(
                     levels = levels,
                     scene = scene,
                     viewport = viewport,
-                    onSeek = controller::seekToTrackPosition,
+                    controller = controller,
                     onOpenLyrics = { goToPage(PlayerPage.Lyrics) },
                     modifier = mediaModifier,
                 )
@@ -615,7 +621,7 @@ private fun NowPlayingMedia(
     levels: State<FloatArray?>?,
     scene: PlayerSceneLayout,
     viewport: PlayerViewport,
-    onSeek: (Long) -> Unit,
+    controller: PlaybackController,
     onOpenLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -624,7 +630,7 @@ private fun NowPlayingMedia(
         modifier = modifier,
         content = {
             CoverImage(
-                url = state.currentEntry?.coverModel(),
+                url = remember(state.currentEntry) { state.currentEntry?.coverModel() },
                 requestSizePx = viewport.coverRequestPx,
                 cornerRadius = lerp(BiliLayout.listCoverCorner, Dimens.heroCorner, progress),
                 modifier = if (expanded) Modifier.clickable {
@@ -638,10 +644,9 @@ private fun NowPlayingMedia(
             ) {
                 if (progress > 0f) {
                     NowPlayingSeekArea(
-                        state = state,
+                        controller = controller,
                         levels = levels,
                         enabled = expanded,
-                        onSeek = onSeek,
                     )
                 }
             }
@@ -687,11 +692,11 @@ private fun NowPlayingMedia(
 
 @Composable
 private fun NowPlayingSeekArea(
-    state: PlaybackState,
+    controller: PlaybackController,
     levels: State<FloatArray?>?,
     enabled: Boolean,
-    onSeek: (Long) -> Unit,
 ) {
+    val state by controller.state.collectAsStateWithLifecycle()
     val uid = state.currentTrack?.uid
     val duration = state.trackDurationMs
     val preview = remember(uid, duration) { mutableStateOf<Long?>(null) }
@@ -724,7 +729,7 @@ private fun NowPlayingSeekArea(
             onSeek = { position ->
                 seekSequence.value = state.positionDiscontinuitySeq
                 pending.value = position
-                onSeek(position)
+                controller.seekToTrackPosition(position)
             },
             enabled = enabled,
         )

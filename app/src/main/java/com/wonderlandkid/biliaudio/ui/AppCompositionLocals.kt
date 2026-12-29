@@ -19,6 +19,8 @@ import com.wonderlandkid.biliaudio.ui.theme.BiliPink
 import com.wonderlandkid.biliaudio.ui.theme.rememberBiliPressIndication
 import com.wonderlandkid.biliaudio.ui.theme.LocalCoverAppearance
 import com.wonderlandkid.biliaudio.ui.theme.rememberCoverAppearance
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -58,8 +60,10 @@ fun AppTheme(content: @Composable () -> Unit) {
     // 全局主题种子跟随当前播放封面：只订阅「封面变化」，不会随 250ms 进度 tick 重组整个 App。
     val coverState by produceState<Pair<Boolean, Any?>>(initialValue = false to null) {
         container.playbackController.state
-            .map { state -> (state.currentTrack != null) to state.currentEntry?.coverModel() }
+            .map { it.currentEntry }
             .distinctUntilChanged()
+            .map { entry -> (entry != null) to entry?.coverModel() }
+            .flowOn(Dispatchers.IO)
             .collect { cover -> value = cover }
     }
     // v0.71.0：色板过渡交给 BiliAudioTheme（两个色板逐 role 插值）。

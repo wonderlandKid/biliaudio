@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wonderlandkid.biliaudio.player.PlaybackState
 import com.wonderlandkid.biliaudio.player.spectrum.MiniStyle
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
@@ -30,9 +32,10 @@ import com.wonderlandkid.biliaudio.ui.theme.Dimens
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
 @Composable
-internal fun MiniProgress(fraction: Float, modifier: Modifier) {
+internal fun MiniProgress(playback: State<PlaybackState>, modifier: Modifier) {
     val style by rememberAppContainer().seekVisualization.miniStyle.collectAsStateWithLifecycle()
     if (style == MiniStyle.NONE) return
+    val fraction = playback.value.let { playbackFraction(it.positionMs, it.trackDurationMs) }
     if (style == MiniStyle.LINE) return MiniProgressLine(fraction, modifier)
     val color = MaterialTheme.colorScheme.primary
     val glass = MaterialTheme.colorScheme.surface
