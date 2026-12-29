@@ -15,7 +15,7 @@ internal class QueueLoader(private val albums: AlbumRepository, private val play
         is QueueRequest.Discography -> withContext(Dispatchers.IO) {
             val library = albums.songs.first().groupBy { it.album.id }
             val songs = request.albums.flatMap { library[it.id] ?: listOf(TrackWithAlbum(it.wholeAlbumTrack(), it)) }
-            mixed(request.key, songs, null, songs)
+            mixed(request.key, songs, null, songs.groupBy({ it.album.id }, { it.track.uid }))
         }
         is QueueRequest.Resume -> resolve(request.key, request.saved.order, request.saved.cursor)
         is QueueRequest.Album -> resolve(request.key, emptyList()) ?: error("专辑不存在或已被删除")
@@ -32,7 +32,18 @@ internal class QueueLoader(private val albums: AlbumRepository, private val play
         return PlaybackQueue(album, PlaybackMapping.buildQueueEntries(album, tracks))
     }
 
-    suspend fun resolve(key: String, order: List<StoredItem>, cursor: QueueCursor? = null): PlaybackQueue? = withContext(Dispatchers.IO) {
+    // 冷启动的书签共用一次快照。主动切换时重新读取，避免沿用已删除的分曲。
+    class RestoreIndex(val byUid: Map<String, TrackWithAlbum>, val orders: Map<Long, List<String>>)
+
+    suspend fun restoreIndex(whole: Boolean): RestoreIndex = withContext(Dispatchers.IO) {
+        val songs = albums.songs.first()
+        val byUid = if (whole) songs.indexWithWholeAlbums(albums.albums.first()) else songs.associateBy { it.track.uid }
+        RestoreIndex(byUid, songs.groupBy({ it.album.id }, { it.track.uid }))
+    }
+
+    suspend fun resolve(
+        key: String, order: List<StoredItem>, cursor: QueueCursor? = null, batch: RestoreIndex? = null,
+    ): PlaybackQueue? = withContext(Dispatchers.IO) {
         val id = key.substringAfter(':').toLongOrNull()
         when {
             order.isEmpty() && key.startsWith("album:") -> id?.let { albums.getAlbum(it) }?.let {
@@ -44,28 +55,22 @@ internal class QueueLoader(private val albums: AlbumRepository, private val play
                 list?.takeIf { it.tracks.isNotEmpty() }?.let { mixed(key, it.tracks, it.playlist.name) }
             }
             else -> {
-                val library = albums.songs.first()
-                val byUid = if (order.any { it.uid.startsWith("album:") }) {
-                    library.indexWithWholeAlbums(albums.albums.first())
-                } else library.associateBy { it.track.uid }
+                val index = batch ?: restoreIndex(order.any { it.uid.startsWith("album:") })
+                val byUid = index.byUid
                 val kept = order.filter { it.uid in byUid }
                 if (kept.isEmpty()) return@withContext null
                 val songs = kept.map { byUid.getValue(it.uid) }
-                if (cursor?.structured != true) return@withContext mixed(key, songs, null, library)
+                val orders = songs.map { it.album.id }.distinct().associateWith { index.orders[it].orEmpty() }
+                if (cursor?.structured != true) return@withContext mixed(key, songs, null, orders)
                 val entries = PlaybackMapping.buildQueueEntries(songs).mapIndexed { index, entry ->
                     val item = kept[index]
                     entry.copy(itemId = item.id, priority = item.priority)
                 }
                 PlaybackQueue(entries, songs.associate { it.album.id to it.album }, key,
                     key.startsWith("artist:"), cursor.name ?: entries.first().albumTitle, cursor.edited,
-                    library.ordersFor(songs))
+                    orders)
             }
         }
-    }
-
-    private fun List<TrackWithAlbum>.ordersFor(songs: List<TrackWithAlbum>): Map<Long, List<String>> {
-        val ids = songs.mapTo(hashSetOf()) { it.album.id }
-        return asSequence().filter { it.album.id in ids }.groupBy({ it.album.id }, { it.track.uid })
     }
 
     suspend fun ordersFor(songs: List<TrackWithAlbum>) = withContext(Dispatchers.IO) {
@@ -74,7 +79,7 @@ internal class QueueLoader(private val albums: AlbumRepository, private val play
 
     private suspend fun mixed(
         key: String, songs: List<TrackWithAlbum>, name: String?,
-        library: List<TrackWithAlbum>? = null,
+        orders: Map<Long, List<String>>? = null,
     ): PlaybackQueue {
         return PlaybackQueue(
             PlaybackMapping.buildQueueEntries(songs),
@@ -83,7 +88,7 @@ internal class QueueLoader(private val albums: AlbumRepository, private val play
                 key.isDiscography() -> key.substringAfter(':') + " · 全部专辑"
                 else -> key.substringAfter("artist:", "音乐库")
             },
-            albumOrder = library?.ordersFor(songs) ?: ordersFor(songs),
+            albumOrder = orders ?: ordersFor(songs),
         )
     }
 }

@@ -41,6 +41,7 @@ import com.wonderlandkid.biliaudio.player.PlaybackSession
 import com.wonderlandkid.biliaudio.player.QueueDatabase
 import com.wonderlandkid.biliaudio.player.QueueCursor
 import com.wonderlandkid.biliaudio.player.QueueRow
+import com.wonderlandkid.biliaudio.player.QueueSessions
 import com.wonderlandkid.biliaudio.player.QueueLoader
 import com.wonderlandkid.biliaudio.player.QueueRequest
 import com.wonderlandkid.biliaudio.player.PlaybackQueueBuilder
@@ -68,6 +69,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -84,6 +86,40 @@ class LibraryAndPlaybackTest {
     private val bili = object : BiliRepository {
         override suspend fun previewVideo(bvidOrUrl: String): BiliVideoInfo = error("unexpected metadata request")
         override suspend fun searchVideos(keyword: String, page: Int): List<BiliVideoSearchItem> = emptyList()
+    }
+
+    @Test fun coldStartSharesOneLibrarySnapshotAcrossTenQueues() = runBlocking {
+        withDatabase { db ->
+            val repo = AlbumRepositoryImpl(db, bili)
+            val id = repo.saveAlbumWithTracks(album("BV1GJ411x7h7", 87), listOf(track("a")))
+            val whole = repo.saveAlbumWithTracks(album("BV1GJ411x7h8", 88), emptyList())
+            var reads = 0
+            val counted = object : AlbumRepository by repo {
+                override val songs = repo.songs.onStart { reads++ }
+            }
+            val loader = QueueLoader(counted, PlaylistRepositoryImpl(db, repo))
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            val sessions = Room.inMemoryDatabaseBuilder(context, QueueDatabase::class.java).build()
+            try {
+                val cursor = QueueCursor(PlaybackSession(id, 1, 0, 0, 500), uid = "a")
+                for (i in 1L..10L) {
+                    val order = if (i == 4L) """["gone","album:$whole","a"]""" else """["a"]"""
+                    sessions.queues().put(QueueRow("custom:$i", i, if (i == 4L) 11 else i,
+                        Json.encodeToString(QueueCursor.serializer(), cursor), order))
+                }
+                val history = QueueSessions(context, scope, loader, sessions)
+                val queue = checkNotNull(withContext(Dispatchers.Main) { history.load() })
+                assertEquals(10, history.sessions.value.size)
+                assertEquals("custom:4", queue.contextKey)
+                assertEquals(listOf("album:$whole", "a"), queue.entries.map { it.track.uid })
+                assertEquals(1, reads)
+                loader.resolve(queue.contextKey, queue.order(), cursor)
+                assertEquals(2, reads)
+            } finally {
+                scope.cancel()
+                sessions.close()
+            }
+        }
     }
 
     @Test
@@ -233,8 +269,10 @@ class LibraryAndPlaybackTest {
             var resumeGate = CompletableDeferred<Unit>()
             val controlledRepository = object : AlbumRepository by repository {
                 var holdResume = false
+                var albumReads = 0
 
                 override suspend fun getAlbum(albumId: Long): Album? {
+                    albumReads++
                     if (holdResume) resumeGate.await()
                     return repository.getAlbum(albumId)
                 }
@@ -258,6 +296,7 @@ class LibraryAndPlaybackTest {
                         while (Json.decodeFromString(QueueCursor.serializer(), sessions.queues().load().single().cursor).session.shuffle) delay(20)
                     }
                     assertEquals(0, engine.exoPlayer.mediaItemCount)
+                    assertEquals(1, controlledRepository.albumReads)
                     controlledRepository.holdResume = true
                     engine.togglePlayPause()
                     assertTrue(engine.state.value.showPause)

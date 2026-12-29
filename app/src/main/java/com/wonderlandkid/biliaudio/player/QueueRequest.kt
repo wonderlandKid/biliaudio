@@ -8,7 +8,7 @@ internal sealed class QueueRequest(val key: String) {
     class Discography(name: String, val albums: List<com.wonderlandkid.biliaudio.data.model.Album>) :
         QueueRequest("discography:$name")
     class Songs(key: String, val songs: List<TrackWithAlbum>, val index: Int) : QueueRequest(key)
-    class Resume(val saved: Bookmark, val selectedUid: String? = null) : QueueRequest(saved.key)
+    class Resume(val saved: Bookmark, val selectedItemId: String? = null) : QueueRequest(saved.key)
 
     fun plan(queue: PlaybackQueue, play: Boolean): QueuePlan {
         check(key == queue.contextKey && queue.entries.isNotEmpty())
@@ -22,7 +22,7 @@ internal sealed class QueueRequest(val key: String) {
             is Songs -> at(index)
             is Album -> if (trackId == null) at(index)
                 else selected(queue.entries.indexOfFirst { it.track.id == trackId })
-            is Resume -> if (selectedUid != null) selected(queue.entries.indexOfFirst { it.itemId == selectedUid })
+            is Resume -> if (selectedItemId != null) selected(queue.entries.indexOfFirst { it.itemId == selectedItemId })
                 else QueuePlan(queue, queue.locate(saved.cursor), restoring = !saved.cursor.completed || !play)
         }
     }

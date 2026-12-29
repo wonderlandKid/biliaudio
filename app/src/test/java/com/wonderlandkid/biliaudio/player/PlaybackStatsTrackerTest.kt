@@ -176,7 +176,7 @@ class PlaybackStatsTrackerTest {
 
         now = 1_500L
         tracker.accumulateListeningStats { song }
-        tracker.onItemTransition()
+        tracker.resetListeningStats()
         runCurrent()
         assertEquals(Triple(2L, "u1", 250L), added.last())
 

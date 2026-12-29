@@ -19,8 +19,6 @@ internal class QueueCoordinator(
         task.cancel()
     }
 
-    fun restore(block: suspend CoroutineScope.() -> Unit) = task.launch(block)
-
     fun submit(
         key: String?,
         play: Boolean,

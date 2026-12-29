@@ -29,10 +29,10 @@ import com.wonderlandkid.biliaudio.data.repository.AudioCacheRepository
 import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
 import com.wonderlandkid.biliaudio.data.repository.PlaybackStatsRepository
 import com.wonderlandkid.biliaudio.util.Diag
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -105,6 +105,7 @@ class PlaybackEngine internal constructor(
     @Volatile private var tickets = emptyMap<String, Ticket>()
     private var queueGeneration = 0L
     private val recovery = PlaybackRecovery(scope)
+    private val progressTicker = LatestTask(scope)
     @Volatile private var itemAudioOverride: ItemAudioOverride? = null
 
     private val audioDataSourceFactory: DataSource.Factory = ResolvingDataSource.Factory(
@@ -219,15 +220,6 @@ class PlaybackEngine internal constructor(
     /** 前台播放服务是否已拉起过（避免重复日志）。 */
     private var serviceStartLogged = false
 
-    init {
-        player.addListener(PlayerEvents())
-        player.addAnalyticsListener(AudioCodecEvents())
-        fader.syncVolume()
-        startProgressTicker()
-        restoreLastSession()
-        watchSources()
-    }
-
     /** Media3 对超缓冲 FLAC 样本只静默刷新解码器；这里捕获并做一次当前媒体项的普通音质恢复。 */
     private inner class AudioCodecEvents : AnalyticsListener {
         override fun onAudioCodecError(eventTime: AnalyticsListener.EventTime, audioCodecError: Exception) {
@@ -268,7 +260,7 @@ class PlaybackEngine internal constructor(
     override suspend fun addMusic(
         key: String?, name: String, songs: List<TrackWithAlbum>, next: Boolean,
     ): Boolean {
-        history.ready.await()
+        sessionsReady.await()
         if (songs.isEmpty() || !canEdit()) return false
         if (key != null && key == history.active) {
             val orders = loader.ordersFor(songs)
@@ -511,7 +503,7 @@ class PlaybackEngine internal constructor(
         val selected = queue.entries.getOrNull(index) ?: return
         keepCurrentQueue()
         if (pendingRestore) {
-            resumeRestoredSession(selectedUid = selected.itemId)
+            resumeRestoredSession(selectedItemId = selected.itemId)
             return
         }
         cancelPendingFlacRecovery("jump queue")
@@ -624,7 +616,7 @@ class PlaybackEngine internal constructor(
     private fun prepare(request: QueueRequest, autoPlay: Boolean = true, after: (() -> Unit)? = null) {
         Diag.log(TAG, "prepare type=${request.key.substringBefore(':')} play=$autoPlay")
         preparation.submit(request.key, autoPlay, load = {
-            history.ready.await()
+            sessionsReady.await()
             // 同一专辑入口仍指向已经编辑过的混合队列。显式选择已移除的曲目时重新从原专辑取曲。
             val saved = history[request.key]
             val edited = if (request is QueueRequest.Album && saved?.cursor?.edited == true) {
@@ -748,30 +740,20 @@ class PlaybackEngine internal constructor(
     }
     // ------------------------------------------------------------------ 上次会话恢复
     /** 冷启动恢复上次会话状态（暂停态）；不解析音频流，用户播放/切歌/seek 时再由 resume 准备。 */
-    private fun restoreLastSession() {
-        preparation.restore {
-            history.ready.await()
-            val bookmark = history.latest ?: return@restore
-            try {
-                val request = QueueRequest.Resume(bookmark)
-                val resolved = loader.load(request) ?: return@restore
-                ensureActive()
-                val target = request.plan(resolved, play = false).target
-                val cursor = bookmark.cursor
-                queue = resolved
-                shuffleSeed = cursor.seed
-                val restored = queue.initialState(target.index, target.positionMs,
-                    cursor.session.repeatMode, cursor.session.shuffle)
-                restorePlaybackMode(restored)
-                pendingRestore = true
-                _state.value = restored
-                Diag.log(TAG, "session restored count=${sessions.value.size} index=${target.index}")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Diag.log(TAG, "session restore failed: ${e.javaClass.simpleName}")
-            }
-        }
+    private val sessionsReady = scope.async(start = CoroutineStart.LAZY) {
+        val resolved = history.load() ?: return@async
+        val bookmark = history[resolved.contextKey] ?: return@async
+        if (switching != null || beforePreview != null || queue.entries.isNotEmpty()) return@async
+        val cursor = bookmark.cursor
+        val target = resolved.locate(cursor)
+        queue = resolved
+        shuffleSeed = cursor.seed
+        val restored = queue.initialState(target.index, target.positionMs,
+            cursor.session.repeatMode, cursor.session.shuffle)
+        restorePlaybackMode(restored)
+        pendingRestore = true
+        _state.value = restored
+        Diag.log(TAG, "session restored count=${sessions.value.size} index=${target.index}")
     }
 
     private fun wantsPlayback() =
@@ -811,9 +793,12 @@ class PlaybackEngine internal constructor(
         history.latest?.let { selectSession(it.key, forcePlay = keepPlaying) }
     }
 
-    private fun watchSources() {
+    init {
+        player.addListener(PlayerEvents())
+        player.addAnalyticsListener(AudioCodecEvents())
+        fader.syncVolume()
         scope.launch {
-            history.ready.await()
+            sessionsReady.await()
             combine(albumRepository.albums, playlistRepository.playlists) { albums, lists ->
                 albums.mapTo(hashSetOf()) { "album:${it.id}" }.apply {
                     lists.forEach { add("playlist:${it.id}") }
@@ -826,9 +811,9 @@ class PlaybackEngine internal constructor(
     }
 
     /** 真正 prepare 恢复队列；autoPlay=false 时保持暂停，after 在恢复完成后执行。 */
-    private fun resumeRestoredSession(autoPlay: Boolean = true, selectedUid: String? = null, after: (() -> Unit)? = null) {
+    private fun resumeRestoredSession(autoPlay: Boolean = true, selectedItemId: String? = null, after: (() -> Unit)? = null) {
         val saved = history[queue.contextKey] ?: return
-        prepare(QueueRequest.Resume(saved, selectedUid), autoPlay, after)
+        prepare(QueueRequest.Resume(saved, selectedItemId), autoPlay, after)
     }
 
     /** 保存当前播放会话（轻量 JSON，5 秒节流；暂停/切歌/seek/播完会立即保存）。 */
@@ -843,19 +828,12 @@ class PlaybackEngine internal constructor(
 
     // ------------------------------------------------------------------ 状态同步
     private fun startProgressTicker() {
-        scope.launch {
-            while (isActive) {
-                if (player.isPlaying) {
-                    publishProgress()
-                    statsTracker.accumulateListeningStats {
-                        queue.entries.getOrNull(player.currentMediaItemIndex)
-                    }
-                    if (SystemClock.elapsedRealtime() - lastSessionSavedAtMs >= SESSION_SAVE_INTERVAL_MS) {
-                        persistSession()
-                    }
-                } else {
-                    statsTracker.flushListeningStats()
-                    statsTracker.resetTickAnchor()
+        progressTicker.launch {
+            while (isActive && player.isPlaying) {
+                publishProgress()
+                statsTracker.accumulateListeningStats { _state.value.currentEntry }
+                if (SystemClock.elapsedRealtime() - lastSessionSavedAtMs >= SESSION_SAVE_INTERVAL_MS) {
+                    persistSession()
                 }
                 delay(PROGRESS_TICK_MS)
             }
@@ -1028,7 +1006,7 @@ class PlaybackEngine internal constructor(
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             recovery.cancel()
-            statsTracker.onItemTransition()
+            statsTracker.resetListeningStats()
             retriedForCurrentItem = false
             recoveredFromFlacBufferForCurrentItem = false
             if (itemAudioOverride?.mediaId != mediaItem?.mediaId) itemAudioOverride = null
@@ -1065,7 +1043,9 @@ class PlaybackEngine internal constructor(
                 if (!fader.pauseRequested) fader.fadeTo(1f, PlaybackVolumeFader.PLAY_FADE_MS)
                 ensureServiceStarted()
                 statsTracker.resetTickAnchor()
+                startProgressTicker()
             } else {
+                progressTicker.cancel()
                 if (!fader.pauseRequested) fader.reset()
                 statsTracker.flushListeningStats()
                 statsTracker.resetTickAnchor()

@@ -17,6 +17,7 @@ internal class QueueSessions(
     database: QueueDatabase? = null,
 ) {
     private val history = QueueHistory()
+    private val legacy = if (database == null) PlaybackSessionStore(context) else null
     private val dao = (database ?: Room.databaseBuilder(context, QueueDatabase::class.java, "queue-sessions.db").build()).queues()
     private val writes = Channel<suspend QueueDao.() -> Unit>(Channel.UNLIMITED)
     private val summaries = MutableStateFlow<List<QueueSummary>>(emptyList())
@@ -42,34 +43,47 @@ internal class QueueSessions(
         }
     }
 
-    val ready = scope.async {
+    private data class SavedQueue(val row: QueueRow, val cursor: QueueCursor?, val order: List<StoredItem>)
+
+    suspend fun load(): PlaybackQueue? {
         try {
-            val legacy = if (database == null) PlaybackSessionStore(context) else null
+            var initial: PlaybackQueue? = null
             val rows = dao.load()
             val old = if (rows.isEmpty()) legacy?.load() else null
             val records = if (old == null) rows else listOf(
                 QueueRow("album:${old.albumId}", 1, 1, Json.encodeToString(QueueCursor(old)), "[]"),
             )
-            for (row in records) {
+            val decoded = withContext(Dispatchers.Default) {
+                records.map { row ->
+                    val cursor = runCatching { Json.decodeFromString<QueueCursor>(row.cursor) }.getOrNull()
+                    val order = runCatching { decodeOrder(row.trackOrder) }.getOrDefault(emptyList())
+                    SavedQueue(row, cursor, order)
+                }
+            }
+            val batch = if (decoded.any { it.order.isNotEmpty() }) {
+                loader.restoreIndex(decoded.any { (_, _, order) -> order.any { it.uid.startsWith("album:") } })
+            } else null
+            for ((row, cursor, order) in decoded) {
                 serial = maxOf(serial, row.recent, row.slot)
-                val cursor = runCatching { Json.decodeFromString<QueueCursor>(row.cursor) }.getOrNull()
-                val order = runCatching { decodeOrder(row.trackOrder) }.getOrDefault(emptyList())
-                val queue = cursor?.let { loader.resolve(row.source, order, cursor) }
+                val queue = cursor?.let { loader.resolve(row.source, order, cursor, batch) }
                 if (queue == null) {
                     writes.trySend { delete(row.source) }
                     continue
                 }
                 val target = queue.locate(cursor.copy(completed = false))
                 history.put(Bookmark(row.source, queue.title, queue.entries[target.index], cursor, row.slot, row.recent, order, queue.covers()))
+                if (latest?.key == row.source) initial = queue
                 if (old != null) dao.put(row)
             }
             legacy?.clear()
             active = latest?.key
             publish()
+            return initial
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Diag.log("Play", "session load failed: ${e.javaClass.simpleName}")
+            return null
         }
     }
 

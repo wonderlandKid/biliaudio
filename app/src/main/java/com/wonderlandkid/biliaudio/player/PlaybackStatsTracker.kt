@@ -43,21 +43,12 @@ internal class PlaybackStatsTracker(
         lastRecordedTrackId = restoringTrackId
     }
 
-    /** 新队列：先落库旧曲累计，再清空收听时长身份与节流锚点。 */
+    /** 切歌或替换队列时先结清旧曲，避免把跨曲间隔计到下一首。 */
     fun resetListeningStats() {
         flushListeningStats()
         listeningTrackUid = null
         listeningAlbumId = null
-        pendingListeningMs = 0L
-        lastTickAtMs = 0L
-    }
-
-    /** 切歌：先落库旧曲再清身份与锚点；pending 由 flush 清零，保持既有清理边界。 */
-    fun onItemTransition() {
-        flushListeningStats()
-        listeningTrackUid = null
-        listeningAlbumId = null
-        lastTickAtMs = 0L
+        resetTickAnchor()
     }
 
     fun resetTickAnchor() {
