@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,7 +73,8 @@ internal fun LazyListScope.groupedTracks(
     track: @Composable (index: Int, number: Int) -> Unit,
 ) {
     for (block in blocks) {
-        if (block.isGroup && (currentIndex == null || blocks.size > 1)) {
+        val grouped = block.isGroup && (currentIndex == null || blocks.size > 1)
+        if (grouped) {
             val activeOffset = currentIndex?.minus(block.start)?.takeIf { it in block.entries.indices }
             val open = expanded[block.key] ?: (currentIndex == null || activeOffset != null)
             item(key = block.key, contentType = "albumHeader") {
@@ -90,8 +92,22 @@ internal fun LazyListScope.groupedTracks(
         }
         items(block.entries.size, key = { block.entries[it].itemId }, contentType = { "track" }) { offset ->
             val index = block.start + offset
-            track(index, if (block.isGroup) offset else index)
+            if (grouped) AlbumTrack(offset == block.entries.lastIndex && block !== blocks.last()) {
+                track(index, offset)
+            } else track(index, if (block.isGroup) offset else index)
         }
+    }
+}
+
+// 分隔留在末曲所在行，避免新增列表项改变定位和拖拽索引。
+@Composable
+internal fun AlbumTrack(showBoundary: Boolean, content: @Composable () -> Unit) {
+    Column {
+        Box(Modifier.padding(start = Spacing.xl)) { content() }
+        if (showBoundary) HorizontalDivider(
+            Modifier.padding(horizontal = BiliLayout.pageHorizontal, vertical = Spacing.sm),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        )
     }
 }
 

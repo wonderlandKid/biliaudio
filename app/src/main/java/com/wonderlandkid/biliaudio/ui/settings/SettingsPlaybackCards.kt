@@ -104,13 +104,14 @@ internal fun PlaybackSourceCard() {
 internal fun SeekVisualizationCard() {
     val visualization = rememberAppContainer().seekVisualization
     val selected by visualization.style.collectAsStateWithLifecycle()
-    SettingsOptionsCard(Icons.Rounded.LinearScale, "播放进度条", "均可点按或拖动跳转") {
+    fun option(style: SeekStyle) = when (style) {
+        SeekStyle.LOUDNESS -> Triple(Icons.Rounded.BarChart, "整曲响度", "本地和已缓存歌曲显示实际响度，其余使用装饰波形")
+        SeekStyle.LIVE -> Triple(Icons.Rounded.GraphicEq, "实时频谱", "从低频到高频，随音乐起伏")
+        SeekStyle.WAVE -> Triple(Icons.Rounded.Waves, "波浪进度条", "已播放部分呈波浪，暂停时变直")
+    }
+    SettingsOptionsCard(Icons.Rounded.LinearScale, "播放进度条", "均可点按或拖动跳转", summary = option(selected).second) {
         SeekStyle.entries.forEach { style ->
-            val (icon, label, description) = when (style) {
-                SeekStyle.LOUDNESS -> Triple(Icons.Rounded.BarChart, "整曲响度", "本地和已缓存歌曲显示实际响度，其余使用装饰波形")
-                SeekStyle.LIVE -> Triple(Icons.Rounded.GraphicEq, "实时频谱", "从低频到高频，随音乐起伏")
-                SeekStyle.WAVE -> Triple(Icons.Rounded.Waves, "波浪进度条", "已播放部分呈波浪，暂停时变直")
-            }
+            val (icon, label, description) = option(style)
             BiliOptionRow(
                 title = label,
                 icon = icon,
@@ -126,17 +127,17 @@ internal fun SeekVisualizationCard() {
 private fun MiniProgressCard() {
     val visualization = rememberAppContainer().seekVisualization
     val selected by visualization.miniStyle.collectAsStateWithLifecycle()
-    SettingsOptionsCard(Icons.Rounded.LinearScale, "迷你条进度", "迷你播放器上的播放进度样式") {
+    fun label(style: MiniStyle) = when (style) {
+        MiniStyle.FILL -> "主题色浸染"
+        MiniStyle.BOTH -> "双向轮廓"
+        MiniStyle.COVER -> "封面环绕"
+        MiniStyle.LIQUID -> "液态玻璃浸染"
+        MiniStyle.LINE -> "底部细线"
+        MiniStyle.NONE -> "无"
+    }
+    SettingsOptionsCard(Icons.Rounded.PictureInPicture, "迷你条进度", summary = label(selected)) {
         MiniStyle.entries.forEach { style ->
-            val label = when (style) {
-                MiniStyle.FILL -> "主题色浸染"
-                MiniStyle.BOTH -> "双向轮廓"
-                MiniStyle.COVER -> "封面环绕"
-                MiniStyle.LIQUID -> "液态玻璃浸染"
-                MiniStyle.LINE -> "底部细线"
-                MiniStyle.NONE -> "无"
-            }
-            BiliOptionRow(label, Icons.Rounded.GraphicEq, selected = selected == style,
+            BiliOptionRow(label(style), Icons.Rounded.GraphicEq, selected = selected == style,
                 onClick = { visualization.setMiniStyle(style) })
         }
     }

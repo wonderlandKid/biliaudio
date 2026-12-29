@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.117.11）
+# 项目现状与交接（v0.117.12）
 
-> 最后更新：2026-12-29 · 开发版本 v0.117.11。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-29 · 开发版本 v0.117.12。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.117.12 收起播放设置长列表，统一队列与歌单的专辑层次。
 
 v0.117.11 迷你条与全屏进度条在 SeekVisualization 中分别保存样式，升级时沿用旧选择。
 

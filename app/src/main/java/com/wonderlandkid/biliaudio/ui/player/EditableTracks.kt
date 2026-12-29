@@ -174,10 +174,14 @@ internal fun EditableTracks(
                 if (block.isGroup && open) {
                     items(block.entries.size, key = { entryKey(block.entries[it]) }, contentType = { "track" }) { offset ->
                         val entry = block.entries[offset]
-                        TrackRow(entry.track.title, entry.artist, entry.durationMs,
-                            modifier = if (offset == block.entries.lastIndex) Modifier.dropLine(i, true) else Modifier,
-                            onClick = null, index = offset,
-                            isCurrent = currentIndex == block.start + offset, isPlaying = isPlaying)
+                        val last = offset == block.entries.lastIndex
+                        Box(if (last) Modifier.dropLine(i, true) else Modifier) {
+                            AlbumTrack(last && i < blocks.lastIndex) {
+                                TrackRow(entry.track.title, entry.artist, entry.durationMs,
+                                    onClick = null, index = offset,
+                                    isCurrent = currentIndex == block.start + offset, isPlaying = isPlaying)
+                            }
+                        }
                     }
                 }
             }

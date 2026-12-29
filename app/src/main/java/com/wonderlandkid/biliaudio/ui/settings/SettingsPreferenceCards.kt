@@ -1,5 +1,11 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -40,16 +46,24 @@ internal fun SettingsOptionsCard(
     icon: ImageVector,
     title: String,
     subtitle: String? = null,
+    summary: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val collapsible = summary != null
     BiliGroup(contentPadding = PaddingValues(vertical = Spacing.sm)) {
         BiliGroupHeader(
             icon = icon,
-            modifier = Modifier.padding(horizontal = BiliLayout.groupItemHorizontal),
+            modifier = Modifier.then(if (collapsible) Modifier.clickable { expanded = !expanded } else Modifier)
+                .padding(horizontal = BiliLayout.groupItemHorizontal),
             title = title,
-            subtitle = subtitle,
+            subtitle = if (expanded) subtitle ?: summary else summary ?: subtitle,
+            trailing = if (!collapsible) null else {
+                { Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    if (expanded) "收起" else "展开") }
+            },
         )
-        content()
+        if (!collapsible || expanded) content()
     }
 }
 
@@ -59,7 +73,7 @@ internal fun AudioQualityCard(
     selected: AudioQualityPreference,
     onSelect: (AudioQualityPreference) -> Unit,
 ) {
-    SettingsOptionsCard(Icons.Rounded.GraphicEq, "音质", "用于在线播放和缓存") {
+    SettingsOptionsCard(Icons.Rounded.GraphicEq, "音质", "用于在线播放和缓存", summary = selected.label) {
         AudioQualityPreference.entries.forEach { preference ->
             BiliOptionRow(
                 title = preference.label,
