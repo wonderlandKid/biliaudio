@@ -60,22 +60,20 @@ class PlaybackQueueNavigationTest {
     }
 
     @Test
-    fun albumBlocksRequireCompleteUninterruptedOriginalOrder() {
+    fun albumAddsIndividualTracksInOrderAndPreservesDuplicateBookmarks() {
         val a = Album(id = 1, bvid = "BV1", cid = 2, title = "A", artist = "甲", coverUrl = "", durationMs = 60_000)
         val b = a.copy(id = 2)
         val tracks = listOf(entry(a, 1), entry(a, 2), entry(b, 3), entry(b, 4), entry(b, 5))
         val library = tracks.map { com.wonderlandkid.biliaudio.data.model.TrackWithAlbum(it.track, if (it.albumId == 1L) a else b) }
-        fun group(vararg indices: Int) = markCompleteAlbums(indices.map(tracks::get), library)
-        val queue = markCompleteAlbums(tracks, library)
-        assertEquals(listOf(2, 3), queue.groupBy { it.groupId }.values.map { it.size })
-        for (partial in listOf(group(0), group(1, 0), group(0, 2, 1), group(0, 2, 3, 1, 4))) {
-            assertEquals(true, partial.all { it.groupId == null })
-        }
-        val mixed = PlaybackQueue(queue, mapOf(1L to a, 2L to b), "album:1")
-            .added(library.take(1), grouped = false, after = 0)
-        assertEquals(true, mixed.entries[1].priority)
-        assertEquals(null, mixed.entries[1].groupId)
-        assertEquals(6, mixed.entries.distinctBy { it.itemId }.size)
+        val queue = PlaybackQueue(tracks, mapOf(1L to a, 2L to b), "album:1")
+        val mixed = queue.added(library.take(2), after = 0)
+        assertEquals(listOf(1L, 1L, 2L, 2L, 3L, 4L, 5L), mixed.entries.map { it.track.id })
+        assertEquals(listOf(1, 2), mixed.entries.indices.filter { mixed.entries[it].priority })
+        assertEquals(7, mixed.entries.distinctBy { it.itemId }.size)
+        assertEquals(tracks.map { it.track } + library.take(2).map { it.track },
+            queue.added(library.take(2), after = null).entries.map { it.track })
+        val old = decodeOrder("""[{"uid":"t1","id":"one","group":"g"},{"uid":"t1","id":"two","group":"g"}]""")
+        assertEquals(listOf("one", "two"), old.map { it.id })
         val cursor = QueueCursor(PlaybackSession(1, 1, 0, 0, 1234), "t1", itemId = mixed.entries[1].itemId)
         assertEquals(QueueTarget(1, 1234), mixed.locate(cursor))
         assertEquals(mixed.order(), decodeOrder(kotlinx.serialization.json.Json.encodeToString(mixed.order())))

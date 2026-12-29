@@ -93,10 +93,7 @@ internal fun QueuePage(
         }
         key(current.key) {
             val list = positions.getOrPut(current.key) {
-                LazyListState(
-                    if (state.queue.any { it.groupId?.isNotBlank() == true }) 0
-                    else (state.currentIndex - 1).coerceAtLeast(0),
-                )
+                LazyListState((state.currentIndex - 1).coerceAtLeast(0))
             }
             if (editing) {
                 EditableTracks(

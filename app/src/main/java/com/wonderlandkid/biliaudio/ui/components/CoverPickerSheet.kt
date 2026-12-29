@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -140,21 +141,22 @@ fun CoverPickerSheet(
                 onDismiss = onDismiss,
             )
             Spacer(Modifier.height(Spacing.lg))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SearchField(
-                    query = query,
-                    onQueryChange = {
-                        query = it
-                        results = null
-                        error = null
-                    },
-                    modifier = Modifier.weight(1f),
-                    placeholder = "专辑名或艺术家",
-                    onSearch = ::search,
-                )
-                TextButton(onClick = ::search, enabled = !busy && query.isNotBlank()) {
-                    Text("搜索")
-                }
+            SearchField(
+                query = query,
+                onQueryChange = {
+                    query = it
+                    results = null
+                    error = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = "专辑名或艺术家",
+                onSearch = ::search,
+            )
+            Spacer(Modifier.height(Spacing.md))
+            Button(onClick = ::search, enabled = !busy && query.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Search, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(Spacing.sm))
+                Text("搜索网易云封面")
             }
             if (busy) {
                 CircularProgressIndicator(Modifier.padding(Spacing.sm).size(24.dp), strokeWidth = 2.dp)
@@ -169,11 +171,9 @@ fun CoverPickerSheet(
                 }
             }
             Spacer(Modifier.height(Spacing.md))
-            Button(
+            TextButton(
                 onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
                 enabled = !busy,
-                shape = RoundedCornerShape(16.dp),
             ) {
                 Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(Spacing.sm))
@@ -183,7 +183,6 @@ fun CoverPickerSheet(
                 TextButton(
                     onClick = { onPick(CoverPick.RestoreBilibili) },
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("恢复 B 站原始封面")
                 }
@@ -238,7 +237,7 @@ private fun CoverPickerIntro(title: String, currentCoverModel: Any?, onDismiss: 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
-        CoverImage(url = currentCoverModel, modifier = Modifier.size(84.dp), cornerRadius = Spacing.lg)
+        CoverImage(url = currentCoverModel, modifier = Modifier.size(56.dp), cornerRadius = Spacing.md)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 "当前封面",

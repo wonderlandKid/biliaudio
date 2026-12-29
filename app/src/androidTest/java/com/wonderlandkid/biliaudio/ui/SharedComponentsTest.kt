@@ -46,21 +46,18 @@ class SharedComponentsTest {
 
     private fun testQueue() = (0..2).map { i ->
         val track = Track(uid = "uid$i", albumId = 1, index = i, title = "歌曲$i", startMs = 0, endMs = 1000)
-        QueueEntry(track, 1, "测试专辑", "歌手", "", albumDurationMs = 3000, groupId = if (i < 2) "group" else null)
+        QueueEntry(track, 1, "测试专辑", "歌手", "", albumDurationMs = 3000)
     }
 
     @Test
-    fun editorExposesOnlyAlbumAndStandaloneHandles() {
+    fun editorExposesEveryTrack() {
         val queue = testQueue()
         var result = queue
         compose.setContent { MaterialTheme { EditableTracks(queue, { result = it }) } }
-        compose.onNodeWithText("歌曲1").assertDoesNotExist()
-        compose.onNodeWithText("测试专辑").performClick()
         compose.onNodeWithText("歌曲1").assertIsDisplayed()
         val handles = compose.onAllNodesWithContentDescription("长按拖动排序", useUnmergedTree = true)
-        handles.assertCountEquals(2)
-        compose.onAllNodesWithContentDescription("移除散曲").assertCountEquals(1)
-        compose.onNodeWithText("测试专辑").performClick()
+        handles.assertCountEquals(3)
+        compose.onAllNodesWithContentDescription("移除歌曲").assertCountEquals(3)
         val distance = handles[1].fetchSemanticsNode().boundsInRoot.top - handles[0].fetchSemanticsNode().boundsInRoot.top
         handles[0].performTouchInput {
             down(center)
@@ -68,22 +65,19 @@ class SharedComponentsTest {
             moveTo(center + androidx.compose.ui.geometry.Offset(0f, distance))
             up()
         }
-        compose.runOnIdle { assertEquals(listOf("uid2", "uid0", "uid1"), result.map { it.track.uid }) }
+        compose.runOnIdle { assertEquals(listOf("uid1", "uid0", "uid2"), result.map { it.track.uid }) }
     }
 
     @Test
-    fun collapsingAlbumKeepsOriginalPlaybackIndices() {
+    fun sameAlbumTracksKeepPlaybackIndices() {
         val queue = testQueue()
         var picked = -1
         compose.setContent {
             MaterialTheme { PlaylistPanel(rememberLazyListState(), queue, 0, false, { picked = it }) }
         }
         compose.onNodeWithText("歌曲1").assertIsDisplayed()
-        compose.onNodeWithText("测试专辑").performClick()
-        compose.onNodeWithText("歌曲1").assertDoesNotExist()
         compose.onNodeWithText("歌曲2").performClick()
         compose.runOnIdle { assertEquals(2, picked) }
-        compose.onNodeWithText("测试专辑").performClick()
         compose.onNodeWithText("歌曲1").performClick()
         compose.runOnIdle { assertEquals(1, picked) }
     }

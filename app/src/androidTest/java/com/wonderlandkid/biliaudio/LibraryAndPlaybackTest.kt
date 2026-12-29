@@ -133,13 +133,12 @@ class LibraryAndPlaybackTest {
             val album = checkNotNull(repo.getAlbum(unsplitSuccess.albumId))
             val playlists = PlaylistRepositoryImpl(db, repo)
             val whole = TrackWithAlbum(album.wholeAlbumTrack(), album)
-            val id = playlists.saveGrouped(null, "整轨", listOf(whole, whole), listOf("g", null))
+            val id = playlists.savePlaylist(null, "整轨", listOf(whole, whole))
             val backups = UserDataBackupRepositoryImpl(db, repo)
             val json = backups.exportJson()
             playlists.deletePlaylist(id)
             assertEquals(1, backups.importJson(json).entriesRestored)
             val saved = checkNotNull(playlists.playlistWithTracks(playlists.playlists.first().single().id).first())
-            assertEquals(listOf("g"), saved.groupIds)
             assertEquals(whole.track.uid, saved.tracks.single().track.uid)
 
             val sameName = repo.importAlbum(
@@ -347,8 +346,8 @@ class LibraryAndPlaybackTest {
                     assertEquals(1250L, resumed.positionMs)
 
                     val single = songs.take(1)
-                    assertTrue(engine.addMusic(albumsKey, "", single, grouped = false, next = false))
-                    assertTrue(engine.addMusic(albumsKey, "", single, grouped = false, next = true))
+                    assertTrue(engine.addMusic(albumsKey, "", single, next = false))
+                    assertTrue(engine.addMusic(albumsKey, "", single, next = true))
                     val pending = engine.state.value.queue
                     assertEquals(4, pending.distinctBy { it.itemId }.size)
                     assertTrue(pending[2].priority)
@@ -360,10 +359,10 @@ class LibraryAndPlaybackTest {
                     assertTrue(!clean.playWhenReady)
                     engine.renameQueue(albumsKey, "我的顺序")
                     engine.seekToTrackPosition(2333)
-                    assertTrue(engine.addMusic(null, "收藏", single, grouped = true, next = false))
+                    assertTrue(engine.addMusic(null, "收藏", single, next = false))
                     assertEquals(albumsKey, engine.state.value.queueKey)
                     val created = engine.sessions.value.single { it.title == "收藏" }
-                    assertTrue(engine.addMusic(created.key, "", single, grouped = false, next = false))
+                    assertTrue(engine.addMusic(created.key, "", single, next = false))
                     engine.switchSession(created.key)
                     withTimeout(5000) { engine.state.first { it.queueKey == created.key && !it.isLoading } }
                     assertEquals(2, engine.state.value.queue.size)

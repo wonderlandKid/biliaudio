@@ -202,22 +202,20 @@ internal class Normalization(
         }
     }
 
-    fun plans(songs: List<Song>, groups: List<String?>, contextKey: String): List<Ticket> {
+    fun plans(songs: List<Song>, contextKey: String): List<Ticket> {
         queued = songs.withIndex().associate { it.value.id to it.index }
-        if (groups.all { it == null }) return Queue(songs, contextKey).tickets()
-        val plans = songs.indices.groupBy { groups[it] }.mapValues { (group, indices) ->
-            val members = indices.map(songs::get)
-            val key = if (group == null) "singles" else "album:${members.first().album.id}"
-            Queue(members, key)
+        // 歌手连播和专辑来源保留按专辑计算的增益，歌单统一服从歌单策略。
+        if (!contextKey.startsWith("discography:") && !contextKey.startsWith("album:")) {
+            return Queue(songs, contextKey).tickets()
         }
-        return songs.mapIndexed { i, song -> plans.getValue(groups[i]).Ticket(song) }
+        val albums = songs.groupBy { it.album.id }.mapValues { (id, tracks) -> Queue(tracks, "album:$id") }
+        return songs.map { albums.getValue(it.album.id).Ticket(it) }
     }
 
     inner class Queue(private val songs: List<Song>, contextKey: String) {
 
         private val settings = options.value
         private val mode = if (!settings.enabled) Mode.OFF else overrideFor(contextKey) ?: when {
-            contextKey == "singles" -> Mode.TRACK
             contextKey.startsWith("album:") -> settings.album
             contextKey.startsWith("playlist:") -> settings.playlist
             else -> settings.other

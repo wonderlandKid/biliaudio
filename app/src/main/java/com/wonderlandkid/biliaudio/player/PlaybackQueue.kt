@@ -12,7 +12,7 @@ internal data class PlaybackQueue(
     val edited: Boolean = false,
 ) {
     constructor(album: Album, entries: List<QueueEntry>) :
-        this(entries.map { it.copy(groupId = "album:${album.id}") }, mapOf(album.id to album), "album:${album.id}")
+        this(entries, mapOf(album.id to album), "album:${album.id}")
 
     fun renameAlbum(id: Long, title: String, artist: String): PlaybackQueue {
         val album = albums[id] ?: return this

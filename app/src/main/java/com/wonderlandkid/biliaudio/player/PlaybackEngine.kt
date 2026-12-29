@@ -266,13 +266,13 @@ class PlaybackEngine internal constructor(
     }
 
     override suspend fun addMusic(
-        key: String?, name: String, songs: List<TrackWithAlbum>, grouped: Boolean, next: Boolean,
+        key: String?, name: String, songs: List<TrackWithAlbum>, next: Boolean,
     ): Boolean {
         history.ready.await()
-        if (songs.isEmpty() || !canEdit() || (grouped && songs.any { it.album.id != songs.first().album.id })) return false
+        if (songs.isEmpty() || !canEdit()) return false
         if (key != null && key == history.active) {
             val after = if (next) _state.value.currentIndex else null
-            applyEdit(queue.added(songs, grouped, after))
+            applyEdit(queue.added(songs, after))
             return true
         }
         if (next) return false
@@ -280,7 +280,7 @@ class PlaybackEngine internal constructor(
         val base = if (saved == null) {
             PlaybackQueue(emptyList(), emptyMap(), "custom:${newId()}", title = name.trim().ifBlank { "我的播放队列" })
         } else loader.load(QueueRequest.Resume(saved)) ?: return false
-        if (!canEdit() || !history.storeInactive(base.added(songs, grouped, null), saved)) return false
+        if (!canEdit() || !history.storeInactive(base.added(songs, null), saved)) return false
         if (history.active == null) switchSession(base.contextKey)
         return true
     }

@@ -37,7 +37,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,11 +62,9 @@ import com.wonderlandkid.biliaudio.ui.components.ClearOtherQueues
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.components.SongSelection
 import com.wonderlandkid.biliaudio.ui.components.SongRow
-import com.wonderlandkid.biliaudio.ui.player.groupedTracks
 import com.wonderlandkid.biliaudio.ui.components.SearchField
 import com.wonderlandkid.biliaudio.ui.components.coverModel
 import com.wonderlandkid.biliaudio.ui.player.EditableTracks
-import com.wonderlandkid.biliaudio.ui.player.toBlocks
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
@@ -260,10 +257,6 @@ private fun PlaylistContentList(
     selection: SongSelection,
     modifier: Modifier = Modifier,
 ) {
-    val blocks = remember(playlist.tracks, playlist.groupIds) {
-        playlistQueueEntries(playlist).toBlocks()
-    }
-    val expanded = remember { mutableStateMapOf<String, Boolean>() }
     Column(modifier) {
         selection.Toolbar()
         LazyColumn(
@@ -316,7 +309,7 @@ private fun PlaylistContentList(
                     )
                 }
             } else {
-                groupedTracks(blocks, expanded) { index, _ ->
+                items(playlist.tracks.size, key = { playlist.tracks[it].track.uid }, contentType = { "song" }) { index ->
                     val song = playlist.tracks[index]
                     SongRow(
                         song = song,
@@ -328,7 +321,7 @@ private fun PlaylistContentList(
                         trailing = {
                             Text(TimeUtils.formatDuration(song.track.durationMs),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (playlist.groupIds.getOrNull(index).isNullOrBlank()) IconButton(onClick = { onRemove(song.track.uid) }) {
+                            IconButton(onClick = { onRemove(song.track.uid) }) {
                                 Icon(Icons.Rounded.RemoveCircleOutline, "从歌单移除")
                             }
                         },
@@ -340,9 +333,7 @@ private fun PlaylistContentList(
 }
 
 internal fun playlistQueueEntries(playlist: PlaylistWithTracks): List<QueueEntry> =
-    PlaybackMapping.buildQueueEntries(playlist.tracks).mapIndexed { index, entry ->
-        entry.copy(groupId = playlist.groupIds.getOrNull(index)?.takeIf { it.isNotBlank() })
-    }
+    PlaybackMapping.buildQueueEntries(playlist.tracks)
 
 /** 确认添加时按完整候选过滤，避免搜索过滤隐藏已选项并保持候选顺序。 */
 internal fun selectedSongsInOrder(

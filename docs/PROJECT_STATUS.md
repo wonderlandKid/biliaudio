@@ -1,9 +1,12 @@
-# 项目现状与交接（v0.117.12）
+# 项目现状与交接（v0.117.13）
 
-> 最后更新：2026-12-29 · 开发版本 v0.117.12。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-29 · 开发版本 v0.117.13。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.117.13 队列和自建歌单逐曲编辑，换封面优先显示网易云搜索。见 [播放队列](STRUCTURED_QUEUES.md)。
+验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest`，493 项单测通过，无跳过。API 36 模拟器冷启动阶段曾出现启动超时，分开重跑 LibraryAndPlaybackTest 和 SharedComponentsTest 共 15 项通过，Release 冷启动成功。
 
 v0.117.12 收起播放设置长列表，统一队列与歌单的专辑层次。
 

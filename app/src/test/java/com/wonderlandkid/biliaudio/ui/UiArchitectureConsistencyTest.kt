@@ -314,14 +314,10 @@ class UiArchitectureConsistencyTest {
         assertTrue("队列组合封面可复用且支持一至四张", page.contains("internal fun QueueCover(") &&
             page.contains("covers.take(4)"))
         val panel = source("player/PlaylistPanel.kt")
-        assertTrue("队列列表按条目身份使用稳定 key", panel.contains("block.entries[it].itemId"))
-        assertTrue("单组队列默认平铺、混合组可折叠", panel.contains("blocks.size > 1") && panel.contains("expanded"))
         val edit = source("player/EditableTracks.kt")
-        assertTrue("只允许顶层长按拖动和整组移除", edit.contains("awaitLongPressOrCancellation") &&
-            edit.contains("moveBlock(") && edit.contains("removeBlock("))
-        assertFalse("组内曲目只读", edit.contains("moveInGroup") || edit.contains("detachTrack"))
-        assertTrue("编辑和浏览复用专辑头，编辑默认收拢", edit.contains("AlbumHeader(") &&
-            edit.contains("expanded[block.key] == true"))
+        assertTrue("队列每首歌使用独立条目身份", panel.contains("queue[it].itemId") && edit.contains("entries[it].itemId"))
+        assertTrue("每首都支持长按排序和移除", edit.contains("awaitLongPressOrCancellation") &&
+            edit.contains("moveTrack(") && edit.contains("移除歌曲"))
         assertFalse("切换队列和歌曲均停留在左页", page.contains("goToPage("))
         assertFalse("播放器分页不拦截返回", screen.contains("BackHandler("))
         assertTrue("三页共用外层收起逻辑", layer.contains("BackHandler(enabled = !compact) { onClose() }"))

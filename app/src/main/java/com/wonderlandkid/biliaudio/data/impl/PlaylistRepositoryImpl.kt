@@ -8,11 +8,9 @@ import com.wonderlandkid.biliaudio.data.model.Playlist
 import com.wonderlandkid.biliaudio.data.model.PlaylistWithTracks
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.model.indexWithWholeAlbums
-import com.wonderlandkid.biliaudio.data.model.completeGroupIds
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
-import com.wonderlandkid.biliaudio.data.repository.GroupedSong
 import com.wonderlandkid.biliaudio.data.repository.PlaylistRepository
-import com.wonderlandkid.biliaudio.data.repository.alignGroupedSongs
+import com.wonderlandkid.biliaudio.data.repository.uniqueSongs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -46,13 +44,7 @@ class PlaylistRepositoryImpl(
         ) { playlist, entries, songs, albums ->
             if (playlist == null) return@combine null
             val songsByUid = songs.indexWithWholeAlbums(albums)
-            val tracks = ArrayList<TrackWithAlbum>(entries.size)
-            val groupIds = ArrayList<String?>(entries.size)
-            entries.forEach { entry ->
-                val song = songsByUid[entry.trackUid] ?: return@forEach
-                tracks += song
-                groupIds += entry.groupId
-            }
+            val tracks = entries.mapNotNull { songsByUid[it.trackUid] }
             PlaylistWithTracks(
                 playlist = Playlist(
                     id = playlist.id,
@@ -62,7 +54,6 @@ class PlaylistRepositoryImpl(
                     trackCount = tracks.size,
                 ),
                 tracks = tracks,
-                groupIds = completeGroupIds(tracks, groupIds, songs),
             )
         }
 
@@ -81,30 +72,24 @@ class PlaylistRepositoryImpl(
         playlistDao.delete(playlistId)
     }
 
-    override suspend fun addSongs(playlistId: Long, songs: List<TrackWithAlbum>) {
-        appendGrouped(playlistId, songs, emptyList())
-    }
-
-    private suspend fun insertSongs(id: Long, songs: List<GroupedSong>, start: Int = 0) {
+    private suspend fun insertSongs(id: Long, songs: List<TrackWithAlbum>, start: Int = 0) {
         if (songs.isEmpty()) return
         playlistDao.insertEntries(songs.mapIndexed { index, item ->
             PlaylistEntryEntity(
                 playlistId = id,
-                trackUid = item.song.track.uid,
-                albumId = item.song.album.id,
+                trackUid = item.track.uid,
+                albumId = item.album.id,
                 position = start + index,
-                groupId = item.groupId,
             )
         })
     }
 
-    override suspend fun saveGrouped(
+    override suspend fun savePlaylist(
         id: Long?,
         name: String,
         songs: List<TrackWithAlbum>,
-        groupIds: List<String?>,
     ): Long {
-        val aligned = alignGroupedSongs(songs, groupIds)
+        val unique = songs.uniqueSongs()
         val now = System.currentTimeMillis()
         return database.withTransaction {
             val playlistId = if (id == null) {
@@ -117,25 +102,21 @@ class PlaylistRepositoryImpl(
                 playlistDao.deleteEntries(id)
                 id
             }
-            insertSongs(playlistId, aligned)
+            insertSongs(playlistId, unique)
             playlistId
         }
     }
 
-    override suspend fun appendGrouped(
-        id: Long,
-        songs: List<TrackWithAlbum>,
-        groupIds: List<String?>,
-    ) {
-        val aligned = alignGroupedSongs(songs, groupIds)
-        if (aligned.isEmpty()) return
+    override suspend fun addSongs(playlistId: Long, songs: List<TrackWithAlbum>) {
+        val unique = songs.uniqueSongs()
+        if (unique.isEmpty()) return
         database.withTransaction {
-            requireNotNull(playlistDao.getById(id)) { "歌单不存在" }
-            val existingUids = playlistDao.getEntries(id).mapTo(HashSet()) { it.trackUid }
-            val additions = aligned.filterNot { it.song.track.uid in existingUids }
+            requireNotNull(playlistDao.getById(playlistId)) { "歌单不存在" }
+            val existingUids = playlistDao.getEntries(playlistId).mapTo(HashSet()) { it.trackUid }
+            val additions = unique.filterNot { it.track.uid in existingUids }
             if (additions.isNotEmpty()) {
-                insertSongs(id, additions, (playlistDao.maxPosition(id) ?: -1) + 1)
-                playlistDao.touch(id, System.currentTimeMillis())
+                insertSongs(playlistId, additions, (playlistDao.maxPosition(playlistId) ?: -1) + 1)
+                playlistDao.touch(playlistId, System.currentTimeMillis())
             }
         }
     }

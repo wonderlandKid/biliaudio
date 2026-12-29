@@ -113,7 +113,7 @@ class PlaylistDetailViewModel(
         if (songs.isEmpty()) return
         viewModelScope.launch {
             try {
-                playlistRepository.appendGrouped(playlistId, songs, emptyList())
+                playlistRepository.addSongs(playlistId, songs)
                 extra.update { it.copy(message = "已添加 ${songs.size} 首歌曲") }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -131,7 +131,7 @@ class PlaylistDetailViewModel(
             try {
                 val byUid = playlist.tracks.associateBy { it.track.uid }
                 val songs = entries.map { checkNotNull(byUid[it.track.uid]) { "歌曲已被移除，请重新编辑" } }
-                playlistRepository.saveGrouped(playlistId, playlist.playlist.name, songs, entries.map { it.groupId })
+                playlistRepository.savePlaylist(playlistId, playlist.playlist.name, songs)
                 extra.update { it.copy(message = "歌单已保存") }
                 onSaved()
             } catch (cancellation: CancellationException) {

@@ -269,8 +269,6 @@ data class Playlist(
 data class PlaylistWithTracks(
     val playlist: Playlist,
     val tracks: List<TrackWithAlbum>,
-    /** 与 [tracks] 对齐的显式分组键；null 为散曲，旧歌单可返回 emptyList()。 */
-    val groupIds: List<String?> = emptyList(),
 )
 
 /** 听歌统计：专辑维度累计收听时长。 */
@@ -290,19 +288,3 @@ data class TrackPlayStat(
 )
 
 const val HI_RES_AUDIO_ID = 30251
-
-/** 旧版曾允许组内编辑。只保留完整原序的显式组，不重排用户数据，也不把手选散曲合并成专辑。 */
-internal fun completeGroupIds(
-    tracks: List<TrackWithAlbum>,
-    groups: List<String?>,
-    library: List<TrackWithAlbum>,
-): List<String?> {
-    if (groups.all { it == null }) return groups
-    val expected = library.groupBy({ it.album.id }, { it.track.uid })
-    val valid = groups.indices.filter { groups[it] != null }.groupBy { groups[it] }.filterValues { indices ->
-        val first = tracks[indices.first()]
-        val original = expected[first.album.id] ?: listOf("album:${first.album.id}")
-        indices.map { tracks[it].track.uid } == original
-    }
-    return groups.map { it?.takeIf(valid::containsKey) }
-}

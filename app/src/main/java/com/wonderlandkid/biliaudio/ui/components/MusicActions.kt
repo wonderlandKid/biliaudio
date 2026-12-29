@@ -96,29 +96,21 @@ internal fun MusicSheet(
     }
     fun enqueue(key: String?, next: Boolean = false, track: TrackWithAlbum? = song, source: Album? = album) = submit {
         val songs = resolve(track, source)
-        check(controller.addMusic(key, name.trim(), songs, source != null, next)) { "队列已变化，请重试" }
+        check(controller.addMusic(key, name.trim(), songs, next)) { "队列已变化，请重试" }
         if (next) "已安排接下来播放" else "已添加 ${songs.size} 首"
     }
     fun save(id: Long?) = submit {
-        val songs: List<TrackWithAlbum>
-        val groups: List<String?>
-        if (queue.isEmpty()) {
-            songs = resolve(song, album)
-            val group = if (album != null) newId() else null
-            groups = List(songs.size) { group }
-        } else {
+        val songs = if (queue.isEmpty()) resolve(song, album) else {
             val library = app.albumRepository.songs.first().indexWithWholeAlbums(app.albumRepository.albums.first())
-            val kept = queue.filter { it.track.uid in library }.distinctBy { it.track.uid }
-            songs = kept.map { library.getValue(it.track.uid) }
-            groups = kept.map { it.groupId }
+            queue.mapNotNull { library[it.track.uid] }
         }
         require(songs.isNotEmpty()) { "没有可保存的歌曲" }
-        if (id == null) app.playlistRepository.saveGrouped(null, name.trim(), songs, groups)
-        else app.playlistRepository.appendGrouped(id, songs, groups)
+        if (id == null) app.playlistRepository.savePlaylist(null, name.trim(), songs)
+        else app.playlistRepository.addSongs(id, songs)
         "已保存到歌单，重复歌曲自动跳过"
     }
     val title = when (page) {
-        MusicAction.Pick -> song?.track?.title ?: album?.title ?: "已选 ${selected.size} 首散曲"
+        MusicAction.Pick -> song?.track?.title ?: album?.title ?: "已选 ${selected.size} 首歌曲"
         MusicAction.Queues -> "添加到播放队列"
         MusicAction.Lists -> "添加到歌单"
         MusicAction.Add -> "添加音乐"
@@ -132,7 +124,7 @@ internal fun MusicSheet(
         when (page) {
             MusicAction.Pick -> Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (active != null) {
-                    BiliNavigationRow(if (album != null) "下一张播放" else "接下来播放", { enqueue(active.key, true) }, leading = optionIcon(Icons.Rounded.SkipNext))
+                    BiliNavigationRow("接下来播放", { enqueue(active.key, true) }, leading = optionIcon(Icons.Rounded.SkipNext))
                     BiliNavigationRow("添加到当前队列", { enqueue(active.key) }, subtitle = active.title, leading = optionIcon(Icons.Rounded.Add))
                 }
                 BiliNavigationRow("选择或新建队列", { page = MusicAction.Queues }, leading = optionIcon(Icons.Rounded.LibraryMusic))

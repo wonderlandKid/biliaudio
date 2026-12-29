@@ -29,18 +29,11 @@ class PlaylistSelectionTest {
     }
 
     @Test
-    fun `playlist entries mirror persisted order and groups`() {
+    fun `playlist entries stay independent in saved order`() {
         val playlist = PlaylistWithTracks(
             playlist = Playlist(id = 1L, name = "歌单"),
             tracks = listOf(song("a"), song("b"), song("c")),
-            groupIds = listOf("g1", "g1", null),
         )
-        val entries = playlistQueueEntries(playlist)
-        assertEquals(listOf("a", "b", "c"), entries.map { it.track.uid })
-        assertEquals(listOf("g1", "g1", null), entries.map { it.groupId })
-        assertEquals(
-            listOf<String?>(null, null, null),
-            playlistQueueEntries(playlist.copy(groupIds = emptyList())).map { it.groupId },
-        )
+        assertEquals(listOf("a", "b", "c"), playlistQueueEntries(playlist).map { it.track.uid })
     }
 }

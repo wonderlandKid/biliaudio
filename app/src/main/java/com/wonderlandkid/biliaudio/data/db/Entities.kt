@@ -46,7 +46,7 @@ data class PlaylistEntryEntity(
     val trackUid: String,
     val albumId: Long,
     val position: Int,
-    /** 显式分组键（连续性分组由 position 顺序决定）；null 为散曲或旧数据。 */
+    /** 保留旧版歌单分组列，当前按 position 逐曲读取。 */
     val groupId: String? = null,
 )
 
