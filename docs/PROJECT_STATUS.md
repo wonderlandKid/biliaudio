@@ -1,9 +1,12 @@
-# 项目现状与交接（v0.117.13）
+# 项目现状与交接（v0.118.0）
 
-> 最后更新：2026-12-29 · 开发版本 v0.117.13。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-29 · 开发版本 v0.118.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.118.0 新增[智能响度归一](LOUDNESS.md)。队列和歌单保持平铺，按曲库原序识别完整专辑。
+验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，495 项单测通过，无跳过。API 36 模拟器 LoudnessDeviceTest 和 LibraryAndPlaybackTest 共 9 项通过，覆盖测试信号增益、升级偏好、缺曲书签和重排。Release 冷启动通过。
 
 v0.117.13 队列和自建歌单逐曲编辑，换封面优先显示网易云搜索。见 [播放队列](STRUCTURED_QUEUES.md)。
 验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest`，493 项单测通过，无跳过。API 36 模拟器冷启动阶段曾出现启动超时，分开重跑 LibraryAndPlaybackTest 和 SharedComponentsTest 共 15 项通过，Release 冷启动成功。
@@ -118,7 +121,7 @@ v0.109.0 调整界面细节：歌词高亮不再改变换行，播放页更多�
 
 v0.108.6 修正缓存选线与下载细节：提前收尾从收到首条完整样本起算 250 ms、区分采样失败与等待超时；并发测速最多 3 条；持续低速改为 5 秒滑动窗口连续 2 个窗口才换线，并加 90% 进度保护；本地写入失败直接终止不换线。v0.108.5 引入完整样本优先排名、下载失败换线与媒体请求去 Cookie。v0.108.4 曾加入主备 CDN 地址小样本测速。v0.108.3 支持在专辑页点击复制 BV 号，取消下载后重试会重新解析音频地址。
 
-响度资料库和任务页支持手动补扫、本轮时长进度和等待原因，见[响度归一化](LOUDNESS.md)。本地及缓存后台分析，在线 PCM 按时间片积累，按队列来源选择整体或逐曲模式。取消手动微调，数据结构不变。
+响度资料库和任务页支持手动补扫、本轮时长进度和等待原因，见[响度归一化](LOUDNESS.md)。本地及缓存后台分析，在线 PCM 按时间片积累，按播放策略和队列内容选择整体或逐曲模式。取消手动微调，数据结构不变。
 
 - 用户操作见 [使用指南](../README_real.md)，测试入口见 [单元测试导航](TESTING.md)。
 - 交付文件位于 `dist/`，同版本的 Release APK 与源码 ZIP 配套使用。

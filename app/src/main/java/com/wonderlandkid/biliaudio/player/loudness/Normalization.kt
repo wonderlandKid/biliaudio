@@ -202,24 +202,16 @@ internal class Normalization(
         }
     }
 
-    fun plans(songs: List<Song>, contextKey: String): List<Ticket> {
+    fun plans(songs: List<Song>, contextKey: String, albumOrder: Map<Long, List<String>>): List<Ticket> {
         queued = songs.withIndex().associate { it.value.id to it.index }
-        // 歌手连播和专辑来源保留按专辑计算的增益，歌单统一服从歌单策略。
-        if (!contextKey.startsWith("discography:") && !contextKey.startsWith("album:")) {
-            return Queue(songs, contextKey).tickets()
-        }
-        val albums = songs.groupBy { it.album.id }.mapValues { (id, tracks) -> Queue(tracks, "album:$id") }
-        return songs.map { albums.getValue(it.album.id).Ticket(it) }
+        val settings = options.value
+        val sections = settings.sections(songs, contextKey, albumOrder, ::overrideFor)
+        Diag.log("Loudness", "plan source=${contextKey.substringBefore(':')} tracks=${songs.size} " +
+            "groups=${sections.count { it.mode == Mode.GROUP }}")
+        return sections.flatMap { (members, mode) -> Queue(members, mode, settings).tickets() }
     }
 
-    inner class Queue(private val songs: List<Song>, contextKey: String) {
-
-        private val settings = options.value
-        private val mode = if (!settings.enabled) Mode.OFF else overrideFor(contextKey) ?: when {
-            contextKey.startsWith("album:") -> settings.album
-            contextKey.startsWith("playlist:") -> settings.playlist
-            else -> settings.other
-        }
+    inner class Queue(private val songs: List<Song>, private val mode: Mode, private val settings: Options) {
         private val keys = mutableMapOf<Long, Key>()
         private var initialized = false
         private var common: Measurement? = null
@@ -244,6 +236,9 @@ internal class Normalization(
         }
 
         inner class Ticket(val song: Song) {
+            // 编辑保留当前 MediaItem 和正在输出的增益，下一次加载才使用重算后的票据。
+            @Volatile var replay: Ticket? = null
+            fun forStream() = replay?.takeIf { it.source != "unknown" } ?: this
             val strategy get() = mode
             @Volatile var source = "unknown"
                 private set

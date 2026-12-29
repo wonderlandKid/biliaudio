@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -118,13 +119,14 @@ private fun Policy(manager: Normalization, options: Options) {
     }
     var dialog by rememberSaveable { mutableStateOf("") }
     val defaults = mapOf(
-        "专辑播放" to (options.album to Icons.Rounded.Album),
+        "完整专辑" to (options.album to Icons.Rounded.Album),
+        "散曲" to (options.singles to Icons.Rounded.MusicNote),
         "歌单播放" to (options.playlist to Icons.Rounded.LibraryMusic),
-        "其他播放" to (options.other to Icons.Rounded.MusicNote),
+        "其他播放" to (options.other to Icons.AutoMirrored.Rounded.QueueMusic),
     )
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         BiliGroup {
-            BiliGroupHeader(Icons.Rounded.Tune, "默认规则", "其他播放包括音乐库、歌手与搜索结果")
+            BiliGroupHeader(Icons.Rounded.Tune, "默认规则", "智能归一按完整专辑和散曲分别处理。其他播放包括自建队列、音乐库、歌手随机与搜索结果。")
             defaults.forEach { (name, rule) ->
                 val (mode, icon) = rule
                 BiliOptionRow(name, icon, mode.label, onClick = { dialog = name })
@@ -140,9 +142,11 @@ private fun Policy(manager: Normalization, options: Options) {
         }
     }
     val current = defaults[dialog]?.first
-    if (current != null) ModeDialog(dialog, current, false, { dialog = "" }) { mode ->
+    if (current != null) ModeDialog(dialog, current, false, { dialog = "" },
+        smart = dialog == "歌单播放" || dialog == "其他播放", singles = dialog == "散曲") { mode ->
         if (mode != null) manager.update(when (dialog) {
-            "专辑播放" -> options.copy(album = mode)
+            "完整专辑" -> options.copy(album = mode)
+            "散曲" -> options.copy(singles = mode)
             "歌单播放" -> options.copy(playlist = mode)
             else -> options.copy(other = mode)
         })

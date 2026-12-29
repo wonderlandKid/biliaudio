@@ -27,7 +27,7 @@ internal class LoudnessRenderer(
         if (index != -1) {
             val period = timeline.getPeriod(index, Timeline.Period())
             val item = timeline.getWindow(period.windowIndex, Timeline.Window()).mediaItem
-            streams[startPositionUs to offsetUs] = Stream(item.localConfiguration?.tag as? Ticket,
+            streams[startPositionUs to offsetUs] = Stream((item.localConfiguration?.tag as? Ticket)?.forStream(),
                 offsetUs - period.positionInWindowUs)
         }
         super.onStreamChanged(formats, startPositionUs, offsetUs, mediaPeriodId)

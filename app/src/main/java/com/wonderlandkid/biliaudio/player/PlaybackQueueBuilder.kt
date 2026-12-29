@@ -48,7 +48,7 @@ internal class PlaybackQueueBuilder(private val normalization: Normalization?) {
             TrackPlaySpec(entry, uri.toString())
         }
         val plans = normalization?.takeIf { preview == null }
-            ?.plans(entries.map { Song(albums.getValue(it.albumId), it.track) }, contextKey)
+            ?.plans(entries.map { Song(albums.getValue(it.albumId), it.track) }, contextKey, queue.albumOrder)
             .orEmpty()
         val tickets = specs.zip(plans) { spec, ticket -> spec.mediaId to ticket }.toMap()
         val items = specs.map { spec ->

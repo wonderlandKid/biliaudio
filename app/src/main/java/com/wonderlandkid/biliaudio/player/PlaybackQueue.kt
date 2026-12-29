@@ -10,9 +10,12 @@ internal data class PlaybackQueue(
     val preShuffled: Boolean = false,
     val title: String = entries.firstOrNull()?.albumTitle.orEmpty(),
     val edited: Boolean = false,
+    // 曲库原序只随队列驻留内存，拖动、插播和随机播放均不改变它。
+    val albumOrder: Map<Long, List<String>> = emptyMap(),
 ) {
     constructor(album: Album, entries: List<QueueEntry>) :
-        this(entries, mapOf(album.id to album), "album:${album.id}")
+        this(entries, mapOf(album.id to album), "album:${album.id}",
+            albumOrder = mapOf(album.id to entries.map { it.track.uid }))
 
     fun renameAlbum(id: Long, title: String, artist: String): PlaybackQueue {
         val album = albums[id] ?: return this

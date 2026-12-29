@@ -41,6 +41,12 @@ import com.wonderlandkid.biliaudio.player.PlaybackSession
 import com.wonderlandkid.biliaudio.player.QueueDatabase
 import com.wonderlandkid.biliaudio.player.QueueCursor
 import com.wonderlandkid.biliaudio.player.QueueRow
+import com.wonderlandkid.biliaudio.player.QueueLoader
+import com.wonderlandkid.biliaudio.player.QueueRequest
+import com.wonderlandkid.biliaudio.player.PlaybackQueueBuilder
+import com.wonderlandkid.biliaudio.player.PlaybackQueue
+import com.wonderlandkid.biliaudio.player.loudness.Mode
+import com.wonderlandkid.biliaudio.player.order
 import com.wonderlandkid.biliaudio.data.impl.PlaylistRepositoryImpl
 import com.wonderlandkid.biliaudio.data.impl.UserDataBackupRepositoryImpl
 import com.wonderlandkid.biliaudio.data.model.wholeAlbumTrack
@@ -78,6 +84,27 @@ class LibraryAndPlaybackTest {
     private val bili = object : BiliRepository {
         override suspend fun previewVideo(bvidOrUrl: String): BiliVideoInfo = error("unexpected metadata request")
         override suspend fun searchVideos(keyword: String, page: Int): List<BiliVideoSearchItem> = emptyList()
+    }
+
+    @Test
+    fun restoredQueueUsesLibraryOrderRatherThanRemainingTracks() = runBlocking {
+        withDatabase { db ->
+            val repo = AlbumRepositoryImpl(db, bili)
+            val id = repo.saveAlbumWithTracks(album("BV1GJ411x7h7", 87), listOf(
+                track("a").copy(endMs = 5000), track("b").copy(index = 1, startMs = 5000)))
+            val loader = QueueLoader(repo, PlaylistRepositoryImpl(db, repo))
+            val builder = PlaybackQueueBuilder((context.applicationContext as BiliAudioApp).container.normalization)
+            fun modes(queue: PlaybackQueue) = builder.build(queue, 1, null).tickets.values.map { it.strategy }
+            val songs = repo.songs.first()
+            val full = checkNotNull(loader.load(QueueRequest.Songs("custom:test", songs, 0)))
+            assertEquals(listOf(Mode.GROUP, Mode.GROUP), modes(full))
+            val cursor = QueueCursor(PlaybackSession(id, songs.first().track.id, 0, 0, 0, shuffle = true), structured = true)
+            val partial = checkNotNull(loader.resolve(full.contextKey, full.order().take(1), cursor))
+            assertEquals(listOf(Mode.TRACK), modes(partial))
+            val restored = checkNotNull(loader.resolve(full.contextKey, full.order(), cursor))
+            assertEquals(modes(full), modes(restored))
+            assertEquals(listOf(Mode.TRACK, Mode.TRACK), modes(restored.copy(entries = restored.entries.reversed())))
+        }
     }
 
     @Test

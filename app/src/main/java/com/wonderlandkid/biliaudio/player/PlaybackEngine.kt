@@ -271,8 +271,10 @@ class PlaybackEngine internal constructor(
         history.ready.await()
         if (songs.isEmpty() || !canEdit()) return false
         if (key != null && key == history.active) {
+            val orders = loader.ordersFor(songs)
+            if (!canEdit() || history.active != key || queue.contextKey != key) return false
             val after = if (next) _state.value.currentIndex else null
-            applyEdit(queue.added(songs, after))
+            applyEdit(queue.added(songs, after).copy(albumOrder = queue.albumOrder + orders))
             return true
         }
         if (next) return false
@@ -310,7 +312,10 @@ class PlaybackEngine internal constructor(
             if (!pendingRestore) {
                 val built = queueBuilder.build(updated, queueGeneration, null)
                 queueSources = built.sources.mapValues { (uri, source) -> queueSources[uri] ?: source }
-                tickets = built.tickets + tickets.filterKeys { it == player.currentMediaItem?.mediaId }
+                player.currentMediaItem?.let { current ->
+                    (current.localConfiguration?.tag as? Ticket)?.replay = built.tickets[current.mediaId]
+                }
+                tickets = built.tickets
                 player.reviseAroundCurrent(state.currentIndex, index, built.mediaItems)
             }
             queue = updated

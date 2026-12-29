@@ -2,14 +2,15 @@ package com.wonderlandkid.biliaudio.player.loudness
 
 import android.content.SharedPreferences
 
-internal enum class Mode(val label: String) { OFF("关闭"), GROUP("整体归一"), TRACK("逐曲归一") }
+internal enum class Mode(val label: String) { SMART("智能归一"), OFF("关闭"), GROUP("整体归一"), TRACK("逐曲归一") }
 
 internal data class Options(
     val enabled: Boolean = true,
     val target: Int = -16,
     val album: Mode = Mode.GROUP,
-    val playlist: Mode = Mode.TRACK,
-    val other: Mode = Mode.TRACK,
+    val singles: Mode = Mode.TRACK,
+    val playlist: Mode = Mode.SMART,
+    val other: Mode = Mode.SMART,
     val auto: Boolean = true,
     val online: Boolean = true,
     val local: Boolean = true,
@@ -22,7 +23,8 @@ internal data class Options(
 ) {
     fun save(prefs: SharedPreferences) {
         prefs.edit().putBoolean("enabled", enabled).putInt("target", target)
-            .putString("album", album.name).putString("playlist", playlist.name).putString("other", other.name)
+            .putString("singles", singles.name).putString("album", album.name)
+            .putString("playlist", playlist.name).putString("other", other.name)
             .putBoolean("auto", auto).putBoolean("online", online)
             .putBoolean("local", local).putBoolean("cache", cache)
             .putBoolean("chargingOnly", chargingOnly).putBoolean("pausePlaying", pausePlaying)
@@ -40,8 +42,9 @@ internal data class Options(
             enabled = prefs.getBoolean("enabled", true),
             target = prefs.getInt("target", defaults.target).coerceIn(targetRange),
             album = prefs.mode("album") ?: Mode.GROUP,
-            playlist = prefs.mode("playlist") ?: Mode.TRACK,
-            other = prefs.mode("other") ?: Mode.TRACK,
+            singles = prefs.mode("singles") ?: defaults.singles,
+            playlist = prefs.queueMode("playlist"),
+            other = prefs.queueMode("other"),
             auto = prefs.getBoolean("auto", true),
             online = prefs.getBoolean("online", true),
             local = prefs.getBoolean("local", true),
@@ -56,3 +59,7 @@ internal data class Options(
 }
 
 internal fun SharedPreferences.mode(key: String) = Mode.entries.firstOrNull { it.name == getString(key, null) }
+
+// 旧版保存任意参数时也会写入 TRACK 默认值。单独设置的专辑和歌单不走此迁移。
+private fun SharedPreferences.queueMode(key: String): Mode =
+    mode(key)?.takeUnless { it == Mode.TRACK && !contains("singles") } ?: Mode.SMART

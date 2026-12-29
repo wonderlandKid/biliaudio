@@ -22,22 +22,29 @@ internal fun Toggle(icon: ImageVector, title: String, checked: Boolean, subtitle
 @Composable
 internal fun LoudnessOverride(key: String, close: () -> Unit) {
     val manager = rememberAppContainer().normalization
-    ModeDialog("响度归一化", manager.overrideFor(key), true, close) { manager.setOverride(key, it) }
+    ModeDialog("响度归一化", manager.overrideFor(key), true, close, smart = key.startsWith("playlist:")) { manager.setOverride(key, it) }
 }
 
 @Composable
-internal fun ModeDialog(title: String, current: Mode?, inherit: Boolean, close: () -> Unit, apply: (Mode?) -> Unit) {
+internal fun ModeDialog(
+    title: String, current: Mode?, inherit: Boolean, close: () -> Unit,
+    smart: Boolean, singles: Boolean = false, apply: (Mode?) -> Unit,
+) {
     Choices(title, close) {
         if (inherit) BiliOptionRow("跟随全局设置", Icons.Rounded.Settings, selected = current == null, onClick = { apply(null); close() })
         for (mode in Mode.entries) {
+            if (mode == Mode.SMART && !smart || mode == Mode.GROUP && singles) continue
             val icon = when (mode) {
+                Mode.SMART -> Icons.Rounded.AutoAwesome
                 Mode.OFF -> Icons.Rounded.PowerSettingsNew
                 Mode.GROUP -> Icons.Rounded.LibraryMusic
                 Mode.TRACK -> Icons.Rounded.MusicNote
             }
             BiliOptionRow(mode.label, icon, selected = current == mode, onClick = { apply(mode); close() })
         }
-        Text("整体归一保留曲目间强弱差异，未全部完成时按高级设置处理。逐曲归一独立调整每首歌。下次开始队列时生效，需开启全局归一化。",
+        if (smart) Text("智能归一按曲库原序识别连续的完整专辑，其余按散曲处理。选择整体归一时，整个列表共用一份增益。",
+            style = MaterialTheme.typography.bodySmall)
+        Text("整体归一保留曲间强弱，逐曲归一独立调整每首歌。需开启全局归一化，下次开始队列时生效。",
             style = MaterialTheme.typography.bodySmall)
     }
 }

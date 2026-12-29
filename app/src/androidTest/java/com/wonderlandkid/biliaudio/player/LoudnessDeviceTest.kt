@@ -18,6 +18,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LoudnessDeviceTest {
+    @Test fun legacyDefaultsUpgradeOnceAndExplicitChoicesSurvive() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("test-policy", android.content.Context.MODE_PRIVATE)
+        try {
+            prefs.edit().clear().putString("playlist", "TRACK").putString("other", "OFF")
+                .putString("playlist:7", "TRACK").apply()
+            val migrated = Options.read(prefs)
+            assertEquals(Mode.SMART, migrated.playlist)
+            assertEquals(Mode.OFF, migrated.other)
+            assertEquals(Mode.TRACK, prefs.mode("playlist:7"))
+            val manual = migrated.copy(playlist = Mode.TRACK, singles = Mode.OFF)
+            manual.save(prefs)
+            assertEquals(manual, Options.read(prefs))
+        } finally {
+            prefs.edit().clear().apply()
+        }
+    }
+
     @Test
     @androidx.annotation.OptIn(UnstableApi::class)
     fun clippedPlaybackAccumulatesSeparateProfiles() {
@@ -40,7 +58,8 @@ class LoudnessDeviceTest {
         val songs = (0..1).map { i ->
             Song(album, Track(900L+i, "test$i", album.id, i, "test", i*1000L, (i+1)*1000L))
         }
-        fun prepare(key: String) = manager.Queue(songs, key).tickets().onEach { it.open(30280, true) }
+        fun prepare(key: String, entries: List<Song> = songs) =
+            manager.plans(entries, key, mapOf(album.id to songs.map { it.track.uid })).onEach { it.open(30280, true) }
         lateinit var player: ExoPlayer
         fun play(tickets: List<Ticket>) {
             instrumentation.runOnMainSync {
@@ -58,18 +77,28 @@ class LoudnessDeviceTest {
             player.volume = 0f
         }
         try {
-            val initial = prepare("other")
+            val initial = prepare("other", songs.reversed()).reversed()
             assertTrue(initial.all { it.plan?.collect == true })
             play(initial)
             Thread.sleep(4200)
             assertTrue(initial.all { it.snapshot()?.measurement != null })
-            val second = prepare("other")
+            val second = prepare("other", songs.reversed()).reversed()
             val values = second.map { it.plan?.measurement?.lufs }
             assertTrue("measured=$values status=${manager.output.value.toString()}", values.all { it != null })
             assertEquals(12.04, values[1]!! - values[0]!!, 0.3)
             val group = prepare("album:998877")
+            initial.first().replay = group.first()
+            assertEquals(Mode.TRACK, initial.first().strategy)
+            assertEquals(Mode.GROUP, initial.first().forStream().strategy)
             assertNotNull(group.first().plan?.measurement)
             assertEquals(group.first().plan?.measurement, group.last().plan?.measurement)
+            for (key in listOf("playlist:777", "custom:test")) {
+                val mixed = prepare(key, songs + songs.last())
+                assertEquals(listOf(Mode.GROUP, Mode.GROUP, Mode.TRACK), mixed.map { it.strategy })
+                assertEquals(group.first().plan?.measurement, mixed.first().plan?.measurement)
+                assertEquals(mixed.first().plan?.measurement, mixed[1].plan?.measurement)
+                assertEquals(values.last(), mixed.last().plan?.measurement?.lufs)
+            }
             val folder = File(app.cacheDir, file.name + ".profiles")
             try {
                 val store = LoudnessStore(folder)
