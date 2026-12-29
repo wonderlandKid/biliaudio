@@ -15,11 +15,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.player.PlaybackSourcePreference
+import com.wonderlandkid.biliaudio.player.spectrum.MiniStyle
 import com.wonderlandkid.biliaudio.player.spectrum.SeekStyle
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
 import com.wonderlandkid.biliaudio.ui.components.BiliGroupSectionTitle
 import com.wonderlandkid.biliaudio.ui.components.BiliOptionRow
-import com.wonderlandkid.biliaudio.ui.player.miniProgressOptions
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 
 internal fun LazyListScope.settingsPlaybackSection(
@@ -65,7 +65,9 @@ internal fun LazyListScope.settingsPlaybackSection(
     item(key = "seek_visualization", contentType = "seek_visualization") {
         SettingsPadded { SeekVisualizationCard() }
     }
-    miniProgressOptions()
+    item(key = "mini_progress", contentType = "mini_progress") {
+        SettingsPadded { MiniProgressCard() }
+    }
 }
 
 /** 在线播放优先开关：读取/写入本地持久化偏好。 */
@@ -116,6 +118,26 @@ internal fun SeekVisualizationCard() {
                 onClick = { visualization.setStyle(style) },
                 selected = style == selected,
             )
+        }
+    }
+}
+
+@Composable
+private fun MiniProgressCard() {
+    val visualization = rememberAppContainer().seekVisualization
+    val selected by visualization.miniStyle.collectAsStateWithLifecycle()
+    SettingsOptionsCard(Icons.Rounded.LinearScale, "迷你条进度", "迷你播放器上的播放进度样式") {
+        MiniStyle.entries.forEach { style ->
+            val label = when (style) {
+                MiniStyle.FILL -> "主题色浸染"
+                MiniStyle.BOTH -> "双向轮廓"
+                MiniStyle.COVER -> "封面环绕"
+                MiniStyle.LIQUID -> "液态玻璃浸染"
+                MiniStyle.LINE -> "底部细线"
+                MiniStyle.NONE -> "无"
+            }
+            BiliOptionRow(label, Icons.Rounded.GraphicEq, selected = selected == style,
+                onClick = { visualization.setMiniStyle(style) })
         }
     }
 }

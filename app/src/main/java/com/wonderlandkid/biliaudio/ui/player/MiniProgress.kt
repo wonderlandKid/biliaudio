@@ -1,22 +1,17 @@
 package com.wonderlandkid.biliaudio.ui.player
 
-import android.content.Context
 import android.graphics.PathMeasure
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.progressSemantics
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -24,56 +19,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.wonderlandkid.biliaudio.ui.components.BiliOptionRow
-import com.wonderlandkid.biliaudio.ui.settings.SettingsOptionsCard
-import com.wonderlandkid.biliaudio.ui.settings.SettingsPadded
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wonderlandkid.biliaudio.player.spectrum.MiniStyle
+import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Dimens
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 
-private enum class MiniStyle(val label: String) {
-    FILL("主题色浸染"),
-    BOTH("双向轮廓"),
-    COVER("封面环绕"),
-    LIQUID("液态玻璃浸染"),
-    LINE("底部细线"),
-    NONE("无"),
-}
-
-private var choice by mutableStateOf<MiniStyle?>(null)
-
-@Composable
-private fun currentStyle(): MiniStyle {
-    val context = LocalContext.current
-    return choice ?: remember(context) {
-        val saved = context.getSharedPreferences("mini_lab", Context.MODE_PRIVATE).getString("style", null)
-        MiniStyle.entries.firstOrNull { it.name == saved } ?: MiniStyle.LINE
-    }
-}
-
-internal fun LazyListScope.miniProgressOptions() {
-    item(key = "mini_progress", contentType = "mini_progress") {
-        val context = LocalContext.current
-        val selected = currentStyle()
-        SettingsPadded {
-            SettingsOptionsCard(Icons.Rounded.LinearScale, "迷你条进度", "迷你播放器上的播放进度样式") {
-                MiniStyle.entries.forEach { style ->
-                    BiliOptionRow(style.label, Icons.Rounded.GraphicEq, selected = selected == style, onClick = {
-                        choice = style
-                        context.getSharedPreferences("mini_lab", Context.MODE_PRIVATE).edit().putString("style", style.name).apply()
-                    })
-                }
-            }
-        }
-    }
-}
-
 @Composable
 internal fun MiniProgress(fraction: Float, modifier: Modifier) {
-    val style = currentStyle()
+    val style by rememberAppContainer().seekVisualization.miniStyle.collectAsStateWithLifecycle()
     if (style == MiniStyle.NONE) return
     if (style == MiniStyle.LINE) return MiniProgressLine(fraction, modifier)
     val color = MaterialTheme.colorScheme.primary
@@ -86,6 +44,33 @@ internal fun MiniProgress(fraction: Float, modifier: Modifier) {
             val stroke = 1.5.dp.toPx()
             val inset = stroke / 2
             val pen = Stroke(stroke, cap = StrokeCap.Round)
+            val band = 10.dp.toPx()
+            if (style == MiniStyle.FILL) {
+                val tint = Brush.horizontalGradient(listOf(color.copy(alpha = 0.16f), Color.Transparent), 0f, band)
+                return@drawWithCache onDrawBehind {
+                    val f = progress.value
+                    if (f > 0f) translate(left = (w + band) * f - band) {
+                        drawRect(tint, topLeft = Offset(-w, 0f), size = Size(w + band, h))
+                    }
+                }
+            }
+            if (style == MiniStyle.LIQUID) {
+                val edge = Path()
+                val tint = Brush.verticalGradient(listOf(color.copy(alpha = 0.24f),
+                    color.copy(alpha = 0.10f), color.copy(alpha = 0.20f)))
+                return@drawWithCache onDrawBehind {
+                    val x = w * progress.value
+                    if (x <= 0f) return@onDrawBehind
+                    edge.rewind()
+                    edge.moveTo(0f, 0f)
+                    edge.lineTo(x, 0f)
+                    edge.quadraticTo(x + minOf(band * 2, x, w - x), h / 2, x, h)
+                    edge.lineTo(0f, h)
+                    edge.close()
+                    drawPath(edge, tint)
+                    drawPath(edge, glass.copy(alpha = 0.8f), style = pen)
+                }
+            }
             val outline = android.graphics.Path()
             val radius = minOf(Dimens.cardCorner.toPx(), w / 2, h / 2) - inset
             val cover = BiliLayout.listCoverSize.toPx()
@@ -111,34 +96,12 @@ internal fun MiniProgress(fraction: Float, modifier: Modifier) {
             val measure = PathMeasure(outline, false)
             val segment = android.graphics.Path()
             val path = segment.asComposePath()
-            val band = 10.dp.toPx()
             onDrawBehind {
-                val f = progress.value
-                if (f <= 0f) return@onDrawBehind
-                val x = w * f
-                when (style) {
-                    MiniStyle.FILL -> {
-                        drawRect(Brush.horizontalGradient(listOf(color.copy(alpha = 0.16f), Color.Transparent),
-                            x - band * (1 - f), x + band * f))
-                    }
-                    MiniStyle.LIQUID -> {
-                        val edge = Path()
-                        edge.moveTo(0f, 0f)
-                        edge.lineTo(x, 0f)
-                        edge.quadraticTo(x + minOf(band * 2, x, w - x), h / 2, x, h)
-                        edge.lineTo(0f, h)
-                        edge.close()
-                        drawPath(edge, Brush.verticalGradient(listOf(color.copy(alpha = 0.24f),
-                            color.copy(alpha = 0.10f), color.copy(alpha = 0.20f))))
-                        drawPath(edge, glass.copy(alpha = 0.8f), style = pen)
-                    }
-                    else -> {
-                        segment.rewind()
-                        if (!measure.getSegment(0f, measure.length * f, segment, true)) return@onDrawBehind
-                        drawPath(path, color.copy(alpha = 0.82f), style = pen)
-                        if (dual) scale(1f, -1f) { drawPath(path, color.copy(alpha = 0.82f), style = pen) }
-                    }
-                }
+                segment.rewind()
+                if (!measure.getSegment(0f, measure.length * progress.value, segment, true)) return@onDrawBehind
+                val ink = color.copy(alpha = 0.82f)
+                drawPath(path, ink, style = pen)
+                if (dual) scale(1f, -1f) { drawPath(path, ink, style = pen) }
             }
         }
     }

@@ -25,6 +25,8 @@ import java.security.MessageDigest
 
 internal enum class SeekStyle { LOUDNESS, LIVE, WAVE }
 
+internal enum class MiniStyle { FILL, BOTH, COVER, LIQUID, LINE, NONE }
+
 internal class SeekVisualization(
     private val context: Context,
     private val albums: AlbumRepository,
@@ -36,7 +38,25 @@ internal class SeekVisualization(
             ?: if (preferences.getBoolean("live", false)) SeekStyle.LIVE else SeekStyle.LOUDNESS,
     )
     val style = selected.asStateFlow()
+    private val mini = MutableStateFlow(readMiniStyle())
+    val miniStyle = mini.asStateFlow()
     internal val decoder = Mutex()
+
+    private fun readMiniStyle(): MiniStyle {
+        val saved = preferences.getString("mini_style", null) ?: run {
+            // 兼容 0.117.9 和 0.117.10 的独立偏好。
+            val legacy = context.getSharedPreferences("mini_lab", Context.MODE_PRIVATE)
+            legacy.getString("style", null)?.also { preferences.edit().putString("mini_style", it).apply() }
+        }
+        return MiniStyle.entries.firstOrNull { it.name == saved } ?: MiniStyle.LINE
+    }
+
+    fun setMiniStyle(value: MiniStyle) {
+        if (mini.value == value) return
+        preferences.edit().putString("mini_style", value.name).apply()
+        mini.value = value
+        Diag.log("Play", "mini progress style=$value")
+    }
 
     fun setStyle(value: SeekStyle) {
         preferences.edit().putString("style", value.name).apply()
