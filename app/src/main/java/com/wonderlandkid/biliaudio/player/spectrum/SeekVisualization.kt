@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract.Document
 import com.wonderlandkid.biliaudio.data.impl.LocalAudioIndex
 import com.wonderlandkid.biliaudio.data.impl.audioCacheChanges
+import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
@@ -66,9 +67,22 @@ internal class SeekVisualization(
 
     internal data class Source(val uri: Uri, val revision: String, val quality: String)
 
-    internal fun source(track: Track, album: com.wonderlandkid.biliaudio.data.model.Album): Source? {
-        if (album.isLocal) {
-            val raw = LocalAudioIndex(context).read(album.bvid)[track.uid] ?: return null
+    // 每次扫描或整组计算独立使用，避免逐曲重读同一份 SAF 索引和分 P 缓存元数据。
+    inner class Sources {
+        private val local = mutableMapOf<String, Map<String, String>>()
+        private val pages = mutableMapOf<Pair<String, Long>, Source?>()
+
+        fun source(track: Track, album: Album): Source? {
+            if (!album.isLocal) {
+                val page = if (track.hasOwnSource) album.copy(cid = track.sourceCid, page = track.sourcePage) else album
+                val key = page.bvid to page.cid
+                if (key !in pages) pages[key] = cache.getCached(page)?.let {
+                    Source(Uri.fromFile(File(it.filePath)), "${it.cachedAtMs}:${it.bytes}", it.audioQualityId.toString())
+                }
+                return pages[key]
+            }
+            val index = local.getOrPut(album.bvid) { LocalAudioIndex(context).read(album.bvid) }
+            val raw = index[track.uid] ?: return null
             val uri = Uri.parse(raw).takeIf { it.scheme == "content" } ?: return null
             val columns = arrayOf(Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
             val metadata = try {
@@ -78,15 +92,12 @@ internal class SeekVisualization(
             } catch (_: IllegalArgumentException) { null }
             return Source(uri, metadata.orEmpty(), "local:$uri:$metadata")
         }
-        val page = if (track.hasOwnSource) album.copy(cid = track.sourceCid, page = track.sourcePage) else album
-        val audio = cache.getCached(page) ?: return null
-        return Source(Uri.fromFile(File(audio.filePath)), "${audio.cachedAtMs}:${audio.bytes}", audio.audioQualityId.toString())
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun waveform(track: Track) = audioCacheChanges.map {
         try {
-            albums.getAlbum(track.albumId)?.let { source(track, it) }
+            albums.getAlbum(track.albumId)?.let { Sources().source(track, it) }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
@@ -97,7 +108,7 @@ internal class SeekVisualization(
         emit(null)
         if (source == null || track.durationMs <= 0) return@transformLatest
         val values = try {
-            decoder.withLock { load(track, source) }
+            load(track, source)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
@@ -111,21 +122,26 @@ internal class SeekVisualization(
         val identity = "v1:${source.uri}:${source.revision}:${track.playbackStartMs}:${track.durationMs}"
         val hash = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
         val dir = File(context.cacheDir, "waveforms")
-        return File(dir, hash.joinToString("") { "%02x".format(it) })
+        return File(dir, hash.toHexString())
     }
 
     internal fun hasWave(track: Track, source: Source) =
         waveFile(track, source).length() == WAVE_BINS.toLong()
 
-    private suspend fun load(track: Track, source: Source): FloatArray {
+    private fun File.readWave(): FloatArray? {
+        if (length() != WAVE_BINS.toLong()) return null
+        val saved = runCatching { readBytes() }.getOrNull() ?: return null
+        if (saved.size != WAVE_BINS) return null
+        return FloatArray(WAVE_BINS) { (saved[it].toInt() and 255) / 255f }
+    }
+
+    internal suspend fun load(track: Track, source: Source): FloatArray {
         val file = waveFile(track, source)
-        if (file.length() == WAVE_BINS.toLong()) {
-            val saved = runCatching { file.readBytes() }.getOrNull()
-            if (saved?.size == WAVE_BINS) return FloatArray(WAVE_BINS) { (saved[it].toInt() and 255) / 255f }
+        // 命中缓存不用排队。等待解码器期间响度分析也可能已经写好同一份波形。
+        return file.readWave() ?: decoder.withLock {
+            file.readWave() ?: decodeWave(context, source.uri, track.playbackStartMs * 1000, track.durationMs * 1000)
+                .also { saveWave(track, source, it) }
         }
-        val values = decodeWave(context, source.uri, track.playbackStartMs * 1000, track.durationMs * 1000)
-        saveWave(track, source, values)
-        return values
     }
 
     internal fun saveWave(track: Track, source: Source, values: FloatArray) {
@@ -138,7 +154,11 @@ internal class SeekVisualization(
             tmp.writeBytes(ByteArray(WAVE_BINS) { (values[it] * 255).toInt().toByte() })
             if (!tmp.renameTo(file)) tmp.delete()
             val files = dir.listFiles().orEmpty()
-            if (files.size > 512) files.sortedBy { it.lastModified() }.take(files.size - 512).forEach { it.delete() }
+            if (files.size > 512) {
+                // 分批淘汰，避免每首歌都排序并在比较器内反复访问文件系统。
+                files.map { it to it.lastModified() }.sortedBy { it.second }.take(files.size - 480)
+                    .forEach { it.first.delete() }
+            }
         } catch (_: java.io.IOException) {
             Diag.log("Play", "waveform cache write failed")
         }

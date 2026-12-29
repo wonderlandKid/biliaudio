@@ -1,6 +1,9 @@
 package com.wonderlandkid.biliaudio.player.loudness
 
+import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.model.isLocal
+import com.wonderlandkid.biliaudio.data.model.wholeAlbumTrack
 import com.wonderlandkid.biliaudio.player.spectrum.SeekVisualization
 import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.*
@@ -90,6 +93,15 @@ internal fun coverage(data: Slices?): Int = when {
     else -> (data.power.count { it.isFinite() } * 100L / data.power.size).toInt().coerceAtMost(99)
 }
 
+// 最近播放和次数每次切歌都会更新，不应让 collectLatest 取消正在解码的任务。
+internal fun analysisSongs(albums: List<Album>, tracks: List<TrackWithAlbum>): List<Song> {
+    val byAlbum = tracks.groupBy { it.album.id }
+    return albums.flatMap { original ->
+        val album = original.copy(lastPlayedAt = null, playCount = 0)
+        byAlbum[album.id]?.map { Song(album, it.track) } ?: listOf(Song(album, album.wholeAlbumTrack()))
+    }.filter { it.duration in 1..86_400_000L }
+}
+
 // 只在文件切换时发布汇总，资料库不持有逐帧能量数组。
 internal class AnalysisCatalog(
     private val store: LoudnessStore,
@@ -107,8 +119,8 @@ internal class AnalysisCatalog(
     val rows = MutableStateFlow<List<AnalysisRow>>(emptyList())
     val scan = MutableStateFlow(ScanState())
 
-    private fun read(song: Song): AnalysisRow {
-        val source = runCatching { waves.source(song.track, song.album) }.getOrNull()
+    private fun read(song: Song, sources: SeekVisualization.Sources): AnalysisRow {
+        val source = runCatching { sources.source(song.track, song.album) }.getOrNull()
         val quality = source?.quality ?: lastQuality(song).takeUnless { song.album.isLocal }
         val key = quality?.let(song::key)
         val data = key?.let(store::read)
@@ -130,9 +142,10 @@ internal class AnalysisCatalog(
     suspend fun scan(songs: List<Song>, settings: Options, manual: Boolean, priority: () -> ScanPriority, ready: () -> Unit) {
         val epoch = store.generation
         val enabled = settings.shouldScan(manual)
+        val sources = waves.Sources()
         val all = songs.mapIndexed { index, song ->
             if (index % 16 == 0) yield()
-            read(song)
+            read(song, sources)
         }
         rows.value = all
         val available = all.filter { it.eligible(settings) && it.song.id !in skipped }
@@ -168,6 +181,7 @@ internal class AnalysisCatalog(
         }
 
         suspend fun runTasks(width: Int) {
+            decoder.awaitCapacity()
             scan.update { it.copy(waiting = "等待波形解码完成") }
             waves.decoder.withLock {
                 scan.update { it.copy(waiting = null) }

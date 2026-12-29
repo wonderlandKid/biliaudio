@@ -5,7 +5,7 @@ import java.io.*
 import java.security.MessageDigest
 
 internal fun digest(text: String): String = MessageDigest.getInstance("SHA-256")
-    .digest(text.toByteArray()).joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
+    .digest(text.toByteArray()).toHexString()
 
 internal data class Song(val album: Album, val track: Track) {
     val page = if (track.hasOwnSource) album.copy(cid = track.sourceCid, page = track.sourcePage) else album

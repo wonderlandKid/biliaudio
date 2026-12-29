@@ -153,13 +153,7 @@ internal class Normalization(
 
     init {
         scope.launch(scanner) {
-            val library = combine(albums.albums, albums.songs) { all, tracks ->
-                val byAlbum = tracks.groupBy { it.album.id }
-                all.flatMap { album ->
-                    byAlbum[album.id]?.map { Song(album, it.track) }
-                        ?: listOf(Song(album, album.wholeAlbumTrack()))
-                }.filter { it.duration in 1..86_400_000L }
-            }.distinctUntilChanged()
+            val library = combine(albums.albums, albums.songs, ::analysisSongs).distinctUntilChanged()
             val policies = options.distinctUntilChangedBy { listOf(it.enabled, it.auto, it.local, it.cache) }
             var consumed = -1L
             combine(library, audioCacheChanges, policies, request) { songs, _, policy, trigger ->
@@ -216,10 +210,10 @@ internal class Normalization(
         private var initialized = false
         private var common: Measurement? = null
 
-        private fun quality(song: Song): String? {
+        private fun quality(song: Song, sources: SeekVisualization.Sources = waves.Sources()): String? {
             val last = prefs.getString("last:${song.id}", null)
             if (!song.album.isLocal && PlaybackSourcePreference.isOnlineFirst(context) && last != null) return last
-            return waves.source(song.track, song.album)?.quality ?: last.takeUnless { song.album.isLocal }
+            return sources.source(song.track, song.album)?.quality ?: last.takeUnless { song.album.isLocal }
         }
 
         // 在首次打开音源的加载线程冻结整组增益，播放过程中新增的统计不改变本轮响度。
@@ -228,11 +222,12 @@ internal class Normalization(
                 initialized = true
                 if (data == null || !data.complete) return null
                 // 重复条目保留播放次数的权重，原始切片只在本次计算中复用。
+                val sources = waves.Sources()
                 val parts = mutableMapOf(song to data)
                 keys[song] = key
                 common = measure(songs.map { member ->
                     parts.getOrPut(member) {
-                        val k = member.key(quality(member) ?: return null)
+                        val k = member.key(quality(member, sources) ?: return null)
                         keys[member] = k
                         store.read(k)?.takeIf { it.complete } ?: return null
                     }

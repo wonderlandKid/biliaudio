@@ -14,6 +14,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -118,6 +119,16 @@ class LoudnessDeviceTest {
                         progress = {},
                         finished = { _, _ -> },
                     )
+                }
+                // 已有波形不需要等待后台扫描归还解码器。
+                val waves = app.container.seekVisualization
+                runBlocking {
+                    waves.decoder.withLock {
+                        withTimeout(2000) {
+                            val cached = waves.load(songs.first().track, source)
+                            assertTrue(cached.any { it > 0f })
+                        }
+                    }
                 }
                 for ((index, song) in songs.withIndex()) {
                     val result = measure(listOf(store.read(song.key(source.quality))!!))!!

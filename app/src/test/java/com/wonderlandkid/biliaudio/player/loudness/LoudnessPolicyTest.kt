@@ -2,8 +2,10 @@ package com.wonderlandkid.biliaudio.player.loudness
 
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.Track
+import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.model.wholeAlbumTrack
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class LoudnessPolicyTest {
@@ -19,6 +21,16 @@ class LoudnessPolicyTest {
     private fun plan(sequence: String, key: String = "custom:x", settings: Options = Options(),
                      overrides: Map<String, Mode> = emptyMap()) =
         settings.sections(sequence.map(tracks::getValue), key, order, overrides::get).map { it.mode to it.songs.size }
+
+    @Test fun playbackStatsDoNotRestartAnalysisButAudioChangesDo() {
+        val track = tracks.getValue('a').track
+        fun library(a: Album, t: Track = track) = analysisSongs(listOf(a), listOf(TrackWithAlbum(t, a)))
+        val original = library(album)
+        assertEquals(original, library(album.copy(lastPlayedAt = 1234, playCount = 8)))
+        assertNotEquals(original, library(album.copy(cid = 99)))
+        assertNotEquals(original, library(album, track.copy(endMs = 900)))
+        assertEquals("album:1", analysisSongs(listOf(album), emptyList()).single().track.uid)
+    }
 
     @Test fun onlyContiguousOriginalSequencesShareGainRegardlessOfEntryPoint() {
         for (key in listOf("album:1", "playlist:7", "custom:x", "discography:x", "library")) {

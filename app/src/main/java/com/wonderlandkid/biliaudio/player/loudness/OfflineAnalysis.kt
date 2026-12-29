@@ -19,7 +19,7 @@ internal class OfflineAnalysis(
         val meter = Meter(Slices(song.duration), bins, offline = true)
     }
 
-    private suspend fun awaitCapacity() {
+    suspend fun awaitCapacity() {
         while (buffering()) delay(1000)
     }
 
@@ -30,7 +30,7 @@ internal class OfflineAnalysis(
             private set
         override fun reachedEnd(durationUs: Long?) { eofUs = durationUs }
 
-        private val lengthUs = parts.maxOf { it.end }
+        val lengthUs = parts.maxOf { it.end }
         override suspend fun checkpoint() {
             // 整轨解码也要定期响应取消和温控。
             yield()
@@ -68,7 +68,7 @@ internal class OfflineAnalysis(
         // 自动扫描沿用低优先级线程，只有手动多任务时需要并发。
         val reader = Reader(parts, progress)
         withContext(if (parallel) Dispatchers.Default else kotlin.coroutines.EmptyCoroutineContext) {
-            decodeWave(context, parts.first().source.uri, origin * 1000, parts.maxOf { it.end }, reader)
+            decodeWave(context, parts.first().source.uri, origin * 1000, reader.lengthUs, reader)
         }
         val aligned = parts.sumOf { it.meter.alignedBlocks }
         val gaps = parts.sumOf { it.meter.discontinuities }
@@ -80,7 +80,7 @@ internal class OfflineAnalysis(
             val first = slices.power.indexOfFirst { it.isFinite() }
             val eof = reader.eofUs
             val tail = part.end - reader.positionUs
-            val padded = if (eof != null && tail > 0 && part.end == parts.maxOf { it.end }) {
+            val padded = if (eof != null && tail > 0 && part.end == reader.lengthUs) {
                 val excluded = slices.finishAtEof(tail, eof - origin * 1000 - reader.positionUs,
                     discontinuities = part.meter.discontinuities)
                 Diag.log("Play", "loudness eof song=${part.song.id} tailUs=$tail excludedBins=$excluded")
