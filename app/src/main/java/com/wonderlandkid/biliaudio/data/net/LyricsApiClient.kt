@@ -11,6 +11,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import java.io.IOException
@@ -33,19 +34,21 @@ class LyricsApiClient(
         val trackName = title.trim()
         if (trackName.isEmpty()) return@coroutineScope emptyList()
         val query = listOf(artist.trim(), trackName).filter(String::isNotEmpty).joinToString(" ")
-        val searchUrl = NETEASE.toHttpUrl().newBuilder()
-            .addPathSegments("api/search/get")
-            .addQueryParameter("s", query)
-            .addQueryParameter("type", "1")
-            .addQueryParameter("limit", "5")
-            .build()
-        val songs = requestNetEase<NetEaseSearch>(searchUrl, "搜索")
-            ?.takeIf { it.code == 200 }
-            ?.result?.songs.orEmpty()
-            .filter { it.id > 0 && it.name.isNotBlank() }
-            .distinctBy { it.id }
-            .take(5)
-
+        suspend fun findSongs(path: String): List<NetEaseSong> {
+            val searchUrl = NETEASE.toHttpUrl().newBuilder()
+                .addPathSegments(path)
+                .addQueryParameter("s", query)
+                .addQueryParameter("type", "1")
+                .addQueryParameter("limit", "5")
+                .build()
+            return requestNetEase<NetEaseSearch>(searchUrl, "搜索")
+                ?.takeIf { it.code == 200 }
+                ?.result?.songs.orEmpty()
+                .filter { it.id > 0 && it.name.isNotBlank() }
+                .distinctBy { it.id }
+                .take(5)
+        }
+        val songs = findSongs("api/cloudsearch/pc").ifEmpty { findSongs("api/search/get") }
         songs.map { song ->
             async {
                 val lyricUrl = NETEASE.toHttpUrl().newBuilder()
@@ -63,6 +66,7 @@ class LyricsApiClient(
                     id = song.id,
                     name = song.name.trim(),
                     artist = song.artists.orEmpty().map { it.name.trim() }.filter(String::isNotEmpty).joinToString(" / "),
+                    albumArt = netEaseImage(song.album?.picUrl)?.netEaseThumbnail(144).orEmpty(),
                     album = song.album?.name.orEmpty().trim(),
                     durationSec = (song.duration.coerceAtLeast(0) / 1000).toInt(),
                     rawLyrics = lyrics,
@@ -180,16 +184,17 @@ class LyricsApiClient(
     private data class NetEaseResult(val songs: List<NetEaseSong>? = null)
 
     @Serializable
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     private data class NetEaseSong(
         val id: Long = 0,
         val name: String = "",
-        val artists: List<NetEaseName>? = null,
-        val album: NetEaseName? = null,
-        val duration: Long = 0,
+        @JsonNames("ar") val artists: List<NetEaseName>? = null,
+        @JsonNames("al") val album: NetEaseName? = null,
+        @JsonNames("dt") val duration: Long = 0,
     )
 
     @Serializable
-    private data class NetEaseName(val name: String = "")
+    private data class NetEaseName(val name: String = "", val picUrl: String? = null)
 
     @Serializable
     private data class NetEaseLyric(

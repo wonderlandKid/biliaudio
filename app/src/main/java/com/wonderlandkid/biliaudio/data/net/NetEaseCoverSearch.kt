@@ -6,6 +6,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -35,6 +36,12 @@ internal suspend fun OkHttpClient.searchNetEaseCovers(query: String): List<Cover
         }
     }
 
+internal fun netEaseImage(raw: String?) = raw?.toHttpUrlOrNull()
+    ?.takeIf { it.host.endsWith(".music.126.net") && (it.port == 80 || it.port == 443) }
+
+internal fun HttpUrl.netEaseThumbnail(edge: Int) = newBuilder().scheme("https").port(443)
+    .setQueryParameter("param", "${edge}y$edge").build().toString()
+
 internal fun parseCoverResults(body: String): List<CoverCandidate> {
     val root = Json.parseToJsonElement(body).jsonObjectOrNull()
     if (root?.intOrNull("code") != 200) throw IOException("封面搜索不可用")
@@ -42,13 +49,10 @@ internal fun parseCoverResults(body: String): List<CoverCandidate> {
     return result.arrayOrNull("albums").orEmpty().mapNotNull { item ->
         val album = item.jsonObjectOrNull() ?: return@mapNotNull null
         val title = album.stringOrNull("name")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-        val image = album.stringOrNull("picUrl")?.toHttpUrlOrNull() ?: return@mapNotNull null
-        if (!image.host.endsWith(".music.126.net") || image.port !in listOf(80, 443)) return@mapNotNull null
+        val image = netEaseImage(album.stringOrNull("picUrl")) ?: return@mapNotNull null
         val artists = album.arrayOrNull("artists").orEmpty().mapNotNull {
             it.jsonObjectOrNull()?.stringOrNull("name")?.trim()?.takeIf(String::isNotBlank)
         }.joinToString(" / ").ifBlank { album.objectOrNull("artist")?.stringOrNull("name").orEmpty() }
-        fun sized(edge: Int) = image.newBuilder().scheme("https").port(443)
-            .setQueryParameter("param", "${edge}y$edge").build().toString()
-        CoverCandidate(title, artists, sized(240), sized(1080))
+        CoverCandidate(title, artists, image.netEaseThumbnail(240), image.netEaseThumbnail(1080))
     }.distinctBy { it.imageUrl }.take(LIMIT)
 }

@@ -13,12 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
@@ -35,11 +36,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.wonderlandkid.biliaudio.ui.components.CoverImage
 import com.wonderlandkid.biliaudio.ui.components.BiliBottomSheet
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
@@ -117,16 +118,17 @@ internal fun LyricsSourceSheet(
                 when {
                     state.isSearching -> item { SourceLoadingRow() }
                     state.candidates.isEmpty() -> item { SourceHintRow("暂无在线歌词候选") }
-                    else -> itemsIndexed(
+                    else -> items(
                         items = if (expanded) state.candidates else primary,
-                        key = { _, candidate -> "candidate:${candidate.id}" },
-                        contentType = { _, _ -> "candidate" },
-                    ) { _, candidate ->
+                        key = { candidate -> "candidate:${candidate.id}" },
+                        contentType = { "candidate" },
+                    ) { candidate ->
                         val selected = !state.suppressed &&
                             state.sourceType == LyricSourceType.ONLINE &&
                             state.selectedCandidateId == candidate.id
                         SourceRow(
-                            icon = Icons.Rounded.Language,
+                            icon = Icons.Rounded.MusicNote,
+                            albumArt = candidate.albumArt,
                             title = candidate.name,
                             subtitle = listOf(candidate.artist, candidate.album).filter { it.isNotBlank() }.joinToString(" · "),
                             detail = candidate.details(state.candidateFormats[candidate.id]),
@@ -237,31 +239,25 @@ private fun SourceRow(
     title: String,
     subtitle: String? = null,
     detail: String? = null,
+    albumArt: String? = null,
     selected: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val secondaryColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    val foreground = if (selected) colors.primary else colors.onSurface
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.md, vertical = Spacing.xxs)
             .clip(MaterialTheme.shapes.large)
-            .background(
-                if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    Color.Transparent
-                },
-            )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = Spacing.md, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(if (albumArt == null) 36.dp else 52.dp)
                 .clip(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
@@ -269,31 +265,29 @@ private fun SourceRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                tint = if (selected) colors.primary else colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
+            if (!albumArt.isNullOrBlank()) {
+                CoverImage(albumArt, Modifier.matchParentSize(), cornerRadius = 0.dp, showPlaceholder = false)
+            }
         }
         Spacer(Modifier.width(Spacing.md))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (selected || !enabled) secondaryColor else colors.onSurface,
+                color = if (enabled) foreground else colors.onSurfaceVariant,
+                fontWeight = if (selected) FontWeight.Medium else null,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (detail != null) {
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = secondaryColor)
-            }
-            if (!subtitle.isNullOrBlank()) {
+            for (line in listOfNotNull(subtitle, detail)) {
+                if (line.isBlank()) continue
                 Text(
-                    text = subtitle,
+                    text = line,
                     style = MaterialTheme.typography.bodySmall,
-                    color = secondaryColor,
+                    color = colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -304,7 +298,7 @@ private fun SourceRow(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = "当前使用的歌词",
-                tint = secondaryColor,
+                tint = colors.primary,
                 modifier = Modifier.size(20.dp),
             )
         }

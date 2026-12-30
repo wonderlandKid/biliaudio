@@ -1,9 +1,12 @@
-# 项目现状与交接（v0.118.7）
+# 项目现状与交接（v0.118.8）
 
-> 最后更新：2026-12-30 · 开发版本 v0.118.7。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-31 · 开发版本 v0.118.8。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.118.8 收紧歌词自动匹配，来源面板显示候选封面，详见 [歌词](LYRICS.md)。
+执行 `./gradlew --offline --continue --max-workers=3 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，504 项单测通过。API 36 模拟器 LyricsSourceSheetTest 使用模拟数据验证当前项、展开和手选。网易云实测限歌曲元数据与封面响应，未在真机验证端到端取词。
 
 v0.118.7 播放页按音源保留编码和码率，缓冲与跳转期间保持显示。见 [播放页音轨标识](OFFLINE_CACHE.md#播放页音轨标识)。
 验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，502 项单测通过。API 36 模拟器首次启动超时，构建结束后单独重跑播放引擎跳转与播放器分页测试，两项均通过。

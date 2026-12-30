@@ -95,7 +95,7 @@ internal fun ParsedLyrics.formatLabel(): String {
         isSynced -> "同步"
         else -> "文本"
     }
-    return if (hasTranslation()) "双语 · $timing" else "原文 · $timing"
+    return if (hasTranslation()) "双语 · $timing" else timing
 }
 
 /** 手选、自动匹配和进程内复用只改变显示来源，不丢弃本地歌词与偏移。 */

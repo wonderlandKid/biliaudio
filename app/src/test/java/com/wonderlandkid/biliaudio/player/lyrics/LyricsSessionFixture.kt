@@ -273,6 +273,7 @@ internal abstract class LyricsSessionFixture {
             id = 1,
             name = "同名单曲",
             artist = "歌手",
+            album = "测试专辑",
             durationSec = 180,
             rawLyrics = raw,
         )

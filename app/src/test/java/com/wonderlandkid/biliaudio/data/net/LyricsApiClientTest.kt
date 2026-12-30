@@ -12,6 +12,29 @@ import org.junit.Test
 
 class LyricsApiClientTest {
     @Test
+    fun cloudSearch_readsArtworkWithoutSeparateAlbumLookup() = runBlocking {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = when (request.url.encodedPath) {
+                "/api/cloudsearch/pc" -> """{"code":200,"result":{"songs":[
+                    {"id":1,"name":"认识你","ar":[{"name":"方大同"}],"dt":331240,
+                     "al":{"name":"Soulboy","picUrl":"http://p2.music.126.net/a.jpg"}}
+                ]}}"""
+                "/api/song/lyric" -> """{"code":200,"lrc":{"lyric":"[00:01]test"}}"""
+                else -> error("Unexpected request")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val song = LyricsApiClient(client).search("认识你").single()
+        assertEquals("方大同", song.artist)
+        assertEquals("Soulboy", song.album)
+        assertEquals(331, song.durationSec)
+        assertEquals("https://p2.music.126.net/a.jpg?param=144y144", song.albumArt)
+        assertNull(netEaseImage("https://p2.music.126.net.example.org/a.jpg"))
+    }
+
+    @Test
     fun albumSearch_usesSeparateFieldsAndKeepsTimedStudioLyrics() = runBlocking {
         val api = apiWithResponse { url ->
             assertEquals("lrclib.net", url.host)
@@ -47,6 +70,7 @@ class LyricsApiClientTest {
             assertEquals("music.163.com", url.host)
             assertEquals("https://music.163.com", request.header("Referer"))
             val payload = when (url.encodedPath) {
+                "/api/cloudsearch/pc" -> """{"code":503}"""
                 "/api/search/get" -> {
                     assertEquals("A & B", url.queryParameter("s"))
                     assertEquals("1", url.queryParameter("type"))

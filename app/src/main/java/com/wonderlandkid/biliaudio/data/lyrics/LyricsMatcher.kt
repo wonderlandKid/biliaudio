@@ -3,26 +3,26 @@ package com.wonderlandkid.biliaudio.data.lyrics
 import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import kotlin.math.abs
 
-/** 在线歌词候选自动匹配：标题归一化 + 标题得分 + 时长得分，低于阈值返回 null；评分细节见 docs/LYRICS.md。 */
+/** 版本冲突和低可信结果仅供手选，自动匹配和面板共用排序。见 docs/LYRICS.md。 */
 object LyricsMatcher {
-
-    /** 匹配总分门槛；低于该分数视为没有可信候选。 */
-    private const val THRESHOLD = 70.0
-
-    private const val SCORE_TITLE_EXACT = 100.0
-    private const val SCORE_CONTAINS_BASE = 50.0
-    private const val SCORE_CONTAINS_RATIO = 40.0
-    private const val SCORE_SIMILARITY_MAX = 55.0
-
     private const val DURATION_TOLERANCE_MS = 3_000L
     private const val DURATION_MAX_MS = 20_000L
-    private const val SCORE_DURATION_CLOSE = 40.0
-    private const val SCORE_ALBUM_EXACT = 15.0
 
     /** 包住整个歌名的引号/书名号：只去壳、保留内容（`《晴天》` → `晴天`）。 */
     private val TITLE_QUOTES = Regex("""[《》「」『』“”‘’]""")
 
-    private val remix = Regex("""\bremix\b|混音版""", RegexOption.IGNORE_CASE)
+    private val editions = listOf(
+        """\bremix\b|混音版""", """\bacoustic\b|不插电|不插電""",
+        """\binstrumental\b|\boff\s*vocal\b|伴奏|纯音乐|純音樂""",
+        """\bdemo\b|小样|小樣""", """\bradio[ -]+edit\b""", """\bcover\b|翻唱""",
+    ).map { Regex(it, RegexOption.IGNORE_CASE) }
+    private val part = Regex("""\b(?:part|pt)\.?\s*(\d+|[ivx]+)\b""", RegexOption.IGNORE_CASE)
+
+    private fun edition(raw: String): Pair<List<Boolean>, String?> {
+        val text = toHalfWidth(raw).lowercase()
+        return editions.map { it.containsMatchIn(text) } to part.find(text)?.groupValues?.get(1)
+    }
+
     private val LIVE_MARKER = Regex("""\blive\b(?=\s*(?:$|[)\]】,，:：-])|\s+(?:at|on|in|from|version|acoustic|\d{4})\b)|现场|現場|演唱会|演唱會|演奏会|演奏會""", RegexOption.IGNORE_CASE)
 
     fun isLive(raw: String): Boolean = LIVE_MARKER.containsMatchIn(toHalfWidth(raw))
@@ -49,59 +49,54 @@ object LyricsMatcher {
         RegexOption.IGNORE_CASE,
     )
 
-    /**
-     * 从在线候选里挑出最匹配的一首。
-     *
-     * @param candidates 歌词 API 返回的多来源候选
-     * @param title 曲名（建议先 [LyricsText.cleanTitle]；这里仍会再归一化一次）
-     * @param durationMs 曲目时长（毫秒），≤0 表示未知（此时忽略时长维度）
-     * @return 最佳候选；没有可信匹配时返回 null
-     */
-    fun bestMatch(
-        candidates: List<OnlineLyricCandidate>,
+    internal data class Ranking(val candidates: List<OnlineLyricCandidate>, val best: OnlineLyricCandidate?)
+    private data class Match(val song: OnlineLyricCandidate, val automatic: Boolean, val score: Double)
+
+    internal fun rank(
+        candidates: Collection<OnlineLyricCandidate>,
         title: String,
         durationMs: Long,
         live: Boolean = isLive(title),
         albumTitle: String = "",
         artist: String = "",
         quality: Map<Long, Int> = emptyMap(),
-    ): OnlineLyricCandidate? {
-        if (candidates.isEmpty()) return null
-        val normalizedTitle = normalizeTitle(title)
-        if (normalizedTitle.isEmpty()) return null
-
-        val normalizedAlbum = normalizeAlbum(albumTitle)
+    ): Ranking {
+        val target = normalizeTitle(title)
+        if (target.isEmpty()) return Ranking(candidates.toList(), null)
+        val album = normalizeAlbum(albumTitle)
         val singer = normalizeAlbum(artist)
-        var best: OnlineLyricCandidate? = null
-        var bestScore = Double.NEGATIVE_INFINITY
-        for (candidate in candidates) {
-            if (candidate.rawLyrics.isBlank()) continue
-            val normalizedName = normalizeTitle(candidate.name)
-            if (normalizedName.isEmpty()) continue
-            val titlePart = titleScore(normalizedTitle, normalizedName)
-            val candidateLive = isLive(candidate.name) || isLive(candidate.album)
-            if (candidateLive != live) continue
-            val durationDiff = durationDifferenceMs(candidate.durationSec, durationMs)
-            if (durationDiff != null && durationDiff > DURATION_MAX_MS) continue
-            var score = titlePart + durationScore(durationDiff)
-            if (titlePart == SCORE_TITLE_EXACT) {
-                if (normalizedAlbum.isNotEmpty() && normalizedAlbum == normalizeAlbum(candidate.album) &&
-                    (durationDiff == null || durationDiff <= DURATION_TOLERANCE_MS)
-                ) {
-                    score += SCORE_ALBUM_EXACT
-                }
-                if (live && durationDiff != null) score -= durationDiff / 10_000.0
-            }
-            if (score < THRESHOLD) continue
-            if (singer.isNotEmpty() && normalizeAlbum(candidate.artist) == singer) score += 24
-            if (remix.containsMatchIn(title) != remix.containsMatchIn(candidate.name)) continue
-            if (score > bestScore || (score == bestScore &&
-                    (quality[candidate.id] ?: 0) > (quality[best?.id] ?: 0))) {
-                bestScore = score
-                best = candidate
-            }
-        }
-        return best
+        val version = edition(title)
+        val matches = candidates.mapNotNull { song ->
+            if (song.rawLyrics.isBlank()) return@mapNotNull null
+            val name = normalizeTitle(song.name)
+            if (name.isEmpty()) return@mapNotNull null
+            val credit = normalizeAlbum(song.artist)
+            val exact = name == target
+            val tagged = credit.isNotEmpty() && (name == target + credit || target == name + credit ||
+                name == credit + target || target == credit + name)
+            if (!exact && !tagged && !name.contains(target) && !target.contains(name) &&
+                similarity(target, name) < 0.6) return@mapNotNull null
+
+            val sameArtist = singer.isNotEmpty() && (singer == credit ||
+                song.artist.split('/', '、', ';').any { normalizeAlbum(it) == singer })
+            val sameAlbum = album.isNotEmpty() && album == normalizeAlbum(song.album)
+            val sameVersion = live == (isLive(song.name) || isLive(song.album)) && version == edition(song.name)
+            val diff = durationDifferenceMs(song.durationSec, durationMs)
+            val close = diff != null && diff <= DURATION_TOLERANCE_MS
+            // B 站艺术家可能是上传者。歌手冲突时要求专辑和时长共同佐证。
+            val artistOk = singer.isEmpty() || credit.isEmpty() || sameArtist || (sameAlbum && close)
+            val automatic = sameVersion && artistOk && (diff == null || diff <= DURATION_MAX_MS) &&
+                (exact || (tagged && close))
+            var score = durationScore(diff)
+            if (exact) score += 100 else if (tagged) score += 85
+            if (sameVersion) score += 50
+            if (sameArtist) score += 24
+            if (sameAlbum && (close || diff == null)) score += 15
+            if (live && diff != null) score -= diff / 10_000.0
+            Match(song, automatic, score)
+        }.sortedWith(compareByDescending<Match> { it.automatic }.thenByDescending { it.score }
+            .thenByDescending { quality[it.song.id] ?: 0 })
+        return Ranking(matches.map { it.song }, matches.firstOrNull()?.takeIf { it.automatic }?.song)
     }
 
     /** 同曲、同专辑且时长接近时，可以省去按专辑补搜的请求。 */
@@ -135,23 +130,6 @@ object LyricsMatcher {
         return value.filter { it.isLetterOrDigit() }
     }
 
-    /** 标题维度得分：完全相等 > 包含 > 相似度。 */
-    private fun titleScore(title: String, candidate: String): Double {
-        if (title == candidate) return SCORE_TITLE_EXACT
-
-        // 包含关系仅对 ≥2 字标题生效：单字曲名（如「爱」）包含在长标题里太容易误判，
-        // 交给相似度打分兜底（通常不足以越过阈值）
-        val (shorterText, longerText) =
-            if (title.length <= candidate.length) title to candidate else candidate to title
-        if (shorterText.length >= 2 && longerText.contains(shorterText)) {
-            val shorter = shorterText.length.toDouble()
-            val longer = longerText.length.toDouble()
-            return SCORE_CONTAINS_BASE + SCORE_CONTAINS_RATIO * (shorter / longer)
-        }
-
-        return SCORE_SIMILARITY_MAX * similarity(title, candidate)
-    }
-
     /** 时长维度得分：越接近越高，差太远扣分；任一时长未知时不计分。 */
     private fun durationDifferenceMs(candidateDurationSec: Int, durationMs: Long): Long? =
         if (candidateDurationSec <= 0 || durationMs <= 0L) null
@@ -160,9 +138,9 @@ object LyricsMatcher {
     private fun durationScore(diffMs: Long?): Double {
         if (diffMs == null) return 0.0
         return when {
-            diffMs <= DURATION_TOLERANCE_MS -> SCORE_DURATION_CLOSE
+            diffMs <= DURATION_TOLERANCE_MS -> 40.0
             else ->
-                SCORE_DURATION_CLOSE * (DURATION_MAX_MS - diffMs).toDouble() /
+                40.0 * (DURATION_MAX_MS - diffMs).toDouble() /
                     (DURATION_MAX_MS - DURATION_TOLERANCE_MS).toDouble()
         }
     }

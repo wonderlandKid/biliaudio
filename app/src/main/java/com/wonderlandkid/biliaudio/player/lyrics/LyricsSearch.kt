@@ -17,12 +17,12 @@ internal class LyricsSearch(private val repository: LyricsRepository, key: Lyric
     private val formats = mutableMapOf<Long, String>()
     private val quality = mutableMapOf<Long, Int>()
     private var failed = false
-    private var best: OnlineLyricCandidate? = null
+    private var ranking = LyricsMatcher.Ranking(emptyList(), null)
 
     suspend fun run(selectedId: Long?): CandidatePoolResult {
         for ((query, hint) in plan.queries) {
             collect { repository.searchOnline(query, hint) }
-            val match = best ?: continue
+            val match = ranking.best ?: continue
             val confident = match.artist.equals(plan.artist, true) || albumMatches()
             if (confident && (quality.getValue(match.id) >= 2 || hint == plan.albumTitle)) break
         }
@@ -31,15 +31,15 @@ internal class LyricsSearch(private val repository: LyricsRepository, key: Lyric
         if (title.isNotBlank() && album.isNotEmpty() && !albumMatches()) {
             collect { repository.searchLrclib(title, album, plan.live) }
         }
-        if (plan.live && best == null && title.isNotBlank()) {
+        if (plan.live && ranking.best == null && title.isNotBlank()) {
             collect { repository.searchLrclib(title, album = "", live = true) }
         }
-        val ordered = orderOnlineCandidates(candidates[selectedId], best, candidates.values)
-        return CandidatePoolResult(ordered, best, failed, formats)
+        val ordered = orderOnlineCandidates(candidates[selectedId], ranking.best, ranking.candidates)
+        return CandidatePoolResult(ordered, ranking.best, failed, formats)
     }
 
     private fun albumMatches() =
-        LyricsMatcher.isConfidentAlbumMatch(best, plan.cleanedTitle, duration, plan.albumTitle.trim())
+        LyricsMatcher.isConfidentAlbumMatch(ranking.best, plan.cleanedTitle, duration, plan.albumTitle.trim())
 
     private suspend fun collect(request: suspend () -> List<OnlineLyricCandidate>) {
         currentCoroutineContext().ensureActive()
@@ -61,8 +61,8 @@ internal class LyricsSearch(private val repository: LyricsRepository, key: Lyric
             formats[candidate.id] = parsed.formatLabel()
             quality[candidate.id] = parsed.candidateQuality()
         }
-        best = LyricsMatcher.bestMatch(
-            candidates.values.toList(), plan.cleanedTitle, duration, plan.live, plan.albumTitle, plan.artist, quality,
+        ranking = LyricsMatcher.rank(
+            candidates.values, plan.cleanedTitle, duration, plan.live, plan.albumTitle, plan.artist, quality,
         )
     }
 }

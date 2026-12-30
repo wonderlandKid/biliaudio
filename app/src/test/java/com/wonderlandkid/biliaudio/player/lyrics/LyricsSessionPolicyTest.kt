@@ -193,7 +193,7 @@ class LyricsSessionPolicyTest {
             lines = listOf(LyricItem.NormalLyric(content = "A", time = 0L, key = "l0")),
             isSynced = false,
         )
-        assertEquals("原文 · 文本", plain.formatLabel())
+        assertEquals("文本", plain.formatLabel())
 
         val translated = ParsedLyrics(
             lines = listOf(
@@ -220,7 +220,7 @@ class LyricsSessionPolicyTest {
             ),
             isSynced = true,
         )
-        assertEquals("原文 · 逐字", words.formatLabel())
+        assertEquals("逐字", words.formatLabel())
     }
 
     private fun key(
