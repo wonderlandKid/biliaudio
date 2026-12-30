@@ -39,12 +39,14 @@ internal fun NowPlayingOptionsMenu(
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     var details by remember(enabled) { mutableStateOf(false) }
+    var trim by remember(enabled) { mutableStateOf(false) }
     var actionSong by remember { mutableStateOf<TrackWithAlbum?>(null) }
     LaunchedEffect(enabled) {
         if (!enabled) open = false
     }
 
     if (details) com.wonderlandkid.biliaudio.ui.settings.CurrentLoudnessSheet { details = false }
+    if (trim) com.wonderlandkid.biliaudio.ui.settings.OutputTrimSheet { trim = false }
     actionSong?.let { song ->
         MusicActions(song = song, onDismiss = { actionSong = null })
     }
@@ -69,6 +71,7 @@ internal fun NowPlayingOptionsMenu(
                 icon = Icons.Rounded.GraphicEq,
                 onClick = { open = false; details = true },
             )
+            BiliActionMenuItem("音量微调", Icons.Rounded.Tune) { open = false; trim = true }
             if (isLocalAlbum) {
                 BiliActionMenuItem("本地文件", Icons.Rounded.Folder, active = true) { open = false }
             } else {

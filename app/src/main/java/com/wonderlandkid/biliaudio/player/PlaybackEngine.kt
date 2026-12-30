@@ -186,7 +186,10 @@ class PlaybackEngine internal constructor(
             }
         }
 
+    internal val outputTrim = OutputTrim(appContext, scope)
+
     private val player: ExoPlayer = ExoPlayer.Builder(appContext)
+        .setAudioOutputProvider(outputTrim.provider(appContext))
         .setRenderersFactory(FlacInputBufferRenderersFactory(appContext, normalization))
         .setMediaSourceFactory(mediaSourceFactory)
         .setAudioAttributes(
@@ -208,7 +211,7 @@ class PlaybackEngine internal constructor(
     /** 供 [PlaybackService] 构建 MediaSession 使用（同一个 ExoPlayer 实例）。 */
     internal val exoPlayer: ExoPlayer get() = player
 
-    private val fader = PlaybackVolumeFader(scope = scope, applyVolume = { player.volume = it })
+    private val fader = PlaybackVolumeFader(scope = scope, applyVolume = { player.volume = it * outputTrim.state.value.gain })
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
     private var queue = PlaybackQueue.Empty
@@ -816,7 +819,7 @@ class PlaybackEngine internal constructor(
     init {
         player.addListener(PlayerEvents())
         player.addAnalyticsListener(AudioCodecEvents())
-        fader.syncVolume()
+        scope.launch { outputTrim.state.collect { fader.syncVolume() } }
         scope.launch {
             sessionsReady.await()
             combine(albumRepository.albums, playlistRepository.playlists) { albums, lists ->

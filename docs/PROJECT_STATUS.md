@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.118.8）
+# 项目现状与交接（v0.118.9）
 
-> 最后更新：2026-12-31 · 开发版本 v0.118.8。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-31 · 开发版本 v0.118.9。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.118.9 增加按输出类型记忆的音量微调，详见 [响度管理](LOUDNESS.md)。执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，506 项单测通过。API 36 模拟器冷启动超时后重跑，面板与缓存播放引擎两项测试通过。Release 实测扬声器微调 −3 dB 后重启保留。模拟插拔未引起实际路由变化，有线、USB、蓝牙切换待真机验证。
 
 v0.118.8 收紧歌词自动匹配，来源面板显示候选封面，详见 [歌词](LYRICS.md)。
 执行 `./gradlew --offline --continue --max-workers=3 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，504 项单测通过。API 36 模拟器 LyricsSourceSheetTest 使用模拟数据验证当前项、展开和手选。网易云实测限歌曲元数据与封面响应，未在真机验证端到端取词。

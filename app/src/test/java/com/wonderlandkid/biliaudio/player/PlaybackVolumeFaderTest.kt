@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.player
 
+import android.media.AudioDeviceInfo
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -11,6 +12,27 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackVolumeFaderTest {
+    @Test
+    fun outputProfilesSeparateAnalogUsbAndWirelessDevices() {
+        assertEquals(OutputType.Wired, outputType(AudioDeviceInfo.TYPE_WIRED_HEADSET))
+        assertEquals(OutputType.Wired, outputType(AudioDeviceInfo.TYPE_WIRED_HEADPHONES))
+        assertEquals(OutputType.Usb, outputType(AudioDeviceInfo.TYPE_USB_HEADSET))
+        assertEquals(OutputType.Usb, outputType(AudioDeviceInfo.TYPE_USB_DEVICE))
+        assertEquals(OutputType.Bluetooth, outputType(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP))
+        assertEquals(OutputType.Bluetooth, outputType(AudioDeviceInfo.TYPE_BLE_HEADSET))
+        assertEquals(OutputType.Speaker, outputType(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        assertEquals(OutputType.Other, outputType(AudioDeviceInfo.TYPE_HDMI))
+    }
+
+    @Test
+    fun outputStepsOnlyAttenuate() {
+        val gains = Trim.range.map { Trim(OutputType.Wired, it).gain }
+        assertEquals(13, gains.size)
+        assertEquals(0.501187f, gains.first(), 0.000001f)
+        assertEquals(1f, gains.last())
+        assertTrue(gains.zipWithNext().all { (a, b) -> a < b })
+    }
+
 
     @Test
     fun fadeIn_usesStepTimingAndSmoothstep() = runTest {

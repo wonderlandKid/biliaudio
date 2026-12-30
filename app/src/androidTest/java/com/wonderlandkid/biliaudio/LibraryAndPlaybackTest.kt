@@ -344,6 +344,17 @@ class LibraryAndPlaybackTest {
                     assertEquals(2, engine.exoPlayer.mediaItemCount)
                     assertEquals(0, engine.exoPlayer.currentMediaItemIndex)
                     assertEquals(PlaybackAudioSource.LOCAL, engine.state.value.audioSource)
+                    val control = engine.outputTrim
+                    val saved = control.state.value
+                    try {
+                        control.adjust(saved.output, -12)
+                        withTimeout(2000) { while (engine.exoPlayer.volume != control.state.value.gain) delay(20) }
+                        assertEquals(0.501187f, engine.exoPlayer.volume, 0.000001f)
+                        control.adjust(saved.output, 0)
+                        withTimeout(2000) { while (engine.exoPlayer.volume != 1f) delay(20) }
+                    } finally {
+                        control.adjust(saved.output, saved.step)
+                    }
                     val ticket = engine.exoPlayer.currentMediaItem?.localConfiguration?.tag as
                         com.wonderlandkid.biliaudio.player.loudness.Ticket
                     assertEquals(false, ticket.plan?.collect)

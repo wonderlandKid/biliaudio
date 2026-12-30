@@ -48,24 +48,29 @@ internal fun CurrentCard() {
     }.collectAsStateWithLifecycle(initialValue = null)
     val info = output?.takeIf { it.song.track.id == current?.id && it.song.album.id == current?.albumId }
     var details by rememberSaveable { mutableStateOf(false) }
+    val trim by app.playbackEngine.outputTrim.state.collectAsStateWithLifecycle()
+    var adjust by rememberSaveable { mutableStateOf(false) }
     BiliGroup {
         BiliGroupHeader(Icons.Rounded.GraphicEq, "当前播放", current?.title ?: "暂无播放曲目")
         if (info != null) {
-            BiliNavigationRow("实际增益 ${info.applied.db()}", { details = true }, leading = optionIcon(Icons.Rounded.Equalizer),
+            BiliNavigationRow("归一增益 ${info.applied.db()}", { details = true }, leading = optionIcon(Icons.Rounded.Equalizer),
                 subtitle = "${info.status()} · ${info.source.sourceLabel()}")
         } else if (current != null) BiliGroupItem("等待音频开始播放")
+        BiliNavigationRow("音量微调", { adjust = true }, leading = optionIcon(Icons.Rounded.Tune),
+            subtitle = trim.output.label, detail = trim.db.db())
     }
     if (details) CurrentLoudnessSheet { details = false }
+    if (adjust) OutputTrimSheet { adjust = false }
 }
 
 private fun OutputInfo.status() = when (reason) {
     "active" -> if (plan?.fallback == true) "整组未就绪 · 暂用逐曲归一" else mode.label
-    "groupUnavailable" -> "整组未就绪或音质已变化 · 原始音量"
+    "groupUnavailable" -> "整组未就绪或音质已变化 · 未归一"
     "off" -> "归一化已关闭"
     "unsupported" -> "不支持的音频格式"
     "silent" -> "无有效响度"
-    "incomplete" -> "等待完整分析 · 原始音量"
-    else -> "暂无分析结果 · 原始音量"
+    "incomplete" -> "等待完整分析 · 未归一"
+    else -> "暂无分析结果 · 未归一"
 }
 
 @Composable
@@ -81,7 +86,7 @@ internal fun CurrentLoudnessSheet(close: () -> Unit) {
             BiliGroupHeader(Icons.Rounded.GraphicEq, track?.title ?: "本曲响度", info?.source?.sourceLabel())
             if (info == null) Text("等待播放开始") else {
                 Text(info.status(), style = MaterialTheme.typography.titleMedium)
-                Reading("实际增益", info.applied.db())
+                Reading("归一增益", info.applied.db())
                 val plan = info.plan
                 if (plan != null) {
                     Reading("原始响度", plan.track?.lufs.lufs())

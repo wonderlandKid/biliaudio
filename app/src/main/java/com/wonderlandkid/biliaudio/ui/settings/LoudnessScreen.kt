@@ -66,7 +66,7 @@ internal fun LoudnessScreen(page: LoudnessPage, onBack: () -> Unit, open: (Loudn
 private fun MainControls(manager: Normalization, options: Options) {
     BiliGroup {
         BiliGroupHeader(Icons.Rounded.GraphicEq, "自动响度归一化", "播放策略和增益参数在下次开始队列时生效")
-        Toggle(Icons.Rounded.PowerSettingsNew, "启用归一化", options.enabled, "关闭后按原始音量播放") {
+        Toggle(Icons.Rounded.PowerSettingsNew, "启用归一化", options.enabled, "关闭后仍保留音量微调") {
             manager.update(options.copy(enabled = it))
         }
         BiliGroupDivider()
@@ -161,7 +161,7 @@ private fun Advanced(manager: Normalization, options: Options, logs: () -> Unit)
         NumberSetting(Icons.AutoMirrored.Rounded.TrendingUp, "最大自动提升", options.maxBoost, Options.boostRange, "dB") { manager.update(options.copy(maxBoost = it)) }
         NumberSetting(Icons.Rounded.Shield, "峰值上限", options.peakLimit, Options.peakRange, "dBTP") { manager.update(options.copy(peakLimit = it)) }
         Toggle(Icons.Rounded.MusicNote, "整组未完成时暂用逐曲归一", options.fallbackTrack,
-            "只调整已分析的歌曲，可能改变曲目间强弱关系。未分析的歌曲始终按原始音量播放。") {
+            "只调整已分析的歌曲，可能改变曲目间强弱关系。未分析的歌曲不做归一化。") {
             manager.update(options.copy(fallbackTrack = it))
         }
         BiliNavigationRow("诊断日志", logs, leading = optionIcon(Icons.Rounded.BugReport), subtitle = "查看 [Loudness] 播放增益与输出电平")
