@@ -316,6 +316,15 @@ class LibraryAndPlaybackTest {
                     assertTrue(!engine.exoPlayer.playWhenReady)
                     assertNull(db.trackStatsDao().getByUid(restored.uid))
 
+                    // 暂停中跳转会短暂进入 BUFFERING，不能清空同一音源的标签。
+                    val pcm = AudioLabel("PCM", 128)
+                    withTimeout(5000) { engine.state.first { it.audioLabel == pcm } }
+                    engine.seekToTrackPosition(2000)
+                    assertEquals(pcm, engine.state.value.audioLabel)
+                    engine.seekToTrackPosition(750)
+                    assertEquals(pcm, engine.state.value.audioLabel)
+                    withTimeout(5000) { engine.state.first { !it.isLoading && it.positionMs == 750L } }
+
                     // 草稿定位不能改写正式书签。退出后回到原曲和暂停位置。
                     engine.previewDraft(DraftPlayback("test", first, listOf(restored), 0, 2400, true, false))
                     withTimeout(5000) { engine.state.first { it.previewOwner == "test" && !it.isLoading } }

@@ -1,9 +1,12 @@
-# 项目现状与交接（v0.118.6）
+# 项目现状与交接（v0.118.7）
 
-> 最后更新：2026-12-30 · 开发版本 v0.118.6。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-30 · 开发版本 v0.118.7。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.118.7 播放页按音源保留编码和码率，缓冲与跳转期间保持显示。见 [播放页音轨标识](OFFLINE_CACHE.md#播放页音轨标识)。
+验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，502 项单测通过。API 36 模拟器首次启动超时，构建结束后单独重跑播放引擎跳转与播放器分页测试，两项均通过。
 
 v0.118.6 修复缓存升级后队列整体响度的刷新时机，见 [响度管理](LOUDNESS.md)。本地专辑授权兼容按专辑目录 URI 生成的旧 UID，不再按位置猜测。统一 BV 输入框和设置开关，保留改名草稿。
 验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，502 项单测通过。API 36 模拟器 LoudnessDeviceTest 两项通过（合成音频与模拟音质切换），BV 输入、清空检查通过。未在用户真机验证实际 Hi-Res 专辑。

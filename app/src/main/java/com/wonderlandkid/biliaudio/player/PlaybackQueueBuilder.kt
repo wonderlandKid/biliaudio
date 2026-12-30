@@ -19,6 +19,8 @@ internal class AudioSource(val album: Album, val localTrackUid: String? = null) 
     /** 当前来源解析出的音轨是否为 Hi-Res FLAC（含缓存元数据）。 */
     @Volatile var openedIsFlac: Boolean = false
     @Volatile var contentBytes: Long = 0
+    // 只由主线程记录当前选中音轨，预读和临时缓冲不改写它。
+    var label: AudioLabel? = null
 }
 
 /** 队列替换预先构建好的 MediaItem、来源表与响度票据。 */

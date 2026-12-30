@@ -1,5 +1,7 @@
 package com.wonderlandkid.biliaudio.ui.player
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -746,7 +748,13 @@ private fun NowPlayingSeekArea(
             val timeStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
             val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
             Text(TimeUtils.formatDuration(displayed), style = timeStyle, color = timeColor)
-            state.audioLabel?.let { label ->
+            Crossfade(
+                targetState = state.audioLabel,
+                modifier = Modifier.weight(1f).padding(horizontal = Spacing.sm),
+                animationSpec = tween(BiliMotion.AudioLabelFadeMs, easing = BiliMotion.Emphasized),
+                label = "AudioLabel",
+            ) { label ->
+                if (label == null) return@Crossfade
                 val text = remember(label) {
                     buildAnnotatedString {
                         label.codec?.let { withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(it) } }
@@ -756,7 +764,7 @@ private fun NowPlayingSeekArea(
                         }
                     }
                 }
-                Text(text, Modifier.weight(1f).padding(horizontal = Spacing.sm),
+                Text(text, Modifier.fillMaxWidth(),
                     style = timeStyle, fontWeight = FontWeight.Normal,
                     color = timeColor.copy(alpha = 0.82f), textAlign = TextAlign.Center,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)

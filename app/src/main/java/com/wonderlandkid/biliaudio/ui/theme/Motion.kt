@@ -16,6 +16,7 @@ object BiliMotion {
     val PlayerPageSnap = spring<Float>(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 1f)
 
     // M3 easing（页面转场/退场用；push/pop 固定 500ms，不跟手势速度联动）
+    const val AudioLabelFadeMs = 220
     const val SpectrumRiseMs = 50
     const val SpectrumFallMs = 120
     const val PlayerGlowDriftLoopMs = 28_000

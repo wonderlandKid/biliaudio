@@ -544,7 +544,7 @@ class PlaybackEngine internal constructor(
             return
         }
         if (queue.entries.getOrNull(player.currentMediaItemIndex)?.isLocalAlbum == true) return
-        val audio = player.currentMediaItem?.localConfiguration?.uri?.let(inputs.sources::get) ?: return
+        val audio = currentSource() ?: return
         if (source == PlaybackAudioSource.LOCAL && audioCacheRepository.getCached(audio.album) == null) {
             _state.update { it.copy(error = "当前分 P 还没有本地缓存") }
             return
@@ -572,7 +572,7 @@ class PlaybackEngine internal constructor(
         player.setMediaItems(items, index, position)
         player.setShuffleOrder(shuffleOrder)
         player.playWhenReady = wasPlaying
-        _state.update { it.copy(audioSource = null, audioLabel = null, isLoading = true, error = null) }
+        _state.update { it.copy(audioSource = null, isLoading = true, error = null) }
         player.prepare()
     }
 
@@ -616,7 +616,7 @@ class PlaybackEngine internal constructor(
         if (switching == null) return
         cancelPreparation()
         _state.update { it.copy(isLoading = player.playbackState == Player.STATE_BUFFERING,
-            playWhenReady = player.playWhenReady, audioSource = currentAudioSource()) }
+            playWhenReady = player.playWhenReady, audioSource = currentSource()?.opened) }
         Diag.log(TAG, "queue preparation superseded by current queue command")
     }
 
@@ -860,21 +860,22 @@ class PlaybackEngine internal constructor(
         }
     }
 
-    private fun currentAudioSource() =
-        player.currentMediaItem?.localConfiguration?.uri?.let { inputs.sources[it]?.opened }
+    private fun currentSource() =
+        player.currentMediaItem?.localConfiguration?.uri?.let(inputs.sources::get)
 
     private fun publishProgress() {
         if (replacing || pendingRestore) return
         val index = player.currentMediaItemIndex
         val entry = queue.entries.getOrNull(index) ?: return
         val position = player.currentPosition.coerceIn(0L, entry.durationMs.coerceAtLeast(0L))
+        val source = currentSource()
         _state.update { state ->
             state.copy(
                 queue = queue.entries,
                 currentIndex = index,
                 positionMs = position,
-                audioSource = currentAudioSource(),
-                audioLabel = state.audioLabel.takeIf { state.currentIndex == index },
+                audioSource = source?.opened,
+                audioLabel = source?.label,
                 positionDiscontinuitySeq = discontinuityCount,
             )
         }
@@ -938,7 +939,9 @@ class PlaybackEngine internal constructor(
     }
 
     private fun onPlaybackError(error: PlaybackException) {
-        val source = player.currentMediaItem?.localConfiguration?.uri?.let { inputs.sources[it] }
+        val source = currentSource()
+        source?.label = null
+        _state.update { it.copy(audioLabel = null) }
         if (source?.localTrackUid != null) {
             handleLocalPlaybackError(error, source)
             return
@@ -1021,16 +1024,15 @@ class PlaybackEngine internal constructor(
             if (!events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
                     Player.EVENT_PLAYBACK_STATE_CHANGED)) return
             val entry = queue.entries.getOrNull(player.currentMediaItemIndex) ?: return
-            val source = player.currentMediaItem?.localConfiguration?.uri?.let(inputs.sources::get) ?: return
+            val source = currentSource() ?: return
+            if (player.playbackState != Player.STATE_READY) return
             // 只读当前窗口选中的音轨，解码器可能已开始处理下一首。
             val audio = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
             val format = audio?.let { group ->
                 (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat)
-            }
-            val label = if (player.playbackState == Player.STATE_READY && format != null)
-                entry.audioLabel(format.sampleMimeType, format.averageBitrate, source.contentBytes)
-            else null
-            _state.update { it.copy(audioLabel = label) }
+            } ?: return
+            source.label = entry.audioLabel(format.sampleMimeType, format.averageBitrate, source.contentBytes)
+            _state.update { it.copy(audioLabel = source.label) }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
