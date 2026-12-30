@@ -1,6 +1,6 @@
 # 单元测试导航
 
-从 [测试源码](../app/src/test/java/com/wonderlandkid/biliaudio/) 按业务包查找。以下为 v0.118.4 的 497 个 JUnit 测试方法，一行输入样例不单独计数。
+从 [测试源码](../app/src/test/java/com/wonderlandkid/biliaudio/) 按业务包查找。以下为 v0.118.5 的 498 个 JUnit 测试方法，一行输入样例不单独计数。
 
 | 目录 | 项数 | 关注点 |
 | --- | ---: | --- |
@@ -18,6 +18,7 @@
 | ui/imports、ui/library、ui/lyrics | 24 | 封面写入、视频章节、导入草稿、艺术家队列、歌词导入键 |
 | ui/album、ui/playlist | 8 | 分 P 刷新和跨搜索选择 |
 | ui 根目录 | 18 | UI 架构守卫（含功能行及菜单图标、平级标签与局部单选、频谱连续性、统计滑动、队列分页与连续选歌） |
+| ui/settings | 1 | 本地音频去重、索引缺失、授权失效和大小未知 |
 | ui/stats | 1 | 统计排名与总量 |
 | util | 10 | 文件读取上限、时间工具和应用可见性 |
 

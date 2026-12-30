@@ -279,7 +279,7 @@ private fun LazyListScope.settingsStorageSection(
             SettingsNavigationCard(
                 icon = Icons.Rounded.Storage,
                 title = "缓存管理",
-                subtitle = "查看和清理已缓存的专辑音频",
+                subtitle = "查看缓存和本地专辑大小，清理离线缓存",
                 onClick = onOpenCacheManagement,
             )
         }

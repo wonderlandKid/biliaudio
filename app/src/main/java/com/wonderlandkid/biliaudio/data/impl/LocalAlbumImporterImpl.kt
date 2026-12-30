@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.util.AtomicFile
 import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
 import com.wonderlandkid.biliaudio.data.model.Album
@@ -37,6 +38,17 @@ import org.json.JSONObject
 /** 设备专用的 SAF 引用，不进入音乐库归档。 */
 internal class LocalAudioIndex(context: Context) {
     private val directory = File(context.noBackupFilesDir, "local_audio")
+    private val resolver = context.contentResolver
+
+    fun sizeBytes(url: String): Long? {
+        val uri = Uri.parse(url)
+        if (uri.scheme != "content") return null
+        return resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            val column = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (column < 0 || !cursor.moveToFirst() || cursor.isNull(column)) null
+            else cursor.getLong(column).takeIf { it >= 0 }
+        }
+    }
 
     fun read(albumKey: String): Map<String, String> = synchronized(lock) {
         val index = try {

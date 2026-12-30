@@ -1,9 +1,12 @@
-# 项目现状与交接（v0.118.4）
+# 项目现状与交接（v0.118.5）
 
-> 最后更新：2026-12-30 · 开发版本 v0.118.4。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-30 · 开发版本 v0.118.5。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.118.5 缓存管理按艺术家展示缓存和本地专辑。统计口径见 [缓存管理](OFFLINE_CACHE.md#4-缓存管理v0200-起v0270-只保留音频)。本地文件只读，未改数据库和归档。
+验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，498 项单测全部通过。API 36 临时模拟器使用旧版导入的两首 WAV 验证 Release，清空缓存后音频合计从 13 MB 变为 2.1 MB，两份原文件校验值不变。改名一份文件后显示大小未知和已知合计。
 
 v0.118.4 精简播放页音质标识，只显示编码和平均码率。来源选择与码率估算逻辑不变。
 验证记录：497 项单测通过，Release 构建和冷启动通过，模拟器全量 49 项设备测试通过（含播放页「FLAC · 1200 kbps」显示断言）。未做真机与真实 CDN 检查。

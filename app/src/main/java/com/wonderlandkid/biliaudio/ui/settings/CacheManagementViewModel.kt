@@ -5,7 +5,11 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wonderlandkid.biliaudio.data.impl.LocalAudioIndex
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.isLocal
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.AudioCacheRepository
 import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
@@ -23,13 +27,60 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** 缓存管理列表项：一张专辑的聚合缓存 + 关联的专辑（已删除时为 null）。 */
-data class CachedItemUi(
-    val summary: CachedAlbumAudio,
-    val album: Album?,
-) {
+internal sealed interface StorageAlbum {
+    val album: Album?
     val key: String
-        get() = if (summary.albumId > 0L) "album:${summary.albumId}" else "bvid:${summary.bvid}"
+    val bytes: Long
+    val unknown: Int get() = 0
+}
+
+internal data class CachedItemUi(
+    val summary: CachedAlbumAudio,
+    override val album: Album?,
+) : StorageAlbum {
+    override val bytes get() = summary.bytes
+    override val key = if (summary.albumId > 0L) "album:${summary.albumId}" else "bvid:${summary.bvid}"
+}
+
+internal data class LocalItemUi(
+    override val album: Album,
+    val tracks: Int,
+    override val bytes: Long,
+    override val unknown: Int,
+) : StorageAlbum {
+    override val key = "local:${album.id}"
+}
+
+// 重新授权后索引可能包含文件夹里的新文件，只统计仍在曲库的曲目。
+internal suspend fun localStorage(
+    albums: List<Album>,
+    orders: Map<Long, List<String>>,
+    readIndex: (String) -> Map<String, String>,
+    sizeBytes: (String) -> Long?,
+): List<LocalItemUi> {
+    val counted = mutableSetOf<String>()
+    return albums.map { album ->
+        val tracks = orders[album.id].orEmpty()
+        val index = readOrUnknown { readIndex(album.bvid) }.orEmpty()
+        var bytes = 0L
+        var unknown = 0
+        for (uid in tracks) {
+            currentCoroutineContext().ensureActive()
+            val url = index[uid]
+            if (url != null && !counted.add(url)) continue
+            val size = url?.let { readOrUnknown { sizeBytes(it) } }
+            if (size == null) unknown++ else bytes += size
+        }
+        LocalItemUi(album, tracks.size, bytes, unknown)
+    }
+}
+
+private inline fun <T> readOrUnknown(read: () -> T): T? = try {
+    read()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    null
 }
 
 internal data class CachedPageDetails(
@@ -38,22 +89,17 @@ internal data class CachedPageDetails(
     val averageKbps: Int?,
 )
 
-data class CacheManagementUiState(
+internal data class CacheManagementUiState(
     val isLoading: Boolean = true,
     val loadFailed: Boolean = false,
-    val items: List<CachedItemUi> = emptyList(),
-    val totalBytes: Long = 0L,
+    val cached: List<CachedItemUi> = emptyList(),
+    val local: List<LocalItemUi>? = null,
     val isClearing: Boolean = false,
     val message: String? = null,
 )
 
-/**
- * 缓存管理页：列出应用私有目录里的专辑音频缓存（按专辑聚合多 P），支持逐条删除与清空。
- *
- * 缓存本身不写数据库；这里通过 AudioCacheRepository 扫目录，再按 albumId 关联专辑标题/封面。
- * 若专辑已被删除但缓存文件还在（历史遗留），仍会展示并允许删除。
- */
-class CacheManagementViewModel(
+internal class CacheManagementViewModel(
+    private val localAudio: LocalAudioIndex,
     private val cacheRepository: AudioCacheRepository,
     private val albumRepository: AlbumRepository,
 ) : ViewModel() {
@@ -67,21 +113,36 @@ class CacheManagementViewModel(
         reload()
     }
 
-    private suspend fun refresh() {
+    private suspend fun refresh(): List<Album> {
         val summaries = cacheRepository.listCached()
         val albums = albumRepository.albums.first().associateBy { album -> album.id }
         val items = summaries.map { summary -> CachedItemUi(summary, albums[summary.albumId]) }
         _uiState.update {
-            it.copy(loadFailed = false, items = items, totalBytes = items.sumOf { item -> item.summary.bytes })
+            it.copy(cached = items)
+        }
+        return albums.values.filter { it.isLocal }
+    }
+
+    // 文件提供方可能较慢，统计不阻塞缓存展示、删除或清空。
+    private fun scanLocal(albums: List<Album>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val local = readOrUnknown {
+                val orders = albumRepository.trackOrders(albums.map { it.id }.toSet())
+                localStorage(albums, orders, localAudio::read, localAudio::sizeBytes)
+            }
+            _uiState.update {
+                if (local == null) it.copy(loadFailed = true, message = "读取本地专辑失败")
+                else it.copy(local = local)
+            }
         }
     }
 
     fun reload() {
         viewModelScope.launch {
             operations.withLock {
-                _uiState.update { it.copy(isLoading = true) }
+                _uiState.update { it.copy(isLoading = true, loadFailed = false) }
                 try {
-                    refresh()
+                    scanLocal(refresh())
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (error: Exception) {

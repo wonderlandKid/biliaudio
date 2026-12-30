@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wonderlandkid.biliaudio.data.impl.LocalAudioIndex
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
 import com.wonderlandkid.biliaudio.ui.components.BiliFolderRow
@@ -54,12 +55,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 缓存管理页（设置 → 存储）。
- *
- * 按艺术家展开设备上的缓存专辑，每张专辑汇总分 P 数、总大小、档位和更新时间，
- * 并支持逐条删除或清空全部。
- */
 @Composable
 fun CacheManagementScreen(
     onBack: () -> Unit,
@@ -67,6 +62,7 @@ fun CacheManagementScreen(
 ) {
     val viewModel: CacheManagementViewModel = appViewModel { container ->
         CacheManagementViewModel(
+            localAudio = LocalAudioIndex(container.appContext),
             cacheRepository = container.audioCacheRepository,
             albumRepository = container.albumRepository,
         )
@@ -74,8 +70,8 @@ fun CacheManagementScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = rememberMessageHost(state.message, viewModel::consumeMessage)
     var expandedArtists by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    val artists = remember(state.items) {
-        val groups = state.items.groupBy { it.album?.artist.orEmpty().normalizedArtistName() }
+    val artists = remember(state.cached, state.local) {
+        val groups = (state.cached + state.local.orEmpty()).groupBy { it.album?.artist.orEmpty().normalizedArtistName() }
         LetterIndex.sections(groups.entries.toList()) { it.key }.flatMap { it.items }
             .sortedBy { it.key == UNKNOWN_ARTIST }
     }
@@ -94,16 +90,16 @@ fun CacheManagementScreen(
         when {
             state.isLoading -> LoadingBox(body)
 
-            state.loadFailed && state.items.isEmpty() -> EmptyState(
-                title = "无法读取缓存",
+            state.loadFailed && artists.isEmpty() -> EmptyState(
+                title = "无法读取音频信息",
                 modifier = body,
                 actionLabel = "重试",
                 onAction = viewModel::reload,
             )
 
-            state.items.isEmpty() -> EmptyState(
-                title = "还没有缓存",
-                description = "在专辑详情 → 更多菜单里缓存整张专辑音频，离线也能听。",
+            artists.isEmpty() && state.local != null -> EmptyState(
+                title = "暂无缓存或本地专辑",
+                description = "可以在专辑详情中缓存音频，或从音乐库导入本地专辑。",
                 modifier = body,
                 actionLabel = "返回",
                 onAction = onBack,
@@ -114,11 +110,9 @@ fun CacheManagementScreen(
                 contentPadding = BiliLayout.listContentPadding,
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
-                item(key = "summary") {
+                item(key = "summary", contentType = "storage_summary") {
                     CacheSummaryCard(
-                        count = state.items.size,
-                        totalBytes = state.totalBytes,
-                        isClearing = state.isClearing,
+                        state = state,
                         onClearAll = { showClearConfirm = true },
                     )
                 }
@@ -127,7 +121,7 @@ fun CacheManagementScreen(
                     item(key = "artist:$artist", contentType = "cache_artist") {
                         BiliFolderRow(
                             title = artist,
-                            subtitle = "${albums.size} 张专辑 · ${formatBytes(context, albums.sumOf { it.summary.bytes })}",
+                            subtitle = "${albums.size} 张专辑 · ${storageSize(context, albums.sumOf { it.bytes }, albums.sumOf { it.unknown })}",
                             icon = Icons.Rounded.Person,
                             expanded = expanded,
                             onClick = {
@@ -138,13 +132,22 @@ fun CacheManagementScreen(
                         )
                     }
                     if (expanded) {
-                        items(albums, key = { it.key }, contentType = { "cached_album" }) { item ->
-                            CachedAlbumRow(
-                                item = item,
-                                onDelete = { pendingDelete = item },
-                                onDetails = { detailsItem = item },
-                                modifier = Modifier.padding(start = Spacing.lg),
-                            )
+                        items(albums, key = { it.key }, contentType = { it::class }) { item ->
+                            val indent = Modifier.padding(start = Spacing.lg)
+                            when (item) {
+                                is CachedItemUi -> CachedAlbumRow(
+                                    item = item,
+                                    onDelete = { pendingDelete = item },
+                                    onDetails = { detailsItem = item },
+                                    modifier = indent,
+                                )
+                                is LocalItemUi -> BiliGroupItem(
+                                    title = item.album.title,
+                                    subtitle = "本地 · ${item.tracks} 首 · ${storageSize(context, item.bytes, item.unknown)}",
+                                    leading = { StorageCover(item) },
+                                    modifier = indent,
+                                )
+                            }
                         }
                     }
                 }
@@ -174,7 +177,7 @@ fun CacheManagementScreen(
     if (showClearConfirm) {
         BiliDestructiveConfirmation(
             title = "清空全部缓存？",
-            description = "会删除所有已缓存的专辑音频，包括多 P 专辑的各个分 P。",
+            description = "将删除 ${formatBytes(context, state.cached.sumOf { it.bytes })} 离线缓存。本地导入的音频文件会保留。",
             confirmLabel = "清空",
             onDismiss = { showClearConfirm = false },
             onConfirm = {
@@ -186,25 +189,51 @@ fun CacheManagementScreen(
 }
 
 @Composable
-private fun CacheSummaryCard(
-    count: Int,
-    totalBytes: Long,
-    isClearing: Boolean,
-    onClearAll: () -> Unit,
-) {
+private fun CacheSummaryCard(state: CacheManagementUiState, onClearAll: () -> Unit) {
     val context = LocalContext.current
+    val cached = state.cached.sumOf { it.bytes }
+    val local = state.local.orEmpty().sumOf { it.bytes }
+    val unknown = state.local.orEmpty().sumOf { it.unknown }
+    val title = when {
+        state.local != null -> "音频合计 ${storageSize(context, cached + local, unknown)}"
+        state.loadFailed -> "本地统计失败"
+        else -> "正在统计本地音频…"
+    }
     BiliGroup {
         BiliGroupHeader(
             icon = Icons.Rounded.Storage,
-            title = "已用 ${formatBytes(context, totalBytes)}",
-            subtitle = "$count 张专辑",
+            title = title,
+            subtitle = buildString {
+                append("离线缓存 · ${state.cached.size} 张 · ${formatBytes(context, cached)}")
+                state.local?.let {
+                    append("\n本地导入 · ${it.size} 张 · ${storageSize(context, local, unknown)}")
+                }
+                if (unknown > 0) append("\n${unknown} 首大小未知，未计入合计")
+            },
             trailing = {
-                TextButton(onClick = onClearAll, enabled = !isClearing) {
-                    Text(if (isClearing) "正在清空…" else "清空全部")
+                if (state.cached.isNotEmpty()) {
+                    TextButton(onClick = onClearAll, enabled = !state.isClearing) {
+                        Text(if (state.isClearing) "正在清空…" else "清空缓存")
+                    }
                 }
             },
         )
     }
+}
+
+private fun storageSize(context: android.content.Context, bytes: Long, unknown: Int): String = when {
+    unknown == 0 -> formatBytes(context, bytes)
+    bytes == 0L -> "大小未知"
+    else -> "≥ ${formatBytes(context, bytes)}"
+}
+
+@Composable
+private fun StorageCover(item: StorageAlbum) {
+    CoverImage(
+        url = item.album?.coverModel(),
+        modifier = Modifier.size(BiliLayout.listCoverSize),
+        cornerRadius = BiliLayout.listCoverCorner,
+    )
 }
 
 @Composable
@@ -217,6 +246,7 @@ private fun CachedAlbumRow(
     val summary = item.summary
     val context = LocalContext.current
     val audioSummary = listOfNotNull(
+        "缓存",
         summary.bvid.takeIf { item.album == null },
         summary.audioQualityLabel?.takeIf { it.isNotBlank() },
         "${summary.cachedPageCount} 个分 P",
@@ -226,13 +256,7 @@ private fun CachedAlbumRow(
         BiliGroupItem(
             title = item.album?.title ?: "已删除的专辑",
             subtitle = audioSummary,
-            leading = {
-                CoverImage(
-                    url = item.album?.coverModel(),
-                    modifier = Modifier.size(BiliLayout.listCoverSize),
-                    cornerRadius = BiliLayout.listCoverCorner,
-                )
-            },
+            leading = { StorageCover(item) },
             trailing = {
                 IconButton(onClick = onDelete) {
                     Icon(
