@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -84,6 +85,7 @@ fun SearchField(
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "搜索歌曲、专辑、艺术家",
+    icon: ImageVector = Icons.Rounded.Search,
     onSearch: () -> Unit = {},
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -92,7 +94,7 @@ fun SearchField(
         onClick = { runCatching { focusRequester.requestFocus() } },
     ) {
         Icon(
-            imageVector = Icons.Rounded.Search,
+            imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(24.dp),

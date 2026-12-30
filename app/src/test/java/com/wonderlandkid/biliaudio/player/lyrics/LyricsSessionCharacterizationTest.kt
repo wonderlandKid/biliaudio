@@ -3,7 +3,6 @@ package com.wonderlandkid.biliaudio.player.lyrics
 import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
-import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.data.model.StoredLyrics
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -109,13 +108,7 @@ internal class LyricsSessionCharacterizationTest : LyricsSessionFixture() {
         val handle = h.session.acquire()
         pump()
 
-        val candidate = OnlineLyricCandidate(
-            id = 9,
-            name = "在线版",
-            artist = "歌手",
-            durationSec = 180,
-            rawLyrics = "[00:01.00]在线",
-        )
+        val candidate = onlineCandidate(9, "在线版", "[00:01.00]在线")
         h.session.selectCandidate(candidate)
         pump()
 
@@ -148,13 +141,7 @@ internal class LyricsSessionCharacterizationTest : LyricsSessionFixture() {
         pump()
         assertTrue(h.session.uiState.value.isSearching)
 
-        val manual = OnlineLyricCandidate(
-            id = 9,
-            name = "手动",
-            artist = "歌手",
-            durationSec = 180,
-            rawLyrics = "[00:01.00]手动",
-        )
+        val manual = onlineCandidate(9, "手动", "[00:01.00]手动")
         h.session.selectCandidate(manual)
         pump()
         assertEquals(9L, h.session.uiState.value.selectedCandidateId)
@@ -185,13 +172,7 @@ internal class LyricsSessionCharacterizationTest : LyricsSessionFixture() {
         val before = h.session.uiState.value.parsed
 
         h.session.selectCandidate(
-            OnlineLyricCandidate(
-                id = 5,
-                name = "空",
-                artist = "歌手",
-                durationSec = 180,
-                rawLyrics = "   ",
-            ),
+            onlineCandidate(5, "空", "   "),
         )
         pump()
 

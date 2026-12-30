@@ -342,15 +342,25 @@ internal fun SettingsPadded(
     val baseModifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = BiliLayout.pageHorizontal)
-    Box(
-        modifier = if (entranceOrder != null) {
-            baseModifier.entrance(order = entranceOrder)
-        } else {
-            baseModifier
-        },
-    ) {
+    Box(entranceOrder?.let { baseModifier.entrance(order = it) } ?: baseModifier) {
         content()
     }
+}
+
+@Composable
+internal fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    BiliOptionRow(
+        title = title, subtitle = subtitle, icon = icon, enabled = enabled,
+        onClick = { onCheckedChange(!checked) },
+        trailing = { Switch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange) },
+    )
 }
 
 /** 「记录诊断日志」开关：关闭后 Diag 不再记录/打印（立即生效并持久化）。 */
@@ -360,21 +370,16 @@ private fun DiagnosticsToggleCard(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     BiliGroup(contentPadding = PaddingValues(0.dp)) {
-        BiliOptionRow(
+        SettingsSwitchRow(
             title = "记录诊断日志",
             subtitle = if (enabled) {
                 "记录播放、网络和导入等诊断信息"
             } else {
                 "已关闭，历史日志仍可查看和导出"
             },
-            onClick = { onCheckedChange(!enabled) },
             icon = Icons.Rounded.BugReport,
-            trailing = {
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = onCheckedChange,
-                )
-            },
+            checked = enabled,
+            onCheckedChange = onCheckedChange,
         )
     }
 }

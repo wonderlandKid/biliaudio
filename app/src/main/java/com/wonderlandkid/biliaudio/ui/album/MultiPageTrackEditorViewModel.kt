@@ -25,6 +25,10 @@ data class MultiPageTrackEditorUiState(
     val saved: Boolean = false,
     val message: String? = null,
 ) {
+    // 播放统计、封面刷新不应重置未保存的改名。曲目变更仍以仓库为准。
+    internal fun refreshedRows(tracks: List<Track>): List<EditableTrackName> =
+        if (rows.map { it.track } == tracks) rows else tracks.map { EditableTrackName(it, it.title) }
+
     val hasChanges: Boolean
         get() = rows.any { it.title.trim() != it.track.title }
 
@@ -56,7 +60,7 @@ class MultiPageTrackEditorViewModel(
                         it.copy(
                             isLoading = false,
                             album = albumWithTracks?.album,
-                            rows = tracks.map { track -> EditableTrackName(track, track.title) },
+                            rows = it.refreshedRows(tracks),
                         )
                     }
                 }

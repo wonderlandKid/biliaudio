@@ -116,16 +116,14 @@ internal fun DesktopLyricsCard(
                 )
             },
         )
-        BiliOptionRow(
+        SettingsSwitchRow(
             title = "黑色背景遮罩",
             subtitle = "让浅色背景上的歌词更清晰",
-            onClick = { onBackgroundChange(!appearance.backgroundEnabled) },
             icon = Icons.Rounded.Layers,
-            trailing = {
-                Switch(checked = appearance.backgroundEnabled, onCheckedChange = onBackgroundChange)
-            },
+            checked = appearance.backgroundEnabled,
+            onCheckedChange = onBackgroundChange,
         )
-        BiliOptionRow(
+        SettingsSwitchRow(
             title = "固定遮罩宽度",
             subtitle = if (appearance.fixedBackgroundWidth) {
                 "保持调色盘滑杆设定的宽度"
@@ -133,29 +131,17 @@ internal fun DesktopLyricsCard(
                 "随歌词长度收缩，可在调色盘调整宽度上限"
             },
             enabled = appearance.backgroundEnabled,
-            onClick = { onFixedBackgroundWidthChange(!appearance.fixedBackgroundWidth) },
             icon = Icons.Rounded.AspectRatio,
-            trailing = {
-                Switch(
-                    checked = appearance.fixedBackgroundWidth,
-                    onCheckedChange = onFixedBackgroundWidthChange,
-                    enabled = appearance.backgroundEnabled,
-                )
-            },
+            checked = appearance.fixedBackgroundWidth,
+            onCheckedChange = onFixedBackgroundWidthChange,
         )
-        BiliOptionRow(
+        SettingsSwitchRow(
             title = "遮罩覆盖译文",
             subtitle = if (appearance.backgroundCoversTranslation) "同时覆盖主歌词与译文" else "只覆盖主歌词",
             enabled = appearance.backgroundEnabled,
-            onClick = { onBackgroundCoversTranslationChange(!appearance.backgroundCoversTranslation) },
             icon = Icons.Rounded.Translate,
-            trailing = {
-                Switch(
-                    checked = appearance.backgroundCoversTranslation,
-                    onCheckedChange = onBackgroundCoversTranslationChange,
-                    enabled = appearance.backgroundEnabled,
-                )
-            },
+            checked = appearance.backgroundCoversTranslation,
+            onCheckedChange = onBackgroundCoversTranslationChange,
         )
     }
 }
@@ -168,21 +154,16 @@ internal fun DesktopLyricsOptionsCard(
     onResetPosition: () -> Unit,
 ) {
     BiliGroup(contentPadding = PaddingValues(0.dp)) {
-        BiliOptionRow(
+        SettingsSwitchRow(
             title = "锁定位置",
             subtitle = if (locked) {
                 "触摸会穿透歌词，关闭此项可解锁"
             } else {
                 "可拖动歌词，锁定后触摸会穿透"
             },
-            onClick = { onLockChange(!locked) },
             icon = if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-            trailing = {
-                Switch(
-                    checked = locked,
-                    onCheckedChange = onLockChange,
-                )
-            },
+            checked = locked,
+            onCheckedChange = onLockChange,
         )
         BiliOptionRow(
             title = "恢复默认位置",

@@ -29,52 +29,24 @@ class FlacInputBufferRecoveryTest {
         assertFalse(isFlacInputBufferTooSmall(IllegalStateException("Buffer too small")))
     }
 
+    private fun shouldRecover(
+        error: Throwable = bufferTooSmall,
+        currentInputIsFlac: Boolean = true,
+        isLocalAlbum: Boolean = false,
+        alreadyRecovered: Boolean = false,
+    ) = shouldRecoverFromFlacCodecError(error, currentInputIsFlac, isLocalAlbum, alreadyRecovered)
+
     @Test
     fun `FLAC 缓冲不足只在当前媒体项恢复一次`() {
-        assertTrue(
-            shouldRecoverFromFlacCodecError(
-                error = bufferTooSmall,
-                currentInputIsFlac = true,
-                isLocalAlbum = false,
-                alreadyRecovered = false,
-            ),
-        )
-        assertFalse(
-            shouldRecoverFromFlacCodecError(
-                error = bufferTooSmall,
-                currentInputIsFlac = true,
-                isLocalAlbum = false,
-                alreadyRecovered = true,
-            ),
-        )
+        assertTrue(shouldRecover())
+        assertFalse(shouldRecover(alreadyRecovered = true))
     }
 
     @Test
     fun `AAC 本地专辑与普通错误保持原有路径`() {
-        assertFalse(
-            shouldRecoverFromFlacCodecError(
-                error = bufferTooSmall,
-                currentInputIsFlac = false,
-                isLocalAlbum = false,
-                alreadyRecovered = false,
-            ),
-        )
-        assertFalse(
-            shouldRecoverFromFlacCodecError(
-                error = bufferTooSmall,
-                currentInputIsFlac = true,
-                isLocalAlbum = true,
-                alreadyRecovered = false,
-            ),
-        )
-        assertFalse(
-            shouldRecoverFromFlacCodecError(
-                error = IllegalStateException("network"),
-                currentInputIsFlac = true,
-                isLocalAlbum = false,
-                alreadyRecovered = false,
-            ),
-        )
+        assertFalse(shouldRecover(currentInputIsFlac = false))
+        assertFalse(shouldRecover(isLocalAlbum = true))
+        assertFalse(shouldRecover(error = IllegalStateException("network")))
     }
 
     @Test

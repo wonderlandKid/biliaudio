@@ -170,7 +170,7 @@ class SplitEditorViewModel(
         }
         val snapped = snapToHalfSecond(state.albumPositionMs)
             .coerceIn(0L, (album.durationMs - SNAP_INTERVAL_MS).coerceAtLeast(0L))
-        val text = formatInputTime(snapped)
+        val text = formatSplitTime(snapped)
         _uiState.update {
             it.copy(
                 timeInput = text,
@@ -486,10 +486,6 @@ class SplitEditorViewModel(
     /** 四舍五入到 0.5 秒。 */
     private fun snapToHalfSecond(ms: Long): Long =
         (ms / SNAP_INTERVAL_MS.toDouble()).roundToLong() * SNAP_INTERVAL_MS
-
-    /** 输入框里的时间文案：整秒用 mm:ss，带半秒用 mm:ss.SSS。 */
-    private fun formatInputTime(ms: Long): String =
-        if (ms % 1000L == 0L) TimeUtils.formatDuration(ms) else TimeUtils.formatDurationPrecise(ms)
 
     private companion object {
         /** 取当前播放位置的吸附精度：0.5 秒 */

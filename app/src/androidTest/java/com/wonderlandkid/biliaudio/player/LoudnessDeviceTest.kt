@@ -106,6 +106,22 @@ class LoudnessDeviceTest {
             assertTrue(weighted.lufs > group.first().plan!!.measurement!!.lufs)
             assertTrue(repeated.all { it.plan?.measurement == weighted })
 
+            // 同一分 P 升级后，先只补齐一首，不能与旧音质拼出整体增益。
+            val profiles = LoudnessStore(File(app.filesDir, "loudness"))
+            fun upgrade(song: Song) {
+                val data = profiles.read(song.key("30280"))!!
+                data.power.indices.forEach { data.power[it] *= 0.5f }
+                profiles.save(song.key("30251"), data, profiles.generation)
+            }
+            val before = group.first().plan!!.measurement!!.lufs
+            upgrade(songs.first())
+            group.first().open(30251, false)
+            assertNull(group.first().plan?.measurement)
+            upgrade(songs.last())
+            group.forEach { it.open(30251, false) }
+            assertEquals(before - 3.01, group.first().plan!!.measurement!!.lufs, 0.01)
+            assertEquals(group.first().plan?.measurement, group.last().plan?.measurement)
+
             val folder = File(app.cacheDir, file.name + ".profiles")
             try {
                 val store = LoudnessStore(folder)

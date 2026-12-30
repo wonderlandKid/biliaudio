@@ -3,7 +3,6 @@ package com.wonderlandkid.biliaudio.player.lyrics
 import com.wonderlandkid.biliaudio.data.lyrics.LyricsTimeline
 import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
 import com.wonderlandkid.biliaudio.data.model.LyricItem
-import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.data.model.Track
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -96,13 +95,7 @@ internal class LyricsSessionPlaybackTest : LyricsSessionFixture() {
         h.repository.searchGate = CompletableDeferred()
         h.repository.nonCancellableSearch = true
         h.repository.onlineResults = listOf(
-            OnlineLyricCandidate(
-                id = 1,
-                name = "A 在线",
-                artist = "歌手",
-                durationSec = 180,
-                rawLyrics = "[00:01.00]迟到 A",
-            ),
+            onlineCandidate(1, "A 在线", "[00:01.00]迟到 A"),
         )
         val handle = h.session.acquire()
         pump()

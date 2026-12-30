@@ -1,6 +1,8 @@
 package com.wonderlandkid.biliaudio.player.loudness
 
 import android.content.Context
+import com.wonderlandkid.biliaudio.data.impl.audioCacheChanges
+import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.util.Diag
 import com.wonderlandkid.biliaudio.player.spectrum.*
 import kotlinx.coroutines.*
@@ -59,6 +61,7 @@ internal class OfflineAnalysis(
         epoch: Long,
         parallel: Boolean,
         progress: (Int) -> Unit,
+        cacheRevision: Long = audioCacheChanges.value,
         finished: (Song, String) -> Unit,
     ) {
         awaitCapacity()
@@ -69,6 +72,15 @@ internal class OfflineAnalysis(
         val reader = Reader(parts, progress)
         withContext(if (parallel) Dispatchers.Default else kotlin.coroutines.EmptyCoroutineContext) {
             decodeWave(context, parts.first().source.uri, origin * 1000, reader.lengthUs, reader)
+        }
+        // 缓存升级会原地替换同一路径，避免把新文件的测量写到旧音质下。
+        val firstPart = parts.first()
+        if (cacheRevision != audioCacheChanges.value && !firstPart.song.album.isLocal) {
+            val song = firstPart.song
+            if (waves.Sources().source(song.track, song.album) != firstPart.source) {
+                Diag.log("Loudness", "discard replaced cache album=${song.album.id} cid=${song.page.cid}")
+                return
+            }
         }
         val aligned = parts.sumOf { it.meter.alignedBlocks }
         val gaps = parts.sumOf { it.meter.discontinuities }

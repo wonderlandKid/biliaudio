@@ -264,6 +264,10 @@ internal abstract class LyricsSessionFixture {
         advanceUntilIdle()
     }
 
+    protected fun onlineCandidate(id: Long, name: String, raw: String) = OnlineLyricCandidate(
+        id = id, name = name, artist = "歌手", durationSec = 180, rawLyrics = raw,
+    )
+
     protected fun albumCandidate(raw: String = "[00:01.00]匹配行"): OnlineLyricCandidate =
         OnlineLyricCandidate(
             id = 1,

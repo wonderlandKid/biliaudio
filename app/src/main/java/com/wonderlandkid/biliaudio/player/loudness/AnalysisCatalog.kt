@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.player.loudness
 
+import com.wonderlandkid.biliaudio.data.impl.audioCacheChanges
 import com.wonderlandkid.biliaudio.data.model.Album
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.data.model.isLocal
@@ -141,6 +142,7 @@ internal class AnalysisCatalog(
 
     suspend fun scan(songs: List<Song>, settings: Options, manual: Boolean, priority: () -> ScanPriority, ready: () -> Unit) {
         val epoch = store.generation
+        val revision = audioCacheChanges.value
         val enabled = settings.shouldScan(manual)
         val sources = waves.Sources()
         val all = songs.mapIndexed { index, song ->
@@ -196,7 +198,7 @@ internal class AnalysisCatalog(
                     val base = processed[slot]
                     val start = System.nanoTime()
                     var last = -1
-                    val success = analyze(file, epoch, width > 1) { percent ->
+                    val success = analyze(file, epoch, revision, width > 1) { percent ->
                         if (percent != last) {
                             last = percent
                             synchronized(processed) {
@@ -238,10 +240,10 @@ internal class AnalysisCatalog(
         }
     }
 
-    private suspend fun analyze(file: List<AnalysisRow>, epoch: Long, parallel: Boolean, progress: (Int) -> Unit): Boolean {
+    private suspend fun analyze(file: List<AnalysisRow>, epoch: Long, revision: Long, parallel: Boolean, progress: (Int) -> Unit): Boolean {
         val parts = file.sortedBy { it.song.start }.map { it.song to it.source!! }
         return try {
-            decoder.decodeFile(parts, epoch, parallel, progress) { song, quality ->
+            decoder.decodeFile(parts, epoch, parallel, progress, revision) { song, quality ->
                 if (epoch == store.generation) rememberQuality(song, quality)
             }
             progress(100)

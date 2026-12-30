@@ -19,11 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Link
@@ -32,10 +29,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -226,28 +220,12 @@ private fun BvImportTab(
         // ---- 输入区 ----
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                OutlinedTextField(
-                    value = state.input,
-                    onValueChange = onInputChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("BV 号 / 视频链接") },
-                    placeholder = { Text("例如 BV1GJ411x7h7") },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.large,
-                    leadingIcon = {
-                        Icon(Icons.Rounded.Link, contentDescription = null)
-                    },
-                    trailingIcon = if (state.input.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { onInputChange("") }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "清空")
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onParse() }),
+                SearchField(
+                    query = state.input,
+                    onQueryChange = onInputChange,
+                    placeholder = "BV 号 / 视频链接",
+                    icon = Icons.Rounded.Link,
+                    onSearch = onParse,
                 )
                 Text(
                     text = "请粘贴 BV 号或完整链接，暂不支持 b23.tv 短链。",

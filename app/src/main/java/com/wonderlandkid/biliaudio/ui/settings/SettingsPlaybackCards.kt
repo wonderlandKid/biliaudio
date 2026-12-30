@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,18 +82,13 @@ internal fun PlaybackSourceCard() {
             PlaybackSourcePreference.setOnlineFirst(context, next)
             preferOnline = next
         }
-        BiliOptionRow(
+        SettingsSwitchRow(
             title = "在线播放优先",
             subtitle = if (preferOnline) "优先联网，失败时尝试本地缓存"
             else "有本地缓存时优先使用",
-            onClick = toggle,
             icon = Icons.Rounded.CloudQueue,
-            trailing = {
-                Switch(
-                    checked = preferOnline,
-                    onCheckedChange = { toggle() },
-                )
-            },
+            checked = preferOnline,
+            onCheckedChange = { toggle() },
         )
     }
 }

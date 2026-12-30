@@ -59,6 +59,7 @@ internal class Normalization(
     val manualScan = MutableStateFlow(ManualScan.Idle)
     @Volatile private var foreground = false
     private val request = MutableStateFlow(ScanRequest())
+    private var manualCacheRevision = 0L
     @Volatile private var queued = emptyMap<String, Int>()
     private val recent = albums.recentAlbums.map { albums ->
         albums.map { it.id }.withIndex().associate { it.value to it.index }
@@ -119,15 +120,19 @@ internal class Normalization(
 
     fun beginPreparedScan() {
         if (manualScan.value != ManualScan.Preparing) return
+        manualCacheRevision = audioCacheChanges.value
         request.update { ScanRequest(it.revision + 1, manual = true) }
         Diag.log("Play", "loudness manual scan requested")
     }
 
     fun closeManualScan() {
         val state = manualScan.getAndUpdate { ManualScan.Idle }
-        if (state == ManualScan.Preparing || state == ManualScan.Running) {
-            request.update { ScanRequest(it.revision + 1, cancel = true) }
-            Diag.log("Play", "loudness manual scan cancelled")
+        if (state == ManualScan.Idle) return
+        val changed = manualCacheRevision != audioCacheChanges.value
+        val cancelled = state != ManualScan.Finished
+        if (changed || cancelled) {
+            request.update { ScanRequest(it.revision + 1, cancel = !changed) }
+            Diag.log("Play", "loudness manual close cancelled=$cancelled cacheChanged=$changed")
         }
     }
 
@@ -206,34 +211,12 @@ internal class Normalization(
     }
 
     inner class Queue(private val songs: List<Song>, private val mode: Mode, private val settings: Options) {
-        private val keys = mutableMapOf<Song, Key>()
-        private var initialized = false
-        private var common: Measurement? = null
+        private val group = GroupLoudness(songs, store)
 
         private fun quality(song: Song, sources: SeekVisualization.Sources = waves.Sources()): String? {
             val last = prefs.getString("last:${song.id}", null)
             if (!song.album.isLocal && PlaybackSourcePreference.isOnlineFirst(context) && last != null) return last
             return sources.source(song.track, song.album)?.quality ?: last.takeUnless { song.album.isLocal }
-        }
-
-        // 在首次打开音源的加载线程冻结整组增益，播放过程中新增的统计不改变本轮响度。
-        @Synchronized private fun group(song: Song, key: Key, data: Slices?): Measurement? {
-            if (!initialized) {
-                initialized = true
-                if (data == null || !data.complete) return null
-                // 重复条目保留播放次数的权重，原始切片只在本次计算中复用。
-                val sources = waves.Sources()
-                val parts = mutableMapOf(song to data)
-                keys[song] = key
-                common = measure(songs.map { member ->
-                    parts.getOrPut(member) {
-                        val k = member.key(quality(member, sources) ?: return null)
-                        keys[member] = k
-                        store.read(k)?.takeIf { it.complete } ?: return null
-                    }
-                })
-            }
-            return common.takeIf { keys[song] == key }
         }
 
         inner class Ticket(val song: Song) {
@@ -261,11 +244,19 @@ internal class Normalization(
                 runCatching {
                     val version = qualityId?.toString() ?: quality(song) ?: return
                     val key = song.key(version)
-                    if (plan?.key == key && plan?.measurement != null) return
+                    if (mode == Mode.TRACK && plan?.key == key && plan?.measurement != null) return
                     prefs.edit().putString("last:${song.id}", version).apply()
                     val data = store.read(key)
                     val track = data?.let { measure(listOf(it)) }
-                    val reference = if (mode == Mode.GROUP) group(song, key, data) else track
+                    val reference = if (mode == Mode.GROUP) {
+                        val sources = waves.Sources()
+                        group.resolve(song, key, data, audioCacheChanges.value) { member ->
+                            // 同一分 P 的切片必须全部使用本次实际打开的音质。
+                            if (!song.album.isLocal && member.album.id == song.album.id && member.page.cid == song.page.cid)
+                                member.key(version)
+                            else quality(member, sources)?.let(member::key)
+                        }
+                    } else track
                     val fallback = mode == Mode.GROUP && reference == null && settings.fallbackTrack
                     val measured = if (fallback) track else reference
                     plan = GainPlan(key, measured, settings, online && data?.complete != true, track, fallback)
@@ -280,3 +271,35 @@ internal class Normalization(
 }
 
 internal typealias Ticket = Normalization.Queue.Ticket
+
+// 只在打开音源时核对。已输出的增益由 GainSink 保持，下一首可使用补齐的测量。
+internal class GroupLoudness(private val songs: List<Song>, private val store: LoudnessStore) {
+    private val keys = mutableMapOf<Song, Key>()
+    private var revision = -1L
+    private var generation = -1L
+    private var common: Measurement? = null
+
+    @Synchronized fun resolve(
+        song: Song, key: Key, data: Slices?, cacheRevision: Long, lookup: (Song) -> Key?,
+    ): Measurement? {
+        if (revision == cacheRevision && generation == store.generation && keys[song] == key) {
+            common?.let { return it }
+        }
+        common = null
+        keys.clear()
+        if (data?.complete != true) return null
+        revision = cacheRevision
+        generation = store.generation
+        keys[song] = key
+        // 重复歌曲参与多次计权，原始切片只读一次。
+        val parts = mutableMapOf(song to data)
+        common = measure(songs.map { member ->
+            parts.getOrPut(member) {
+                val memberKey = lookup(member) ?: return null
+                keys[member] = memberKey
+                store.read(memberKey)?.takeIf { it.complete } ?: return null
+            }
+        })
+        return common
+    }
+}

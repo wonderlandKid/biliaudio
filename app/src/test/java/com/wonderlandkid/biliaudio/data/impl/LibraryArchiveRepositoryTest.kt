@@ -1,6 +1,8 @@
 package com.wonderlandkid.biliaudio.data.impl
 
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.LOCAL_ALBUM_SOURCE
+import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.data.model.AlbumImportRequest
 import com.wonderlandkid.biliaudio.data.model.AlbumWithTracks
 import com.wonderlandkid.biliaudio.data.model.AppSettings
@@ -240,6 +242,20 @@ class LibraryArchiveRepositoryTest {
         assertEquals(1L, fakes.albumRepo.albumsFlow.value.single().id)
         assertNotNull(report.backupFilePath)
         assertTrue(File(report.backupFilePath!!).isDirectory)
+    }
+
+    @Test
+    fun replaceKeepsLocalAlbumOutsideBackup() = runBlocking {
+        val fakes = fakes()
+        fakes.seed()
+        val entries = fakes.repository.exportTreeEntries()
+        val local = fakes.albumRepo.albumsFlow.value.single().copy(id = 99L, source = LOCAL_ALBUM_SOURCE, bvid = "local")
+        val tracks = fakes.albumRepo.allTracks(1L).map { it.copy(albumId = local.id, uid = "local-${it.index}") }
+        fakes.albumRepo.seed(local, tracks)
+        val report = fakes.repository.importTreeEntries(entries, ArchiveImportMode.REPLACE)
+        assertEquals(1, report.updatedCount)
+        assertEquals(local, fakes.albumRepo.getAlbum(local.id))
+        assertEquals(tracks, fakes.albumRepo.allTracks(local.id))
     }
 
     @Test
@@ -513,17 +529,11 @@ class LibraryArchiveRepositoryTest {
             albumsFlow.value = albumsFlow.value.map { if (it.id == album.id) album else it }
         }
 
-        override suspend fun updateAlbumInfo(albumId: Long, title: String, artist: String): Boolean {
-            val album = getAlbum(albumId) ?: return false
-            updateAlbum(album.copy(title = title, artist = artist))
-            return true
-        }
+        override suspend fun updateAlbumInfo(albumId: Long, title: String, artist: String): Boolean =
+            error("Unexpected archive call: updateAlbumInfo")
 
-        override suspend fun updateAlbumCover(albumId: Long, coverLocalPath: String?): Boolean {
-            if (albumsFlow.value.none { it.id == albumId }) return false
-            albumsFlow.value = albumsFlow.value.map { if (it.id == albumId) it.copy(coverLocalPath = coverLocalPath) else it }
-            return true
-        }
+        override suspend fun updateAlbumCover(albumId: Long, coverLocalPath: String?): Boolean =
+            getAlbum(albumId)?.let { updateAlbum(it.copy(coverLocalPath = coverLocalPath)) } != null
 
         override suspend fun replaceTracks(albumId: Long, tracks: List<Track>) {
             tracksFlow.value = tracksFlow.value + (albumId to tracks.mapIndexed { index, track ->
@@ -534,7 +544,7 @@ class LibraryArchiveRepositoryTest {
         suspend fun commitArchive(writes: List<ArchiveAlbumWrite>, previous: List<Album>?): List<Long> {
             if (previous != null) {
                 val retainedIds = writes.map { it.album.id }.toSet()
-                previous.filterNot { it.id in retainedIds }.forEach { deleteAlbum(it.id) }
+                previous.filterNot { it.isLocal || it.id in retainedIds }.forEach { deleteAlbum(it.id) }
             }
             return writes.map { write ->
                 val album = write.album
@@ -555,32 +565,7 @@ class LibraryArchiveRepositoryTest {
         override fun searchSongs(query: String): Flow<List<TrackWithAlbum>> = songs
         override fun searchAlbums(query: String): Flow<List<Album>> = albumsFlow
 
-        override suspend fun importAlbum(request: AlbumImportRequest): ImportResult {
-            val bvid = if (request.bvidOrUrl.startsWith("BV")) request.bvidOrUrl else "BV1GJ411x7h7"
-            val duration = 213_000L
-            val newAlbum = Album(
-                id = 0,
-                bvid = bvid,
-                cid = 1L,
-                page = request.page,
-                pageCount = 3,
-                title = request.albumTitle ?: "视频标题",
-                artist = request.artist ?: "UP主",
-                coverUrl = "https://i1.hdslb.com/b.jpg",
-                durationMs = duration,
-            )
-            val newTracks = request.segments.mapIndexed { index, segment ->
-                Track(
-                    id = 0,
-                    albumId = 0,
-                    index = index,
-                    title = segment.title,
-                    startMs = segment.startMs,
-                    endMs = request.segments.getOrNull(index + 1)?.startMs ?: duration,
-                )
-            }
-            val id = saveAlbumWithTracks(newAlbum, newTracks)
-            return ImportResult.Success(id, newAlbum.title, newTracks.size)
-        }
+        override suspend fun importAlbum(request: AlbumImportRequest): ImportResult =
+            error("Unexpected archive call: importAlbum")
     }
 }

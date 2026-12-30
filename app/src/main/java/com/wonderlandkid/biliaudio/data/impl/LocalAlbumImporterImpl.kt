@@ -236,20 +236,18 @@ class LocalAlbumImporterImpl(
 
     /** 重新授权后总是改写索引：旧索引可能来自艺术家文件夹的树，不能继续使用。 */
     private suspend fun restoreAlbumIndex(tree: Uri, folderId: String, album: Album) {
-        val tracks = albums.getTracks(album.id).sortedBy { it.index }
+        val uids = albums.getTracks(album.id).map { it.uid }
         val documents = listDocuments(tree, folderId).filter { it.extension in audioExtensions }
         val direct = documents.associate { trackUid(album.bvid, it) to it.uri.toString() }
-        if (tracks.all { it.uid in direct }) {
-            audioIndex.write(album.bvid, direct)
-        } else {
-            // v0.94 之前曲目 UID 取文档 URI（含树根）；换树重新授权时按曲序回退匹配。
-            val songs = sortSongs(documents.map(::readSong))
-            require(songs.size == tracks.size) { "无法关联以前导入的曲目，请移除旧专辑后重新导入" }
-            val legacy = tracks.zip(songs).associate { (track, song) -> track.uid to song.document.uri.toString() }
-            audioIndex.write(album.bvid, legacy)
-            Diag.log("Import", "local album access restored via track order id=${album.id} folderId=$folderId")
-            return
+        val index = matchLocalTracks(uids, direct) {
+            // v0.93 以专辑目录为树根生成 UID。重建旧身份，播放地址仍使用本次授权的树。
+            val root = DocumentsContract.buildTreeDocumentUri(requireNotNull(tree.authority), folderId)
+            documents.associate {
+                val uri = DocumentsContract.buildDocumentUriUsingTree(root, it.documentId)
+                stableId("${album.bvid}:$uri") to it.uri.toString()
+            }
         }
+        audioIndex.write(album.bvid, index)
         Diag.log("Import", "local album access restored id=${album.id} folderId=$folderId")
     }
 
@@ -407,4 +405,14 @@ class LocalAlbumImporterImpl(
         fun stableId(key: String) = UUID.nameUUIDFromBytes(key.encodeToByteArray()).toString()
         fun tagNumber(tag: String) = tag.substringBefore('/').trim().toIntOrNull()?.takeIf { it > 0 }
     }
+}
+
+internal fun matchLocalTracks(
+    uids: List<String>,
+    direct: Map<String, String>,
+    legacy: () -> Map<String, String>,
+): Map<String, String> {
+    val index = if (uids.all(direct::containsKey)) direct else legacy()
+    require(uids.all(index::containsKey)) { "专辑文件已变化，请恢复原文件后重新授权" }
+    return uids.associateWith(index::getValue)
 }

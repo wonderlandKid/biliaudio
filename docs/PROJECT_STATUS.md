@@ -1,9 +1,12 @@
-# 项目现状与交接（v0.118.5）
+# 项目现状与交接（v0.118.6）
 
-> 最后更新：2026-12-30 · 开发版本 v0.118.5。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-30 · 开发版本 v0.118.6。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.118.6 修复缓存升级后队列整体响度的刷新时机，见 [响度管理](LOUDNESS.md)。本地专辑授权兼容按专辑目录 URI 生成的旧 UID，不再按位置猜测。统一 BV 输入框和设置开关，保留改名草稿。
+验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，502 项单测通过。API 36 模拟器 LoudnessDeviceTest 两项通过（合成音频与模拟音质切换），BV 输入、清空检查通过。未在用户真机验证实际 Hi-Res 专辑。
 
 v0.118.5 缓存管理按艺术家展示缓存和本地专辑。统计口径见 [缓存管理](OFFLINE_CACHE.md#4-缓存管理v0200-起v0270-只保留音频)。本地文件只读，未改数据库和归档。
 验证记录：执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，498 项单测全部通过。API 36 临时模拟器使用旧版导入的两首 WAV 验证 Release，清空缓存后音频合计从 13 MB 变为 2.1 MB，两份原文件校验值不变。改名一份文件后显示大小未知和已知合计。

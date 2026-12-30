@@ -3,7 +3,6 @@ package com.wonderlandkid.biliaudio.player.lyrics
 import com.wonderlandkid.biliaudio.data.lyrics.lyricsOwnKey
 import com.wonderlandkid.biliaudio.data.model.LyricItem
 import com.wonderlandkid.biliaudio.data.model.LyricSourceType
-import com.wonderlandkid.biliaudio.data.model.OnlineLyricCandidate
 import com.wonderlandkid.biliaudio.data.repository.LocalLyricsImport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -89,13 +88,7 @@ internal class LyricsSessionSourceTest : LyricsSessionFixture() {
             raw = "[00:01.00]本地",
             sourceType = LyricSourceType.LOCAL_FILE,
         )
-        val candidate = OnlineLyricCandidate(
-            id = 9,
-            name = "在线版",
-            artist = "歌手",
-            durationSec = 180,
-            rawLyrics = "[00:01.00]在线",
-        )
+        val candidate = onlineCandidate(9, "在线版", "[00:01.00]在线")
         val first = h.session.acquire()
         pump()
         assertEquals("测试来源", h.session.uiState.value.sourceName)

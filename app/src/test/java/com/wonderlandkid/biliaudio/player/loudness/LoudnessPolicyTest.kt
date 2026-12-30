@@ -7,6 +7,8 @@ import com.wonderlandkid.biliaudio.data.model.wholeAlbumTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 
 class LoudnessPolicyTest {
     private val album = Album(1, bvid = "A", cid = 1, title = "A", artist = "", coverUrl = "", durationMs = 3000)
@@ -21,6 +23,32 @@ class LoudnessPolicyTest {
     private fun plan(sequence: String, key: String = "custom:x", settings: Options = Options(),
                      overrides: Map<String, Mode> = emptyMap()) =
         settings.sections(sequence.map(tracks::getValue), key, order, overrides::get).map { it.mode to it.songs.size }
+
+    @get:Rule val temp = TemporaryFolder()
+
+    @Test fun groupRechecksUpgradedAudioAndRetriesMissingMeasurements() {
+        val (a, b) = listOf(tracks.getValue('a'), tracks.getValue('b'))
+        val store = LoudnessStore(temp.newFolder())
+        val group = GroupLoudness(listOf(a, b), store)
+        fun save(song: Song, quality: String, energy: Float) = Slices(song.duration).apply {
+            power.fill(energy)
+            peak = 0.9f
+            store.save(song.key(quality), this, store.generation)
+        }
+        val aac = save(a, "30280", 0.1f)
+        save(b, "30280", 0.1f)
+        val old = group.resolve(a, a.key("30280"), aac, 0) { it.key("30280") }
+        assertEquals(measure(listOf(aac, aac)), old)
+        // 多 P 中仅第二首升级，第一首的 key 不变也要作废旧整体增益。
+        fun reopen() = group.resolve(a, a.key("30280"), aac, 1) { it.key("30251") }
+        assertEquals(null, reopen())
+        val flac = save(b, "30251", 0.01f)
+        assertEquals(measure(listOf(aac, flac)), reopen())
+        assertEquals(null, group.resolve(a, a.key("30251"), null, 1) { it.key("30251") })
+        val upgraded = save(a, "30251", 0.03f)
+        assertEquals(measure(listOf(upgraded, flac)),
+            group.resolve(a, a.key("30251"), upgraded, 1) { it.key("30251") })
+    }
 
     @Test fun playbackStatsDoNotRestartAnalysisButAudioChangesDo() {
         val track = tracks.getValue('a').track

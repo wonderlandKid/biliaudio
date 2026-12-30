@@ -28,7 +28,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
+import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +36,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -192,24 +191,16 @@ fun DiagnosticsScreen(
 
     if (showClearConfirm) {
         val dismiss = { showClearConfirm = false }
-        AlertDialog(
-            onDismissRequest = dismiss,
-            title = { Text("清空诊断日志？") },
-            text = { Text("清空后无法恢复；如需保留日志请先「复制全部」或「导出」。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        dismiss()
-                        Diag.clear()
-                        refresh()
-                        showSnackbar("已清空日志")
-                    },
-                ) {
-                    Text("清空", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = dismiss) { Text("取消") }
+        BiliDestructiveConfirmation(
+            title = "清空诊断日志？",
+            description = "清空后无法恢复；如需保留日志请先「复制全部」或「导出」。",
+            confirmLabel = "清空",
+            onDismiss = dismiss,
+            onConfirm = {
+                dismiss()
+                Diag.clear()
+                refresh()
+                showSnackbar("已清空日志")
             },
         )
     }
