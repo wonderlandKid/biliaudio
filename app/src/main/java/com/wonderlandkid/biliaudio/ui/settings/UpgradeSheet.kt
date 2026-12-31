@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.settings
 
+import com.wonderlandkid.biliaudio.ui.cacheTimeLabel
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,10 +34,19 @@ private fun ColumnScope.UpgradePicker(upgrade: CacheUpgrade) {
     var status by remember { mutableStateOf("正在读取缓存…") }
     var attempt by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf<Set<String>?>(null) }
+    var choose by remember { mutableStateOf(false) }
     LaunchedEffect(attempt) {
         failed = false
         try {
-            plan = upgrade.scan { i, total -> status = "正在检查 Hi-Res 音轨 · $i / $total" }
+            if (selection == null) {
+                selection = upgrade.pending()
+                if (!selection.isNullOrEmpty()) {
+                    choose = true
+                    return@LaunchedEffect
+                }
+            }
+            plan = upgrade.scan(selection.orEmpty()) { i, total -> status = "正在检查 Hi-Res 音轨 · $i / $total" }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -45,6 +55,14 @@ private fun ColumnScope.UpgradePicker(upgrade: CacheUpgrade) {
         }
     }
     val inset = Modifier.padding(horizontal = Spacing.lg)
+    if (choose) {
+        Text("上次升级中断。继续时会跳过已完成、删除或更换的缓存，未完成的分 P 需重新处理。", inset)
+        Row(inset.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton({ selection = emptySet(); choose = false; attempt++ }) { Text("重新选择") }
+            Button({ choose = false; attempt++ }) { Text("查看剩余任务") }
+        }
+        return
+    }
     val ready = plan
     if (ready == null) {
         Text(status, inset)
@@ -53,14 +71,15 @@ private fun ColumnScope.UpgradePicker(upgrade: CacheUpgrade) {
         return
     }
     val groups = remember(ready) { ready.pages.groupBy { it.album.id } }
-    var selected by remember(ready) { mutableStateOf(groups.filterValues { pages -> pages.none { it.original.isHiRes } }.keys) }
+    val restoring = !selection.isNullOrEmpty()
+    var selected by remember(ready) { mutableStateOf(groups.filterValues { pages -> restoring || pages.none { it.original.isHiRes } }.keys) }
     val chosen = ready.pages.filter { it.album.id in selected }
-    Text("已是标准无损 ${ready.standard} · 不支持 ${ready.unavailable} · 未确认 ${ready.unknown}（按分 P）",
+    Text(if (restoring) "上次任务剩余 ${ready.pages.size} P · 开始后重新确认音源" else "已是标准无损 ${ready.standard} · 不支持 ${ready.unavailable} · 未确认 ${ready.unknown}（按分 P）",
         inset, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(inset.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(if (groups.isEmpty()) "暂无可升级的缓存" else "可处理 ${groups.size} 张", Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium)
-        TextButton({ plan = null; attempt++ }) { Text("重新扫描") }
+        TextButton({ selection = emptySet(); plan = null; attempt++ }) { Text(if (restoring) "扫描全部" else "重新扫描") }
         if (groups.isNotEmpty()) TextButton({ selected = if (selected.size == groups.size) emptySet() else groups.keys }) {
             Text(if (selected.size == groups.size) "取消全选" else "全选")
         }
@@ -114,7 +133,7 @@ private fun ColumnScope.UpgradeStatus(batch: UpgradeRun, upgrade: CacheUpgrade, 
         if (batch.download == null && batch.conversion == null) LinearProgressIndicator(inset.fillMaxWidth())
         batch.download?.let { StageProgress(it, if (it.waiting) "等待转换" else "下载") }
         batch.conversion?.let { StageProgress(it, "转换") }
-        Text("可锁屏或收起面板，取消后保留已完成的缓存。", inset, style = MaterialTheme.typography.bodySmall)
+        Text(if (batch.stalled) "任务曾长时间停顿，若锁屏时反复出现，请检查系统省电限制。" else "可锁屏或收起面板，取消后保留已完成的缓存。", inset, style = MaterialTheme.typography.bodySmall)
         Row(inset) {
             TextButton({ upgrade.cancel() }) { Text("取消任务") }
             Spacer(Modifier.weight(1f))
@@ -143,6 +162,7 @@ private fun StageProgress(stage: UpgradeStage, label: String) {
             Text(stage.page.album.title, Modifier.weight(1f).padding(horizontal = Spacing.sm),
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (!stage.waiting && stage.speed != null) Text("%.1f MB/s  ".format(stage.speed), style = MaterialTheme.typography.bodySmall)
+            stage.seconds?.let { Text("约剩 ${it.cacheTimeLabel()}  ", style = MaterialTheme.typography.bodySmall) }
             if (fraction != null) Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
         }
         if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())

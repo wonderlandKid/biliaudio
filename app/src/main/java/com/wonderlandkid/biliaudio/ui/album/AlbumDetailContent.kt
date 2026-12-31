@@ -1,5 +1,6 @@
 package com.wonderlandkid.biliaudio.ui.album
 
+import com.wonderlandkid.biliaudio.ui.cacheTimeLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -142,8 +143,7 @@ internal fun AlbumCacheProgress(state: AlbumDetailUiState, onCancel: () -> Unit)
             append("第 ${progress.pageIndex} / ${progress.pageCount} 个分 P")
             fraction?.let { append(" · ${(it * 100).toInt()}%") }
             state.cacheRemainingSeconds?.let {
-                val remaining = if (it < 60) "$it 秒" else "${(it + 59) / 60} 分钟"
-                append(" · 本分 P 约剩 $remaining")
+                append(" · ${if (progress.converting) "转换" else "下载"}约剩 ${it.cacheTimeLabel()}")
             }
         }
     }

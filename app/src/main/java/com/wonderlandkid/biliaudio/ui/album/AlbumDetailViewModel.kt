@@ -189,7 +189,7 @@ class AlbumDetailViewModel(
         cacheJob = viewModelScope.launch {
             var message = "已取消缓存，已完成的分 P 已保留"
             var currentPage = 0
-            var startedAt = 0L
+            val timer = com.wonderlandkid.biliaudio.ui.CacheStageTimer()
             var lastUpdate = 0L
             try {
                 val cached = CacheService.during(appContext) {
@@ -197,12 +197,11 @@ class AlbumDetailViewModel(
                         val now = SystemClock.elapsedRealtime()
                         if (progress.pageIndex != currentPage || progress.completed == 0L) {
                             currentPage = progress.pageIndex
-                            startedAt = now
                         } else if (now - lastUpdate < 350L && progress.completed != progress.total) {
                             return@cache
                         }
                         lastUpdate = now
-                        val seconds = estimateRemainingSeconds(progress, now - startedAt)
+                        val seconds = timer.remainingSeconds(progress, now)
                         _uiState.update { it.copy(cacheProgress = progress, cacheRemainingSeconds = seconds) }
                     }
                 }
@@ -266,13 +265,6 @@ class AlbumDetailViewModel(
                 )
             }
         }
-    }
-
-    private fun estimateRemainingSeconds(progress: CacheDownloadProgress, elapsedMs: Long): Long? {
-        val total = progress.total ?: return null
-        val downloaded = progress.completed
-        if (elapsedMs < 1_000L || downloaded <= 0L || downloaded >= total) return null
-        return ((total - downloaded).toDouble() / downloaded * elapsedMs / 1_000).toLong().coerceAtLeast(1L)
     }
 
     fun saveAlbumInfo(title: String, artist: String, onSaved: () -> Unit) {

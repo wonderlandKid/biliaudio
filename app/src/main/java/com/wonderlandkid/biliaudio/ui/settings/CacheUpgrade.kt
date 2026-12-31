@@ -14,6 +14,10 @@ import kotlinx.coroutines.flow.asStateFlow
 
 internal data class UpgradePage(val album: Album, val original: CachedAudio, val download: Long?)
 
+// 只恢复当时选中的文件版本，不能按专辑重新扩展选择。
+internal fun CachedAudio.upgradeKey(albumId: Long) =
+    "$albumId:$bvid:$cid:$audioQualityId:$bytes:$cachedAtMs"
+
 internal data class UpgradePlan(
     val pages: List<UpgradePage>,
     val standard: Int, val unavailable: Int, val unknown: Int,
@@ -21,6 +25,7 @@ internal data class UpgradePlan(
 
 internal suspend fun planUpgrade(
     entries: List<Pair<Album, CachedAudio>>,
+    selection: Set<String> = emptySet(),
     probe: suspend (Album) -> AudioOffer?,
 ): UpgradePlan {
     var standard = 0
@@ -28,11 +33,13 @@ internal suspend fun planUpgrade(
     var unknown = 0
     val pages = entries.distinctBy { it.second.bvid to it.second.cid }.mapNotNull { (album, audio) ->
         currentCoroutineContext().ensureActive()
+        if (selection.isNotEmpty() && audio.upgradeKey(album.id) !in selection) return@mapNotNull null
         val page = album.copy(cid = audio.cid, page = audio.page.takeIf { it > 0 } ?: album.page)
         val snapshot = audio.copy(page = page.page)
         when {
             audio.audioQualityId == STANDARD_FLAC_ID -> { standard++; null }
             audio.isHiRes -> UpgradePage(page, snapshot, 0)
+            selection.isNotEmpty() -> UpgradePage(page, snapshot, null)
             else -> {
                 val offer = probe(page)
                 when {
@@ -51,6 +58,7 @@ internal data class UpgradeStage(
     val fraction: Float? = null,
     val speed: Double? = null,
     val waiting: Boolean = false,
+    val seconds: Long? = null,
 )
 
 internal data class UpgradeRun(
@@ -60,6 +68,7 @@ internal data class UpgradeRun(
     val download: UpgradeStage? = null,
     val conversion: UpgradeStage? = null,
     val result: String? = null,
+    val stalled: Boolean = false,
 )
 
 internal class CacheUpgrade(
@@ -71,7 +80,18 @@ internal class CacheUpgrade(
     val run = state.asStateFlow()
     private var job: Job? = null
 
-    suspend fun scan(report: (Int, Int) -> Unit): UpgradePlan {
+    private val history by lazy { context.getSharedPreferences("cache_upgrade", Context.MODE_PRIVATE) }
+
+    suspend fun pending() = withContext(Dispatchers.IO) {
+        history.getStringSet("pages", null).orEmpty()
+    }
+
+    private suspend fun save(pages: List<UpgradePage>) = withContext(Dispatchers.IO) {
+        val keys = pages.mapTo(mutableSetOf()) { it.original.upgradeKey(it.album.id) }
+        check(history.edit().putStringSet("pages", keys.ifEmpty { null }).commit())
+    }
+
+    suspend fun scan(selection: Set<String>, report: (Int, Int) -> Unit): UpgradePlan {
         val entries = cache.listCached().flatMap { group ->
             val album = albums.getAlbum(group.albumId)
                 ?.takeIf { !it.isLocal && it.bvid == group.bvid } ?: return@flatMap emptyList()
@@ -83,10 +103,12 @@ internal class CacheUpgrade(
         }
         var checked = 0
         val count = entries.count { !it.second.isHiRes && it.second.audioQualityId != STANDARD_FLAC_ID }
-        return planUpgrade(entries) {
+        val plan = planUpgrade(entries, selection) {
             report(++checked, count)
             resolver.probeHiRes(it)
         }
+        if (selection.isNotEmpty() && plan.pages.isEmpty()) save(emptyList())
+        return plan
     }
 
     fun cancel() = job?.cancel()
@@ -98,24 +120,38 @@ internal class CacheUpgrade(
             state.value = UpgradeRun(pages.size)
             Diag.log("Cache", "batch start pages=${pages.size}")
             var result = "处理完成"
+            var interrupted = false
             try {
+                save(pages)
                 CacheService.during(context) {
-                    coroutineScope {
-                        for (page in pages) {
-                            ensureActive()
-                            val ready = CompletableDeferred<Unit>()
-                            launch { process(page, ready) }
-                            // 转换拿到独占位才启动下一项，失败也要放行。
-                            ready.await()
+                    val monitor = launch { watchScheduling() }
+                    try {
+                        coroutineScope {
+                            for (page in pages) {
+                                ensureActive()
+                                val ready = CompletableDeferred<Unit>()
+                                launch { process(page, ready) }
+                                // 转换拿到独占位才启动下一项，失败也要放行。
+                                ready.await()
+                            }
                         }
+                    } finally {
+                        monitor.cancel()
                     }
                 }
             } catch (e: CancellationException) {
                 result = "已取消"
                 throw e
             } catch (e: Exception) {
-                result = "任务中断，请重新扫描"
+                interrupted = true
+                result = "任务中断，请重新打开"
+                Diag.log("Cache", "batch interrupted ${e.javaClass.simpleName}")
             } finally {
+                if (!interrupted) {
+                    withContext(NonCancellable) {
+                        runCatching { save(emptyList()) }.onFailure { Diag.log("Cache", "batch clear failed") }
+                    }
+                }
                 val final = checkNotNull(state.value).copy(download = null, conversion = null, result = result)
                 state.value = final
                 Diag.log("Cache", "batch $result done=${final.done} failed=${final.failed.size}")
@@ -123,8 +159,23 @@ internal class CacheUpgrade(
         }
     }
 
+    private suspend fun watchScheduling() {
+        var last = SystemClock.elapsedRealtime()
+        while (currentCoroutineContext().isActive) {
+            delay(10_000)
+            val now = SystemClock.elapsedRealtime()
+            if (now - last > 30_000) {
+                Diag.log("Cache", "batch scheduling gapMs=${now - last}")
+                state.update { it?.copy(stalled = true) }
+                break
+            }
+            last = now
+        }
+    }
+
     private suspend fun process(page: UpgradePage, ready: CompletableDeferred<Unit>) {
         val start = SystemClock.elapsedRealtime()
+        val timer = com.wonderlandkid.biliaudio.ui.CacheStageTimer()
         var last = 0L
         var lastBytes = 0L
         var sample = start
@@ -148,13 +199,14 @@ internal class CacheUpgrade(
                     sample = now
                     lastBytes = progress.completed
                 }
+                val seconds = timer.remainingSeconds(progress, now)
                 val fraction = total?.let { (progress.completed.toFloat() / it).coerceIn(0f, 1f) }
                 state.update { previous ->
                     val batch = checkNotNull(previous)
                     if (converting) batch.copy(
                         download = batch.download?.takeUnless { it.page == page },
-                        conversion = UpgradeStage(page, fraction),
-                    ) else if (!page.original.isHiRes) batch.copy(download = UpgradeStage(page, fraction, speed, complete))
+                        conversion = UpgradeStage(page, fraction, seconds = seconds),
+                    ) else if (!page.original.isHiRes) batch.copy(download = UpgradeStage(page, fraction, speed, complete, seconds))
                     else batch
                 }
                 if (transition) ready.complete(Unit)
