@@ -16,12 +16,20 @@ class AudioDownloaderTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    /** 测试用 100ms 窗口，连续 2 个低速窗口即触发换线。 */
+    /** 测试用 100ms 窗口，连续 3 个低速窗口触发复测。 */
     private fun downloader() = AudioDownloader(
         OkHttpClient.Builder().build(),
         lowSpeedWindowMs = 100L,
-        lowSpeedWindows = 2,
     )
+
+    @Test
+    fun `每秒一百万字节即重置低速计数且备用线路至少快一半`() {
+        val policy = SlowLinePolicy()
+        val windows = listOf(0L, 999999L, 1000000L, 999999L, 0L, 800000L)
+        assertEquals(listOf(false, false, false, false, false, true), windows.map(policy::shouldProbe))
+        assertTrue(!policy.faster(800000, 1199999))
+        assertTrue(policy.faster(800000, 1200000))
+    }
 
     private fun temp(): File = folder.newFile("audio.part")
 
@@ -33,22 +41,21 @@ class AudioDownloaderTest {
         }
     }
 
-    private fun slowRoute(server: TestHttpServer, path: String, total: Long = 1_000_000L) =
-        server.route(path) { exchange ->
-            exchange.sendResponseHeaders(200, total)
-            val out = exchange.responseBody
-            repeat(50) {
-                try {
-                    out.write(ByteArray(1024))
-                    out.flush()
-                    Thread.sleep(100)
-                } catch (_: IOException) {
-                    return@route
-                } catch (_: InterruptedException) {
-                    return@route
-                }
-            }
-        }
+    private val payload = ByteArray(1_000_000) { (it % 251).toByte() }
+
+    private fun TestHttpServer.backup(path: String, data: ByteArray = payload) = route(path) { exchange ->
+        val requested = exchange.requestHeaders.getFirst("Range").removePrefix("bytes=")
+        val start = requested.substringBefore('-').toInt()
+        val end = requested.substringAfter('-').toIntOrNull() ?: data.lastIndex
+        exchange.responseHeaders.add("Content-Range", "bytes $start-$end/${data.size}")
+        exchange.sendResponseHeaders(206, (end - start + 1).toLong())
+        exchange.responseBody.write(data, start, end - start + 1)
+    }
+
+    private fun TestHttpServer.lines(vararg paths: String) = paths.mapIndexed { index, path ->
+        val host = "127.0.0.${index + 1}"
+        LineCandidate(url(path, host), host)
+    }
 
     @Test
     fun `首条线路 HTTP 失败后自动换下一条`() = runBlocking {
@@ -112,60 +119,84 @@ class AudioDownloaderTest {
     }
 
     @Test
-    fun `持续低速时自动换线`() = runBlocking {
-        TestHttpServer().use { server ->
-            slowRoute(server, "/slow")
-            server.full("/fast", 32 * 1024)
-            val slow = server.url("/slow", "127.0.0.1")
-            val fast = server.url("/fast", "127.0.0.2")
-            val result = downloader().download(
-                1L, 2L,
-                listOf(LineCandidate(slow, "127.0.0.1", 1_000), LineCandidate(fast, "127.0.0.2", 1_000_000)),
-                emptyMap(), temp(),
-            ) { _, _ -> }
+    fun `持续低速或先快后慢时重测备用线路并校验接缝续传`() = runBlocking {
+        for (prefix in listOf(1024, 400 * 1024)) TestHttpServer().use { server ->
+            server.route("/slow") { exchange ->
+                exchange.sendResponseHeaders(200, payload.size.toLong())
+                exchange.responseBody.write(payload, 0, prefix)
+                exchange.responseBody.flush()
+                sleepQuietly(3000)
+            }
+            server.backup("/fast")
+            val dest = folder.newFile("slow-$prefix")
+            val progress = mutableListOf<Long>()
+            val result = downloader().download(1, 2, server.lines("/slow", "/fast"), emptyMap(), dest) { bytes, _ ->
+                progress += bytes
+            }
             assertEquals("127.0.0.2", result.host)
-            assertEquals(32L * 1024, result.bytes)
+            assertEquals(2, server.hits("/fast"))
+            assertTrue(progress.zipWithNext().all { (a, b) -> b >= a })
+            assertTrue(dest.readBytes().contentEquals(payload))
         }
     }
 
     @Test
-    fun `线路先快后慢仍能换线`() = runBlocking {
+    fun `传输中断后强标签走精确断点且拒绝错误区间`() = runBlocking {
         TestHttpServer().use { server ->
-            // 先快速发 400 KiB，再降速到约 10 KiB/s
-            server.route("/degrade") { exchange ->
-                exchange.sendResponseHeaders(200, 1_000_000)
-                val out = exchange.responseBody
-                try {
-                    out.write(ByteArray(400 * 1024))
-                    out.flush()
-                } catch (_: IOException) {
-                    return@route
-                }
-                repeat(50) {
-                    try {
-                        out.write(ByteArray(1024))
-                        out.flush()
-                        Thread.sleep(100)
-                    } catch (_: IOException) {
-                        return@route
-                    } catch (_: InterruptedException) {
-                        return@route
-                    }
-                }
+            val tag = "\"fixture-v1\""
+            server.route("/start") { exchange ->
+                exchange.responseHeaders.add("ETag", tag)
+                exchange.sendResponseHeaders(200, payload.size.toLong())
+                exchange.responseBody.write(payload, 0, 90000)
             }
-            server.full("/fast", 32 * 1024)
-            val degrade = server.url("/degrade", "127.0.0.1")
-            val fast = server.url("/fast", "127.0.0.2")
-            val started = System.nanoTime()
-            val result = downloader().download(
-                1L, 2L,
-                listOf(LineCandidate(degrade, "127.0.0.1", 1_000), LineCandidate(fast, "127.0.0.2", 1_000_000)),
-                emptyMap(), temp(),
-            ) { _, _ -> }
-            val elapsedMs = (System.nanoTime() - started) / 1_000_000L
-            assertEquals("127.0.0.2", result.host)
-            assertEquals(32L * 1024, result.bytes)
-            assertTrue("elapsedMs=$elapsedMs", elapsedMs < 3_000)
+            for (path in listOf("/bad", "/ok")) server.route(path) { exchange ->
+                if (exchange.requestHeaders.getFirst("Range") != "bytes=90000-" ||
+                    exchange.requestHeaders.getFirst("If-Range") != tag) return@route
+                exchange.responseHeaders.add("ETag", tag)
+                val start = if (path == "/bad") 90001 else 90000
+                exchange.responseHeaders.add("Content-Range", "bytes $start-999999/1000000")
+                exchange.sendResponseHeaders(206, 910000)
+                exchange.responseBody.write(payload, 90000, 910000)
+            }
+            val dest = temp()
+            downloader().download(1, 2, server.lines("/start", "/bad", "/ok"), emptyMap(), dest) { _, _ -> }
+            assertEquals(1, server.hits("/ok"))
+            assertTrue(dest.readBytes().contentEquals(payload))
+        }
+    }
+
+    @Test
+    fun `无标签且接缝不符时保留断点改用下一条线路`() = runBlocking {
+        TestHttpServer().use { server ->
+            server.route("/start") { exchange ->
+                exchange.sendResponseHeaders(200, payload.size.toLong())
+                exchange.responseBody.write(payload, 0, 90000)
+            }
+            server.backup("/wrong", ByteArray(payload.size))
+            server.backup("/ok")
+            val dest = temp()
+            downloader().download(1, 2, server.lines("/start", "/wrong", "/ok"), emptyMap(), dest) { _, _ -> }
+            assertEquals(1, server.hits("/ok"))
+            assertTrue(dest.readBytes().contentEquals(payload))
+        }
+    }
+
+    @Test
+    fun `备用线路不支持续传时继续原下载`() = runBlocking {
+        TestHttpServer().use { server ->
+            server.route("/slow") { exchange ->
+                exchange.sendResponseHeaders(200, payload.size.toLong())
+                exchange.responseBody.write(payload, 0, 1024)
+                exchange.responseBody.flush()
+                sleepQuietly(700)
+                exchange.responseBody.write(payload, 1024, payload.size - 1024)
+            }
+            server.full("/no-range", payload.size)
+            val dest = temp()
+            val result = downloader().download(1, 2, server.lines("/slow", "/no-range"), emptyMap(), dest) { _, _ -> }
+            assertTrue(server.hits("/no-range") > 0)
+            assertEquals("127.0.0.1", result.host)
+            assertTrue(dest.readBytes().contentEquals(payload))
         }
     }
 

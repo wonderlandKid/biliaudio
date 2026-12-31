@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.119.4）
+# 项目现状与交接（v0.119.5）
 
-> 最后更新：2027-01-01 · 开发版本 v0.119.4。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2027-01-01 · 开发版本 v0.119.5。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.119.5 缓存下载低速时复测 CDN，同一任务内支持换线续传，见[离线缓存](OFFLINE_CACHE.md)。执行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`，516 项单测通过。使用本地 HTTP 服务验证，尚未在真机上复测实际 CDN。
 
 v0.119.4 缓存列表不再等待下载与转码，批量升级采用单下载、单转换并行，见[离线缓存](OFFLINE_CACHE.md)。 执行 `./gradlew --offline --max-workers=3 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，513 项单测通过。API 36 模拟器通过 3 项 HiResCacheTest，覆盖下载阻塞时列表读取及临时文件保护、下一段下载和当前转码重叠。未在真机实测整批耗时。
 

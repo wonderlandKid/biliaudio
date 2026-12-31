@@ -115,17 +115,20 @@ internal class AudioLineProbe(client: OkHttpClient) {
         return lines
     }
 
+    suspend fun fastestBackup(lines: List<LineCandidate>, headers: Map<String, String>, file: AudioResume): LineScore? =
+        collect(lines.map { it.url }, headers, file).filter { it.complete }.maxByOrNull { it.bytesPerSecond }
+
     /**
      * 并发采样。首条完整样本返回后再等 [EARLY_STOP_GRACE_MS]（从收到样本的那一刻开始计时），然后取消其余采样，
      * 避免多 P 专辑每个分 P 都被最慢线路拖到超时。
      */
-    private suspend fun collect(targets: List<String>, headers: Map<String, String>): List<LineScore> =
+    private suspend fun collect(targets: List<String>, headers: Map<String, String>, file: AudioResume? = null): List<LineScore> =
         coroutineScope {
             // 用非空包装区分“采样失败”和“等待收尾超时”，否则 null 会被当成超时提前结束。
             val channel = Channel<ProbeResult>(Channel.UNLIMITED)
             val calls = ConcurrentHashMap.newKeySet<Call>()
             val jobs = targets.map { url ->
-                launch(Dispatchers.IO) { channel.send(ProbeResult(sampleSafely(url, headers, calls))) }
+                launch(Dispatchers.IO) { channel.send(ProbeResult(sampleSafely(url, headers, calls, file))) }
             }
             val scores = mutableListOf<LineScore>()
             try {
@@ -162,9 +165,10 @@ internal class AudioLineProbe(client: OkHttpClient) {
         url: String,
         headers: Map<String, String>,
         calls: MutableSet<Call>,
+        file: AudioResume?,
     ): LineScore? =
         try {
-            sample(url, headers, calls)
+            sample(url, headers, calls, file)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -176,11 +180,13 @@ internal class AudioLineProbe(client: OkHttpClient) {
         url: String,
         headers: Map<String, String>,
         calls: MutableSet<Call>,
+        file: AudioResume?,
     ): LineScore? = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
-            .header("Range", "bytes=0-${SAMPLE_BYTES - 1}")
             .apply { headers.forEach { (name, value) -> header(name, value) } }
+            .header("Accept-Encoding", "identity")
+            .header("Range", "bytes=0-${SAMPLE_BYTES - 1}")
             .build()
         val call = probeClient.newCall(request)
         calls += call
@@ -192,7 +198,7 @@ internal class AudioLineProbe(client: OkHttpClient) {
         var broken = false
         try {
             call.execute().use { response ->
-                if (!response.isSuccessful) {
+                if (!response.isSuccessful || file?.matches(response, 0, SAMPLE_BYTES - 1L) == false) {
                     broken = true
                     return@use
                 }
