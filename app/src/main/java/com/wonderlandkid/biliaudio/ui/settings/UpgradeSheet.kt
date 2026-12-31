@@ -111,12 +111,9 @@ private fun ColumnScope.UpgradeStatus(batch: UpgradeRun, upgrade: CacheUpgrade, 
     val inset = Modifier.padding(horizontal = Spacing.lg)
     Text("${batch.result ?: "正在处理"} · ${batch.done} / ${batch.total} P · 失败 ${batch.failed.size}", inset)
     if (batch.result == null) {
-        val progress = batch.progress
-        val total = progress?.total ?: 0
-        Text((if (progress?.converting == true) "转换中" else "正在下载") + " · " + batch.current?.album?.title.orEmpty(), inset)
-        if (progress != null && total > 0) LinearProgressIndicator(
-            progress = { (progress.completed.toFloat() / total).coerceIn(0f, 1f) }, modifier = inset.fillMaxWidth())
-        else LinearProgressIndicator(inset.fillMaxWidth())
+        if (batch.download == null && batch.conversion == null) LinearProgressIndicator(inset.fillMaxWidth())
+        batch.download?.let { StageProgress(it, if (it.waiting) "等待转换" else "下载") }
+        batch.conversion?.let { StageProgress(it, "转换") }
         Text("可锁屏或收起面板，取消后保留已完成的缓存。", inset, style = MaterialTheme.typography.bodySmall)
         Row(inset) {
             TextButton({ upgrade.cancel() }) { Text("取消任务") }
@@ -134,5 +131,21 @@ private fun ColumnScope.UpgradeStatus(batch: UpgradeRun, upgrade: CacheUpgrade, 
             Spacer(Modifier.weight(1f))
             Button({ close(); upgrade.reset() }) { Text("完成") }
         }
+    }
+}
+
+@Composable
+private fun StageProgress(stage: UpgradeStage, label: String) {
+    val fraction = stage.fraction
+    Column(Modifier.padding(horizontal = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+            Text(stage.page.album.title, Modifier.weight(1f).padding(horizontal = Spacing.sm),
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (!stage.waiting && stage.speed != null) Text("%.1f MB/s  ".format(stage.speed), style = MaterialTheme.typography.bodySmall)
+            if (fraction != null) Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+        }
+        if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
     }
 }

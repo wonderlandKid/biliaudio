@@ -71,7 +71,7 @@ fun CacheManagementScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val upgrade = com.wonderlandkid.biliaudio.ui.rememberAppContainer().cacheUpgrade
     val batchState = upgrade.run.collectAsStateWithLifecycle()
-    val batch by remember(batchState) { androidx.compose.runtime.derivedStateOf { batchState.value?.copy(progress = null) } }
+    val batch by remember(batchState) { androidx.compose.runtime.derivedStateOf { batchState.value?.copy(download = null, conversion = null) } }
     var showUpgrade by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(batch?.result) { if (batch?.result != null) viewModel.reload() }
     if (showUpgrade) UpgradeSheet(upgrade, batchState) { showUpgrade = false }
@@ -132,7 +132,7 @@ fun CacheManagementScreen(
                     CacheSummaryCard(
                         state = state,
                         onClearAll = { showClearConfirm = true },
-                        upgrading = batch?.current != null,
+                        upgrading = batch != null && batch?.result == null,
                     )
                 }
                 artists.forEach { (artist, albums) ->

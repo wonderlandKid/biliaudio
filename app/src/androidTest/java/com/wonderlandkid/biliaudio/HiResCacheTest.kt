@@ -22,6 +22,9 @@ import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -133,6 +136,7 @@ class HiResCacheTest {
         try {
             withTimeout(8_000L) {
                 stalled.await()
+                assertTrue(withTimeout(2_000L) { cache.listCached().isEmpty() })
                 assertTrue(File(directory, "audio_cache").listFiles().orEmpty().any { it.name.endsWith(".part") && it.length() > 0L })
                 job.cancelAndJoin()
                 assertNull(cache.getCached(album))
@@ -266,7 +270,26 @@ class HiResCacheTest {
             } catch (_: IllegalStateException) {
                 assertEquals(upgraded, cache.getCached(album))
             }
-            val converted = cache.cache(album, emptyList(), CacheQuality.LOSSLESS, expected = upgraded).single()
+            val next = album.copy(id = 2, cid = 1235)
+            status = 200
+            val aac = cache.cache(next, emptyList(), CacheQuality.AAC).single()
+            qualityId = StreamSelector.HI_RES_ID
+            val started = CompletableDeferred<Unit>()
+            val downloaded = CountDownLatch(1)
+            val first = async {
+                cache.cache(album, emptyList(), CacheQuality.LOSSLESS, expected = upgraded) {
+                    if (it.converting && started.complete(Unit)) {
+                        // 固定第一段在转码中，第二段必须能独立完成下载。
+                        assertTrue(downloaded.await(8, TimeUnit.SECONDS))
+                    }
+                }.single()
+            }
+            withTimeout(8000) { started.await() }
+            val second = cache.cache(next, emptyList(), CacheQuality.LOSSLESS, expected = aac) {
+                if (!it.converting && it.completed == sample.length()) downloaded.countDown()
+            }.single()
+            val converted = first.await()
+            assertEquals(converted.audioQualityId, second.audioQualityId)
             assertEquals(com.wonderlandkid.biliaudio.data.model.STANDARD_FLAC_ID, converted.audioQualityId)
             assertEquals(converted, cache.getCached(album))
             verifyPlayback(1000)

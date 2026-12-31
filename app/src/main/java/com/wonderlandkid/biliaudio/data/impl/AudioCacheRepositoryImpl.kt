@@ -21,8 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
@@ -44,8 +43,7 @@ class AudioCacheRepositoryImpl(
 
     private val dir = File(context.filesDir, "audio_cache").apply { mkdirs() }
 
-    /** 串行化缓存操作：同一专辑重复点击/并发调用不会重复下载同一个分 P。 */
-    private val cacheMutex = Mutex()
+    private val writers = CacheWriters()
     private val publicationLock = Any()
     private val lines = AudioLineProbe(client)
     private val downloader = AudioDownloader(client)
@@ -75,7 +73,11 @@ class AudioCacheRepositoryImpl(
     ): List<CachedAudio> = withContext(Dispatchers.IO) {
         val targets = AudioCacheLogic.targetPages(album.cid, album.page, tracks)
         if (targets.isEmpty()) throw IllegalStateException("专辑没有可缓存的分 P")
-        cacheMutex.withLock {
+        val batchKey = expected?.let {
+            require(targets.size == 1 && quality == CacheQuality.LOSSLESS)
+            AudioCacheLogic.keyOf(album.bvid, targets.single().cid)
+        }
+        writers.write(batchKey, { dir.usableSpace > 4_000_000_000L }) { beginConversion ->
             val result = mutableListOf<CachedAudio>()
             targets.forEachIndexed { index, page ->
                 val key = AudioCacheLogic.keyOf(album.bvid, page.cid)
@@ -104,7 +106,7 @@ class AudioCacheRepositoryImpl(
                         return@forEachIndexed
                     }
                     storePage(key, pageAlbum, source, existing != null, convert && id == StreamSelector.HI_RES_ID,
-                        progress, onProgress)
+                        progress, onProgress, beginConversion)
                 } catch (cancellation: CancellationException) {
                     // 取消后重新申请地址，避免重试时一直复用慢线路。
                     streamResolver.invalidate(album.id)
@@ -112,7 +114,7 @@ class AudioCacheRepositoryImpl(
                 } catch (throwable: Throwable) {
                     throw cacheFailure(index, targets.size, result.size, throwable)
                 }
-                cacheRevision.value += 1
+                cacheRevision.update { it + 1 }
                 result += cached
             }
             result
@@ -125,17 +127,16 @@ class AudioCacheRepositoryImpl(
     }
 
     override suspend fun listCached(): List<CachedAlbumAudio> = withContext(Dispatchers.IO) {
-        // 顺手清理旧版本遗留的歌词视频缓存文件。
-        cacheMutex.withLock {
+        // 只读已发布的元数据，不能让列表排在整段下载和转码之后。
+        val entries = scanEntries()
+        writers.cleanIfIdle {
             deleteLegacyVideoFiles()
-            // 进程被终止时可能来不及走下载的 finally。锁内只会清理无人使用的临时文件。
-            val entries = scanEntries()
             val abandoned = dir.listFiles().orEmpty().filter {
                 it.isFile && it.name.endsWith(".part") && !File(dir, it.name.substringBefore('.') + ".rollback").exists()
             }
             deleteFiles(abandoned)
-            AudioCacheLogic.groupByAlbum(entries)
         }
+        AudioCacheLogic.groupByAlbum(entries)
     }
 
     override suspend fun remove(album: Album) = removeKeys {
@@ -147,17 +148,17 @@ class AudioCacheRepositoryImpl(
     }
 
     private suspend fun removeKeys(keysOf: (List<CachedAudioMeta>) -> Set<String>) = withContext(Dispatchers.IO) {
-        cacheMutex.withLock {
+        writers.exclusive {
             deleteFiles(keysOf(scanEntries()).flatMap(::filesForKey))
-            cacheRevision.value += 1
+            cacheRevision.update { it + 1 }
         }
     }
 
     override suspend fun clearAll() = withContext(Dispatchers.IO) {
-        cacheMutex.withLock {
+        writers.exclusive {
             val files = dir.listFiles() ?: throw IOException("无法读取缓存目录")
             deleteFiles(files.asList())
-            cacheRevision.value += 1
+            cacheRevision.update { it + 1 }
         }
     }
 
@@ -167,6 +168,7 @@ class AudioCacheRepositoryImpl(
     private suspend fun storePage(
         key: String, album: Album, source: ResolvedStreams?, replace: Boolean, convert: Boolean,
         progress: CacheDownloadProgress, report: (CacheDownloadProgress) -> Unit,
+        beginConversion: suspend () -> Unit,
     ): CachedAudio {
         val target = File(dir, "$key.m4a")
         val temp = File(dir, "$key.part")
@@ -181,6 +183,7 @@ class AudioCacheRepositoryImpl(
                 }
             }
             if (convert) {
+                beginConversion()
                 Diag.log(TAG, "convert cid=${album.cid} local=${source == null}")
                 standardFlac(context, if (source == null) target else temp, converted) { time, duration ->
                     report(progress.copy(completed = time, total = duration, converting = true))

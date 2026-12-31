@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.119.3）
+# 项目现状与交接（v0.119.4）
 
-> 最后更新：2026-12-31 · 开发版本 v0.119.3。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2027-01-01 · 开发版本 v0.119.4。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.119.4 缓存列表不再等待下载与转码，批量升级采用单下载、单转换并行，见[离线缓存](OFFLINE_CACHE.md)。 执行 `./gradlew --offline --max-workers=3 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，513 项单测通过。API 36 模拟器通过 3 项 HiResCacheTest，覆盖下载阻塞时列表读取及临时文件保护、下一段下载和当前转码重叠。未在真机实测整批耗时。
 
 v0.119.3 在缓存管理中加入批量升级标准无损。处理范围与任务生命周期见[离线缓存](OFFLINE_CACHE.md)。 全量 511 项单测和 API 36 模拟器 3 项 HiResCacheTest 通过。用两张合成样本专辑走查全选、本机转换及重新扫描，均识别为已完成。未在真机批量下载。
 
