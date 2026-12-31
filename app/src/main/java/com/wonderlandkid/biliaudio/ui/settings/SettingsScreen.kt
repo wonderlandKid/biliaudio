@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 设置页（底部导航 Tab）：
- * 展示顺序：页头/账号 → 播放（音质、在线播放优先、响度管理、播放进度条）→
+ * 展示顺序：页头/账号 → 播放（音质与播放来源、响度管理、播放进度条）→
  * 桌面歌词（API 26+ 独立分区，开启后显示位置选项）→ 外观（深色模式）→
  * 存储（缓存管理、歌词管理）→ 备份与恢复（音乐库备份、歌单与听歌统计备份）→ 诊断与维护。
  *
@@ -73,6 +73,7 @@ fun SettingsScreen(
     onOpenDiagnostics: () -> Unit = {},
     onOpenCacheManagement: () -> Unit = {},
     onOpenLyricsManagement: () -> Unit,
+    onOpenAudioQuality: () -> Unit,
     onOpenLoudness: () -> Unit,
     modifier: Modifier = Modifier,
     /** 由 AppNavHost 持有的滚动位置：跨「设置 → 诊断/缓存」返回时保持原位。 */
@@ -190,8 +191,9 @@ fun SettingsScreen(
             )
             settingsPlaybackSection(
                 audioQuality = settings.audioQuality,
+                cache = settings.cacheQuality,
                 firstScreenEntrance = firstScreenEntrance,
-                onSelectAudioQuality = viewModel::setAudioQuality,
+                onOpenAudioQuality = onOpenAudioQuality,
                 onOpenLoudness = onOpenLoudness,
             )
             if (hasDesktopLyrics) {

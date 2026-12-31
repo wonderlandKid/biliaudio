@@ -145,7 +145,7 @@ class PlaybackEngine internal constructor(
                         audioCacheRepository.getCached(source.album)?.let { cached ->
                             ticket?.open(cached.audioQualityId, online = false)
                             source.opened = PlaybackAudioSource.LOCAL
-                            source.openedIsFlac = cached.audioQualityId == StreamSelector.HI_RES_ID
+                            source.openedIsFlac = cached.isHiRes || cached.audioQualityId == com.wonderlandkid.biliaudio.data.model.STANDARD_FLAC_ID
                             return dataSpec.withUri(Uri.fromFile(File(cached.filePath)))
                         }
                     }

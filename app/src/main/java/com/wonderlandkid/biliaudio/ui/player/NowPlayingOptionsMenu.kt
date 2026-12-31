@@ -1,6 +1,8 @@
 package com.wonderlandkid.biliaudio.ui.player
+
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.*
@@ -9,10 +11,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -22,16 +26,20 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import com.wonderlandkid.biliaudio.data.model.TrackWithAlbum
 import com.wonderlandkid.biliaudio.player.PlaybackAudioSource
+import com.wonderlandkid.biliaudio.player.QueueEntry
+import com.wonderlandkid.biliaudio.ui.HiResAvailability
 import com.wonderlandkid.biliaudio.ui.components.BiliActionMenuItem
 import com.wonderlandkid.biliaudio.ui.components.MusicActions
+import com.wonderlandkid.biliaudio.ui.probeHiRes
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
+import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun NowPlayingOptionsMenu(
     enabled: Boolean,
     audioSource: PlaybackAudioSource?,
-    isLocalAlbum: Boolean,
+    entry: QueueEntry?,
     onSwitchAudioSource: (PlaybackAudioSource) -> Unit,
 ) {
     val app = rememberAppContainer()
@@ -72,9 +80,19 @@ internal fun NowPlayingOptionsMenu(
                 onClick = { open = false; details = true },
             )
             BiliActionMenuItem("音量微调", Icons.Rounded.Tune) { open = false; trim = true }
-            if (isLocalAlbum) {
+            if (entry?.isLocalAlbum == true) {
                 BiliActionMenuItem("本地文件", Icons.Rounded.Folder, active = true) { open = false }
             } else {
+                if (entry != null) androidx.compose.runtime.key(entry.albumId, entry.track.sourceCid) {
+                    val availability by produceState(HiResAvailability.CHECKING) {
+                        val album = app.albumRepository.getAlbum(entry.albumId)
+                        val cid = entry.track.sourceCid
+                        value = if (album == null) HiResAvailability.UNKNOWN
+                            else app.streamResolver.probeHiRes(if (cid > 0) album.copy(cid = cid) else album)
+                    }
+                    Text(availability.label, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 for (source in PlaybackAudioSource.entries) {
                     val icon = when (source) {
                         PlaybackAudioSource.LOCAL -> Icons.Rounded.OfflinePin
@@ -93,7 +111,6 @@ internal fun NowPlayingOptionsMenu(
                 enabled = enabled,
                 onClick = {
                     open = false
-                    val entry = app.playbackController.state.value.currentEntry
                     scope.launch {
                         val album = entry?.let { app.albumRepository.getAlbum(it.albumId) }
                         if (album != null) actionSong = TrackWithAlbum(entry.track, album)

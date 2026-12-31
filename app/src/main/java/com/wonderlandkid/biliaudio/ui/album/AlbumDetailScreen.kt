@@ -89,6 +89,7 @@ fun AlbumDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = rememberMessageHost(state.message, viewModel::consumeMessage)
     var menuExpanded by remember { mutableStateOf(false) }
+    var showCache by remember { mutableStateOf(false) }
     var showRemoveCacheDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showEditInfo by rememberSaveable { mutableStateOf(false) }
@@ -158,14 +159,7 @@ fun AlbumDetailScreen(
                         state.album?.let { album -> exportLauncher.launch(buildExportFileName(album.title)) }
                     },
                     onImportLyrics = menuAction { onImportAlbumLyrics(albumId) },
-                    onToggleCache = menuAction {
-                        if (state.cacheTotalPages > 0 && state.cachedAudio.cachedPageCount >= state.cacheTotalPages) {
-                            showRemoveCacheDialog = true
-                        } else {
-                            viewModel.cacheAudio()
-                        }
-                    },
-                    onUpgradeCache = menuAction { viewModel.cacheAudio(upgradeToHiRes = true) },
+                    onToggleCache = menuAction { showCache = true },
                     onDelete = menuAction { showDeleteDialog = true },
                 ),
             )
@@ -201,10 +195,12 @@ fun AlbumDetailScreen(
         }
     }
 
+    if (showCache) AlbumCacheSheet(state, onStart = viewModel::cacheAudio,
+        onRemove = { showRemoveCacheDialog = true }, close = { showCache = false })
     if (showRemoveCacheDialog) {
         BiliDestructiveConfirmation(
             title = "删除专辑音频缓存？",
-            description = "会删除此专辑已缓存的所有分 P。需要换成 Hi-Res 时可使用「升级音频缓存至 Hi-Res」。",
+            description = "会删除此专辑已缓存的所有分 P。",
             confirmLabel = "删除缓存",
             onDismiss = { showRemoveCacheDialog = false },
             onConfirm = {
@@ -294,7 +290,6 @@ private class AlbumDetailMenuActions(
     val onExport: () -> Unit,
     val onImportLyrics: () -> Unit,
     val onToggleCache: () -> Unit,
-    val onUpgradeCache: () -> Unit,
     val onDelete: () -> Unit,
 )
 
@@ -308,7 +303,6 @@ private fun RowScope.AlbumDetailActions(
     actions: AlbumDetailMenuActions,
 ) {
     val isLocalAlbum = state.album?.isLocal == true
-    val showHiResUpgrade = state.cachedAudio.hasStandardAudio
     val menuEnabled = state.album != null && !state.isDeleting
     if (state.isRefreshing || state.isRestoringLocalAccess || state.isExporting || state.isRemovingCache) {
         CircularProgressIndicator(
@@ -375,25 +369,11 @@ private fun RowScope.AlbumDetailActions(
                 onClick = actions.onRefresh,
             )
             BiliActionMenuItem(
-                label = cacheActionLabel(
-                    isCaching = state.isCaching,
-                    isRemovingCache = state.isRemovingCache,
-                    cachedPages = state.cachedAudio.cachedPageCount,
-                    totalPages = state.cacheTotalPages,
-                    cachedQuality = state.cachedAudio.audioQualityLabel,
-                ),
+                label = "音频缓存",
                 icon = Icons.Rounded.FileDownload,
                 enabled = menuEnabled && !state.isCaching && !state.isRemovingCache,
                 onClick = actions.onToggleCache,
             )
-            if (showHiResUpgrade) {
-                BiliActionMenuItem(
-                    label = "升级音频缓存至 Hi-Res",
-                    icon = Icons.Rounded.FileDownload,
-                    enabled = menuEnabled && !state.isCaching && !state.isRemovingCache,
-                    onClick = actions.onUpgradeCache,
-                )
-            }
         }
         BiliActionMenuItem(
             label = "导入专辑歌词",
@@ -419,38 +399,6 @@ private fun RowScope.AlbumDetailActions(
         )
     }
 }
-
-/**
- * 缓存菜单文案：
- * - 未缓存：「缓存整张专辑音频（N 个分P）」
- * - 部分缓存：「补缓存音频（已缓存 x/y 分P）」
- * - 全部缓存：「删除专辑音频缓存（192K · x 个分P）」
- * 下载进度显示在专辑内容上方。
- */
-private fun cacheActionLabel(
-    isCaching: Boolean,
-    isRemovingCache: Boolean,
-    cachedPages: Int,
-    totalPages: Int,
-    cachedQuality: String?,
-): String = when {
-    isCaching -> "正在缓存…"
-    isRemovingCache -> "正在删除缓存…"
-    totalPages > 0 && cachedPages >= totalPages -> {
-        val detail = listOfNotNull(
-            cachedQuality?.takeIf { it.isNotBlank() },
-            "${cachedPages} 个分P",
-        ).joinToString(" · ")
-        "删除专辑音频缓存（$detail）"
-    }
-    cachedPages > 0 -> "补缓存音频（已缓存 $cachedPages/$totalPages 分P）"
-    totalPages > 0 -> "缓存整张专辑音频（$totalPages 个分P）"
-    else -> "缓存整张专辑音频"
-}
-
-// ---------------------------------------------------------------------------
-// 导出文件工具
-// ---------------------------------------------------------------------------
 
 /** SAF 默认文件名里专辑名部分的最大长度。 */
 private const val MAX_EXPORT_TITLE_LENGTH = 60

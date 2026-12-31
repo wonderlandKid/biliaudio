@@ -132,8 +132,8 @@ internal fun AlbumDetailContent(
 @Composable
 internal fun AlbumCacheProgress(state: AlbumDetailUiState, onCancel: () -> Unit) {
     val progress = state.cacheProgress
-    val fraction = progress?.totalBytes?.takeIf { it > 0L }?.let { total ->
-        (progress.downloadedBytes.toFloat() / total).coerceIn(0f, 1f)
+    val fraction = progress?.total?.takeIf { it > 0L }?.let { total ->
+        (progress.completed.toFloat() / total).coerceIn(0f, 1f)
     }
     val caption = when {
         state.isCancellingCache -> "正在清理未完成的文件"
@@ -155,7 +155,7 @@ internal fun AlbumCacheProgress(state: AlbumDetailUiState, onCancel: () -> Unit)
                 Text(
                     when {
                         state.isCancellingCache -> "正在取消…"
-                        state.cacheIsUpgrade -> "正在升级 Hi-Res 缓存"
+                        progress?.converting == true -> "正在转换为标准无损"
                         else -> "正在缓存音频"
                     },
                     style = MaterialTheme.typography.titleSmall,

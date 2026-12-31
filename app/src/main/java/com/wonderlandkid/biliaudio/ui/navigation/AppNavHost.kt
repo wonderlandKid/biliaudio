@@ -77,6 +77,7 @@ import com.wonderlandkid.biliaudio.ui.lyrics.LyricsManagementScreen
 import com.wonderlandkid.biliaudio.ui.playlist.PlaylistDetailScreen
 import com.wonderlandkid.biliaudio.ui.playlist.PlaylistsScreen
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
+import com.wonderlandkid.biliaudio.ui.settings.AudioQualityScreen
 import com.wonderlandkid.biliaudio.ui.settings.CacheManagementScreen
 import com.wonderlandkid.biliaudio.ui.settings.DiagnosticsScreen
 import com.wonderlandkid.biliaudio.ui.settings.LoudnessPage
@@ -357,6 +358,7 @@ private fun NavGraphBuilder.rootTabRoutes(
             onOpenBackupImport = { navController.navigate(Routes.IMPORT_ARCHIVE) },
             onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
             onOpenLyricsManagement = { navController.navigate(Routes.LYRICS_MANAGEMENT) },
+            onOpenAudioQuality = { navController.navigate(Routes.AUDIO_QUALITY) },
             onOpenCacheManagement = { navController.navigate(Routes.CACHE_MANAGEMENT) },
             onOpenLoudness = { navController.navigate(LoudnessPage.Home.route) },
             listState = scrollState.settingsListState,
@@ -448,6 +450,9 @@ private fun NavGraphBuilder.settingsDetailRoutes(navController: NavController) {
                 logs = { navController.navigate(Routes.DIAGNOSTICS) },
             )
         }
+    }
+    appPage(Routes.AUDIO_QUALITY) {
+        AudioQualityScreen(onBack = { navController.popBackStack() })
     }
     appPage(Routes.CACHE_MANAGEMENT) {
         CacheManagementScreen(onBack = { navController.popBackStack() })

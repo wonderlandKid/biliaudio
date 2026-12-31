@@ -1,7 +1,8 @@
 package com.wonderlandkid.biliaudio.data.repository
 
-import com.wonderlandkid.biliaudio.data.model.HI_RES_AUDIO_ID
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.CacheQuality
+import com.wonderlandkid.biliaudio.data.model.HI_RES_AUDIO_ID
 import com.wonderlandkid.biliaudio.data.model.Track
 
 /**
@@ -36,7 +37,7 @@ data class CachedAlbumAudio(
     val bytes: Long = 0L,
     val audioQualityLabel: String? = null,
     val updatedAtMs: Long = 0L,
-    val hasStandardAudio: Boolean = false,
+    val qualityIds: Set<Int> = emptySet(),
 ) {
     /** 已缓存分 P 数。 */
     val cachedPageCount: Int get() = cids.size
@@ -44,12 +45,13 @@ data class CachedAlbumAudio(
     val hasAny: Boolean get() = cids.isNotEmpty()
 }
 
-/** 当前处理的分 P 与该分 P 已下载的字节，不含其他分 P。 */
+/** 下载用字节，转换用音频微秒。 */
 data class CacheDownloadProgress(
     val pageIndex: Int,
     val pageCount: Int,
-    val downloadedBytes: Long = 0L,
-    val totalBytes: Long? = null,
+    val completed: Long = 0L,
+    val total: Long? = null,
+    val converting: Boolean = false,
 )
 
 interface AudioCacheRepository {
@@ -69,17 +71,17 @@ interface AudioCacheRepository {
 
     /**
      * 缓存整张专辑的音频：对 {track.sourceCid>0 ? sourceCid : album.cid} 去重后逐 P 解析并下载，
-     * 默认跳过已缓存分 P。升级模式仅保存得到 Hi-Res 的分 P，下载失败保留原文件。
+     * 跟随模式只补缺失分 P。指定音质时逐 P 替换，失败保留原文件。
      *
      * 下载使用解析流携带的请求头。取消后清除当前分 P 临时文件，并保留已完成的文件。
      *
-     * @param onProgress 当前分 P 的进度，响应未给长度时 totalBytes 为 null。
+     * @param onProgress 当前分 P 的进度，响应未给长度时 total 为 null。
      * @return 该专辑全部分 P 的缓存条目（含原本已存在的）
      */
     suspend fun cache(
         album: Album,
         tracks: List<Track>,
-        upgradeToHiRes: Boolean = false,
+        quality: CacheQuality = CacheQuality.FOLLOW,
         onProgress: (CacheDownloadProgress) -> Unit = {},
     ): List<CachedAudio>
 

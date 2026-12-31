@@ -51,8 +51,8 @@ class AudioCacheLogicTest {
     fun upgradeUsesQualityIdsEvenWhenDisplayLabelsAreStale() {
         val hiRes = meta(1).copy(audioQualityId = 30251)
         val standard = meta(2, quality = "Hi-Res 无损")
-        assertTrue(!AudioCacheLogic.groupByAlbum(listOf(hiRes)).single().hasStandardAudio)
-        assertTrue(AudioCacheLogic.groupByAlbum(listOf(hiRes, standard)).single().hasStandardAudio)
+        assertEquals(setOf(30251), AudioCacheLogic.groupByAlbum(listOf(hiRes)).single().qualityIds)
+        assertEquals(setOf(30251, 30280), AudioCacheLogic.groupByAlbum(listOf(hiRes, standard)).single().qualityIds)
     }
 
 

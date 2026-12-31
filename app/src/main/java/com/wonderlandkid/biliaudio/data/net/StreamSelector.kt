@@ -33,6 +33,10 @@ object StreamSelector {
         else -> "音质 $qualityId"
     }
 
+    /** 探测和下载必须按相同规则检查主地址和备选地址。 */
+    internal fun selectEnhanced(dash: Dash) =
+        selectAudio(listOfNotNull(dash.flac?.audio) + dash.audio, AudioQualityPreference.HI_RES)
+
     /** 按偏好选择音频流；返回 null 表示没有可用音频。 */
     fun selectAudio(
         audios: List<DashMedia>,

@@ -39,6 +39,11 @@
         </activity>
 
         <service
+            android:name=".ui.album.CacheService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".player.loudness.ManualScanService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />

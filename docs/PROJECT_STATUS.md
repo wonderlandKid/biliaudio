@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.118.9）
+# 项目现状与交接（v0.119.0）
 
-> 最后更新：2026-12-31 · 开发版本 v0.118.9。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-31 · 开发版本 v0.119.0。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.119.0 增加[标准无损缓存与 Hi-Res 探测](OFFLINE_CACHE.md)。全量 508 项单测通过，API 36 模拟器通过两项缓存仪器测试，覆盖取消、替换、回滚、离线转换及 Media3 跳转播放。模拟器验证了设置页面选择、专辑面板沿用选择和未登录时普通音轨的探测结果。真实大会员下载、长专辑锁屏运行及不同厂商的编解码器仍需真机验证。检查点见[计划](STANDARD_FLAC_PLAN.md)。
 
 v0.118.9 增加按输出类型记忆的音量微调，详见 [响度管理](LOUDNESS.md)。执行 `./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`，506 项单测通过。API 36 模拟器冷启动超时后重跑，面板与缓存播放引擎两项测试通过。Release 实测扬声器微调 −3 dB 后重启保留。模拟插拔未引起实际路由变化，有线、USB、蓝牙切换待真机验证。
 

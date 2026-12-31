@@ -16,6 +16,7 @@ import java.nio.ByteOrder
 
 /** 只接受本地文件与 SAF。独立解码当前分曲，绝不发起音频下载。 */
 internal interface DecodeObserver {
+    fun prepare(format: MediaFormat) {}
     fun reachedEnd(durationUs: Long?)
     suspend fun checkpoint()
     fun pcm(data: ByteBuffer, offset: Int, size: Int, timeUs: Long, format: Pcm)
@@ -36,6 +37,7 @@ internal suspend fun decodeWave(
         }
         extractor.selectTrack(index)
         val format = extractor.getTrackFormat(index)
+        observer?.prepare(format)
         val mime = requireNotNull(format.getString(MediaFormat.KEY_MIME))
         if (mime == "audio/flac") {
             val key = MediaFormat.KEY_MAX_INPUT_SIZE

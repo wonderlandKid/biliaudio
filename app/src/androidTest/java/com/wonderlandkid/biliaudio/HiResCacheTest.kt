@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio
 
 import android.content.Context
+import com.wonderlandkid.biliaudio.data.model.CacheQuality
 import android.content.ContextWrapper
 import android.net.Uri
 import androidx.media3.common.AudioAttributes
@@ -168,15 +169,16 @@ class HiResCacheTest {
                     .build()
             }.build()
             val cache = AudioCacheRepositoryImpl(isolated, resolver, client)
-            val original = cache.cache(album, emptyList()).single()
+            val original = cache.cache(album, emptyList(), CacheQuality.LOSSLESS).single()
+            assertEquals(30280, original.audioQualityId)
             assertTrue(File(original.filePath).readBytes().contentEquals(oldBytes))
 
-            assertEquals(original, cache.cache(album, emptyList(), upgradeToHiRes = true).single())
+            assertEquals(original, cache.cache(album, emptyList(), quality = CacheQuality.HI_RES).single())
 
             qualityId = StreamSelector.HI_RES_ID
             status = 503
             try {
-                cache.cache(album, emptyList(), upgradeToHiRes = true)
+                cache.cache(album, emptyList(), quality = CacheQuality.HI_RES)
                 fail("Expected the upgrade download to fail")
             } catch (_: IllegalStateException) {
                 assertEquals(original, cache.getCached(album))
@@ -184,13 +186,13 @@ class HiResCacheTest {
             }
 
             status = 200
-            val upgraded = cache.cache(album, emptyList(), upgradeToHiRes = true).single()
+            val upgraded = cache.cache(album, emptyList(), quality = CacheQuality.HI_RES).single()
             assertEquals(StreamSelector.HI_RES_ID, upgraded.audioQualityId)
             assertEquals(upgraded, cache.getCached(album))
             val stored = File(upgraded.filePath)
             assertTrue(stored.readBytes().contentEquals(sample.readBytes()))
 
-            withContext(Dispatchers.Main) {
+            suspend fun verifyPlayback(seekMs: Long) = withContext(Dispatchers.Main) {
                 val player = ExoPlayer.Builder(context).build()
                 try {
                     var audioAdvancing = false
@@ -205,9 +207,10 @@ class HiResCacheTest {
                     player.setAudioAttributes(AudioAttributes.DEFAULT, false)
                     player.setMediaItem(MediaItem.fromUri(Uri.fromFile(stored)))
                     player.prepare()
+                    player.seekTo(seekMs)
                     player.play()
                     withTimeout(15_000L) {
-                        while (!audioAdvancing || player.currentPosition < 100L) {
+                        while (!audioAdvancing || player.currentPosition < seekMs + 100L) {
                             player.playerError?.let { throw it }
                             delay(50)
                         }
@@ -217,6 +220,30 @@ class HiResCacheTest {
                     player.release()
                 }
             }
+            verifyPlayback(0)
+            status = 503
+            qualityId = 30280
+            try {
+                cache.cache(album, emptyList(), CacheQuality.LOSSLESS) {
+                    if (it.converting && it.completed > 0) throw kotlinx.coroutines.CancellationException()
+                }
+                fail("Expected cancelled conversion")
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                assertEquals(upgraded, cache.getCached(album))
+                assertTrue(stored.readBytes().contentEquals(sample.readBytes()))
+            }
+            val converted = cache.cache(album, emptyList(), CacheQuality.LOSSLESS).single()
+            assertEquals(com.wonderlandkid.biliaudio.data.model.STANDARD_FLAC_ID, converted.audioQualityId)
+            assertEquals(converted, cache.getCached(album))
+            verifyPlayback(1000)
+            val key = stored.nameWithoutExtension
+            val pending = File(stored.parentFile, "$key.properties.part")
+            pending.writeText("incomplete")
+            assertTrue(stored.renameTo(File(stored.parentFile, "$key.rollback")))
+            stored.writeBytes(oldBytes)
+            cache.listCached()
+            assertEquals(converted, cache.getCached(album))
+            assertTrue(!pending.exists())
         } finally {
             directory.deleteRecursively()
         }

@@ -2,7 +2,9 @@ package com.wonderlandkid.biliaudio.data.impl
 
 import android.content.Context
 import com.wonderlandkid.biliaudio.data.model.Album
+import com.wonderlandkid.biliaudio.data.model.CacheQuality
 import com.wonderlandkid.biliaudio.data.model.ResolvedStreams
+import com.wonderlandkid.biliaudio.data.model.STANDARD_FLAC_ID
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.net.StreamSelector
 import com.wonderlandkid.biliaudio.data.repository.AudioCacheRepository
@@ -11,15 +13,17 @@ import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
 import com.wonderlandkid.biliaudio.data.repository.CachedAudio
 import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
 import com.wonderlandkid.biliaudio.util.Diag
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.Properties
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 // 只在完整文件提交或删除后刷新视图，下载过程不触发重读。
@@ -28,7 +32,7 @@ internal val audioCacheChanges: kotlinx.coroutines.flow.StateFlow<Long> = cacheR
 
 /** 缓存完整分 P 的源音轨，供该分 P 的所有分曲离线播放。见 docs/OFFLINE_CACHE.md。 */
 class AudioCacheRepositoryImpl(
-    context: Context,
+    private val context: Context,
     private val streamResolver: MediaStreamResolver,
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -65,7 +69,7 @@ class AudioCacheRepositoryImpl(
     override suspend fun cache(
         album: Album,
         tracks: List<Track>,
-        upgradeToHiRes: Boolean,
+        quality: CacheQuality,
         onProgress: (CacheDownloadProgress) -> Unit,
     ): List<CachedAudio> = withContext(Dispatchers.IO) {
         val targets = AudioCacheLogic.targetPages(album.cid, album.page, tracks)
@@ -75,31 +79,29 @@ class AudioCacheRepositoryImpl(
             targets.forEachIndexed { index, page ->
                 val key = AudioCacheLogic.keyOf(album.bvid, page.cid)
                 val existing = readCached(key, fallbackPage = page.page)
-                if (existing != null && (!upgradeToHiRes || existing.audioQualityId == StreamSelector.HI_RES_ID)) {
+                if (existing != null && quality.accepts(existing.audioQualityId)) {
                     result += existing
-                    Diag.log(TAG, "skip exists album=${album.id} cid=${page.cid} page=${page.page}")
                     return@forEachIndexed
                 }
+                check(!File(dir, "$key.rollback").exists()) { "旧缓存尚未恢复" }
                 val progress = CacheDownloadProgress(index + 1, targets.size)
                 onProgress(progress)
                 val pageAlbum = album.copy(cid = page.cid, page = page.page)
-                val streams = try {
-                    if (upgradeToHiRes) streamResolver.resolveForHiResUpgrade(pageAlbum)
-                    else streamResolver.resolve(pageAlbum)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (throwable: Throwable) {
-                    throw cacheFailure(index, targets.size, result.size, throwable)
-                }
-                if (upgradeToHiRes && streams.audioQualityId != StreamSelector.HI_RES_ID) {
-                    existing?.let(result::add)
-                    Diag.log(TAG, "Hi-Res unavailable album=${album.id} cid=${page.cid}")
-                    return@forEachIndexed
-                }
                 val cached = try {
-                    download(key, pageAlbum, streams, replaceExisting = existing != null) { downloaded, total ->
-                        onProgress(progress.copy(downloadedBytes = downloaded, totalBytes = total))
+                    val convert = quality == CacheQuality.LOSSLESS
+                    val source = when {
+                        convert && existing?.isHiRes == true -> null
+                        convert || quality == CacheQuality.HI_RES -> streamResolver.resolveForHiResUpgrade(pageAlbum)
+                        else -> streamResolver.resolve(pageAlbum, forceStandardQuality = quality == CacheQuality.AAC)
                     }
+                    // 目标无损不可用时只给新分 P 缓存普通音轨，不用回退流替换已有缓存。
+                    val id = source?.audioQualityId ?: StreamSelector.HI_RES_ID
+                    if (existing != null && !quality.accepts(id) && !(convert && id == StreamSelector.HI_RES_ID)) {
+                        result += existing
+                        return@forEachIndexed
+                    }
+                    storePage(key, pageAlbum, source, existing != null, convert && id == StreamSelector.HI_RES_ID,
+                        progress, onProgress)
                 } catch (cancellation: CancellationException) {
                     // 取消后重新申请地址，避免重试时一直复用慢线路。
                     streamResolver.invalidate(album.id)
@@ -124,9 +126,12 @@ class AudioCacheRepositoryImpl(
         cacheMutex.withLock {
             deleteLegacyVideoFiles()
             // 进程被终止时可能来不及走下载的 finally。锁内只会清理无人使用的临时文件。
-            val abandoned = dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".part") }
+            val entries = scanEntries()
+            val abandoned = dir.listFiles().orEmpty().filter {
+                it.isFile && it.name.endsWith(".part") && !File(dir, it.name.substringBefore('.') + ".rollback").exists()
+            }
             deleteFiles(abandoned)
-            AudioCacheLogic.groupByAlbum(scanEntries())
+            AudioCacheLogic.groupByAlbum(entries)
         }
     }
 
@@ -155,45 +160,41 @@ class AudioCacheRepositoryImpl(
 
     // ------------------------------------------------------------------ 内部实现
 
-    /** 下载单个分 P 的音频文件并写元数据；失败清理 .part 后抛出。 */
-    private suspend fun download(
-        key: String,
-        album: Album,
-        streams: ResolvedStreams,
-        replaceExisting: Boolean,
-        onProgress: (Long, Long?) -> Unit,
+    /** source 为空时直接从当前 Hi-Res 缓存转换，提交前不改原文件。 */
+    private suspend fun storePage(
+        key: String, album: Album, source: ResolvedStreams?, replace: Boolean, convert: Boolean,
+        progress: CacheDownloadProgress, report: (CacheDownloadProgress) -> Unit,
     ): CachedAudio {
         val target = File(dir, "$key.m4a")
         val temp = File(dir, "$key.part")
-        val metadata = File(dir, "$key.properties")
-        val pendingMetadata = File(dir, "$key.properties.part")
+        val converted = File(dir, "$key.flac.part")
+        val pending = File(dir, "$key.properties.part")
         temp.delete()
         try {
-            // 主/备地址测速排序，首选最快；失败或持续低速时自动换下一条。
-            val candidates = lines.ranked(album, streams)
-            val result = downloader.download(album.id, album.cid, candidates, streams.headers, temp, onProgress)
-            val cachedAt = System.currentTimeMillis()
-            writeProperties(pendingMetadata, album, streams, cachedAt)
-            publishDownload(key, target, temp, metadata, pendingMetadata, replaceExisting)
-            Diag.log(
-                TAG,
-                "cached album=${album.id} bvid=${album.bvid} cid=${album.cid} page=${album.page} " +
-                    "host=${result.host} quality=${streams.audioQualityLabel} bytes=${target.length()}",
-            )
-            return CachedAudio(
-                albumId = album.id,
-                bvid = album.bvid,
-                cid = album.cid,
-                page = album.page,
-                filePath = target.absolutePath,
-                audioQualityId = streams.audioQualityId,
-                audioQualityLabel = streams.audioQualityLabel,
-                bytes = target.length(),
-                cachedAtMs = cachedAt,
-            )
+            if (source != null) {
+                val urls = lines.ranked(album, source)
+                downloader.download(album.id, album.cid, urls, source.headers, temp) { bytes, total ->
+                    report(progress.copy(completed = bytes, total = total))
+                }
+            }
+            if (convert) {
+                Diag.log(TAG, "convert cid=${album.cid} local=${source == null}")
+                standardFlac(context, if (source == null) target else temp, converted) { time, duration ->
+                    report(progress.copy(completed = time, total = duration, converting = true))
+                }
+            }
+            val id = if (convert) STANDARD_FLAC_ID else requireNotNull(source).audioQualityId
+            val label = if (convert) "标准无损 · FLAC 16bit" else requireNotNull(source).audioQualityLabel
+            val now = System.currentTimeMillis()
+            writeProperties(pending, album, id, label, now)
+            currentCoroutineContext().ensureActive()
+            publishDownload(key, target, if (convert) converted else temp, File(dir, "$key.properties"), pending, replace)
+            Diag.log(TAG, "cached album=${album.id} cid=${album.cid} quality=$label bytes=${target.length()}")
+            return CachedAudio(album.id, album.bvid, album.cid, album.page, target.absolutePath, id, label, target.length(), now)
         } finally {
             temp.delete()
-            pendingMetadata.delete()
+            converted.delete()
+            if (!File(dir, "$key.rollback").exists()) pending.delete()
         }
     }
 
@@ -206,7 +207,7 @@ class AudioCacheRepositoryImpl(
         replaceExisting: Boolean,
     ) = synchronized(publicationLock) {
         // 新文件下载完整后才暂存旧文件，元数据提交前可恢复。
-        val previous = File(dir, "$key.previous")
+        val previous = File(dir, "$key.rollback")
         if (replaceExisting && !target.renameTo(previous)) {
             throw IOException("无法暂存原音频缓存")
         }
@@ -230,7 +231,8 @@ class AudioCacheRepositoryImpl(
     private fun writeProperties(
         file: File,
         album: Album,
-        streams: ResolvedStreams,
+        qualityId: Int,
+        label: String,
         cachedAtMs: Long,
     ) {
         val props = Properties().apply {
@@ -238,8 +240,8 @@ class AudioCacheRepositoryImpl(
             setProperty("bvid", album.bvid)
             setProperty("cid", album.cid.toString())
             setProperty("page", album.page.toString())
-            setProperty("qualityId", streams.audioQualityId.toString())
-            setProperty("qualityLabel", streams.audioQualityLabel)
+            setProperty("qualityId", qualityId.toString())
+            setProperty("qualityLabel", label)
             setProperty("cachedAtMs", cachedAtMs.toString())
         }
         file.outputStream().use { props.store(it, "BiliAudio audio cache") }
@@ -266,6 +268,12 @@ class AudioCacheRepositoryImpl(
         if (!meta.isFile) return@synchronized null
         runCatching {
             val props = Properties().apply { meta.inputStream().use { load(it) } }
+            // 元数据改名是提交点。新事务可双向换音质，不能再按 Hi-Res 标志推断提交状态。
+            val backup = File(dir, "$key.rollback")
+            if (backup.exists()) {
+                if (File(dir, "$key.properties.part").exists()) restorePrevious(backup, audio)
+                else backup.delete()
+            }
             val previous = File(dir, "$key.previous")
             if (previous.exists()) {
                 // 升级以元数据发布为提交点。进程中断后，普通音质元数据仍指向旧音频。
@@ -315,7 +323,7 @@ class AudioCacheRepositoryImpl(
             }
 
     private fun filesForKey(key: String): List<File> = listOf(
-        "$key.m4a", "$key.properties", "$key.part", "$key.properties.part", "$key.previous",
+        "$key.m4a", "$key.properties", "$key.part", "$key.properties.part", "$key.previous", "$key.rollback", "$key.flac.part",
         "$key$VIDEO_SUFFIX.mp4", "$key$VIDEO_SUFFIX.part", "$key$VIDEO_SUFFIX.properties",
     ).map { File(dir, it) }
 

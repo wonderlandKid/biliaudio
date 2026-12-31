@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wonderlandkid.biliaudio.data.model.AppSettings
 import com.wonderlandkid.biliaudio.data.model.ArchiveZip
-import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.repository.AuthRepository
 import com.wonderlandkid.biliaudio.data.repository.AuthState
 import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
@@ -180,10 +179,6 @@ internal class SettingsViewModel(
     fun resetDesktopLyricsPosition() = launchOperation("reset desktopLyricsPosition", "恢复桌面歌词位置") {
         settingsRepository.setDesktopLyricsPosition(null, null)
         Diag.log("Settings", "desktop lyrics position reset")
-    }
-
-    fun setAudioQuality(preference: AudioQualityPreference) = launchOperation("save audioQuality", "保存音质设置") {
-        settingsRepository.setAudioQuality(preference)
     }
 
     /** @param dark null = 跟随系统，false = 浅色，true = 深色 */

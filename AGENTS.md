@@ -5,19 +5,19 @@
 
 ## 当前状态（先读这个）
 
-- **版本：v0.118.9**（[按输出类型记忆音量微调](docs/CHANGELOG.md)）
+- **版本：v0.119.0**（[标准无损缓存与 Hi-Res 探测](docs/CHANGELOG.md)）
 - 详细交接信息见 **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**
 - 设计决策记录见 **[docs/DECISIONS.md](docs/DECISIONS.md)**
 - 排障手册见 **[docs/DEBUGGING.md](docs/DEBUGGING.md)**
 - 版本变更见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**
-- 单元测试：**506 个**（v0.118.9；含 18 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
+- 单元测试：**508 个**（v0.119.0；含 18 个 UI 架构守卫 + 9 个归档/备份黄金样例测试；检查点单测由审查方执行）
 
 ## 快速开始
 
 ```bash
 export JAVA_HOME=/opt/android-studio/jbr        # 本机 JDK（Android Studio 自带 JBR 25）
 ./gradlew :app:assembleDebug                     # 构建 APK
-./gradlew :app:testDebugUnitTest                 # 单元测试（v0.118.9: 506 个，检查点单测由审查方执行）
+./gradlew :app:testDebugUnitTest                 # 单元测试（v0.119.0: 508 个，检查点单测由审查方执行）
 ./gradlew :app:assembleRelease                   # 性能/日常安装请用 release（R8）
 # 产物：app/build/outputs/apk/debug/app-debug.apk（开发调试，滚动会明显偏慢）
 #       app/build/outputs/apk/release/app-release.apk（R8 + debug 签名，可安装）
@@ -74,7 +74,7 @@ scripts/release.sh --dry-run      # 只打印命令
    听歌统计预览卡与详情页均支持左右滑动切换专辑时长/歌曲次数，预览选择持久化到
    `AppSettings.homeStatsMode`；保留按钮/Tab 点击、纵向滚动与原持久化行为；
    设置卡片首行用 `BiliGroupHeader` 统一图标/标题/副标题；缓存管理属于设备维护，放设置。
-   设置首页（v0.109.3）分区顺序：页头/账号 → 播放（音质、在线播放优先、响度管理、播放进度条）→
+   设置首页（v0.109.3）分区顺序：页头/账号 → 播放（音质与播放来源、响度管理、播放进度条、迷你条进度）→
    桌面歌词（API 26+ 独立分区，保留开启后的位置选项）→ 外观（深色模式）→ 存储（缓存管理、歌词管理）→
    备份与恢复（音乐库备份、歌单与听歌统计备份同区）→ 诊断与维护；每项保留/补齐稳定 key 与 contentType，
    页头/账号静止，仅首屏顶部播放区按 0..3 轻微错峰，其余直接显示且滚动返回不重播。歌单用 Room v4 的 playlists/playlist_entries
@@ -86,7 +86,7 @@ scripts/release.sh --dry-run      # 只打印命令
 5. **离线缓存（v0.27.0 只缓存音频、按分 P）**：`AudioCacheRepository` 按 `Track.sourceCid` 逐 P
    把整段 DASH 音频缓存到应用私有目录 `files/audio_cache`（同一 P 的分曲共享同一文件）；
    缓存**不进入 Room/归档/备份**；播放引擎优先读缓存（`bvid+cid` key），删除专辑一起清理；
-   多 P 专辑「缓存整张专辑音频」会缓存所有分 P，支持补缓存（已缓存 x/y 分P）；
+   多 P 专辑「音频缓存」可选跟随、AAC、标准无损和原始 Hi-Res，逐 P 处理，支持补缓存（已缓存 x/y 分P）；
    **歌词视频缓存及其视频播放功能已在 v0.27.0 整体移除**（旧 `_video` 文件自动清理）；
    设置 → 存储 → **缓存管理** 可查看总量、逐条删除、清空全部；
    详见 [docs/OFFLINE_CACHE.md](docs/OFFLINE_CACHE.md)。

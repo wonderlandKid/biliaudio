@@ -73,7 +73,7 @@ internal fun AudioQualityCard(
     selected: AudioQualityPreference,
     onSelect: (AudioQualityPreference) -> Unit,
 ) {
-    SettingsOptionsCard(Icons.Rounded.GraphicEq, "音质", "用于在线播放和缓存", summary = selected.label) {
+    SettingsOptionsCard(Icons.Rounded.GraphicEq, "在线播放") {
         AudioQualityPreference.entries.forEach { preference ->
             BiliOptionRow(
                 title = preference.label,

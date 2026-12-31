@@ -17,6 +17,7 @@ import com.wonderlandkid.biliaudio.data.repository.AlbumCoverRepository
 import com.wonderlandkid.biliaudio.data.repository.AlbumRepository
 import com.wonderlandkid.biliaudio.data.repository.AudioCacheRepository
 import com.wonderlandkid.biliaudio.data.repository.BiliRepository
+import com.wonderlandkid.biliaudio.data.model.CacheQuality
 import com.wonderlandkid.biliaudio.data.repository.CacheDownloadProgress
 import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
 import com.wonderlandkid.biliaudio.data.repository.LibraryArchiveRepository
@@ -66,7 +67,6 @@ data class AlbumDetailUiState(
     val isCaching: Boolean = false,
     val isCancellingCache: Boolean = false,
     val isRemovingCache: Boolean = false,
-    val cacheIsUpgrade: Boolean = false,
     val cacheProgress: CacheDownloadProgress? = null,
     val cacheRemainingSeconds: Long? = null,
     /** 删除成功后由页面收口返回上一页 */
@@ -91,7 +91,7 @@ class AlbumDetailViewModel(
     private val biliRepository: BiliRepository,
     private val playbackController: PlaybackController,
     private val libraryArchiveRepository: LibraryArchiveRepository,
-    /** 应用级 Context，仅用于读写用户通过 SAF 选择的文件 */
+    /** 应用级 Context，用于 SAF 文件访问和缓存前台服务。 */
     private val appContext: Context,
     private val albumCoverRepository: AlbumCoverRepository,
     private val audioCacheRepository: AudioCacheRepository,
@@ -180,34 +180,35 @@ class AlbumDetailViewModel(
         playbackController.playTrack(albumId, trackId)
     }
 
-    fun cacheAudio(upgradeToHiRes: Boolean = false) {
+    fun cacheAudio(quality: CacheQuality) {
         val state = _uiState.value
         val album = state.album ?: return
         if (state.isCaching || state.isRemovingCache || state.isDeleting) return
 
-        _uiState.update { it.copy(isCaching = true, cacheIsUpgrade = upgradeToHiRes) }
+        _uiState.update { it.copy(isCaching = true) }
         cacheJob = viewModelScope.launch {
             var message = "已取消缓存，已完成的分 P 已保留"
             var currentPage = 0
             var startedAt = 0L
             var lastUpdate = 0L
             try {
-                val cached = audioCacheRepository.cache(album, state.tracks, upgradeToHiRes) { progress ->
-                    val now = SystemClock.elapsedRealtime()
-                    if (progress.pageIndex != currentPage || progress.downloadedBytes == 0L) {
-                        currentPage = progress.pageIndex
-                        startedAt = now
-                    } else if (now - lastUpdate < 350L && progress.downloadedBytes != progress.totalBytes) {
-                        return@cache
+                val cached = CacheService.during(appContext) {
+                    audioCacheRepository.cache(album, state.tracks, quality) { progress ->
+                        val now = SystemClock.elapsedRealtime()
+                        if (progress.pageIndex != currentPage || progress.completed == 0L) {
+                            currentPage = progress.pageIndex
+                            startedAt = now
+                        } else if (now - lastUpdate < 350L && progress.completed != progress.total) {
+                            return@cache
+                        }
+                        lastUpdate = now
+                        val seconds = estimateRemainingSeconds(progress, now - startedAt)
+                        _uiState.update { it.copy(cacheProgress = progress, cacheRemainingSeconds = seconds) }
                     }
-                    lastUpdate = now
-                    val seconds = estimateRemainingSeconds(progress, now - startedAt)
-                    _uiState.update { it.copy(cacheProgress = progress, cacheRemainingSeconds = seconds) }
                 }
-                val hiResPages = cached.count { it.isHiRes }
+                val fallback = cached.count { !quality.accepts(it.audioQualityId) }
                 message = when {
-                    upgradeToHiRes && hiResPages == 0 -> "此 BV 未返回 Hi-Res 音轨，可能是视频或账号权限不支持。原缓存已保留"
-                    hiResPages > 0 -> "已缓存 ${cached.size}/${state.cacheTotalPages} 个分 P，其中 $hiResPages 个为 Hi-Res"
+                    fallback > 0 -> "有 $fallback 个分 P 未提供目标音质，已保留原缓存或使用普通音轨"
                     cached.size >= state.cacheTotalPages -> "已缓存整张专辑音频"
                     else -> "已缓存 ${cached.size}/${state.cacheTotalPages} 个分 P"
                 }
@@ -268,8 +269,8 @@ class AlbumDetailViewModel(
     }
 
     private fun estimateRemainingSeconds(progress: CacheDownloadProgress, elapsedMs: Long): Long? {
-        val total = progress.totalBytes ?: return null
-        val downloaded = progress.downloadedBytes
+        val total = progress.total ?: return null
+        val downloaded = progress.completed
         if (elapsedMs < 1_000L || downloaded <= 0L || downloaded >= total) return null
         return ((total - downloaded).toDouble() / downloaded * elapsedMs / 1_000).toLong().coerceAtLeast(1L)
     }

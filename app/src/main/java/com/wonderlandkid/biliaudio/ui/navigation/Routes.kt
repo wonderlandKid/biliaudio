@@ -15,6 +15,7 @@ object Routes {
     const val ALBUM_LYRICS = "album_lyrics/{albumId}"
     fun albumLyrics(albumId: Long) = "album_lyrics/$albumId"
 
+    const val AUDIO_QUALITY = "audio_quality"
     const val CACHE_MANAGEMENT = "cache_management"
     const val PLAYLISTS = "playlists"
     const val STATS = "stats"

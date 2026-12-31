@@ -334,7 +334,7 @@ private fun NowPlayingScene(
                 NowPlayingOptionsMenu(
                     enabled = expanded,
                     audioSource = state.audioSource,
-                    isLocalAlbum = entry?.isLocalAlbum == true,
+                    entry = entry,
                     onSwitchAudioSource = controller::switchAudioSource,
                 )
             }.single().measure(Constraints(maxWidth = width, maxHeight = height))

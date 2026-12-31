@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
+import com.wonderlandkid.biliaudio.data.model.CacheQuality
 import com.wonderlandkid.biliaudio.player.PlaybackSourcePreference
 import com.wonderlandkid.biliaudio.player.spectrum.MiniStyle
 import com.wonderlandkid.biliaudio.player.spectrum.SeekStyle
@@ -23,8 +24,9 @@ import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 
 internal fun LazyListScope.settingsPlaybackSection(
     audioQuality: AudioQualityPreference,
+    cache: CacheQuality,
     firstScreenEntrance: MutableSet<Int>,
-    onSelectAudioQuality: (AudioQualityPreference) -> Unit,
+    onOpenAudioQuality: () -> Unit,
     onOpenLoudness: () -> Unit,
 ) {
     item(key = "playback_title", contentType = "section_title") {
@@ -36,22 +38,17 @@ internal fun LazyListScope.settingsPlaybackSection(
         SettingsPadded(
             entranceOrder = rememberFirstScreenEntranceOrder(1, firstScreenEntrance),
         ) {
-            AudioQualityCard(
-                selected = audioQuality,
-                onSelect = onSelectAudioQuality,
+            SettingsNavigationCard(
+                icon = Icons.Rounded.Headphones,
+                title = "音质与播放来源",
+                subtitle = "在线 ${audioQuality.label} · 缓存 ${cache.label}",
+                onClick = onOpenAudioQuality,
             )
-        }
-    }
-    item(key = "playback_source", contentType = "playback_source") {
-        SettingsPadded(
-            entranceOrder = rememberFirstScreenEntranceOrder(2, firstScreenEntrance),
-        ) {
-            PlaybackSourceCard()
         }
     }
     item(key = "loudness", contentType = "loudness") {
         SettingsPadded(
-            entranceOrder = rememberFirstScreenEntranceOrder(3, firstScreenEntrance),
+            entranceOrder = rememberFirstScreenEntranceOrder(2, firstScreenEntrance),
         ) {
             SettingsNavigationCard(
                 icon = Icons.Rounded.GraphicEq,

@@ -17,6 +17,7 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
+import com.wonderlandkid.biliaudio.data.model.CacheQuality
 import com.wonderlandkid.biliaudio.data.model.BiliPage
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
@@ -426,6 +427,9 @@ class LibraryArchiveRepositoryTest {
     private class FakeSettingsRepository : SettingsRepository {
         private val _settings = MutableStateFlow(AppSettings(diagnosticLogsEnabled = true))
         override val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+        override suspend fun setCacheQuality(quality: CacheQuality) {
+            _settings.value = _settings.value.copy(cacheQuality = quality)
+        }
         override suspend fun setAudioQuality(preference: AudioQualityPreference) {
             _settings.value = _settings.value.copy(audioQuality = preference)
         }

@@ -52,6 +52,15 @@ class MediaStreamResolverImpl(
         return resolveWithPreference(album, forceRefresh, configured, forceStandardQuality)
     }
 
+    // 探测不覆盖播放器的选流缓存，增强请求失败也不重试普通音轨。
+    override suspend fun hasHiRes(album: Album): Boolean {
+        val dash = biliApi.playurl(album.bvid, album.cid, forceRefresh = false, includeHiRes = true).dash
+            ?: throw BiliApiException("未返回 DASH 音轨")
+        val choice = StreamSelector.selectEnhanced(dash)
+            ?: throw BiliApiException("未返回音频地址")
+        return choice.qualityId == StreamSelector.HI_RES_ID
+    }
+
     override suspend fun resolveForHiResUpgrade(album: Album): ResolvedStreams {
         if (!supportsFlac) throw BiliApiException("此设备无法解码 Hi-Res FLAC 音轨")
         return resolveWithPreference(album, forceRefresh = true, configured = AudioQualityPreference.HI_RES)
@@ -133,7 +142,7 @@ class MediaStreamResolverImpl(
                         "codecs=${flac?.codecs?.ifBlank { "?" } ?: "?"} " +
                         "mime=${flac?.mimeType ?: "?"}",
                 )
-                val selected = StreamSelector.selectAudio(listOfNotNull(flac) + dash.audio, preference)
+                val selected = StreamSelector.selectEnhanced(dash)
                 if (selected != null) return selected
                 Diag.log(TAG, "hiRes no FLAC selected; fallback standard DASH")
             }

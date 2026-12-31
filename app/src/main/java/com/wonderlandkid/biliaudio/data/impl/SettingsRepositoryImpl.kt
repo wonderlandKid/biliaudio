@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.wonderlandkid.biliaudio.data.model.AppSettings
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
+import com.wonderlandkid.biliaudio.data.model.CacheQuality
 import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
 import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,11 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
 
     private val _settings = MutableStateFlow(loadSettings())
     override val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    override suspend fun setCacheQuality(quality: CacheQuality) {
+        prefs.edit().putString(KEY_CACHE_QUALITY, quality.name).apply()
+        _settings.update { it.copy(cacheQuality = quality) }
+    }
 
     override suspend fun setAudioQuality(preference: AudioQualityPreference) {
         prefs.edit().putString(KEY_AUDIO_QUALITY, preference.name).apply()
@@ -92,6 +98,8 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
         val desktopLyricsEnabled = prefs.getBoolean(KEY_DESKTOP_LYRICS, false)
         return AppSettings(
             audioQuality = quality,
+            cacheQuality = CacheQuality.entries.find { it.name == prefs.getString(KEY_CACHE_QUALITY, null) }
+                ?: CacheQuality.FOLLOW,
             darkTheme = dark,
             diagnosticLogsEnabled = diagnosticLogs,
             homeStatsMode = homeStatsMode,
@@ -104,6 +112,7 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
 
     private companion object {
         const val PREFS_NAME = "biliaudio_settings"
+        const val KEY_CACHE_QUALITY = "cache_quality"
         const val KEY_AUDIO_QUALITY = "audio_quality"
         const val KEY_DARK_THEME = "dark_theme"
         const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"

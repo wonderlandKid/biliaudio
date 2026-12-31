@@ -36,6 +36,17 @@ class StreamSelectorTest {
     }
 
     @Test
+    fun `探测与下载只认有可用地址的 HiRes 音轨`() {
+        val aac = listOf(audio(30280))
+        val missing = DashFlac(audio(30251, url = " "))
+        val backup = DashFlac(audio(30251, url = null, backup = "https://x/flac"))
+        assertEquals(30251, StreamSelector.selectEnhanced(Dash(audio = aac, flac = backup))?.qualityId)
+        assertEquals(30251, StreamSelector.selectEnhanced(Dash(audio = aac + audio(30251)))?.qualityId)
+        assertEquals(30280, StreamSelector.selectEnhanced(Dash(audio = aac, flac = missing))?.qualityId)
+        assertNull(StreamSelector.selectEnhanced(Dash(flac = missing)))
+    }
+
+    @Test
     fun `指定音质精确匹配`() {
         val audios = listOf(audio(30216), audio(30280), audio(30232))
         assertEquals(30280, StreamSelector.selectAudio(audios, AudioQualityPreference.HIGH)?.qualityId)

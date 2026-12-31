@@ -1,6 +1,5 @@
 package com.wonderlandkid.biliaudio.data.impl
 
-import com.wonderlandkid.biliaudio.data.model.HI_RES_AUDIO_ID
 import com.wonderlandkid.biliaudio.data.model.Track
 import com.wonderlandkid.biliaudio.data.repository.CachedAlbumAudio
 
@@ -131,6 +130,6 @@ internal object AudioCacheLogic {
         bytes = entries.sumOf { it.bytes },
         audioQualityLabel = qualityLabel(entries),
         updatedAtMs = entries.maxOfOrNull { it.cachedAtMs } ?: 0L,
-        hasStandardAudio = entries.any { it.audioQualityId != HI_RES_AUDIO_ID },
+        qualityIds = entries.mapTo(mutableSetOf()) { it.audioQualityId },
     )
 }

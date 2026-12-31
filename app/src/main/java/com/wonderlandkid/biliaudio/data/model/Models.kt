@@ -253,6 +253,7 @@ data class AppSettings(
     /** 桌面歌词位置（相对可用范围的 0..1；null = 默认底部居中） */
     val desktopLyricsXFraction: Float? = null,
     val desktopLyricsYFraction: Float? = null,
+    val cacheQuality: CacheQuality = CacheQuality.FOLLOW,
 )
 
 /** 用户自建歌单（歌曲通过稳定 trackUid 关联）。 */
@@ -288,3 +289,17 @@ data class TrackPlayStat(
 )
 
 const val HI_RES_AUDIO_ID = 30251
+
+/** 仅用于本地缓存身份，不作为 B 站请求参数。 */
+const val STANDARD_FLAC_ID = -16
+
+enum class CacheQuality(val label: String) {
+    FOLLOW("跟随在线播放"), AAC("标准音质"), LOSSLESS("标准无损"), HI_RES("原始 Hi-Res");
+
+    fun accepts(id: Int) = when (this) {
+        FOLLOW -> true
+        AAC -> id == 30280 || id == 30232 || id == 30216
+        LOSSLESS -> id == STANDARD_FLAC_ID
+        HI_RES -> id == HI_RES_AUDIO_ID
+    }
+}

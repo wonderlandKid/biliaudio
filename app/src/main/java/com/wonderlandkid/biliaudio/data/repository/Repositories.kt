@@ -5,6 +5,7 @@ import com.wonderlandkid.biliaudio.data.model.AlbumImportRequest
 import com.wonderlandkid.biliaudio.data.model.AlbumWithTracks
 import com.wonderlandkid.biliaudio.data.model.AppSettings
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
+import com.wonderlandkid.biliaudio.data.model.CacheQuality
 import com.wonderlandkid.biliaudio.data.model.SegmentSpec
 import com.wonderlandkid.biliaudio.data.model.BiliVideoInfo
 import com.wonderlandkid.biliaudio.data.model.BiliVideoSearchItem
@@ -138,6 +139,7 @@ interface AuthRepository {
 
 interface SettingsRepository {
     val settings: StateFlow<AppSettings>
+    suspend fun setCacheQuality(quality: CacheQuality)
     suspend fun setAudioQuality(preference: AudioQualityPreference)
     suspend fun setDarkTheme(dark: Boolean?)
 
@@ -172,6 +174,7 @@ interface MediaStreamResolver {
         forceStandardQuality: Boolean = false,
     ): ResolvedStreams
 
+    suspend fun hasHiRes(album: Album): Boolean = resolveForHiResUpgrade(album).audioQualityId == com.wonderlandkid.biliaudio.data.model.HI_RES_AUDIO_ID
     suspend fun resolveForHiResUpgrade(album: Album): ResolvedStreams = resolve(album, forceRefresh = true)
     fun invalidate(albumId: Long)
 }

@@ -33,6 +33,7 @@ private fun String.sourceLabel(): String {
     }
     val quality = substringAfter('/', "")
     return type + when (quality) {
+        com.wonderlandkid.biliaudio.data.model.STANDARD_FLAC_ID.toString() -> " · 标准无损"
         "30251" -> " · Hi-Res"
         "" -> ""
         else -> " · 音轨 $quality"
