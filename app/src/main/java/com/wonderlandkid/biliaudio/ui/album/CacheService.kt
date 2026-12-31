@@ -14,7 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 
-/** 任务仍由专辑页管理，锁屏期间用一个前台服务覆盖所有排队的缓存操作。 */
+/** 锁屏期间用一个前台服务覆盖所有排队的缓存操作。 */
 internal class CacheService : Service() {
     private var lock: PowerManager.WakeLock? = null
 
@@ -35,7 +35,7 @@ internal class CacheService : Service() {
             startForeground(4103, NotificationCompat.Builder(this, channel)
                 .setSmallIcon(R.drawable.ic_stat_biliaudio)
                 .setContentTitle("正在缓存专辑音频")
-                .setContentText("可锁屏，返回专辑页查看进度或取消")
+                .setContentText("可锁屏，返回发起页面查看进度或取消")
                 .setContentIntent(open).setOngoing(true).setProgress(0, 0, true).build())
             lock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiliAudio:Cache")

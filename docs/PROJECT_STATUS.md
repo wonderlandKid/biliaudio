@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.119.2）
+# 项目现状与交接（v0.119.3）
 
-> 最后更新：2026-12-31 · 开发版本 v0.119.2。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-31 · 开发版本 v0.119.3。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.119.3 在缓存管理中加入批量升级标准无损。处理范围与任务生命周期见[离线缓存](OFFLINE_CACHE.md)。 全量 511 项单测和 API 36 模拟器 3 项 HiResCacheTest 通过。用两张合成样本专辑走查全选、本机转换及重新扫描，均识别为已完成。未在真机批量下载。
 
 v0.119.2 改进本地音轨解析及缓存容量显示，见[离线缓存](OFFLINE_CACHE.md)。执行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`，510 项单测通过。API 36 模拟器通过 3 项 HiResCacheTest，含 MP4 外层采样率为 0 时恢复 FLAC 96 kHz 并转换成完整 3 秒的 48 kHz 文件。实际出错的专辑未在新版真机复测。
 

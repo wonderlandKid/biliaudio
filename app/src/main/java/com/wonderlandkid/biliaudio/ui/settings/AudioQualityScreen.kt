@@ -63,10 +63,12 @@ internal fun CacheQualityOptions(
     }
 }
 
+internal val standardFlacKbps = 650..1250
+
 internal fun cacheEstimate(quality: CacheQuality, durationMs: Long, offers: List<AudioOffer>): String {
     val range = when (quality) {
         CacheQuality.AAC -> 128..256
-        CacheQuality.LOSSLESS -> 650..1250
+        CacheQuality.LOSSLESS -> standardFlacKbps
         CacheQuality.HI_RES -> 1400..4600
         CacheQuality.FOLLOW -> return ""
     }

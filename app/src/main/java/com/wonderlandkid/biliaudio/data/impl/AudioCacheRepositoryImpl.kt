@@ -70,6 +70,7 @@ class AudioCacheRepositoryImpl(
         album: Album,
         tracks: List<Track>,
         quality: CacheQuality,
+        expected: CachedAudio?,
         onProgress: (CacheDownloadProgress) -> Unit,
     ): List<CachedAudio> = withContext(Dispatchers.IO) {
         val targets = AudioCacheLogic.targetPages(album.cid, album.page, tracks)
@@ -79,6 +80,8 @@ class AudioCacheRepositoryImpl(
             targets.forEachIndexed { index, page ->
                 val key = AudioCacheLogic.keyOf(album.bvid, page.cid)
                 val existing = readCached(key, fallbackPage = page.page)
+                // 批量预览后缓存可能已删除或换档，锁内核对，避免重新下载或覆盖。
+                check(expected == null || existing == expected) { "原缓存已变更，请重新扫描" }
                 if (existing != null && quality.accepts(existing.audioQualityId)) {
                     result += existing
                     return@forEachIndexed

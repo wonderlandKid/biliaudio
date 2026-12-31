@@ -75,6 +75,7 @@ interface AudioCacheRepository {
      *
      * 下载使用解析流携带的请求头。取消后清除当前分 P 临时文件，并保留已完成的文件。
      *
+     * @param expected 批量操作的单 P 快照，提交任务前若缓存已变更则跳过并报告失败。
      * @param onProgress 当前分 P 的进度，响应未给长度时 total 为 null。
      * @return 该专辑全部分 P 的缓存条目（含原本已存在的）
      */
@@ -82,6 +83,7 @@ interface AudioCacheRepository {
         album: Album,
         tracks: List<Track>,
         quality: CacheQuality = CacheQuality.FOLLOW,
+        expected: CachedAudio? = null,
         onProgress: (CacheDownloadProgress) -> Unit = {},
     ): List<CachedAudio>
 

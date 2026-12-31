@@ -96,6 +96,9 @@ class AppContainer(context: Context) {
     )
 
     val albumRepository: AlbumRepository = albumRepositoryImpl
+    internal val cacheUpgrade = com.wonderlandkid.biliaudio.ui.settings.CacheUpgrade(
+        appContext, appScope, audioCacheRepository, albumRepository, streamResolver,
+    )
 
     /** 用户自建歌单。 */
     internal val seekVisualization by lazy {

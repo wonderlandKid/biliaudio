@@ -1,0 +1,138 @@
+package com.wonderlandkid.biliaudio.ui.settings
+
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.wonderlandkid.biliaudio.ui.components.*
+import com.wonderlandkid.biliaudio.ui.theme.Spacing
+import kotlinx.coroutines.CancellationException
+import kotlin.math.abs
+
+@Composable
+internal fun UpgradeSheet(upgrade: CacheUpgrade, batchState: State<UpgradeRun?>, close: () -> Unit) {
+    BiliBottomSheet(close) {
+        Column(Modifier.fillMaxWidth().padding(vertical = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Text("批量升级标准无损", Modifier.padding(horizontal = Spacing.lg), style = MaterialTheme.typography.titleLarge)
+            val batch = batchState.value
+            if (batch == null) UpgradePicker(upgrade)
+            else UpgradeStatus(batch, upgrade, close)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.UpgradePicker(upgrade: CacheUpgrade) {
+    var plan by remember { mutableStateOf<UpgradePlan?>(null) }
+    var status by remember { mutableStateOf("正在读取缓存…") }
+    var attempt by remember { mutableIntStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(attempt) {
+        failed = false
+        try {
+            plan = upgrade.scan { i, total -> status = "正在检查 Hi-Res 音轨 · $i / $total" }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            status = "读取缓存失败"
+            failed = true
+        }
+    }
+    val inset = Modifier.padding(horizontal = Spacing.lg)
+    val ready = plan
+    if (ready == null) {
+        Text(status, inset)
+        if (!failed) LinearProgressIndicator(inset.fillMaxWidth())
+        else TextButton({ attempt++ }, inset) { Text("重试") }
+        return
+    }
+    val groups = remember(ready) { ready.pages.groupBy { it.album.id } }
+    var selected by remember(ready) { mutableStateOf(groups.filterValues { pages -> pages.none { it.original.isHiRes } }.keys) }
+    val chosen = ready.pages.filter { it.album.id in selected }
+    Text("已是标准无损 ${ready.standard} · 不支持 ${ready.unavailable} · 未确认 ${ready.unknown}（按分 P）",
+        inset, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(inset.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (groups.isEmpty()) "暂无可升级的缓存" else "可处理 ${groups.size} 张", Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium)
+        TextButton({ plan = null; attempt++ }) { Text("重新扫描") }
+        if (groups.isNotEmpty()) TextButton({ selected = if (selected.size == groups.size) emptySet() else groups.keys }) {
+            Text(if (selected.size == groups.size) "取消全选" else "全选")
+        }
+    }
+    if (groups.isEmpty()) return
+    LazyColumn(Modifier.weight(1f, fill = false)) {
+        items(groups.keys.toList(), key = { it }, contentType = { "upgrade" }) { id ->
+            val pages = groups.getValue(id)
+            val album = pages.first().album
+            val local = pages.count { it.original.isHiRes }
+            val mode = when (local) {
+                0 -> "下载后转换"
+                pages.size -> "本机转换 Hi-Res"
+                else -> "下载 + 本机转换"
+            }
+            BiliGroupItem(album.title, subtitle = "$mode · ${pages.size} P · ${album.artist}",
+                leading = { CoverImage(album.coverLocalPath ?: album.coverUrl, Modifier.size(48.dp)) },
+                trailing = { Checkbox(id in selected, onCheckedChange = null) },
+                onClick = { selected = if (id in selected) selected - id else selected + id })
+        }
+    }
+    Surface(inset.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Text(if (chosen.isEmpty()) "请选择要处理的专辑" else estimateUpgrade(chosen), style = MaterialTheme.typography.titleSmall)
+            Text(if (chosen.any { it.original.isHiRes }) "原始 Hi-Res 将替换为 16 位 FLAC，最高 48 kHz。"
+                else "只处理已缓存且有无损源的分 P。转换期间需要额外空间。", style = MaterialTheme.typography.bodySmall)
+            Button({ upgrade.start(chosen) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty()) {
+                Text("开始处理 · ${selected.size} 张")
+            }
+        }
+    }
+}
+
+@Composable
+private fun estimateUpgrade(pages: List<UpgradePage>): String {
+    val context = LocalContext.current
+    fun size(bytes: Long) = Formatter.formatShortFileSize(context, abs(bytes))
+    val traffic = if (pages.any { it.download == null }) "下载量待定" else "下载约 " + size(pages.sumOf { it.download ?: 0 })
+    fun delta(rate: Int): String {
+        val bytes = pages.sumOf { it.album.durationMs * rate / 8 - it.original.bytes }
+        return (if (bytes < 0) "−" else "+") + size(bytes)
+    }
+    return "$traffic · 空间变化约 ${delta(standardFlacKbps.first)} 至 ${delta(standardFlacKbps.last)}"
+}
+
+@Composable
+private fun ColumnScope.UpgradeStatus(batch: UpgradeRun, upgrade: CacheUpgrade, close: () -> Unit) {
+    val inset = Modifier.padding(horizontal = Spacing.lg)
+    Text("${batch.result ?: "正在处理"} · ${batch.done} / ${batch.total} P · 失败 ${batch.failed.size}", inset)
+    if (batch.result == null) {
+        val progress = batch.progress
+        val total = progress?.total ?: 0
+        Text((if (progress?.converting == true) "转换中" else "正在下载") + " · " + batch.current?.album?.title.orEmpty(), inset)
+        if (progress != null && total > 0) LinearProgressIndicator(
+            progress = { (progress.completed.toFloat() / total).coerceIn(0f, 1f) }, modifier = inset.fillMaxWidth())
+        else LinearProgressIndicator(inset.fillMaxWidth())
+        Text("可锁屏或收起面板，取消后保留已完成的缓存。", inset, style = MaterialTheme.typography.bodySmall)
+        Row(inset) {
+            TextButton({ upgrade.cancel() }) { Text("取消任务") }
+            Spacer(Modifier.weight(1f))
+            Button(close) { Text("后台继续") }
+        }
+    } else {
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+            items(batch.failed, key = { it.original.filePath }, contentType = { "failed" }) {
+                BiliGroupItem(it.album.title, subtitle = "P${it.album.page} · 未替换")
+            }
+        }
+        Row(inset) {
+            if (batch.failed.isNotEmpty()) TextButton({ upgrade.start(batch.failed) }) { Text("重试失败项") }
+            Spacer(Modifier.weight(1f))
+            Button({ close(); upgrade.reset() }) { Text("完成") }
+        }
+    }
+}

@@ -22,6 +22,7 @@ import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -68,6 +69,12 @@ fun CacheManagementScreen(
         )
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val upgrade = com.wonderlandkid.biliaudio.ui.rememberAppContainer().cacheUpgrade
+    val batchState = upgrade.run.collectAsStateWithLifecycle()
+    val batch by remember(batchState) { androidx.compose.runtime.derivedStateOf { batchState.value?.copy(progress = null) } }
+    var showUpgrade by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(batch?.result) { if (batch?.result != null) viewModel.reload() }
+    if (showUpgrade) UpgradeSheet(upgrade, batchState) { showUpgrade = false }
     val snackbarHostState = rememberMessageHost(state.message, viewModel::consumeMessage)
     var expandedArtists by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val artists = remember(state.cached, state.local) {
@@ -83,6 +90,17 @@ fun CacheManagementScreen(
     BiliDetailScaffold(
         onBack = onBack,
         title = "缓存管理",
+        actions = {
+            if (state.cached.isNotEmpty() || batch != null) {
+                TextButton(onClick = { showUpgrade = true }, enabled = !state.isClearing) {
+                    Text(when {
+                        batch == null -> "批量升级"
+                        batch?.result != null -> "升级结果"
+                        else -> "升级中 ${batch?.done}/${batch?.total}"
+                    })
+                }
+            }
+        },
         modifier = modifier,
         snackbarHostState = snackbarHostState,
     ) { innerPadding ->
@@ -114,6 +132,7 @@ fun CacheManagementScreen(
                     CacheSummaryCard(
                         state = state,
                         onClearAll = { showClearConfirm = true },
+                        upgrading = batch?.current != null,
                     )
                 }
                 artists.forEach { (artist, albums) ->
@@ -189,7 +208,7 @@ fun CacheManagementScreen(
 }
 
 @Composable
-private fun CacheSummaryCard(state: CacheManagementUiState, onClearAll: () -> Unit) {
+private fun CacheSummaryCard(state: CacheManagementUiState, onClearAll: () -> Unit, upgrading: Boolean) {
     val context = LocalContext.current
     val cached = state.cached.sumOf { it.bytes }
     val local = state.local.orEmpty().sumOf { it.bytes }
@@ -212,7 +231,7 @@ private fun CacheSummaryCard(state: CacheManagementUiState, onClearAll: () -> Un
             },
             trailing = {
                 if (state.cached.isNotEmpty()) {
-                    TextButton(onClick = onClearAll, enabled = !state.isClearing) {
+                    TextButton(onClick = onClearAll, enabled = !state.isClearing && !upgrading) {
                         Text(if (state.isClearing) "正在清空…" else "清空缓存")
                     }
                 }

@@ -260,7 +260,13 @@ class HiResCacheTest {
                 assertEquals(upgraded, cache.getCached(album))
                 assertTrue(stored.readBytes().contentEquals(sample.readBytes()))
             }
-            val converted = cache.cache(album, emptyList(), CacheQuality.LOSSLESS).single()
+            try {
+                cache.cache(album, emptyList(), CacheQuality.LOSSLESS, expected = original)
+                fail("Stale batch must not replace newer Hi-Res")
+            } catch (_: IllegalStateException) {
+                assertEquals(upgraded, cache.getCached(album))
+            }
+            val converted = cache.cache(album, emptyList(), CacheQuality.LOSSLESS, expected = upgraded).single()
             assertEquals(com.wonderlandkid.biliaudio.data.model.STANDARD_FLAC_ID, converted.audioQualityId)
             assertEquals(converted, cache.getCached(album))
             verifyPlayback(1000)
