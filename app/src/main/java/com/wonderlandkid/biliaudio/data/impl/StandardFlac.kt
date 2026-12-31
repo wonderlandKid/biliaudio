@@ -10,6 +10,7 @@ import android.os.SystemClock
 import com.wonderlandkid.biliaudio.player.loudness.Pcm
 import com.wonderlandkid.biliaudio.player.spectrum.DecodeObserver
 import com.wonderlandkid.biliaudio.player.spectrum.decodeWave
+import com.wonderlandkid.biliaudio.player.spectrum.flacStreamInfo
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -28,12 +29,7 @@ internal suspend fun standardFlac(context: Context, source: File, target: File, 
             check(format.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_FLAC) { "源音轨不是 FLAC" }
             if (format.containsKey(MediaFormat.KEY_DURATION)) duration = format.getLong(MediaFormat.KEY_DURATION)
             // 原生 16 位流按整型解码，避免同采样率重编码时重复加抖动。
-            val header = format.getByteBuffer("csd-0")?.duplicate()
-            val packed = when (header?.remaining()) {
-                34 -> header.getLong(header.position() + 10)
-                42 -> header.getLong(header.position() + 18)
-                else -> null
-            }
+            val packed = flacStreamInfo(format.getByteBuffer("csd-0"))
             val bits = packed?.let { ((it ushr 36) and 31).toInt() + 1 }
             if (bits != 16) format.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
             progress(0, duration)

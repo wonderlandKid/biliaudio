@@ -162,6 +162,8 @@ interface SettingsRepository {
     suspend fun setDesktopLyricsPosition(xFraction: Float?, yFraction: Float?)
 }
 
+data class AudioOffer(val hasHiRes: Boolean, val aacBytes: Long? = null, val hiResBytes: Long? = null)
+
 /** 解析 B 站播放流（带缓存、按需刷新过期地址）。 */
 interface MediaStreamResolver {
     /**
@@ -174,7 +176,8 @@ interface MediaStreamResolver {
         forceStandardQuality: Boolean = false,
     ): ResolvedStreams
 
-    suspend fun hasHiRes(album: Album): Boolean = resolveForHiResUpgrade(album).audioQualityId == com.wonderlandkid.biliaudio.data.model.HI_RES_AUDIO_ID
+    suspend fun audioOffer(album: Album) =
+        AudioOffer(resolveForHiResUpgrade(album).audioQualityId == com.wonderlandkid.biliaudio.data.model.HI_RES_AUDIO_ID)
     suspend fun resolveForHiResUpgrade(album: Album): ResolvedStreams = resolve(album, forceRefresh = true)
     fun invalidate(albumId: Long)
 }

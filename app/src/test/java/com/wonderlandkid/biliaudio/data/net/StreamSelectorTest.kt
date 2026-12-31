@@ -1,6 +1,8 @@
 package com.wonderlandkid.biliaudio.data.net
 
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
+import com.wonderlandkid.biliaudio.data.model.CacheQuality
+import com.wonderlandkid.biliaudio.ui.settings.cacheEstimate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -16,6 +18,19 @@ class StreamSelectorTest {
             bandwidth = bandwidth,
             codecs = "mp4a.40.2",
         )
+
+    @Test
+    fun `容量按分P选流累加且标准无损不套用下载大小`() {
+        val dash = Dash(100, listOf(audio(30280, 240000)), DashFlac(audio(30251, 2000000)))
+        val page = requireNotNull(StreamSelector.offer(dash))
+        val pages = listOf(page, page)
+        assertEquals(" · 约 6 MB", cacheEstimate(CacheQuality.AAC, 200000, pages))
+        assertEquals(" · 约 50 MB", cacheEstimate(CacheQuality.HI_RES, 200000, pages))
+        assertEquals(" · 约 16–31 MB", cacheEstimate(CacheQuality.LOSSLESS, 200000, pages))
+        val ordinary = requireNotNull(StreamSelector.offer(dash.copy(flac = null)))
+        assertEquals("", cacheEstimate(CacheQuality.HI_RES, 200000, pages + ordinary))
+        assertNull(StreamSelector.offer(dash.copy(duration = 0))?.aacBytes)
+    }
 
     @Test
     fun `自动音质选最高可用`() {

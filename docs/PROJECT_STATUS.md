@@ -1,9 +1,11 @@
-# 项目现状与交接（v0.119.1）
+# 项目现状与交接（v0.119.2）
 
-> 最后更新：2026-12-31 · 开发版本 v0.119.1。变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 最后更新：2026-12-31 · 开发版本 v0.119.2。变更见 [CHANGELOG.md](CHANGELOG.md)。
 > 新会话先读本文件，再按需看 [DECISIONS.md](DECISIONS.md) / [DEBUGGING.md](DEBUGGING.md)。
 
 ## 1. 当前状态
+
+v0.119.2 改进本地音轨解析及缓存容量显示，见[离线缓存](OFFLINE_CACHE.md)。执行 `./gradlew --offline --max-workers=4 :app:testDebugUnitTest :app:assembleRelease`，510 项单测通过。API 36 模拟器通过 3 项 HiResCacheTest，含 MP4 外层采样率为 0 时恢复 FLAC 96 kHz 并转换成完整 3 秒的 48 kHz 文件。实际出错的专辑未在新版真机复测。
 
 v0.119.1 将低频专辑操作集中在「管理专辑」底部面板。设置首页按播放、歌词、外观、存储与备份、诊断与维护分区。首页显示日志开关状态，进入日志页可切换记录和查看行数。详见[页面清单](PAGE_INVENTORY.md)。 全量 508 项单测通过。API 36 模拟器使用 Release 验证单 P 菜单、管理面板、删除取消、设置分区与关闭日志记录。
 

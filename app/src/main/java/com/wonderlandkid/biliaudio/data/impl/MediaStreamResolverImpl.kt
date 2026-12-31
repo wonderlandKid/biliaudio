@@ -8,6 +8,7 @@ import com.wonderlandkid.biliaudio.data.model.BiliApiException
 import com.wonderlandkid.biliaudio.data.model.ResolvedStreams
 import com.wonderlandkid.biliaudio.data.net.BiliApi
 import com.wonderlandkid.biliaudio.data.net.StreamSelector
+import com.wonderlandkid.biliaudio.data.repository.AudioOffer
 import com.wonderlandkid.biliaudio.data.repository.MediaStreamResolver
 import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
 import com.wonderlandkid.biliaudio.util.Diag
@@ -53,12 +54,10 @@ class MediaStreamResolverImpl(
     }
 
     // 探测不覆盖播放器的选流缓存，增强请求失败也不重试普通音轨。
-    override suspend fun hasHiRes(album: Album): Boolean {
+    override suspend fun audioOffer(album: Album): AudioOffer {
         val dash = biliApi.playurl(album.bvid, album.cid, forceRefresh = false, includeHiRes = true).dash
             ?: throw BiliApiException("未返回 DASH 音轨")
-        val choice = StreamSelector.selectEnhanced(dash)
-            ?: throw BiliApiException("未返回音频地址")
-        return choice.qualityId == StreamSelector.HI_RES_ID
+        return StreamSelector.offer(dash) ?: throw BiliApiException("未返回音频地址")
     }
 
     override suspend fun resolveForHiResUpgrade(album: Album): ResolvedStreams {

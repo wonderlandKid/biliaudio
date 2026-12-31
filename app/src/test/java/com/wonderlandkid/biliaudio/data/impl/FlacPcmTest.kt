@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.data.impl
 
 import com.wonderlandkid.biliaudio.player.loudness.Pcm
+import com.wonderlandkid.biliaudio.player.spectrum.flacStreamInfo
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -11,6 +12,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FlacPcmTest {
+    @Test fun streamInfoAcceptsBothPlatformAndMedia3Headers() {
+        val packed = (96000L shl 44) or (1L shl 41) or (23L shl 36)
+        val raw = ByteBuffer.allocate(34).putLong(10, packed)
+        val prefixed = ByteBuffer.allocate(48).putInt(0, 0x664c6143).putInt(4, 34).putLong(18, packed)
+        assertEquals(packed, flacStreamInfo(raw))
+        assertEquals(packed, flacStreamInfo(prefixed))
+        assertEquals(null, flacStreamInfo(prefixed.putInt(4, 33)))
+    }
+
     @Test fun stereoDecimationPreservesToneAndRejectsAliasAcrossChunks() {
         for (rate in listOf(88200, 96000, 192000)) {
             val pcm = Pcm(rate, 2, 4, true)

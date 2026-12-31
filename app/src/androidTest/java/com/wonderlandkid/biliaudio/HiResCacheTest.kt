@@ -1,6 +1,9 @@
 package com.wonderlandkid.biliaudio
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import com.wonderlandkid.biliaudio.data.impl.standardFlac
 import com.wonderlandkid.biliaudio.data.model.CacheQuality
 import android.content.ContextWrapper
 import android.net.Uri
@@ -47,6 +50,31 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class HiResCacheTest {
+    @Test
+    fun convertsZeroRateMp4UsingFlacStreamInfo() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val directory = kotlin.io.path.createTempDirectory(context.cacheDir.toPath(), "zero-rate-").toFile()
+        val probe = MediaExtractor()
+        try {
+            // MP4 的采样率为零，dfLa 内的 STREAMINFO 仍为 96 kHz。
+            val bytes = instrumentation.context.assets.open("hires-fixture.m4a").use { it.readBytes() }
+            val entry = bytes.toString(Charsets.ISO_8859_1).indexOf("fLaC")
+            check(entry > 0)
+            bytes.fill(0, entry + 28, entry + 32)
+            val source = File(directory, "audio.part").apply { writeBytes(bytes) }
+            val target = File(directory, "converted.flac")
+            standardFlac(context, source, target) { _, _ -> }
+            probe.setDataSource(target.path)
+            val format = probe.getTrackFormat(0)
+            assertEquals(48000, format.getInteger(MediaFormat.KEY_SAMPLE_RATE))
+            assertEquals(3_000_000L, format.getLong(MediaFormat.KEY_DURATION))
+        } finally {
+            probe.release()
+            directory.deleteRecursively()
+        }
+    }
+
     @Test
     fun cancellingBlockedDownloadRemovesPartialFiles() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

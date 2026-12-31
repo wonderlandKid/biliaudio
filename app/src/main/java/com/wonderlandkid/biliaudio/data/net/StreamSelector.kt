@@ -1,6 +1,7 @@
 package com.wonderlandkid.biliaudio.data.net
 
 import com.wonderlandkid.biliaudio.data.model.HI_RES_AUDIO_ID
+import com.wonderlandkid.biliaudio.data.repository.AudioOffer
 import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 
 /**
@@ -21,6 +22,7 @@ object StreamSelector {
         val mimeType: String? = null,
         /** 同一音轨的备用 CDN 地址；缓存下载前用它和前几条一起测速。 */
         val alternateUrls: List<String> = emptyList(),
+        val bandwidth: Long = 0,
     )
 
     /** 音质 id → 展示文案。 */
@@ -37,6 +39,15 @@ object StreamSelector {
     internal fun selectEnhanced(dash: Dash) =
         selectAudio(listOfNotNull(dash.flac?.audio) + dash.audio, AudioQualityPreference.HI_RES)
 
+    internal fun offer(dash: Dash): AudioOffer? {
+        val enhanced = selectEnhanced(dash) ?: return null
+        val hiRes = enhanced.takeIf { it.qualityId == HI_RES_ID }
+        val aac = selectAudio(dash.audio, AudioQualityPreference.AUTO)
+        fun bytes(choice: AudioChoice?) = choice?.bandwidth?.takeIf { it > 0 && dash.duration > 0 }
+            ?.let { it * dash.duration / 8 }
+        return AudioOffer(hiRes != null, bytes(aac), bytes(hiRes))
+    }
+
     /** 按偏好选择音频流；返回 null 表示没有可用音频。 */
     fun selectAudio(
         audios: List<DashMedia>,
@@ -50,6 +61,7 @@ object StreamSelector {
             AudioChoice(
                 url = url,
                 qualityId = media.id,
+                bandwidth = media.bandwidth,
                 label = qualityLabel(media.id),
                 codecs = media.codecs,
                 mimeType = media.mimeType,

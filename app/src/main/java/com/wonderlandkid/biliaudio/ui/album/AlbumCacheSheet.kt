@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.data.impl.AudioCacheLogic
 import com.wonderlandkid.biliaudio.data.model.CacheQuality
 import com.wonderlandkid.biliaudio.data.model.HI_RES_AUDIO_ID
+import com.wonderlandkid.biliaudio.data.repository.AudioOffer
+import com.wonderlandkid.biliaudio.ui.availability
 import com.wonderlandkid.biliaudio.ui.HiResAvailability
 import com.wonderlandkid.biliaudio.ui.components.BiliBottomSheet
 import com.wonderlandkid.biliaudio.ui.components.CoverImage
@@ -35,7 +37,7 @@ internal fun AlbumCacheSheet(
     var target by rememberSaveable(album.id) { mutableStateOf(settings.settings.value.cacheQuality) }
     val full = cache.hasAny && cache.cachedPageCount == state.cacheTotalPages
     val matches = cache.qualityIds.all(target::accepts)
-    val local = full && target == CacheQuality.LOSSLESS && cache.qualityIds.all {
+    val local = full && !matches && target == CacheQuality.LOSSLESS && cache.qualityIds.all {
         it == HI_RES_AUDIO_ID || target.accepts(it)
     }
     val action = when {
@@ -46,6 +48,7 @@ internal fun AlbumCacheSheet(
         else -> "替换缓存"
     }
     BiliBottomSheet(close) {
+        val (status, offers) = rememberOffers(state)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = Spacing.lg)) {
             Row(Modifier.padding(horizontal = Spacing.lg), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -56,13 +59,13 @@ internal fun AlbumCacheSheet(
                     Text(if (!cache.hasAny) "尚未缓存" else
                         "${cache.audioQualityLabel ?: "已缓存"} · $size · ${cache.cachedPageCount}/${state.cacheTotalPages} P",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    HiResSummary(state)
+                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
             Spacer(Modifier.height(Spacing.md))
-            CacheQualityOptions(target, album.durationMs) { target = it }
+            CacheQualityOptions(target, album.durationMs, cache.takeIf { full }, offers) { target = it }
             Column(Modifier.padding(horizontal = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                val hint = when (target) {
+                val hint = if (full && matches) null else when (target) {
                     CacheQuality.LOSSLESS -> if (local) "从已有 Hi-Res 转换，完成后替换原文件。"
                         else "先下载 Hi-Res 再转换，节省存储，不节省流量。无 Hi-Res 时保留已有缓存，缺失部分使用 AAC。"
                     CacheQuality.HI_RES -> "无 Hi-Res 时保留已有缓存，缺失部分使用 AAC。"
@@ -82,26 +85,26 @@ internal fun AlbumCacheSheet(
 }
 
 @Composable
-private fun HiResSummary(state: AlbumDetailUiState) {
-    val album = state.album ?: return
+private fun rememberOffers(state: AlbumDetailUiState): Pair<String, List<AudioOffer>> {
+    val album = requireNotNull(state.album)
     val resolver = rememberAppContainer().streamResolver
     val pages = remember(album, state.tracks) { AudioCacheLogic.targetPages(album.cid, album.page, state.tracks) }
     val current = state.tracks.find { it.id == state.playback.currentTrackId }?.sourceCid
-    val results = remember(pages) { mutableStateMapOf<Long, HiResAvailability>() }
-    LaunchedEffect(pages) {
+    val results = remember(album, pages) { mutableStateMapOf<Long, AudioOffer?>() }
+    LaunchedEffect(album, pages) {
         for (page in pages.sortedByDescending { it.cid == current }) {
             results[page.cid] = resolver.probeHiRes(album.copy(cid = page.cid, page = page.page))
-            if (results[page.cid] == HiResAvailability.UNKNOWN) break
+            if (results[page.cid] == null) break
             delay(250)
         }
     }
-    val focus = pages.find { it.cid == current } ?: pages.firstOrNull() ?: return
-    val pending = if (HiResAvailability.UNKNOWN in results.values) HiResAvailability.UNKNOWN else HiResAvailability.CHECKING
-    val status = (results[focus.cid] ?: pending).label
+    val focus = pages.find { it.cid == current } ?: pages.firstOrNull() ?: return "" to emptyList()
+    val pending = if (null in results.values) HiResAvailability.UNKNOWN else HiResAvailability.CHECKING
+    val status = (results[focus.cid]?.availability ?: pending).label
     val label = if (pages.size == 1) status else {
-        val verified = results.values.count { it != HiResAvailability.UNKNOWN }
-        val available = results.values.count { it == HiResAvailability.AVAILABLE }
+        val verified = results.values.count { it != null }
+        val available = results.values.count { it?.hasHiRes == true }
         "P${focus.page} $status · 已确认 $verified/${pages.size} P，$available P 可用"
     }
-    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    return label to if (results.size == pages.size && null !in results.values) results.values.filterNotNull() else emptyList()
 }

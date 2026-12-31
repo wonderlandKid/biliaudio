@@ -31,6 +31,7 @@ import com.wonderlandkid.biliaudio.ui.HiResAvailability
 import com.wonderlandkid.biliaudio.ui.components.BiliActionMenuItem
 import com.wonderlandkid.biliaudio.ui.components.MusicActions
 import com.wonderlandkid.biliaudio.ui.probeHiRes
+import com.wonderlandkid.biliaudio.ui.availability
 import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import kotlinx.coroutines.launch
@@ -88,7 +89,7 @@ internal fun NowPlayingOptionsMenu(
                         val album = app.albumRepository.getAlbum(entry.albumId)
                         val cid = entry.track.sourceCid
                         value = if (album == null) HiResAvailability.UNKNOWN
-                            else app.streamResolver.probeHiRes(if (cid > 0) album.copy(cid = cid) else album)
+                            else app.streamResolver.probeHiRes(if (cid > 0) album.copy(cid = cid) else album).availability
                     }
                     Text(availability.label, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
