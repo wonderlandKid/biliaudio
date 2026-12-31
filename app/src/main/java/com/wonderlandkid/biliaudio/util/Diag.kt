@@ -55,8 +55,6 @@ object Diag {
 
     fun snapshot(): String = synchronized(lock) { buffer.joinToString(separator = "\n") }
 
-    fun lineCount(): Int = synchronized(lock) { buffer.size }
-
     fun clear() = synchronized(lock) { buffer.clear() }
 
     fun deviceInfo(context: Context): String {
@@ -78,7 +76,7 @@ object Diag {
         val now = System.currentTimeMillis()
         val thread = Thread.currentThread().name
         return buildString {
-            append(wallClock.get().format(Date(now)))
+            append(checkNotNull(wallClock.get()).format(Date(now)))
             append(" +").append(now - processStartMs).append("ms")
             append(" [").append(tag).append(']')
             append(' ').append(message)

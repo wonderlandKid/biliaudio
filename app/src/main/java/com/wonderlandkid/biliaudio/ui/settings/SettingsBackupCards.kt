@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +30,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-internal fun LazyListScope.settingsBackupSection(
+internal fun LazyListScope.settingsStorageSection(
+    onOpenCacheManagement: () -> Unit,
     isExportingZip: Boolean,
     lastAutoBackupAt: Long?,
     onExportZipClick: () -> Unit,
@@ -37,8 +39,18 @@ internal fun LazyListScope.settingsBackupSection(
     onExportUserData: () -> Unit,
     onImportUserData: () -> Unit,
 ) {
-    item(key = "backup_title", contentType = "section_title") {
-        SettingsPadded { BiliGroupSectionTitle("备份与恢复") }
+    item(key = "storage_title", contentType = "section_title") {
+        SettingsPadded { BiliGroupSectionTitle("存储与备份") }
+    }
+    item(key = "cache_management", contentType = "cache_management") {
+        SettingsPadded {
+            SettingsNavigationCard(
+                icon = Icons.Rounded.Storage,
+                title = "缓存管理",
+                subtitle = "查看缓存和本地专辑大小，清理离线缓存",
+                onClick = onOpenCacheManagement,
+            )
+        }
     }
     item(key = "backup_restore", contentType = "backup_restore") {
         SettingsPadded {

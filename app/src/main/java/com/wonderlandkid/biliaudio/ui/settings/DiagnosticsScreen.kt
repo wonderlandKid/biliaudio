@@ -44,7 +44,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wonderlandkid.biliaudio.ui.rememberAppContainer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -208,34 +210,25 @@ fun DiagnosticsScreen(
 
 @Composable
 private fun DiagInfoCard(deviceInfo: String, lineCount: Int) {
-    BiliGroup(contentPadding = PaddingValues(Spacing.lg)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "设备与版本",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-            ) {
-                Text(
-                    text = "日志 $lineCount 行",
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-        Spacer(Modifier.height(Spacing.sm))
+    val app = rememberAppContainer()
+    val settings by app.settingsRepository.settings.collectAsStateWithLifecycle()
+    BiliGroup(contentPadding = PaddingValues(0.dp)) {
+        SettingsSwitchRow(
+            title = "记录诊断日志",
+            subtitle = if (settings.diagnosticLogsEnabled) "已记录 $lineCount 行" else "已关闭，仍可查看和导出 $lineCount 行历史日志",
+            icon = Icons.Rounded.BugReport,
+            checked = settings.diagnosticLogsEnabled,
+            onCheckedChange = { enabled -> app.appScope.launch { app.settingsRepository.setDiagnosticLogsEnabled(enabled) } },
+        )
         Text(
+            modifier = Modifier.padding(horizontal = Spacing.lg),
             text = deviceInfo,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(Spacing.sm))
         Text(
+            modifier = Modifier.padding(horizontal = Spacing.lg).padding(bottom = Spacing.md),
             text = "Logcat tag：BiliDiag（adb logcat -s BiliDiag）",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline,

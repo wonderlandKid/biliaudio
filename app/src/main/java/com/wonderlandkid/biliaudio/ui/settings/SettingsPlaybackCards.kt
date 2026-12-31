@@ -58,12 +58,6 @@ internal fun LazyListScope.settingsPlaybackSection(
             )
         }
     }
-    item(key = "seek_visualization", contentType = "seek_visualization") {
-        SettingsPadded { SeekVisualizationCard() }
-    }
-    item(key = "mini_progress", contentType = "mini_progress") {
-        SettingsPadded { MiniProgressCard() }
-    }
 }
 
 /** 在线播放优先开关：读取/写入本地持久化偏好。 */
@@ -115,7 +109,7 @@ internal fun SeekVisualizationCard() {
 }
 
 @Composable
-private fun MiniProgressCard() {
+internal fun MiniProgressCard() {
     val visualization = rememberAppContainer().seekVisualization
     val selected by visualization.miniStyle.collectAsStateWithLifecycle()
     fun label(style: MiniStyle) = when (style) {

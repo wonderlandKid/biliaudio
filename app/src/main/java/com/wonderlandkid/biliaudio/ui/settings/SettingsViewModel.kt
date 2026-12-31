@@ -142,14 +142,6 @@ internal class SettingsViewModel(
         }
     }
 
-    /** 维测日志开关（立即生效并持久化）。 */
-    fun setDiagnosticLogsEnabled(enabled: Boolean) = launchOperation("save diagnosticLogs", "保存诊断日志设置") {
-        if (!enabled) Diag.log("App", "diagnostic logs disabled by user")
-        settingsRepository.setDiagnosticLogsEnabled(enabled)
-        Diag.enabled = enabled
-        if (enabled) Diag.log("App", "diagnostic logs enabled by user")
-    }
-
     /** 桌面歌词开关（设备本地；悬浮窗授权由设置页负责引导）。 */
     fun setDesktopLyricsEnabled(enabled: Boolean) = launchOperation("save desktopLyrics", "保存桌面歌词设置") {
         settingsRepository.setDesktopLyricsEnabled(enabled)

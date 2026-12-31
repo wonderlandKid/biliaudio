@@ -7,6 +7,7 @@ import com.wonderlandkid.biliaudio.data.model.AudioQualityPreference
 import com.wonderlandkid.biliaudio.data.model.CacheQuality
 import com.wonderlandkid.biliaudio.data.model.HomeStatsMode
 import com.wonderlandkid.biliaudio.data.repository.SettingsRepository
+import com.wonderlandkid.biliaudio.util.Diag
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,7 +33,10 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
     }
 
     override suspend fun setDiagnosticLogsEnabled(enabled: Boolean) {
+        if (!enabled) Diag.log("App", "diagnostic logs disabled")
         prefs.edit().putBoolean(KEY_DIAGNOSTIC_LOGS, enabled).apply()
+        Diag.enabled = enabled
+        if (enabled) Diag.log("App", "diagnostic logs enabled")
         _settings.update { it.copy(diagnosticLogsEnabled = enabled) }
     }
 

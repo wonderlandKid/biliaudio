@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import com.wonderlandkid.biliaudio.player.desktop.DesktopLyricsAppearance
 import com.wonderlandkid.biliaudio.ui.components.BiliGroup
-import com.wonderlandkid.biliaudio.ui.components.BiliGroupSectionTitle
 import com.wonderlandkid.biliaudio.ui.components.BiliOptionRow
 
 internal class DesktopLyricsSectionActions(
@@ -36,9 +35,6 @@ internal fun LazyListScope.settingsDesktopLyricsSection(
     awaitingPermission: Boolean,
     actions: DesktopLyricsSectionActions,
 ) {
-    item(key = "desktop_lyrics_title", contentType = "section_title") {
-        SettingsPadded { BiliGroupSectionTitle("桌面歌词") }
-    }
     item(key = "desktop_lyrics", contentType = "desktop_lyrics") {
         SettingsPadded {
             DesktopLyricsCard(

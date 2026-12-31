@@ -115,9 +115,9 @@ class UiArchitectureConsistencyTest {
     @Test
     fun `settings cards use shared header`() {
         val settings = settingsSource()
-        val cards = Regex("""SettingsNavigationCard\s*\(([^)]*)\)""").findAll(settings)
+        val cards = Regex("""(?ms)SettingsNavigationCard\s*\((.*?)^\s*\)""").findAll(settings)
             .map { it.groupValues[1] }.toList()
-        for (destination in listOf("Login", "CacheManagement", "LyricsManagement", "Loudness", "Diagnostics")) {
+        for (destination in listOf("Login", "AudioQuality", "CacheManagement", "LyricsManagement", "Loudness", "Diagnostics")) {
             assertTrue("$destination 必须复用独立跳转卡片", cards.any { "onClick = onOpen$destination," in it })
         }
         val card = settings.substringAfter("fun SettingsNavigationCard(").substringBefore("\n}")

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
@@ -50,16 +49,10 @@ import com.wonderlandkid.biliaudio.ui.template.BiliSnackbarHost
 import com.wonderlandkid.biliaudio.ui.theme.BiliLayout
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
 import com.wonderlandkid.biliaudio.ui.theme.entrance
-import com.wonderlandkid.biliaudio.util.Diag
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * 设置页（底部导航 Tab）：
- * 展示顺序：页头/账号 → 播放（音质与播放来源、响度管理、播放进度条）→
- * 桌面歌词（API 26+ 独立分区，开启后显示位置选项）→ 外观（深色模式）→
- * 存储（缓存管理、歌词管理）→ 备份与恢复（音乐库备份、歌单与听歌统计备份）→ 诊断与维护。
+ * 设置首页。桌面歌词仅在 API 26 及以上显示，歌词管理始终可用。
  *
  * @param onOpenLogin 未登录时点击「去登录」的回调（由导航层打开扫码登录页）
  * @param onOpenBackupImport 点击「导入 / 恢复」的回调（由导航层打开独立的归档导入页）
@@ -157,17 +150,8 @@ fun SettingsScreen(
     LaunchedEffect(Unit) {
         viewModel.refreshLastAutoBackup()
     }
-    // 诊断日志行数（设置页入口展示用，定期刷新）
-    var diagLineCount by remember { mutableStateOf(Diag.lineCount()) }
-    LaunchedEffect(Unit) {
-        while (isActive) {
-            diagLineCount = Diag.lineCount()
-            delay(2000)
-        }
-    }
-
     val hasDesktopLyrics = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-    // 仅首屏顶部播放区播放 0..3 错峰入场；滚出后重新进入不再重播，避免恢复滚动位置等待。
+    // 仅首屏顶部播放区播放 0..2 错峰入场；滚出后重新进入不再重播，避免恢复滚动位置等待。
     val firstScreenEntrance = remember { mutableSetOf<Int>() }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -196,6 +180,7 @@ fun SettingsScreen(
                 onOpenAudioQuality = onOpenAudioQuality,
                 onOpenLoudness = onOpenLoudness,
             )
+            settingsLyricsSection(onOpenLyricsManagement)
             if (hasDesktopLyrics) {
                 settingsDesktopLyricsSection(
                     enabled = settings.desktopLyricsEnabled,
@@ -226,9 +211,6 @@ fun SettingsScreen(
             )
             settingsStorageSection(
                 onOpenCacheManagement = onOpenCacheManagement,
-                onOpenLyricsManagement = onOpenLyricsManagement,
-            )
-            settingsBackupSection(
                 isExportingZip = isExportingZip,
                 lastAutoBackupAt = lastAutoBackupAt,
                 onExportZipClick = { zipExportLauncher.launch("biliaudio-library.zip") },
@@ -242,8 +224,6 @@ fun SettingsScreen(
             )
             settingsDiagnosticsSection(
                 enabled = settings.diagnosticLogsEnabled,
-                diagLineCount = diagLineCount,
-                onCheckedChange = viewModel::setDiagnosticLogsEnabled,
                 onOpenDiagnostics = onOpenDiagnostics,
             )
         }
@@ -269,22 +249,9 @@ fun SettingsScreen(
 // 组件
 // ---------------------------------------------------------------------------
 
-private fun LazyListScope.settingsStorageSection(
-    onOpenCacheManagement: () -> Unit,
-    onOpenLyricsManagement: () -> Unit,
-) {
-    item(key = "storage_title", contentType = "section_title") {
-        SettingsPadded { BiliGroupSectionTitle("存储") }
-    }
-    item(key = "cache_management", contentType = "cache_management") {
-        SettingsPadded {
-            SettingsNavigationCard(
-                icon = Icons.Rounded.Storage,
-                title = "缓存管理",
-                subtitle = "查看缓存和本地专辑大小，清理离线缓存",
-                onClick = onOpenCacheManagement,
-            )
-        }
+private fun LazyListScope.settingsLyricsSection(onOpenLyricsManagement: () -> Unit) {
+    item(key = "lyrics_title", contentType = "section_title") {
+        SettingsPadded { BiliGroupSectionTitle("歌词") }
     }
     item(key = "lyrics_management", contentType = "lyrics_management") {
         SettingsPadded {
@@ -300,20 +267,10 @@ private fun LazyListScope.settingsStorageSection(
 
 private fun LazyListScope.settingsDiagnosticsSection(
     enabled: Boolean,
-    diagLineCount: Int,
-    onCheckedChange: (Boolean) -> Unit,
     onOpenDiagnostics: () -> Unit,
 ) {
     item(key = "diagnostics_title", contentType = "section_title") {
         SettingsPadded { BiliGroupSectionTitle("诊断与维护") }
-    }
-    item(key = "diagnostics_toggle", contentType = "diagnostics_toggle") {
-        SettingsPadded {
-            DiagnosticsToggleCard(
-                enabled = enabled,
-                onCheckedChange = onCheckedChange,
-            )
-        }
     }
     item(key = "diagnostics_log", contentType = "diagnostics_log") {
         SettingsPadded {
@@ -321,7 +278,7 @@ private fun LazyListScope.settingsDiagnosticsSection(
                 icon = Icons.Rounded.BugReport,
                 title = "诊断日志",
                 subtitle = "查看、复制或导出运行日志",
-                detail = "$diagLineCount 行",
+                detail = if (enabled) "记录中" else "已关闭",
                 onClick = onOpenDiagnostics,
             )
         }
@@ -363,27 +320,6 @@ internal fun SettingsSwitchRow(
         onClick = { onCheckedChange(!checked) },
         trailing = { Switch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange) },
     )
-}
-
-/** 「记录诊断日志」开关：关闭后 Diag 不再记录/打印（立即生效并持久化）。 */
-@Composable
-private fun DiagnosticsToggleCard(
-    enabled: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    BiliGroup(contentPadding = PaddingValues(0.dp)) {
-        SettingsSwitchRow(
-            title = "记录诊断日志",
-            subtitle = if (enabled) {
-                "记录播放、网络和导入等诊断信息"
-            } else {
-                "已关闭，历史日志仍可查看和导出"
-            },
-            icon = Icons.Rounded.BugReport,
-            checked = enabled,
-            onCheckedChange = onCheckedChange,
-        )
-    }
 }
 
 @Composable

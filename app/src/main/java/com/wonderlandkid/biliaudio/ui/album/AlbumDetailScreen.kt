@@ -7,10 +7,11 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
@@ -18,14 +19,19 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,7 +46,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wonderlandkid.biliaudio.data.model.isLocal
 import com.wonderlandkid.biliaudio.ui.appViewModel
 import com.wonderlandkid.biliaudio.ui.components.BiliActionMenuItem
+import com.wonderlandkid.biliaudio.ui.components.BiliBottomSheet
 import com.wonderlandkid.biliaudio.ui.components.BiliDestructiveConfirmation
+import com.wonderlandkid.biliaudio.ui.components.BiliGroupHeader
+import com.wonderlandkid.biliaudio.ui.components.BiliGroupItem
+import com.wonderlandkid.biliaudio.ui.components.BiliOptionRow
 import com.wonderlandkid.biliaudio.ui.components.CoverPick
 import com.wonderlandkid.biliaudio.ui.components.CoverPickerSheet
 import com.wonderlandkid.biliaudio.ui.components.EmptyState
@@ -49,6 +59,7 @@ import com.wonderlandkid.biliaudio.ui.components.LoudnessMenuItem
 import com.wonderlandkid.biliaudio.ui.components.MusicActions
 import com.wonderlandkid.biliaudio.ui.components.SongSelection
 import com.wonderlandkid.biliaudio.ui.components.coverModel
+import com.wonderlandkid.biliaudio.ui.components.optionIcon
 import com.wonderlandkid.biliaudio.ui.template.BiliDetailScaffold
 import com.wonderlandkid.biliaudio.ui.template.rememberMessageHost
 import com.wonderlandkid.biliaudio.ui.theme.Spacing
@@ -88,7 +99,7 @@ fun AlbumDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = rememberMessageHost(state.message, viewModel::consumeMessage)
-    var menuExpanded by remember { mutableStateOf(false) }
+    var showManagement by remember { mutableStateOf(false) }
     var showCache by remember { mutableStateOf(false) }
     var showRemoveCacheDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -127,41 +138,13 @@ fun AlbumDetailScreen(
         modifier = modifier,
         snackbarHostState = snackbarHostState,
         actions = {
-            val menuAction: (() -> Unit) -> () -> Unit = { action ->
-                {
-                    menuExpanded = false
-                    action()
-                }
-            }
             AlbumDetailActions(
                 state = state,
-                menuExpanded = menuExpanded,
-                onMenuClick = { menuExpanded = true },
-                onMenuDismiss = { menuExpanded = false },
-                actions = AlbumDetailMenuActions(
-                    onRefresh = menuAction(viewModel::refreshVideoInfo),
-                    onRestoreLocalAccess = menuAction { localFolderLauncher.launch(null) },
-                    onEditTracks = menuAction {
-                        if (state.album?.isLocal == true || state.isMultiPage) {
-                            onOpenTrackNameEditor(albumId)
-                        } else onOpenSplitEditor(albumId)
-                    },
-                    onEditInfo = menuAction {
-                        viewModel.dismissSaveInfoError()
-                        showEditInfo = true
-                    },
-                    onAddTo = menuAction {
-                        selection.clear()
-                        showMusicActions = true
-                    },
-                    onLoudness = menuAction { showLoudness = true },
-                    onExport = menuAction {
-                        state.album?.let { album -> exportLauncher.launch(buildExportFileName(album.title)) }
-                    },
-                    onImportLyrics = menuAction { onImportAlbumLyrics(albumId) },
-                    onToggleCache = menuAction { showCache = true },
-                    onDelete = menuAction { showDeleteDialog = true },
-                ),
+                onAddTo = { selection.clear(); showMusicActions = true },
+                onCache = { showCache = true },
+                onLoudness = { showLoudness = true },
+                onExport = { state.album?.let { exportLauncher.launch(buildExportFileName(it.title)) } },
+                onManage = { showManagement = true },
             )
         },
     ) { innerPadding ->
@@ -195,6 +178,22 @@ fun AlbumDetailScreen(
         }
     }
 
+    if (showManagement) AlbumManagementSheet(
+        state = state,
+        close = { showManagement = false },
+        onEditInfo = {
+            viewModel.dismissSaveInfoError()
+            showEditInfo = true
+        },
+        onEditTracks = {
+            if (state.album?.isLocal == true || state.isMultiPage) onOpenTrackNameEditor(albumId)
+            else onOpenSplitEditor(albumId)
+        },
+        onImportLyrics = { onImportAlbumLyrics(albumId) },
+        onRefresh = viewModel::refreshVideoInfo,
+        onRestoreAccess = { localFolderLauncher.launch(null) },
+        onDelete = { showDeleteDialog = true },
+    )
     if (showCache) AlbumCacheSheet(state, onStart = viewModel::cacheAudio,
         onRemove = { showRemoveCacheDialog = true }, close = { showCache = false })
     if (showRemoveCacheDialog) {
@@ -280,30 +279,17 @@ fun AlbumDetailScreen(
 
 private val AlbumDetailUiState.isMultiPage get() = tracks.any { it.hasOwnSource }
 
-private class AlbumDetailMenuActions(
-    val onRefresh: () -> Unit,
-    val onRestoreLocalAccess: () -> Unit,
-    val onEditTracks: () -> Unit,
-    val onEditInfo: () -> Unit,
-    val onAddTo: () -> Unit,
-    val onLoudness: () -> Unit,
-    val onExport: () -> Unit,
-    val onImportLyrics: () -> Unit,
-    val onToggleCache: () -> Unit,
-    val onDelete: () -> Unit,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RowScope.AlbumDetailActions(
+private fun AlbumDetailActions(
     state: AlbumDetailUiState,
-    menuExpanded: Boolean,
-    onMenuClick: () -> Unit,
-    onMenuDismiss: () -> Unit,
-    actions: AlbumDetailMenuActions,
+    onAddTo: () -> Unit,
+    onCache: () -> Unit,
+    onLoudness: () -> Unit,
+    onExport: () -> Unit,
+    onManage: () -> Unit,
 ) {
-    val isLocalAlbum = state.album?.isLocal == true
-    val menuEnabled = state.album != null && !state.isDeleting
+    var open by remember { mutableStateOf(false) }
+    fun select(action: () -> Unit): () -> Unit = { open = false; action() }
     if (state.isRefreshing || state.isRestoringLocalAccess || state.isExporting || state.isRemovingCache) {
         CircularProgressIndicator(
             modifier = Modifier
@@ -312,91 +298,77 @@ private fun RowScope.AlbumDetailActions(
             strokeWidth = 2.dp,
         )
     }
-    IconButton(onClick = onMenuClick) {
+    IconButton(onClick = { open = true }, enabled = state.album != null && !state.isDeleting) {
         Icon(Icons.Rounded.MoreVert, contentDescription = "专辑操作")
     }
-    DropdownMenu(expanded = menuExpanded, onDismissRequest = onMenuDismiss) {
-        BiliActionMenuItem(
-            label = "更改专辑信息",
-            icon = Icons.Rounded.Edit,
-            enabled = menuEnabled && !state.isRefreshing && !state.isSavingInfo,
-            onClick = actions.onEditInfo,
-        )
-        BiliActionMenuItem(
-            label = when {
-                isLocalAlbum -> "编辑曲目名"
+    val album = state.album ?: return
+    DropdownMenu(expanded = open && !state.isDeleting, onDismissRequest = { open = false }) {
+        BiliActionMenuItem("加入队列或歌单", Icons.AutoMirrored.Rounded.PlaylistPlay, onClick = select(onAddTo))
+        if (!album.isLocal) {
+            BiliActionMenuItem("音频缓存", Icons.Rounded.FileDownload,
+                enabled = !state.isCaching && !state.isRemovingCache, onClick = select(onCache))
+        }
+        LoudnessMenuItem(onClick = select(onLoudness))
+        if (!album.isLocal) {
+            BiliActionMenuItem("导出专辑 ZIP", Icons.Rounded.Share,
+                enabled = !state.isExporting, onClick = select(onExport))
+        }
+        HorizontalDivider()
+        BiliActionMenuItem("管理专辑", Icons.Rounded.Tune, onClick = select(onManage))
+    }
+}
+
+@Composable
+private fun AlbumManagementSheet(
+    state: AlbumDetailUiState,
+    close: () -> Unit,
+    onEditInfo: () -> Unit,
+    onEditTracks: () -> Unit,
+    onImportLyrics: () -> Unit,
+    onRefresh: () -> Unit,
+    onRestoreAccess: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val album = state.album ?: return
+    val editable = !state.isRefreshing && !state.isSavingInfo
+    fun select(action: () -> Unit): () -> Unit = { close(); action() }
+    BiliBottomSheet(close) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(Spacing.lg)) {
+            BiliGroupHeader(Icons.Rounded.Tune, "管理专辑", album.title)
+            BiliOptionRow("更改专辑信息", Icons.Rounded.Edit, enabled = editable, onClick = select(onEditInfo))
+            val editLabel = when {
+                album.isLocal -> "编辑曲目名"
                 state.isMultiPage -> "编辑分 P 标题"
                 else -> "编辑分割点"
-            },
-            icon = Icons.AutoMirrored.Rounded.List,
-            enabled = menuEnabled && (!isLocalAlbum || state.tracks.isNotEmpty()),
-            onClick = actions.onEditTracks,
-        )
-        BiliActionMenuItem(
-            label = "整张专辑加入队列或歌单",
-            icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-            enabled = menuEnabled,
-            onClick = actions.onAddTo,
-        )
-        LoudnessMenuItem(enabled = menuEnabled, onClick = actions.onLoudness)
-        HorizontalDivider()
-        if (isLocalAlbum) {
-            BiliActionMenuItem(
-                label = "重新授权原文件夹",
-                icon = Icons.Rounded.Refresh,
-                enabled = menuEnabled && !state.isRestoringLocalAccess,
-                onClick = actions.onRestoreLocalAccess,
-            )
-        } else {
-            state.album?.let { album ->
+            }
+            BiliOptionRow(editLabel, Icons.AutoMirrored.Rounded.List,
+                enabled = !album.isLocal || state.tracks.isNotEmpty(), onClick = select(onEditTracks))
+            BiliOptionRow("导入专辑歌词", Icons.Rounded.Lyrics, onClick = select(onImportLyrics))
+            if (album.isLocal) {
+                BiliOptionRow("重新授权原文件夹", Icons.Rounded.Folder,
+                    enabled = !state.isRestoringLocalAccess, onClick = select(onRestoreAccess))
+            } else {
                 val context = LocalContext.current
                 val page = when {
                     state.isMultiPage -> " · ${album.pageCount} 个分 P"
                     album.pageCount > 1 -> " · P${album.page}/${album.pageCount}"
                     else -> ""
                 }
-                BiliActionMenuItem("复制 ${album.bvid}$page", Icons.Rounded.ContentCopy) {
-                    onMenuDismiss()
-                    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@BiliActionMenuItem
-                    clipboard.setPrimaryClip(ClipData.newPlainText("BV 号", album.bvid))
-                    if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "已复制 BV 号", Toast.LENGTH_SHORT).show()
-                }
+                BiliOptionRow("复制 BV 号", Icons.Rounded.ContentCopy, subtitle = album.bvid + page,
+                    onClick = select {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@select
+                        clipboard.setPrimaryClip(ClipData.newPlainText("BV 号", album.bvid))
+                        if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "已复制 BV 号", Toast.LENGTH_SHORT).show()
+                    })
+                BiliOptionRow("刷新视频信息", Icons.Rounded.Refresh,
+                    enabled = editable && !state.isCaching, onClick = select(onRefresh))
             }
-            BiliActionMenuItem(
-                label = "刷新视频信息",
-                icon = Icons.Rounded.Refresh,
-                enabled = menuEnabled && !state.isRefreshing && !state.isCaching && !state.isSavingInfo,
-                onClick = actions.onRefresh,
-            )
-            BiliActionMenuItem(
-                label = "音频缓存",
-                icon = Icons.Rounded.FileDownload,
-                enabled = menuEnabled && !state.isCaching && !state.isRemovingCache,
-                onClick = actions.onToggleCache,
-            )
+            HorizontalDivider(Modifier.padding(vertical = Spacing.sm))
+            val error = MaterialTheme.colorScheme.error
+            BiliGroupItem("删除专辑", leading = optionIcon(Icons.Rounded.DeleteOutline, error), titleColor = error,
+                enabled = !state.isCaching && !state.isRemovingCache && !state.isRestoringLocalAccess,
+                onClick = select(onDelete))
         }
-        BiliActionMenuItem(
-            label = "导入专辑歌词",
-            icon = Icons.Rounded.FileDownload,
-            enabled = menuEnabled,
-            onClick = actions.onImportLyrics,
-        )
-        if (!isLocalAlbum) {
-            BiliActionMenuItem(
-                label = "导出专辑 ZIP",
-                icon = Icons.Rounded.FileDownload,
-                enabled = menuEnabled && !state.isExporting,
-                onClick = actions.onExport,
-            )
-        }
-        HorizontalDivider()
-        BiliActionMenuItem(
-            label = "删除专辑",
-            icon = Icons.Rounded.DeleteOutline,
-            destructive = true,
-            enabled = menuEnabled && !state.isCaching && !state.isRemovingCache && !state.isRestoringLocalAccess,
-            onClick = actions.onDelete,
-        )
     }
 }
 

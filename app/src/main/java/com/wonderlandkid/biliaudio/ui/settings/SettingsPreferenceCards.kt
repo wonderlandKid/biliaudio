@@ -39,6 +39,12 @@ internal fun LazyListScope.settingsAppearanceSection(
             )
         }
     }
+    item(key = "seek_visualization", contentType = "seek_visualization") {
+        SettingsPadded { SeekVisualizationCard() }
+    }
+    item(key = "mini_progress", contentType = "mini_progress") {
+        SettingsPadded { MiniProgressCard() }
+    }
 }
 
 @Composable
